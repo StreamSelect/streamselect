@@ -574,8 +574,8 @@ class _DownloadsMixin:
         is appending to disk, so the player opens THAT file. A few seconds
         behind live is the correct trade.
         """
-        rows = [r for r in self.recording_manager.progress()
-                if r.recording_id == recording_id]
+        rows = [r for r in self.recording_manager.progress() + self.recording_manager.finished()
+                if r.recording_id == recording_id]          # a finished one plays its file too
         if not rows or not rows[0].dest_path:
             self.status("That recording has no file yet.", ms=4000, level="warn")
             return

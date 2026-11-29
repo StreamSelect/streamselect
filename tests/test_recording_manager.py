@@ -793,3 +793,20 @@ def test_a_finished_recording_stays_listed_while_its_file_exists(manager, db, tm
                               programme_start=start, programme_end=start + timedelta(hours=1)))
     assert [r.recording_id for r in manager.finished()] == ["r1"]
     assert manager.progress() == [], "the active list (indicators, notices) is unchanged"
+
+
+def test_watch_plays_a_finished_recordings_file(tmp_path):
+    """Owner: Watch on a finished recording said it had no file."""
+    from types import SimpleNamespace
+    from unittest.mock import MagicMock
+
+    from streamselect.gui.main_window_downloads import _DownloadsMixin
+
+    f = tmp_path / "done.ts"
+    f.write_bytes(b"x")
+    row = SimpleNamespace(recording_id="r1", dest_path=str(f), programme_title="Show", channel_name="C")
+    host = MagicMock()
+    host.recording_manager.progress.return_value = []
+    host.recording_manager.finished.return_value = [row]
+    _DownloadsMixin._watch_recording(host, "r1")
+    host.player_manager.play.assert_called_once_with(str(f), "Show")
