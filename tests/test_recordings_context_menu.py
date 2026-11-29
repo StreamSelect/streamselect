@@ -144,15 +144,14 @@ def test_an_in_progress_recording_offers_watch_stop_and_extend(host, section, db
         "(default 15, since the test Config declares no override)")
 
 
-def test_a_finished_recording_with_a_file_offers_only_watch(host, section, db, tmp_path):
+def test_a_finished_recording_with_a_file_offers_watch_folder_and_delete(host, section, db, tmp_path):
     finished = tmp_path / "match.ts"
     finished.write_bytes(b"x")
     rid = _seed_recording_row(db, state="completed", dest_path=str(finished))
     menu = _open_menu(
         host, section, _progress_row(rid, state="completed", dest_path=str(finished)))
-    assert _labels(menu) == ["Watch"], (
-        "a finished file can be watched, but there is nothing left to stop "
-        "or extend")
+    assert _labels(menu) == ["Watch", "Open recordings folder", "Delete this recording…"], (
+        "a finished file can be watched, shown or deleted; nothing left to stop or extend")
 
 
 def test_a_finished_recording_with_no_file_offers_nothing(host, section, db):
@@ -231,4 +230,4 @@ def test_every_action_carries_a_tooltip(host, section, db):
     rid = _seed_recording_row(db, state="recording")
     menu = _open_menu(host, section, _progress_row(rid, state="recording"))
     for act in menu.actions():
-        assert act.toolTip(), f"{act.text()!r} has no tooltip"
+        assert act.isSeparator() or act.toolTip(), f"{act.text()!r} has no tooltip"

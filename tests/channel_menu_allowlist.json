@@ -26,7 +26,7 @@
       "reason": "download-id-keyed row menu, not a ChannelDB row - own docstring: 'not the channel registry'."
     },
     {
-      "entry": "streamselect/gui/main_window_downloads.py::_DownloadsMixin.show_recordings_context_menu",
+      "entry": "streamselect/gui/recordings_menu.py::build_recordings_menu",
       "reason": "recording-id-keyed row menu, not a ChannelDB row - own docstring: 'not the channel registry'."
     },
     {

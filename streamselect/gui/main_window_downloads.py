@@ -523,30 +523,10 @@ class _DownloadsMixin:
         if selected is None:
             return
         recording_id, state, dest_path = selected
-        file_exists = _file_exists(dest_path)
-
-        menu = QMenu(self)
-
-        if state == "recording" or (state == "completed" and file_exists):
-            act = menu.addAction(_icon_utils.role_icon("play", _theme.COLOR_MUTED), "Watch")
-            act.setToolTip("Play this recording")
-            act.triggered.connect(lambda: self._watch_recording(recording_id))
-
-        if state == "recording":
-            act = menu.addAction(
-                _icon_utils.role_icon("enrich_cancel", _theme.COLOR_MUTED), "Stop recording")
-            act.setToolTip("Stop recording now — what's already recorded is kept")
-            act.triggered.connect(lambda: self._cancel_recording(recording_id))
-
-            minutes = int(getattr(self.config, "recording_extend_minutes", 15) or 15)
-            act = menu.addAction(
-                _icon_utils.role_icon("record_window", _theme.COLOR_MUTED), f"Extend +{minutes} min")
-            act.setToolTip(f"Push this recording's end time out by {minutes} minutes")
-            act.triggered.connect(lambda: self._extend_recording(recording_id))
-
-        if not menu.actions():
-            return
-        menu.exec(lst.mapToGlobal(position))
+        from streamselect.gui.recordings_menu import build_recordings_menu
+        menu = build_recordings_menu(self, recording_id, state, dest_path)
+        if menu.actions():
+            menu.exec(lst.mapToGlobal(position))
 
     def _cancel_recording(self, recording_id: str) -> None:
         self.recording_manager.cancel(recording_id)
