@@ -440,6 +440,25 @@ class RecordingManager:
         out.sort(key=lambda p: p.starts_at, reverse=True)
         return out
 
+    def finished(self, days: int = 14) -> list[RecordingProgress]:
+        """Completed recordings from the last *days*, newest first, whose file is still
+        there: the Recordings panel lists them so a finished one can be played (owner)."""
+        from streamselect.core.database import RecordingDB
+
+        since = now_utc() - timedelta(days=days)
+        with self.db.session_scope(commit=False) as session:
+            rows = session.query(RecordingDB).filter(
+                RecordingDB.state == "completed", RecordingDB.programme_start >= since).all()
+            out = [RecordingProgress(
+                recording_id=r.id, channel_id=r.channel_id, channel_name=r.channel_name,
+                programme_title=r.programme_title or "", state=r.state,
+                starts_at=r.effective_start, ends_at=r.effective_end,
+                recorded_bytes=r.recorded_bytes, dest_path=r.dest_path, error=r.error,
+                waiting_for_slot=False, provider_id=r.provider_id, programme_end=r.programme_end,
+            ) for r in rows if Path(r.dest_path).exists()]
+        out.sort(key=lambda p: p.starts_at, reverse=True)
+        return out
+
     # ── the scheduler ────────────────────────────────────────────────────────
 
     def _run(self) -> None:

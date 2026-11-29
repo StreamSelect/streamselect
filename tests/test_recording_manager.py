@@ -773,3 +773,23 @@ def test_the_default_padding_creates_a_conflict_that_bare_windows_would_not(
 
     assert [n for _r, n in following.conflicts] == ["First"], (
         "the 15-minute run-over overlaps the next programme and was missed")
+
+
+def test_a_finished_recording_stays_listed_while_its_file_exists(manager, db, tmp_path):
+    """Owner: a recording disappeared from the panel once it finished."""
+    from datetime import timedelta
+
+    from streamselect.core.database import RecordingDB
+    from streamselect.core.epg_utils import now_utc
+
+    kept, gone = tmp_path / "kept.ts", tmp_path / "gone.ts"
+    kept.write_bytes(b"x")
+    start = now_utc() - timedelta(hours=3)
+    with db.session_scope() as s:
+        for rid, path in (("r1", kept), ("r2", gone)):
+            s.add(RecordingDB(id=rid, channel_id="c", provider_id="p", channel_name="C",
+                              programme_title=rid, source_url="http://example.com/s.ts",
+                              dest_path=str(path), state="completed",
+                              programme_start=start, programme_end=start + timedelta(hours=1)))
+    assert [r.recording_id for r in manager.finished()] == ["r1"]
+    assert manager.progress() == [], "the active list (indicators, notices) is unchanged"

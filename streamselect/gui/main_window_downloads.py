@@ -172,7 +172,7 @@ class _DownloadsMixin:
         recordings = sections.get("recordings")
         if recordings is not None:
             try:
-                recordings.refresh_progress(recording_rows)
+                recordings.refresh_progress(recording_rows + self.recording_manager.finished())
             except Exception:
                 logger.exception("could not refresh the Recordings section")
         alerts = sections.get("alerts")
