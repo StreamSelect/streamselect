@@ -88,6 +88,14 @@
     {
       "entry": "streamselect/gui/sports_view.py::SportsView._finished_menu",
       "reason": "a finished game's row menu (\"Not finished - still on\") - acts on a game, not a channel."
+    },
+    {
+      "entry": "streamselect/gui/sports_view.py::SportsView._game_menu",
+      "reason": "a game's menu (Record this game) - a game, not a channel row."
+    },
+    {
+      "entry": "streamselect/gui/discover_shelf_menu.py::show_shelf_menu",
+      "reason": "a Discover shelf's menu (expand, pin, hide, delete list/recipe) - a shelf, not a channel row."
     }
   ]
 }

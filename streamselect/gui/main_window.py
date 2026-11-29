@@ -1057,7 +1057,7 @@ class MainWindow(_HistoryMixin, _ProviderMixin, _SourceAddMixin, _EmptyStateMixi
                 self.show_downloads_context_menu)
             return section
 
-        elif section_id == "recordings" and _gates.capture_enabled():
+        elif section_id == "recordings" and _gates.offered("recordings"):
             section = RecordingsSection(self.config, self.db, self)
             section.itemSelected.connect(self.show_channel_details_by_id)
             section.openLibraryFolderClicked.connect(self._open_recordings_folder)

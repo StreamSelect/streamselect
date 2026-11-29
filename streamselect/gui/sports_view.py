@@ -104,6 +104,7 @@ class SportsView(SportsBroadcastsMixin, SportsHeadersMixin, ContentView):
     channelSelected = pyqtSignal(str)         # channel id: the details pane follows an opened game
     hideEverywhereRequested = pyqtSignal(str)  # channel id: the app's own Hide
     alertsChanged = pyqtSignal()              # a bell or a game's state changed: Watch Alerts + tray re-read
+    recordGameRequested = pyqtSignal(str, object, object, str)   # channel, start, end (UTC), title
     rendered = pyqtSignal()                   # the list was rebuilt: the host may offer a tip (sports_tips)
     leagueHidden = pyqtSignal(str, str)       # sport, league: a chip hid its league
     listingsRefreshRequested = pyqtSignal()   # the listings line's Refresh (sports_freshness)
@@ -806,6 +807,10 @@ class SportsView(SportsBroadcastsMixin, SportsHeadersMixin, ContentView):
             line.customContextMenuRequested.connect(
                 lambda pos, game=g, w=line: self._finished_menu(game, w.mapToGlobal(pos)))
             row.still_on = True
+        elif openable:                         # upcoming or on now: record it (sports_game_record)
+            line.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+            line.customContextMenuRequested.connect(
+                lambda pos, game=g, w=line: self._game_menu(game, w.mapToGlobal(pos)))
         h = line.row_layout
         h.addWidget(row, 1)
         if label:
@@ -964,6 +969,15 @@ class SportsView(SportsBroadcastsMixin, SportsHeadersMixin, ContentView):
         menu.setToolTipsVisible(True)
         act.triggered.connect(lambda: self._mark_not_finished(game))
         menu.exec(at)
+
+    def _game_menu(self, game: GameDTO, at) -> None:
+        """Right-click on an upcoming or live game: "Record this game"."""
+        from streamselect.gui.sports_game_record import add_record_action
+        menu = QMenu(self)
+        menu.setToolTipsVisible(True)
+        add_record_action(menu, self, game)
+        if not menu.isEmpty():
+            menu.exec(at)
 
     def _mark_not_finished(self, game: GameDTO) -> None:
         now = self._clock()

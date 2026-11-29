@@ -248,7 +248,7 @@ class _EpgBrowseMixin(_EpgBrowseScrubberMixin):
         hdr.setSectionResizeMode(6, QHeaderView.ResizeMode.Fixed)
         self.browse_list.setColumnWidth(3, 44)
         self.browse_list.setColumnWidth(6, 22)
-        self.browse_list.setColumnHidden(6, not _gates.capture_enabled())
+        self.browse_list.setColumnHidden(6, not _gates.offered("record"))
         # Q6: header tooltips (verbatim from On Now) + movable sections.
         self.browse_list.headerItem().setToolTip(
             1, "Category / prefix extracted from channel name"

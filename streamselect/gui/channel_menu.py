@@ -814,9 +814,9 @@ ACTIONS: dict[str, ChannelAction] = {
 
 
 def _offered_only_when_capture_is_on(action: ChannelAction) -> ChannelAction:
-    """Wrap an entry so it appears only while downloading and recording are offered."""
+    """Wrap an entry so it appears only while its feature (recording / download) is offered."""
     applies = action.applies
-    return replace(action, applies=lambda c: _gates.capture_enabled() and applies(c))
+    return replace(action, applies=lambda c: _gates.offered(action.id) and applies(c))
 
 
 for _action_id in _gates.CAPTURE_MENU_ACTIONS:

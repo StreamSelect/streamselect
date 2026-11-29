@@ -384,7 +384,7 @@ class SettingsDialog(SettingsTabsMixin, SettingsMetadataTabMixin, SettingsDownlo
                 _fit_value_boxes(page)
             offered = []
             for entry in listed:
-                hidden = entry[0] in _gates.CAPTURE_SETTINGS_PAGES and not _gates.capture_enabled()
+                hidden = entry[0] in _gates.CAPTURE_SETTINGS_PAGES and not _gates.offered(entry[0])
                 (self._unlisted_pages if hidden else offered).append(entry[2] if hidden else entry)
             if offered:
                 self._nav.add_heading(heading)
@@ -706,7 +706,7 @@ class SettingsDialog(SettingsTabsMixin, SettingsMetadataTabMixin, SettingsDownlo
                 ordered.append(sid)
         self._sidebar_list.clear()
         for sid in ordered:
-            if sid in _gates.CAPTURE_SIDEBAR_SECTIONS and not _gates.capture_enabled():
+            if sid in _gates.CAPTURE_SIDEBAR_SECTIONS and not _gates.offered(sid):
                 continue
             label = _SIDEBAR_SECTION_LABELS.get(sid, sid)
             item = QListWidgetItem(label)

@@ -299,7 +299,7 @@ class _AlertRow(_RowShell):
             lay.addWidget(self._marker)
         lay.addWidget(self._slot)
         lay.addWidget(self._rec_slot)
-        self._rec_slot.setVisible(_gates.capture_enabled())
+        self._rec_slot.setVisible(_gates.offered("record"))
 
         # A live row with a known duration shows the bar; everything else keeps
         # the words. An upcoming row has no elapsed share, and a live row whose
