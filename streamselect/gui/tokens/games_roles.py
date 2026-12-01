@@ -54,6 +54,16 @@ def build(t: Mapping[str, object]) -> dict[str, str]:
         "GAME_PLAYING": (
             f"color: {_('COLOR_OK')}; font-size: {_('FONT_SM')}; font-weight: bold; letter-spacing: 1px;"
         ),
+        # A game recording now: red, the record colour, with "REC" (owner, 2026-11-29).
+        "GAME_REC_TAG": (
+            f"color: {_('COLOR_ERR')}; font-size: {_('FONT_SM')}; font-weight: bold; letter-spacing: 1px;"
+        ),
+        # A recorded game: the SAVED tag is a button that plays the file.
+        "GAME_SAVED_BTN": (
+            f"QPushButton {{ color: {_('COLOR_ACCENT')}; font-size: {_('FONT_SM')}; font-weight: bold;"
+            f" letter-spacing: 1px; border: none; background: transparent; padding: 0 4px; }}"
+            f"QPushButton:hover {{ color: {_('COLOR_TEXT_HI')}; }}"
+        ),
         "GAME_LIVE_TAG": (
             f"color: {_('COLOR_ACCENT')}; font-size: {_('FONT_SM')}; font-weight: bold;"
             " letter-spacing: 1px;"

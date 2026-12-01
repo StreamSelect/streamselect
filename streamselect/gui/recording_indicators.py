@@ -88,6 +88,20 @@ def indicator_for(
     )
 
 
+def game_recording(channel_ids, start: datetime, stop: datetime,
+                   rows: "list[RecordingProgress]") -> "RecordingProgress | None":
+    """The recording of a GAME: any of its channels, overlapping its window. A sports game
+    has many channels, so this is :func:`indicator_for`'s overlap test across them, and
+    it also knows a finished one (``RecordingManager.finished()`` rows) so the game can
+    say SAVED. Recording beats scheduled beats completed.
+    """
+    ids = {c for c in channel_ids if c}
+    hits = [r for r in rows if r.channel_id in ids and start < r.ends_at and r.starts_at < stop]
+    order = {"recording": 0, "scheduled": 1, "completed": 2}
+    hits = [r for r in hits if r.state in order]
+    return min(hits, key=lambda r: order[r.state]) if hits else None
+
+
 def vector_key_for(state: "str | None") -> str:
     """Which ``icons.VECTOR_KEYS`` role a Record control shows for `state` —
     the sidebar's ``_AlertRow`` and the EPG trees' Rec column alike."""

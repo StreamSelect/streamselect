@@ -56,6 +56,7 @@ from streamselect.gui.game_card import (
 from streamselect.gui.sidebar.base import GroupHeading, _ClickableHeader
 from streamselect.gui.similar_lightbox_card import _ClickableFrame
 from streamselect.gui.sports_view_headers import SportsHeadersMixin, alert_count_chip
+from streamselect.gui.sports_view_recordings import SportsRecordingsMixin
 from streamselect.gui.sports_view_broadcasts import SportsBroadcastsMixin
 
 #: Sports are not named here: every sport with a finder league in the one sports list
@@ -97,7 +98,7 @@ def _games_list_name(label: str) -> str:
     name = label.split(" · ")[0]
     return f"{name}'s games list" if name in _RELATIVE_DAYS else f"the games list for {name}"
 
-class SportsView(SportsBroadcastsMixin, SportsHeadersMixin, ContentView):
+class SportsView(SportsRecordingsMixin, SportsBroadcastsMixin, SportsHeadersMixin, ContentView):
     """Games on now as cards, later and finished games as rows; see the module docstring."""
 
     playRequested = pyqtSignal(str)           # channel id
@@ -105,6 +106,7 @@ class SportsView(SportsBroadcastsMixin, SportsHeadersMixin, ContentView):
     hideEverywhereRequested = pyqtSignal(str)  # channel id: the app's own Hide
     alertsChanged = pyqtSignal()              # a bell or a game's state changed: Watch Alerts + tray re-read
     recordGameRequested = pyqtSignal(str, object, object, str)   # channel, start, end (UTC), title
+    recordingPlayRequested = pyqtSignal(str)   # recording id: a SAVED game's file
     rendered = pyqtSignal()                   # the list was rebuilt: the host may offer a tip (sports_tips)
     leagueHidden = pyqtSignal(str, str)       # sport, league: a chip hid its league
     listingsRefreshRequested = pyqtSignal()   # the listings line's Refresh (sports_freshness)
@@ -721,6 +723,8 @@ class SportsView(SportsBroadcastsMixin, SportsHeadersMixin, ContentView):
                         alerts=alerts_for(g, self._alerts), meta=meta,
                         league_logo=self._league_logo(g.league_logo))
         card.bell.toggled_rule.connect(self._set_alert)
+        if (tag := self._recording_tag(g)) is not None:
+            card.tags.insertWidget(card.tags.indexOf(card.bell), tag)
         card.play.connect(self.playRequested)
         card.toggled.connect(self._toggle_open)
         card.finished.connect(self._mark_finished)
@@ -821,6 +825,8 @@ class SportsView(SportsBroadcastsMixin, SportsHeadersMixin, ContentView):
             on = QLabel("ALERT ON")            # words with the colour (B2, SV-Q51)
             _theme.style(on, "GAME_LIVE_TAG")
             h.addWidget(on)
+        if (tag := self._recording_tag(g)) is not None:
+            h.addWidget(tag)
         h.addWidget(bell)
         row.bell = bell
         into.addWidget(line)
@@ -969,15 +975,6 @@ class SportsView(SportsBroadcastsMixin, SportsHeadersMixin, ContentView):
         menu.setToolTipsVisible(True)
         act.triggered.connect(lambda: self._mark_not_finished(game))
         menu.exec(at)
-
-    def _game_menu(self, game: GameDTO, at) -> None:
-        """Right-click on an upcoming or live game: "Record this game"."""
-        from streamselect.gui.sports_game_record import add_record_action
-        menu = QMenu(self)
-        menu.setToolTipsVisible(True)
-        add_record_action(menu, self, game)
-        if not menu.isEmpty():
-            menu.exec(at)
 
     def _mark_not_finished(self, game: GameDTO) -> None:
         now = self._clock()

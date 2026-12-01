@@ -70,5 +70,32 @@ class SettingsRecordingTabMixin:
         pad_form.addRow("End padding:", self._rec_pad_end_spin)
 
         layout.addWidget(pad_group)
+        layout.addWidget(self._recordings_folder_group())
         layout.addStretch()
         return tab
+
+    def _recordings_folder_group(self) -> QGroupBox:
+        """Where recordings are saved, and a button to open it (owner: the page didn't say).
+
+        The folder is ``recording_manager.recordings_dir``: "Recordings" under the
+        library folder, beside Downloads (the folder setting itself is on the Downloads
+        page while downloading is developer-only).
+        """
+        from PyQt6.QtCore import Qt
+        from PyQt6.QtWidgets import QHBoxLayout, QLabel, QPushButton
+
+        from streamselect.core.recording_manager import recordings_dir
+        from streamselect.gui.file_reveal import open_folder
+
+        group = QGroupBox("Where recordings go")
+        row = QHBoxLayout(group)
+        folder = recordings_dir(self.config)
+        self._rec_folder_label = QLabel(str(folder))
+        self._rec_folder_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        self._rec_folder_label.setToolTip("Recordings are saved here, beside Downloads")
+        row.addWidget(self._rec_folder_label, 1)
+        open_btn = QPushButton("Open folder")
+        open_btn.setToolTip("Open the recordings folder")
+        open_btn.clicked.connect(lambda: open_folder(folder))
+        row.addWidget(open_btn)
+        return group

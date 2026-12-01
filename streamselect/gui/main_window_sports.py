@@ -25,6 +25,7 @@ class _SportsViewMixin:
                                                  image_cache=self.image_cache)
             view.playRequested.connect(self.play_channel_by_id)
             view.recordGameRequested.connect(self.schedule_recording_from_programme)
+            view.recordingPlayRequested.connect(self._watch_recording)
             view.channelSelected.connect(self.show_channel_details_by_id)
             # The card's "Hide this channel everywhere…" is the app's own Hide.
             view.hideEverywhereRequested.connect(lambda cid: self._bulk_hide_channels([cid]))

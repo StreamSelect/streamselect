@@ -201,11 +201,9 @@ class _StreamingMixin(_WatchCaptureMixin):
         Args:
             channel: Channel DTO / ORM object with ``stream_url``, ``name``,
                 ``provider_id``, etc.
-            force_new_window: Key by provider_id regardless of the
-                ``split_streams_by_source`` toggle — "Play in New Window".
-            open_ended_buffer: Large disk-backed cache (2 GiB / 3600s readahead)
-                instead of the configured buffer profile, to ride out an
-                unstable stream.
+            force_new_window: Key by provider_id whatever ``split_streams_by_source`` says.
+            open_ended_buffer: Large disk-backed cache (2 GiB / 3600s readahead) instead
+                of the configured buffer profile, to ride out an unstable stream.
             deep_buffer: VOD-only (menu-gated) — also records the raw stream
                 via ``--stream-record`` ("Buffer without limit"); wins over
                 ``open_ended_buffer`` if both set (see ``MPVPlayer.play``).
@@ -213,6 +211,8 @@ class _StreamingMixin(_WatchCaptureMixin):
                 ``config.playback_resume_mode``/saved progress — ``0`` = from
                 the start, a positive int = that second, ``None`` = default.
         """
+        if self._play_recording_instead(channel):   # it is recording: play the file, not a 2nd connection
+            return
         channel_id = channel.id
 
         # Prevent double-clicks while loading

@@ -90,7 +90,7 @@
       "reason": "a finished game's row menu (\"Not finished - still on\") - acts on a game, not a channel."
     },
     {
-      "entry": "streamselect/gui/sports_view.py::SportsView._game_menu",
+      "entry": "streamselect/gui/sports_view_recordings.py::SportsRecordingsMixin._game_menu",
       "reason": "a game's menu (Record this game) - a game, not a channel row."
     },
     {

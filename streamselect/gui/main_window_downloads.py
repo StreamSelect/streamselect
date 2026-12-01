@@ -169,10 +169,11 @@ class _DownloadsMixin:
         # the Recordings sidebar section, the Watch Alerts row indicators, the
         # On Now/Browse Rec columns, and the persistent recording notice.
         recording_rows = self.recording_manager.progress()
+        finished_rows = self.recording_manager.finished()     # read once: Recordings + Sports
         recordings = sections.get("recordings")
         if recordings is not None:
             try:
-                recordings.refresh_progress(recording_rows + self.recording_manager.finished())
+                recordings.refresh_progress(recording_rows + finished_rows)
             except Exception:
                 logger.exception("could not refresh the Recordings section")
         alerts = sections.get("alerts")
@@ -187,6 +188,12 @@ class _DownloadsMixin:
                 epg_view.refresh_recording_indicators(recording_rows)
             except Exception:
                 logger.exception("could not refresh EPG recording indicators")
+        sports_view = self.__dict__.get("sports_view")
+        if sports_view is not None:      # REC / SAVED on its games: active and finished
+            try:
+                sports_view.refresh_recording_indicators(recording_rows + finished_rows)
+            except Exception:
+                logger.exception("could not refresh Sports recording tags")
         try:
             self._refresh_recording_notifications(recording_rows)
         except Exception:
@@ -565,6 +572,18 @@ class _DownloadsMixin:
             return
         self.player_manager.play(str(path), rows[0].programme_title
                                  or rows[0].channel_name)
+
+    def _play_recording_instead(self, channel) -> bool:
+        """A channel being recorded plays its recording, a few seconds behind live, instead
+        of a second connection the source may not allow (owner, round 2). True when it did."""
+        rows = [r for r in self.__dict__["recording_manager"].progress()
+                if r.channel_id == getattr(channel, "id", None) and r.state == "recording"
+                and r.dest_path and Path(r.dest_path).exists()] if "recording_manager" in self.__dict__ else []
+        if not rows:
+            return False
+        self._watch_recording(rows[0].recording_id)
+        self.status(f"Playing the recording of {rows[0].programme_title or rows[0].channel_name}", ms=5000)
+        return True
 
     def _resolve_playable_channel(
             self, channel_id: str) -> "PlayableChannelDTO | None":
