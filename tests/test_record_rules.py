@@ -1,0 +1,121 @@
+"""Record rules (owner, 2026-12-01, AR1-AR10 defaults): record every game of a team, of
+two teams meeting, or of a league; cancelling one game exempts it; a clash on an
+automatic recording cancels it with a notice instead of asking."""
+
+from __future__ import annotations
+
+from datetime import datetime, timedelta
+from types import SimpleNamespace
+from unittest.mock import MagicMock
+
+from streamselect.core.games.read import GameDTO, GameFeedDTO
+
+NOW = datetime(2026, 12, 1, 12, 0)
+HOCKEY = {"hockey": SimpleNamespace(usual_length=timedelta(minutes=165))}
+
+
+def _game(a="Chicago Blackhawks", b="Minnesota Wild", hours=5, level=1, replay=False, league="NHL"):
+    return GameDTO(id=1, sport="hockey", league=league, team_a=a, team_b=b,
+                   start_utc=NOW + timedelta(hours=hours), level=level, replay=replay, collections=1,
+                   feeds=(GameFeedDTO("ch1", "ch1", "c", False, "zone", "p1", "c"),))
+
+
+def _rule(kind, game, side=""):
+    from streamselect.core.games.alerts import rule_for
+    from streamselect.core.watchlist_matching import RECORD
+    from dataclasses import replace
+    return replace(rule_for(kind, game, side), action=RECORD)
+
+
+def test_each_rule_kind_picks_its_games():
+    from streamselect.core.games.alerts import EITHER_SIDE, THESE_TWO, WHOLE_LEAGUE
+    from streamselect.core.games.auto_record import games_to_record
+    wild, other, nba = _game(), _game("Dallas Stars", "St. Louis Blues"), _game("Bulls", "Heat", league="NBA")
+    games = [wild, other, nba]
+
+    def picks(rule):
+        return games_to_record(games, [rule], [], NOW, HOCKEY)
+    assert picks(_rule(EITHER_SIDE, wild, "Minnesota Wild")) == [wild]
+    assert picks(_rule(THESE_TWO, wild)) == [wild]
+    assert picks(_rule(WHOLE_LEAGUE, wild)) == [wild, other], "every NHL game, not the NBA one"
+
+
+def test_skips_replays_less_certain_far_off_and_already_recorded_or_cancelled():
+    from streamselect.core.games.alerts import WHOLE_LEAGUE
+    from streamselect.core.games.auto_record import games_to_record
+    g = _game()
+    rule = _rule(WHOLE_LEAGUE, g)
+    for skipped in (_game(replay=True), _game(level=2), _game(hours=60), _game(hours=-4)):
+        assert games_to_record([skipped], [rule], [], NOW, HOCKEY) == []
+    for state in ("scheduled", "cancelled", "completed"):
+        row = SimpleNamespace(channel_id="ch1", state=state, starts_at=g.start_utc - timedelta(minutes=2),
+                              ends_at=g.start_utc + timedelta(hours=3))
+        assert games_to_record([g], [rule], [row], NOW, HOCKEY) == [], f"{state}: never re-created"
+
+
+def test_alert_rules_and_record_rules_are_kept_apart(tmp_path):
+    from streamselect.core.database import Database
+    from streamselect.core.games.alerts import EITHER_SIDE, add_alert, load_alerts, rule_for
+    from streamselect.core.watchlist_matching import RECORD
+    db = Database(f"sqlite:///{tmp_path / 't.db'}")
+    db.create_tables()
+    rule = rule_for(EITHER_SIDE, _game(), "Minnesota Wild")
+    with db.session_scope() as s:
+        add_alert(s, rule)
+        add_alert(s, rule, RECORD)            # same rule, other switch: a second row
+    with db.session_scope() as s:
+        assert [a.action for a in load_alerts(s)] == ["notify"]
+        assert [a.action for a in load_alerts(s, RECORD)] == ["record"]
+
+
+def test_a_rule_schedules_on_the_card_channel_once(qapp):
+    from streamselect.gui.event_alert_notifier import EventAlertNotifier
+    host = SimpleNamespace(config=SimpleNamespace(game_channel_prefs={}), schedule_recording_from_programme=MagicMock())
+    n = EventAlertNotifier(host, play=lambda cid: None)
+    g = _game()
+    n._record([g, g], lambda x: x, HOCKEY)
+    host.schedule_recording_from_programme.assert_called_once()
+    args, kw = host.schedule_recording_from_programme.call_args
+    assert args[0] == "ch1" and args[1] == g.start_utc and kw == {"auto": True}
+
+
+def test_an_automatic_clash_cancels_with_a_notice_never_a_dialog():
+    from streamselect.gui.main_window_downloads import _DownloadsMixin
+    host = SimpleNamespace(recording_manager=MagicMock(), notification_manager=MagicMock(),
+                           _resolve_recording_conflict=MagicMock())
+    host.recording_manager.schedule.return_value = SimpleNamespace(
+        scheduled=True, recording_id="new", conflicts=[("old", "Other game")])
+    ch = SimpleNamespace(id="ch1", provider_id="p1", name="C", stream_url="u")
+    _DownloadsMixin._schedule_and_announce(host, ch, NOW, NOW + timedelta(hours=3), "Wild", pad=True, auto=True)
+    host.recording_manager.cancel.assert_called_once_with("new")
+    host._resolve_recording_conflict.assert_not_called()
+    assert "clashes" in host.notification_manager.show.call_args.kwargs["title"]
+
+
+def test_the_game_menu_offers_rules_and_dont_record(qapp, owned_widgets):
+    from PyQt6.QtCore import pyqtSignal
+    from PyQt6.QtWidgets import QMenu, QWidget
+    from streamselect.gui.sports_view_recordings import SportsRecordingsMixin
+
+    class _View(SportsRecordingsMixin, QWidget):
+        recordingCancelRequested = pyqtSignal(str)
+        recordGameRequested = pyqtSignal(str, object, object, str)
+        sports = HOCKEY
+
+        def _prefs(self, _k):
+            return {}
+
+    v = owned_widgets.own(_View())
+    g = _game()
+    v._record_rules = [_rule("league", g)]
+    v._recordings = (SimpleNamespace(recording_id="r1", channel_id="ch1", state="scheduled",
+                                     starts_at=g.start_utc, ends_at=g.start_utc + timedelta(hours=3)),)
+    menu = owned_widgets.own(QMenu())
+    v._add_record_actions(menu, g)
+    acts = {a.text(): a for a in menu.actions() if a.text()}
+    assert "Don't record this game" in acts and not any(t.startswith("Record this game") for t in acts)
+    assert acts["Record every NHL game"].isChecked() and not acts["Record every Minnesota Wild game"].isChecked()
+    got = []
+    v.recordingCancelRequested.connect(got.append)
+    acts["Don't record this game"].trigger()
+    assert got == ["r1"]

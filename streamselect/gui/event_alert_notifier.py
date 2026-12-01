@@ -14,7 +14,9 @@ from loguru import logger
 
 from streamselect.core.epg_utils import now_utc
 from streamselect.core.games.alerts import due_notices, expired_event_rules, load_alerts, remove_alerts
-from streamselect.core.games.read import (ON_NOW, ENDING, arrange_feeds, best_feed, game_state,
+from streamselect.core.games.auto_record import games_to_record
+from streamselect.core.watchlist_matching import RECORD
+from streamselect.core.games.read import (ON_NOW, ENDING, arrange_feeds, best_feed, game_key, game_state,
                                           load_games, load_watch_history)
 from streamselect.core.games.store import sport_settings
 from streamselect.core.tray_state import KIND_GAME, TrayItem
@@ -35,6 +37,7 @@ class EventAlertNotifier(QObject):
         self._play = play
         self._clock = clock
         self._sent: set[str] = set()
+        self._recorded: set[str] = set()           # games a record rule scheduled this run
         #: The alerted games from the latest poll, for the tray menu ("Tray Mode" TQ3).
         self.upcoming: list[TrayItem] = []
         self._timer = QTimer(self)
@@ -65,17 +68,21 @@ class EventAlertNotifier(QObject):
             if gone:
                 remove_alerts(repos.session, gone)
                 alerts = [a for a in alerts if a.id not in gone]
-            if not alerts:
-                return [], [], {}
+            records = load_alerts(repos.session, RECORD)       # record rules (AR1)
+            if not alerts and not records:
+                return [], [], {}, []
             hidden = set(ProviderRepository(repos.session).get_hidden_provider_ids())
             games = [g for sp in sports for g in load_games(repos.session, sp, hidden, 1, 2)]
-            return games, alerts, load_watch_history(repos.session, settings)
+            manager = self._host.__dict__.get("recording_manager")
+            due = (games_to_record(games, records, manager.history(), now, settings)
+                   if records and manager is not None else [])
+            return games, alerts, load_watch_history(repos.session, settings), due
         # A failed read or rule clean-up is logged; the next poll (30 s) tries again.
         self._host._run_query(query, self._on_data, commit=True,
                               on_error=lambda exc: logger.warning("Event alerts: check failed: {}", exc))
 
     def _on_data(self, result) -> None:
-        games, alerts, history = result if result else ([], [], {})
+        games, alerts, history, due = (tuple(result) + ([],))[:4] if result else ([], [], {}, [])
         config = self._host.config
         now = self._clock()
         settings = sport_settings(getattr(config, "sport_settings_overrides", None))
@@ -85,6 +92,7 @@ class EventAlertNotifier(QObject):
                                  settings.get(game.sport))
         self.upcoming = alerted_items(games, alerts, now, arranged, settings)
         self.updated.emit()
+        self._record(due, arranged, settings)
         if not alerts:
             return
         for key, game, title in due_notices(games, alerts, self._clock(),
@@ -99,6 +107,25 @@ class EventAlertNotifier(QObject):
                 title=title, message=f"{game.title} · {game.league}{where}",
                 type="info", auto_dismiss_ms=60_000, actions=actions,
                 alert="game", open_target="view:sports")
+
+    def _record(self, due, arranged, settings) -> None:
+        """Schedule each game a record rule covers (``games_to_record``), on the channel
+        "Record this game" would take, through the one schedule path (``auto``)."""
+        from streamselect.gui.sports_game_record import record_choice, record_window
+
+        config = self._host.config
+        for game in due:
+            key = game_key(game)
+            if key in self._recorded:              # once per run, even before the row is read back
+                continue
+            self._recorded.add(key)
+            game = arranged(game)
+            feed = record_choice(game, config.game_channel_prefs.get(game.league_key, {}).get("preferred"))
+            if feed is None:
+                continue
+            start, end = record_window(game, settings.get(game.sport))
+            logger.info("Record rule: scheduling {} ({})", game.title, game.league)
+            self._host.schedule_recording_from_programme(feed.channel_id, start, end, game.matchup, auto=True)
 
 
 def alerted_items(games, alerts, now, arranged=lambda g: g, settings=None) -> list[TrayItem]:

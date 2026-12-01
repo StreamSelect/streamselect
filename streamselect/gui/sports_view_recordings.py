@@ -24,6 +24,7 @@ class SportsRecordingsMixin:
     """SportsView's recording tags and the game menu."""
 
     _recordings: tuple = ()
+    _record_rules: list = []          # record rules (games.alerts, action=RECORD), read with the games
 
     def refresh_recording_indicators(self, rows) -> None:
         """The recordings tick: active and finished recordings. Redraw when they change."""
@@ -59,10 +60,38 @@ class SportsRecordingsMixin:
         return tag
 
     def _game_menu(self, game, at) -> None:
-        """Right-click on an upcoming or live game: "Record this game"."""
-        from streamselect.gui.sports_game_record import add_record_action
+        """Right-click on an upcoming or live game: record this game, or every game a rule
+        covers (a team, these two meeting, the whole league), or not this one."""
         menu = QMenu(self)
         menu.setToolTipsVisible(True)
-        add_record_action(menu, self, game)
+        self._add_record_actions(menu, game)
         if not menu.isEmpty():
             menu.exec(at)
+
+    def _add_record_actions(self, menu: QMenu, game) -> None:
+        from streamselect.core.games.alerts import EITHER_SIDE, THESE_TWO, WHOLE_LEAGUE, rule_for
+        from streamselect.core.watchlist_matching import RECORD
+        from streamselect.gui.sports_game_record import add_record_action
+
+        rec = self._recording_of(game)
+        if rec is not None and rec.state in ("scheduled", "recording"):
+            act = menu.addAction("Don't record this game")
+            act.setToolTip("Cancels this recording. A record rule won't schedule it again.")
+            act.triggered.connect(lambda _=False, rid=rec.recording_id: self.recordingCancelRequested.emit(rid))
+        elif rec is None:
+            add_record_action(menu, self, game)
+        menu.addSeparator()
+        have = {(r.sides, r.mode, r.event) for r in self._record_rules}
+        for kind, side, label in ((EITHER_SIDE, game.team_a, f"Record every {game.team_a} game"),
+                                  (EITHER_SIDE, game.team_b, f"Record every {game.team_b} game"),
+                                  (THESE_TWO, "", f"Record whenever {game.team_a} meet {game.team_b}"),
+                                  (WHOLE_LEAGUE, "", f"Record every {game.league} game")):
+            if not side and kind == EITHER_SIDE:
+                continue
+            rule = rule_for(kind, game, side)
+            act = menu.addAction(label)
+            act.setCheckable(True)
+            act.setChecked((rule.sides, rule.mode, rule.event) in have)
+            act.setToolTip("Schedules each matching game when it is found, up to two days "
+                           "ahead. Cancel one to skip just that game.")
+            act.triggered.connect(lambda on, k=kind, s=side: self._set_alert(game, k, s, on, RECORD))

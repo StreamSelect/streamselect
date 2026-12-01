@@ -730,13 +730,12 @@ class _DownloadsMixin:
 
     def schedule_recording_from_programme(
             self, channel_id: str, starts_at: datetime, ends_at: datetime,
-            title: str) -> None:
-        """Record a SPECIFIC guide programme (REC-3), not "what's on now".
+            title: str, auto: bool = False) -> None:
+        """Record a SPECIFIC guide programme (REC-3), not "what's on now". ``auto``: a
+        record rule scheduled it, so a clash cancels it with a notice instead of asking.
 
-        Reached from the "record_programme" channel-menu action, which carries
-        the row's own window on three surfaces — Watch Alerts, On Now, and
-        Browse (future programmes) — so unlike ``record_channel_by_id`` this
-        is correct on a row that has not started yet.
+        Reached from "record_programme" (Watch Alerts, On Now, Browse) with the row's own
+        window, so unlike ``record_channel_by_id`` it is right for a later programme.
 
         Args:
             channel_id: The channel's unique ID string.
@@ -747,7 +746,7 @@ class _DownloadsMixin:
         channel = self._resolve_playable_channel(channel_id)
         if not channel:
             return
-        self._schedule_and_announce(channel, starts_at, ends_at, title, pad=True)
+        self._schedule_and_announce(channel, starts_at, ends_at, title, pad=True, auto=auto)
 
     def _on_alert_programme_context_menu(
             self, channel_db_id: str, starts_at: datetime, ends_at: datetime,
@@ -767,7 +766,7 @@ class _DownloadsMixin:
             self, channel: "PlayableChannelDTO", starts_at: datetime,
             ends_at: datetime, title: str, *, pad: bool,
             pad_start_seconds: "int | None" = None,
-            pad_end_seconds: "int | None" = None) -> None:
+            pad_end_seconds: "int | None" = None, auto: bool = False) -> None:
         """Schedule a recording and tell the user what happened.
 
         The one chokepoint ``record_channel_by_id`` (a live channel's "now"),
@@ -812,6 +811,14 @@ class _DownloadsMixin:
                 message="", type="info", dismissible=True)
             return
 
+        if outcome.conflicts and auto:     # a record rule: the one scheduled first wins (AR5)
+            self.recording_manager.cancel(outcome.recording_id)
+            self.notification_manager.show(
+                title=f"Not recording {title or channel.name}: it clashes",
+                message=(f"This source allows one connection and "
+                         f"{', '.join(n for _r, n in outcome.conflicts)} is recording then. "
+                         f"Record it by hand to choose which one."), type="warning", dismissible=True)
+            return
         if outcome.conflicts:
             # Surfaced now rather than at start time, which is the whole point
             # of detecting it here: the user can still drop one (settled).
@@ -961,13 +968,8 @@ class _DownloadsMixin:
                                 seconds: int) -> None:
         """Warn that a recording is about to take the stream you are watching.
 
-        Fires at 10 min / 5 / 1 / 30 s, once each, and only while something is
-        actually playing on that source — an idle app is never interrupted.
-        Every one of these is a chance to cancel, which is what makes taking
-        the connection acceptable rather than hostile.
-
-        Called from the worker thread, so it hops to the main thread before
-        touching the notification manager.
+        Fires at 10 min / 5 / 1 / 30 s, once each, only while something plays on that
+        source; each is a chance to cancel. Called from the worker thread: hops to main.
         """
         when = (f"{seconds // 60} minutes" if seconds >= 60
                 else f"{seconds} seconds")

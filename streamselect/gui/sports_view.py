@@ -39,6 +39,7 @@ from streamselect.core.games.read import (
     mark_not_finished, watched_game,
 )
 from streamselect.core.games.alerts import add_alert, alerts_for, load_alerts, remove_alerts, rule_for
+from streamselect.core.watchlist_matching import NOTIFY, RECORD
 from streamselect.core.games.store import load_league_watch, sport_settings
 from streamselect.core.repositories.provider import ProviderRepository
 from streamselect.gui import cursor_affordance
@@ -107,6 +108,7 @@ class SportsView(SportsRecordingsMixin, SportsBroadcastsMixin, SportsHeadersMixi
     alertsChanged = pyqtSignal()              # a bell or a game's state changed: Watch Alerts + tray re-read
     recordGameRequested = pyqtSignal(str, object, object, str)   # channel, start, end (UTC), title
     recordingPlayRequested = pyqtSignal(str)   # recording id: a SAVED game's file
+    recordingCancelRequested = pyqtSignal(str)  # recording id: "Don't record this game"
     rendered = pyqtSignal()                   # the list was rebuilt: the host may offer a tip (sports_tips)
     leagueHidden = pyqtSignal(str, str)       # sport, league: a chip hid its league
     listingsRefreshRequested = pyqtSignal()   # the listings line's Refresh (sports_freshness)
@@ -266,7 +268,8 @@ class SportsView(SportsRecordingsMixin, SportsBroadcastsMixin, SportsHeadersMixi
             hidden = set(ProviderRepository(repos.session).get_hidden_provider_ids())
             games = [g for sp in self.sports for g in load_games(repos.session, sp, hidden, 1, top)]
             return (games, load_watch_history(repos.session, self.sports), load_alerts(repos.session),
-                    load_league_watch(repos.session), load_broadcasts(repos.session, self.sports, hidden, self._clock()))
+                    load_league_watch(repos.session), load_broadcasts(repos.session, self.sports, hidden, self._clock()),
+                    load_alerts(repos.session, RECORD))
         self._run_query(query, self._on_games, token_ref=self._token, on_error=self._on_error)
 
     def set_finding(self, on: bool) -> None:
@@ -320,7 +323,8 @@ class SportsView(SportsRecordingsMixin, SportsBroadcastsMixin, SportsHeadersMixi
             self.reload()
 
     def _on_games(self, result) -> None:
-        games, history, alerts, watch, broadcasts = (tuple(result) + ({}, []))[:5] if result else ([], {}, [], {}, [])
+        games, history, alerts, watch, broadcasts, records = (tuple(result or ()) + ([], {}, [], {}, [], []))[:6]
+        self._record_rules = list(records or [])
         self._broadcasts = list(broadcasts or [])
         self._raw, self._history, self._alerts = list(games or []), dict(history or {}), list(alerts or [])
         self._watch = dict(watch or {})
@@ -911,15 +915,15 @@ class SportsView(SportsRecordingsMixin, SportsBroadcastsMixin, SportsHeadersMixi
         self._save()
         QTimer.singleShot(0, self._render)
 
-    def _set_alert(self, game: GameDTO, kind: str, side: str, on: bool) -> None:
-        """Add or remove one event-alert rule (SV-Q26), off the UI thread, then re-read."""
+    def _set_alert(self, game: GameDTO, kind: str, side: str, on: bool, action: str = NOTIFY) -> None:
+        """Add or remove one event rule (SV-Q26; ``action=RECORD``: a record rule), off-thread."""
         rule = rule_for(kind, game, side)
 
         def write(repos):
             if on:
-                add_alert(repos.session, rule)
+                add_alert(repos.session, rule, action)
             else:
-                remove_alerts(repos.session, [a.id for a in load_alerts(repos.session)
+                remove_alerts(repos.session, [a.id for a in load_alerts(repos.session, action)
                                               if (a.sides, a.mode, a.event) == (rule.sides, rule.mode, rule.event)])
         def done(_r) -> None:
             self.reload()

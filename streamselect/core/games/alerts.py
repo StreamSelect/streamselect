@@ -25,12 +25,14 @@ from streamselect.core.database import AlertPatternDB
 from streamselect.core.games.finder import SportSettings
 from streamselect.core.games.read import OVER, GameDTO, game_key, game_state
 from streamselect.core.playback_models import PlaybackEventDB
-from streamselect.core.watchlist_matching import ALL_WORDS, ANY_WORD
+from streamselect.core.watchlist_matching import ALL_WORDS, ANY_WORD, NOTIFY, RECORD
 
 PATTERN_TYPE = "event"
 SEP = " | "
-#: The three kinds the bell offers (owner, SV-Q26).
-THIS_EVENT, EITHER_SIDE, THESE_TWO = "this_event", "either_side", "these_two"
+#: The three kinds the bell offers (owner, SV-Q26), and a whole league (record rules).
+THIS_EVENT, EITHER_SIDE, THESE_TWO, WHOLE_LEAGUE = "this_event", "either_side", "these_two", "league"
+#: A rule's match mode for a whole league: ``sides`` is ``("hockey/NHL",)``.
+LEAGUE = "league"
 
 
 @dataclass(frozen=True)
@@ -39,8 +41,10 @@ class EventAlert:
 
     id: str
     sides: tuple[str, ...]
-    mode: str                     # ALL_WORDS or ANY_WORD
+    mode: str                     # ALL_WORDS, ANY_WORD or LEAGUE
     event: str                    # a game_key for a one-event alert, else ""
+    #: NOTIFY (an alert) or RECORD (record every match): two separate rules, two switches.
+    action: str = NOTIFY
 
     @property
     def label(self) -> str:
@@ -60,6 +64,8 @@ class EventAlert:
     def matches(self, game: GameDTO) -> bool:
         if self.event:
             return self.event == game_key(game)
+        if self.mode == LEAGUE:
+            return game.league_key == self.sides[0]
         teams = {game.team_a, game.team_b}
         if self.mode == ANY_WORD:
             return any(s in teams for s in self.sides)
@@ -72,26 +78,30 @@ def rule_for(kind: str, game: GameDTO, side: str = "") -> EventAlert:
         return EventAlert("", (game.team_a, game.team_b), ALL_WORDS, game_key(game))
     if kind == EITHER_SIDE:
         return EventAlert("", (side,), ANY_WORD, "")
+    if kind == WHOLE_LEAGUE:
+        return EventAlert("", (game.league_key,), LEAGUE, "")
     return EventAlert("", (game.team_a, game.team_b), ALL_WORDS, "")
 
 
-def load_alerts(session) -> list[EventAlert]:
+def load_alerts(session, action: Optional[str] = NOTIFY) -> list[EventAlert]:
+    """The event rules with *action* (alerts by default; RECORD for record rules; None: all)."""
     rows = session.execute(select(AlertPatternDB).where(AlertPatternDB.pattern_type == PATTERN_TYPE)
                            .order_by(AlertPatternDB.created_at)).scalars()
-    return [EventAlert(r.id, tuple((r.pattern_value or "").split(SEP)),
-                       r.match_mode or ALL_WORDS, r.description or "") for r in rows]
+    out = [EventAlert(r.id, tuple((r.pattern_value or "").split(SEP)), r.match_mode or ALL_WORDS,
+                      r.description or "", RECORD if r.action == RECORD else NOTIFY) for r in rows]
+    return [a for a in out if action is None or a.action == action]
 
 
-def add_alert(session, rule: EventAlert) -> str:
-    """Store *rule* unless an identical one exists; returns its id."""
+def add_alert(session, rule: EventAlert, action: str = NOTIFY) -> str:
+    """Store *rule* (an alert, or with RECORD a record rule) unless an identical one exists."""
     value = SEP.join(rule.sides)
-    for existing in load_alerts(session):
+    for existing in load_alerts(session, action):
         if existing.sides == rule.sides and existing.mode == rule.mode and existing.event == rule.event:
             return existing.id
     new_id = str(uuid.uuid4())
     session.add(AlertPatternDB(id=new_id, name=rule.label, pattern_type=PATTERN_TYPE,
                                pattern_value=value, match_mode=rule.mode, description=rule.event,
-                               applies_to="events", action="notify", is_enabled=True))
+                               applies_to="events", action=action, is_enabled=True))
     return new_id
 
 
