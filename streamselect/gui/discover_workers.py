@@ -177,7 +177,6 @@ _DECADE_PREFIX = "decade:"
 _YEAR_PREFIX = "year:"           # one year of the current decade (``time_shelf_keys``)
 
 #: The shelf "Your Shelves" leads with (the category picker's preset of that name).
-WATCH_LATER = "Watch Later"
 _ACTOR_PREFIX = "actor:"
 _USER_CAT_PREFIX = "user_cat:"
 _COLLECTION_PREFIX = "collection:"
@@ -756,12 +755,10 @@ class _LoaderWorker(QObject):
             # user's lists, Discover's own one-of-a-kind shelves, every genre,
             # this decade a year at a time then the decades, the provider's
             # folders. Pinned shelves come out of each group to the top (the view).
-            user_cats = sorted(get_all_user_categories(
-                session, excluded_user_categories=excluded_user_cats),
-                key=lambda c: c["name"] != WATCH_LATER)    # stable: Watch Later first
-            lists = [(f"{_USER_CAT_PREFIX}{c['name']}", True) for c in user_cats]
-            at = 1 if user_cats and user_cats[0]["name"] == WATCH_LATER else 0
-            lists[at:at] = [("recommended", False), ("queue", False)]
+            # Watch Later is the Watch Queue ("queue"); category lists follow it (owner, 2026-12-01).
+            user_cats = get_all_user_categories(session, excluded_user_categories=excluded_user_cats)
+            lists = [("recommended", False), ("queue", False),
+                     *((f"{_USER_CAT_PREFIX}{c['name']}", True) for c in user_cats)]
             for key, is_cat in lists:
                 if self._cancelled:
                     return

@@ -106,8 +106,8 @@ def test_channel_surface_movie_contains_expected_actions(qapp):
     assert any("New Window" in t for t in non_sep), f"Expected New Window, got: {non_sep}"
     # Favorite label — unfavorite icon prefix when is_favorite=False → "Add to Favorites"
     assert any("Favorites" in t for t in non_sep), f"Expected Favorites, got: {non_sep}"
-    # Queue action — standardized user-facing verb is "Watch Later"
-    assert any("Watch Later" in t for t in non_sep), f"Expected Watch Later, got: {non_sep}"
+    # Queue action: a menu names the place it goes (owner, 2026-12-01)
+    assert any("Watch Queue" in t for t in non_sep), f"Expected Watch Queue, got: {non_sep}"
     # Like / Dislike (media_type=movie)
     assert any("Like" in t for t in non_sep), f"Expected Like, got: {non_sep}"
     assert any("Dislike" in t for t in non_sep), f"Expected Dislike, got: {non_sep}"
@@ -193,9 +193,9 @@ def test_queue_label_when_not_in_queue(qapp):
                                     "track": lambda: None,
                                     "hide": lambda: None,
                                     "category": lambda: None}, parent=None)
-    act = _action_by_fragment(menu, "Watch Later")
+    act = _action_by_fragment(menu, "Watch Queue")
     assert act is not None
-    assert "Add" in act.text(), f"Expected 'Add to Watch Later', got {act.text()!r}"
+    assert "Add" in act.text(), f"Expected 'Add to Watch Queue', got {act.text()!r}"
 
 
 def test_queue_label_when_in_queue(qapp):
@@ -210,9 +210,9 @@ def test_queue_label_when_in_queue(qapp):
                                     "track": lambda: None,
                                     "hide": lambda: None,
                                     "category": lambda: None}, parent=None)
-    act = _action_by_fragment(menu, "Watch Later")
+    act = _action_by_fragment(menu, "Watch Queue")
     assert act is not None
-    assert "Remove" in act.text(), f"Expected 'Remove from Watch Later', got {act.text()!r}"
+    assert "Remove" in act.text(), f"Expected 'Remove from Watch Queue', got {act.text()!r}"
 
 
 def test_watch_label_when_not_watched(qapp):
@@ -379,7 +379,6 @@ def test_multi_select_hides_core_actions(qapp):
         "like": lambda: None,
         "dislike": lambda: None,
         "quickpick_trash": lambda: None,
-        "quickpick_watch_later": lambda: None,
         "quickpick_explore": lambda: None,
         "bulk_category": lambda: None,
     }
@@ -396,7 +395,7 @@ def test_multi_select_hides_core_actions(qapp):
 
 
 def test_multi_select_shows_quick_picks_and_bulk_category(qapp):
-    """Multi-select: quick-picks (Trash/Watch Later/Explore) and bulk Category present."""
+    """Multi-select: quick-picks (Trash/Explore) and bulk Category present; no Watch Later category."""
     ctx = ChannelMenuContext(
         channel_ids=["a", "b"],
         surface="channel",
@@ -404,7 +403,6 @@ def test_multi_select_shows_quick_picks_and_bulk_category(qapp):
     )
     handlers = {
         "quickpick_trash": lambda: None,
-        "quickpick_watch_later": lambda: None,
         "quickpick_explore": lambda: None,
         "bulk_category": lambda: None,
     }
@@ -413,7 +411,7 @@ def test_multi_select_shows_quick_picks_and_bulk_category(qapp):
     non_sep = [t for t in texts if t != "---SEP---"]
 
     assert any("Trash" in t for t in non_sep), f"Expected Trash: {non_sep}"
-    assert any("Watch Later" in t for t in non_sep), f"Expected Watch Later: {non_sep}"
+    assert "Watch Later" not in non_sep, f"the Watch Later category quick-pick is gone: {non_sep}"
     assert any("Explore" in t for t in non_sep), f"Expected Explore: {non_sep}"
     assert any("Category" in t for t in non_sep), f"Expected bulk Category: {non_sep}"
 
@@ -768,11 +766,11 @@ def test_queue_surface_queue_label_flips_with_queue_state(qapp):
     not_queued = build_channel_menu(
         _queue_ctx(in_queue=False), {"queue": lambda: None}, parent=None
     )
-    act = _action_by_fragment(not_queued, "Watch Later")
-    assert act is not None and "Add" in act.text(), f"Expected 'Add to Watch Later', got {act.text()!r}"
+    act = _action_by_fragment(not_queued, "Watch Queue")
+    assert act is not None and "Add" in act.text(), f"Expected 'Add to Watch Queue', got {act.text()!r}"
 
     queued = build_channel_menu(
         _queue_ctx(in_queue=True), {"queue": lambda: None}, parent=None
     )
-    act = _action_by_fragment(queued, "Watch Later")
-    assert act is not None and "Remove" in act.text(), f"Expected 'Remove from Watch Later', got {act.text()!r}"
+    act = _action_by_fragment(queued, "Watch Queue")
+    assert act is not None and "Remove" in act.text(), f"Expected 'Remove from Watch Queue', got {act.text()!r}"

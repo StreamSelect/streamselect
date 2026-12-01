@@ -52,11 +52,11 @@ def test_a_similar_row_takes_a_queue_change_made_elsewhere(qapp):
         pane.show_channel(_fake_channel("movie", name="Origin"))
         pane.set_similar_titles([ChannelVersion(channel_id="sim-1", name="Akira", in_queue=False,
                                                 media_type="movie")])
-        assert "Add to Watch Later" in _tips(pane._similar)
+        assert "Add to Watch Queue" in _tips(pane._similar)
         pane.on_channel_state("sim-1", {"in_queue": True})
-        assert "Remove from Watch Later" in _tips(pane._similar)
+        assert "Remove from Watch Queue" in _tips(pane._similar)
         pane.on_channel_state("someone-else", {"in_queue": False})
-        assert "Remove from Watch Later" in _tips(pane._similar)
+        assert "Remove from Watch Queue" in _tips(pane._similar)
     finally:
         destroy_widget(pane)
 

@@ -131,7 +131,7 @@ def test_queue_action_has_non_null_icon(qapp):
 
     ctx = _single_ctx()
     menu = build_channel_menu(ctx, _all_single_handlers(), parent=None)
-    act = _action_by_fragment(menu, "Watch Later")
+    act = _action_by_fragment(menu, "Watch Queue")
     assert act is not None, "Queue action must be present"
     assert not act.icon().isNull(), "Queue action icon must not be null"
 
@@ -195,7 +195,7 @@ def test_action_label_text_does_not_contain_icon_glyph(qapp):
         f"play_icon glyph must not appear in label text; got {play_act.text()!r}"
     )
 
-    queue_act = _action_by_fragment(menu, "Watch Later")
+    queue_act = _action_by_fragment(menu, "Watch Queue")
     assert queue_act is not None
     assert _icons.queue_icon not in queue_act.text(), (
         f"queue_icon glyph must not appear in label text; got {queue_act.text()!r}"
@@ -218,7 +218,6 @@ def test_multi_select_includes_bulk_mark_watched(qapp):
         "bulk_queue": lambda: None,
         "bulk_hide": lambda: None,
         "quickpick_trash": lambda: None,
-        "quickpick_watch_later": lambda: None,
         "quickpick_explore": lambda: None,
         "bulk_category": lambda: None,
     }
@@ -238,7 +237,6 @@ def test_multi_select_bulk_mark_watched_has_non_null_icon(qapp):
     handlers = {
         "bulk_mark_watched": lambda: None,
         "quickpick_trash": lambda: None,
-        "quickpick_watch_later": lambda: None,
         "quickpick_explore": lambda: None,
         "bulk_category": lambda: None,
     }
@@ -260,13 +258,13 @@ def test_multi_select_includes_bulk_favorite(qapp):
 
 
 def test_multi_select_includes_bulk_queue(qapp):
-    """Multi-select menu must include an 'Add to Watch Later' bulk action."""
+    """Multi-select menu must include an 'Add to Watch Queue' bulk action."""
     from streamselect.gui.channel_menu import build_channel_menu
 
     ctx = _multi_ctx()
     handlers = {"bulk_queue": lambda: None}
     menu = build_channel_menu(ctx, handlers, parent=None)
-    act = _action_by_fragment(menu, "Add to Watch Later")
+    act = _action_by_fragment(menu, "Add to Watch Queue")
     assert act is not None, "bulk_queue must appear in multi-select menu"
 
 

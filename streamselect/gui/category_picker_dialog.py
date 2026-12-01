@@ -186,7 +186,6 @@ class CategoryPickerDialog(QDialog):
 
         _quick_picks = [
             ("🗑 Trash",       "Trash",       MOOD_DISLIKE,    True,  _theme.COLOR_MOOD_TRASH_BG,   _theme.COLOR_RED_BRIGHT),
-            ("👀 Watch Later", "Watch Later", MOOD_NONE,       False, _theme.COLOR_MOOD_WATCH_BG,   _theme.COLOR_ACCENT_BLUE_2),
             ("❓ Explore",     "Explore",     MOOD_CURIOUS,    False, _theme.COLOR_MOOD_EXPLORE_BG, _theme.COLOR_MOOD_EXPLORE_FG),
         ]
         for label, name, mood, exclude, bg, fg in _quick_picks:
@@ -199,7 +198,6 @@ class CategoryPickerDialog(QDialog):
             )
             _tips = {
                 "Trash":       "Trash — Dislike mood + Global Exclusions (hide everywhere)",
-                "Watch Later": "Watch Later — Neutral mood, no recommendation effect",
                 "Explore":     "Explore — Curious mood, surfaces more like this",
             }
             btn.setToolTip(_tips.get(name, f'Create or use "{name}" category'))

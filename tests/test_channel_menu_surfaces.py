@@ -207,7 +207,7 @@ def test_versions_active_source_order_matches_the_old_menu(qapp):
     texts = _texts(menu)
     assert texts == [
         "US", "Play US version", "Show details for US version",
-        "Add to Favorites", "Add to Watch Later",
+        "Add to Favorites", "Add to Watch Queue",
     ], texts
 
 
@@ -226,7 +226,7 @@ def test_versions_inactive_source_order_matches_the_old_menu(qapp):
     texts = _texts(menu)
     assert texts == [
         "US", "Reactivate source & play", "Show details for US version",
-        "Add to Favorites", "Add to Watch Later",
+        "Add to Favorites", "Add to Watch Queue",
     ], texts
 
 
@@ -238,7 +238,7 @@ def test_versions_queue_label_reflects_state(qapp):
     handlers = {"play": lambda: None, "favorite": lambda: None, "queue": lambda: None}
     menu = build_channel_menu(ctx, handlers, parent=None)
     texts = _texts(menu)
-    assert any("Remove from Watch Later" in t for t in texts), texts
+    assert any("Remove from Watch Queue" in t for t in texts), texts
 
 
 def test_versions_offers_download_for_vod(qapp):
@@ -255,7 +255,7 @@ def test_versions_offers_download_for_vod(qapp):
     )
     assert _texts(build_channel_menu(vod, handlers, parent=None)) == [
         "US", "Play US version", "Show details for US version",
-        "Download to library", "Add to Favorites", "Add to Watch Later",
+        "Download to library", "Add to Favorites", "Add to Watch Queue",
     ]
     live = ChannelMenuContext(
         channel_ids=["v1"], surface="versions", channel_found=True,
@@ -275,7 +275,7 @@ def test_remove_from_watch_later_stands_alone_in_the_queue_menu(qapp):
                                              "mark_watched", "copy_title")}
     menu = build_channel_menu(ctx, handlers, parent=None)
     acts = menu.actions()
-    i = next(n for n, a in enumerate(acts) if a.text() == "Remove from Watch Later")
+    i = next(n for n, a in enumerate(acts) if a.text() == "Remove from Watch Queue")
     assert acts[i - 1].isSeparator() and acts[i + 1].isSeparator()
     menu.adjustSize()
     above, me, below = (menu.actionGeometry(acts[n]) for n in (i - 1, i, i + 1))

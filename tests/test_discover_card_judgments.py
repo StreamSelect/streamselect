@@ -69,7 +69,7 @@ def test_the_watch_later_button_shows_when_queued_or_hovered_and_toggles(make):
     from PyQt6.QtGui import QEnterEvent
 
     queued = make(in_queue=True)
-    assert queued._queue_btn.isVisible() and queued._queue_btn.toolTip() == "Remove from Watch Later"
+    assert queued._queue_btn.isVisible() and queued._queue_btn.toolTip() == "Remove from Watch Queue"
     plain = make()
     assert not plain._queue_btn.isVisible()
     got = []

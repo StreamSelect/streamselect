@@ -312,7 +312,7 @@ class _ActionBar(QWidget):
         self._icon(self.queue_button, "watch_later", px=self._LABEL_ICON_PX)
         self.queue_button.setCheckable(True)
         _theme.style(self.queue_button, "DETAIL_SECONDARY_BTN")
-        self.queue_button.setToolTip("Add to Watch Later")
+        self.queue_button.setToolTip("Add to Watch Queue")
         self.queue_button.clicked.connect(self._on_queue_clicked)
 
         # Trailer — tier 2, its own full-width row between Play/Resume and
@@ -827,7 +827,7 @@ class _ActionBar(QWidget):
             )
         else:
             self.queue_button.setToolTip(
-                "Remove from Watch Later" if self._in_queue else "Add to Watch Later"
+                "Remove from Watch Queue" if self._in_queue else "Add to Watch Queue"
             )
 
     def _sync_rating_buttons(self) -> None:

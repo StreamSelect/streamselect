@@ -23,6 +23,7 @@ from streamselect.core.channel_name_utils import parse_channel_name as _pcn
 from streamselect.core.playback_resume import default_start_seconds
 from streamselect.core.repositories import RepositoryFactory
 from streamselect.core.repositories.provider import persist_url_stats
+from streamselect.gui.recording_playback import play_recording_instead
 from streamselect.gui.stale_source_offer import read_last_refresh, stale_source_offer
 from streamselect.core.stream_diagnostics import _redact, explain_stream_error, is_connection_limit_error
 from streamselect.core.stream_url_derivation import derive_channel_stream_url
@@ -194,9 +195,8 @@ class _StreamingMixin(_WatchCaptureMixin):
     ):
         """Play a media item (live stream or movie) in external player.
 
-        Returns immediately — validation and failover happen in a background
-        thread via ``self.executor``; ``_on_stream_ready`` (main-thread slot)
-        finishes the launch once the result arrives.
+        Returns at once: validation and failover run on ``self.executor``;
+        ``_on_stream_ready`` (main thread) finishes the launch.
 
         Args:
             channel: Channel DTO / ORM object with ``stream_url``, ``name``,
@@ -211,7 +211,7 @@ class _StreamingMixin(_WatchCaptureMixin):
                 ``config.playback_resume_mode``/saved progress — ``0`` = from
                 the start, a positive int = that second, ``None`` = default.
         """
-        if self._play_recording_instead(channel):   # it is recording: play the file, not a 2nd connection
+        if play_recording_instead(self, channel):   # it is recording: play the file, not a 2nd connection
             return
         channel_id = channel.id
 

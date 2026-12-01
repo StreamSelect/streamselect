@@ -264,8 +264,8 @@ class TestWatchLaterLabel:
         from streamselect.gui.channel_menu import ChannelMenuContext, _queue_label
         add = ChannelMenuContext(channel_ids=["c1"], surface="channel", in_queue=False)
         rem = ChannelMenuContext(channel_ids=["c1"], surface="channel", in_queue=True)
-        assert _queue_label(add) == "Add to Watch Later"
-        assert _queue_label(rem) == "Remove from Watch Later"
+        assert _queue_label(add) == "Add to Watch Queue"
+        assert _queue_label(rem) == "Remove from Watch Queue"
 
     def test_built_menu_has_no_bare_queue_label(self, qapp):
         from streamselect.gui.channel_menu import ChannelMenuContext, build_channel_menu
@@ -274,7 +274,7 @@ class TestWatchLaterLabel:
         )
         menu = build_channel_menu(ctx, {"queue": lambda: None})
         labels = [a.text() for a in menu.actions()]
-        assert "Add to Watch Later" in labels
+        assert "Add to Watch Queue" in labels
         assert "Add to Queue" not in labels
         assert "Remove from Queue" not in labels
 
@@ -283,7 +283,7 @@ class TestWatchLaterLabel:
         ctx = ChannelMenuContext(channel_ids=["a", "b"], surface="channel")
         menu = build_channel_menu(ctx, {"bulk_queue": lambda: None})
         labels = [a.text() for a in menu.actions()]
-        assert "Add to Watch Later" in labels
+        assert "Add to Watch Queue" in labels
 
     def test_lightbox_queue_button_reads_watch_later(self, qapp):
         from streamselect.gui.similar_lightbox_card import _LightboxCard

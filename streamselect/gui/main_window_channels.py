@@ -1758,9 +1758,6 @@ class _ChannelListMixin:
             "quickpick_trash": lambda: self._quick_assign_category(
                 ids, "Trash", "dislike", True
             ),
-            "quickpick_watch_later": lambda: self._quick_assign_category(
-                ids, "Watch Later", None, False
-            ),
             "quickpick_explore": lambda: self._quick_assign_category(
                 ids, "Explore", "curious", False
             ),

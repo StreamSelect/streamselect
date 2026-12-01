@@ -37,8 +37,8 @@ def test_version_chip_menu_queue_action_label_and_optimistic_flip(qapp, monkeypa
     Strategy: subclass QMenu so that exec() returns whichever action the code added for
     the queue slot.  This exercises the real _show_version_chip_menu code path and
     verifies that:
-      - the action text is 'Add to Watch Later' when in_queue=False (and flips to True)
-      - the action text is 'Remove from Watch Later' when in_queue=True (and flips to False)
+      - the action text is 'Add to Watch Queue' when in_queue=False (and flips to True)
+      - the action text is 'Remove from Watch Queue' when in_queue=True (and flips to False)
     """
     from PyQt6.QtCore import QPoint
     from PyQt6.QtWidgets import QMenu
@@ -55,7 +55,7 @@ def test_version_chip_menu_queue_action_label_and_optimistic_flip(qapp, monkeypa
         # shape) — .trigger() it, same as a real exec() firing the signal
         # when the user picks it.
         for act in self.actions():
-            if "Watch Later" in act.text():
+            if "Watch Queue" in act.text():
                 act.trigger()
                 return act
         return None

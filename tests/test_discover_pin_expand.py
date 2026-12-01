@@ -424,7 +424,7 @@ class TestDefaultExpandedSet:
         """_DEFAULT_EXPANDED opens your lists and Recently Added (the dashboard)."""
         from streamselect.gui.discover_view import _DEFAULT_EXPANDED
 
-        for key in ("user_cat:Watch Later", "recommended", "queue", "recently_added"):
+        for key in ("recommended", "queue", "recently_added"):
             assert key in _DEFAULT_EXPANDED, (
                 f"'{key}' must be in _DEFAULT_EXPANDED for sensible first-run defaults"
             )

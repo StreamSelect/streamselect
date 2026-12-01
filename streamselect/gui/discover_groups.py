@@ -27,7 +27,6 @@ from streamselect.gui.discover_shelf import more_categories_row
 from streamselect.gui.discover_tiles import TileGrid
 from streamselect.gui.discover_workers import (
     _COLLECTION_PREFIX, _DECADE_PREFIX, _GENRE_PREFIX, _RECIPE_PREFIX, _USER_CAT_PREFIX, _YEAR_PREFIX,
-    WATCH_LATER,
 )
 
 PINNED, LISTS, APP, GENRES, DECADES, CATEGORIES = (
@@ -42,7 +41,7 @@ FOLDABLE = (LISTS, APP, GENRES, DECADES, CATEGORIES)
 
 #: Open on a profile's first visit (the loader's first-launch defaults): your shelves
 #: and Recently Added, the one shelf of Discover's own that changes daily.
-DEFAULT_EXPANDED = frozenset({f"{_USER_CAT_PREFIX}{WATCH_LATER}", "recommended", "queue", "recently_added"})
+DEFAULT_EXPANDED = frozenset({"recommended", "queue", "recently_added"})
 
 
 def group_of(shelf_key: str) -> str:
@@ -72,7 +71,7 @@ def seed_dashboard_defaults(config) -> None:
         taken = {*config.discover_pinned_shelves, *config.discover_hidden_shelves,
                  *config.discover_expanded_shelves}
         config.discover_expanded_shelves = [*config.discover_expanded_shelves, *(
-            k for k in ("recommended", "queue", f"{_USER_CAT_PREFIX}{WATCH_LATER}") if k not in taken)]
+            k for k in ("recommended", "queue") if k not in taken)]
     config.discover_dashboard_seeded = True
     config.save()
 

@@ -573,18 +573,6 @@ class _DownloadsMixin:
         self.player_manager.play(str(path), rows[0].programme_title
                                  or rows[0].channel_name)
 
-    def _play_recording_instead(self, channel) -> bool:
-        """A channel being recorded plays its recording, a few seconds behind live, instead
-        of a second connection the source may not allow (owner, round 2). True when it did."""
-        rows = [r for r in self.__dict__["recording_manager"].progress()
-                if r.channel_id == getattr(channel, "id", None) and r.state == "recording"
-                and r.dest_path and Path(r.dest_path).exists()] if "recording_manager" in self.__dict__ else []
-        if not rows:
-            return False
-        self._watch_recording(rows[0].recording_id)
-        self.status(f"Playing the recording of {rows[0].programme_title or rows[0].channel_name}", ms=5000)
-        return True
-
     def _resolve_playable_channel(
             self, channel_id: str) -> "PlayableChannelDTO | None":
         """Open a session, resolve the playable DTO, close it. Nothing else.

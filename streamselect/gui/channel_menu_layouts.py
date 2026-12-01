@@ -55,7 +55,7 @@ SURFACE_LAYOUTS: dict[str, list[str]] = {
         "sep",
         "bulk_favorite", "bulk_queue", "bulk_mark_watched", "bulk_hide",
         "sep",
-        "quickpick_trash", "quickpick_watch_later", "quickpick_explore",
+        "quickpick_trash", "quickpick_explore",
         "sep",
         "bulk_category",
     ],

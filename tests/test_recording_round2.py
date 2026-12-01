@@ -76,14 +76,14 @@ def test_saved_plays_the_recording_and_a_change_redraws(view):
 
 
 def test_playing_a_channel_that_is_recording_plays_its_file(tmp_path):
-    from streamselect.gui.main_window_downloads import _DownloadsMixin
+    from streamselect.gui.recording_playback import play_recording_instead
     f = tmp_path / "game.ts"
     f.write_bytes(b"x")
     host = SimpleNamespace(recording_manager=MagicMock(), _watch_recording=MagicMock(), status=MagicMock())
     host.recording_manager.progress.return_value = [_rec("r1", "recording", path=str(f))]
-    assert _DownloadsMixin._play_recording_instead(host, SimpleNamespace(id="ch1")) is True
+    assert play_recording_instead(host, SimpleNamespace(id="ch1")) is True
     host._watch_recording.assert_called_once_with("r1")
-    assert _DownloadsMixin._play_recording_instead(host, SimpleNamespace(id="other")) is False
+    assert play_recording_instead(host, SimpleNamespace(id="other")) is False
 
 
 def test_the_recording_page_says_where_recordings_go(qapp):
@@ -92,3 +92,8 @@ def test_the_recording_page_says_where_recordings_go(qapp):
     dlg = SettingsDialog(_FakeConfig(), parent=None)
     assert dlg._rec_folder_label.text().endswith("Recordings")
     dlg.close()
+
+
+def test_a_host_without_a_recording_manager_just_plays():
+    from streamselect.gui.recording_playback import play_recording_instead
+    assert play_recording_instead(object(), SimpleNamespace(id="ch1")) is False

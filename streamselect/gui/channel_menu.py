@@ -171,9 +171,9 @@ def _fav_icon(c: ChannelMenuContext) -> str:
 
 
 def _queue_label(c: ChannelMenuContext) -> str:
-    # "Watch Later" is the standardized user-facing verb for the watch-queue action
-    # (the sidebar COLLECTION stays "Watch Queue"); the DB/vars keep the queue names.
-    return "Remove from Watch Later" if c.in_queue else "Add to Watch Later"
+    # A menu names the place it goes: the Watch Queue (owner, 2026-12-01). The short
+    # buttons (details pane, lightbox) still read "Watch Later".
+    return "Remove from Watch Queue" if c.in_queue else "Add to Watch Queue"
 
 
 def _watch_label(c: ChannelMenuContext) -> str:
@@ -756,13 +756,6 @@ ACTIONS: dict[str, ChannelAction] = {
         tooltip="Assign to Trash — Dislike mood, added to Global Exclusions",
         applies=lambda c: c.is_multi,
     ),
-    "quickpick_watch_later": ChannelAction(
-        id="quickpick_watch_later",
-        label=lambda c: "Watch Later",
-        icon="watch_later",
-        tooltip="Assign to Watch Later — Neutral mood",
-        applies=lambda c: c.is_multi,
-    ),
     "quickpick_explore": ChannelAction(
         id="quickpick_explore",
         label=lambda c: "Explore",
@@ -787,7 +780,7 @@ ACTIONS: dict[str, ChannelAction] = {
     ),
     "bulk_queue": ChannelAction(
         id="bulk_queue",
-        label=lambda c: "Add to Watch Later",
+        label=lambda c: "Add to Watch Queue",
         icon="queue",
         tooltip="Add all selected channels to the Watch Queue",
         applies=lambda c: c.is_multi,

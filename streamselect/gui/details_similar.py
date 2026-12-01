@@ -364,14 +364,14 @@ class _SimilarSection(CollapsibleMixin, QWidget):
         queue_btn.setStyleSheet(_icon_btn())
         _icon_utils.set_button_icon(queue_btn, q_role, color=q_color)
         queue_btn.setIconSize(QSize(13, 13))
-        queue_btn.setToolTip("Remove from Watch Later" if v.in_queue else "Add to Watch Later")
+        queue_btn.setToolTip("Remove from Watch Queue" if v.in_queue else "Add to Watch Queue")
 
         def _on_queue_click(_checked=False, _btn=queue_btn, _v=v):
             # _checked absorbs the bool QPushButton.clicked emits.
             _v.in_queue = not _v.in_queue
             _c = _theme.COLOR_ACCENT_BLUE if _v.in_queue else _theme.COLOR_FAINT
             _icon_utils.set_button_icon(_btn, "watched" if _v.in_queue else "queue", color=_c)
-            _btn.setToolTip("Remove from Watch Later" if _v.in_queue else "Add to Watch Later")
+            _btn.setToolTip("Remove from Watch Queue" if _v.in_queue else "Add to Watch Queue")
             self.queue_toggled.emit(_v.channel_id)
 
         queue_btn.clicked.connect(_on_queue_click)

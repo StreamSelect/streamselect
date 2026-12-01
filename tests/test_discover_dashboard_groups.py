@@ -107,7 +107,8 @@ def test_the_loader_sends_the_groups_in_page_order_with_region_chips(tmp_path):
     keys = [d.shelf_key for d in got]
     order = [g for g, _ in GROUPS]
     assert [order.index(group_of(k)) for k in keys] == sorted(order.index(group_of(k)) for k in keys), keys
-    assert keys[0] == "user_cat:Watch Later", "Your lists lead with Watch Later"
+    assert keys[:3] == ["recommended", "queue", "user_cat:Watch Later"], (
+        "your lists: Recommended, the Watch Queue, then category lists (no category goes first)")
     assert {"genre:Drama", "decade:1990", "collection:KOMEDIE"} <= set(keys)
     assert next(d for d in got if d.shelf_key == "collection:KOMEDIE").chips == ("PL",), (
         "the loader passes a category's region chips through to the view")
@@ -124,7 +125,7 @@ def test_a_returning_profile_gets_your_lists_open_once(tmp_path):
     cfg.discover_expanded_shelves = ["top_movies"]
     cfg.discover_hidden_shelves = ["queue"]
     seed_dashboard_defaults(cfg)
-    assert cfg.discover_expanded_shelves == ["top_movies", "recommended", "user_cat:Watch Later"], (
+    assert cfg.discover_expanded_shelves == ["top_movies", "recommended"], (
         "a hidden shelf stays hidden")
     cfg.discover_expanded_shelves = ["top_movies"]           # the user collapses them again
     seed_dashboard_defaults(cfg)
