@@ -387,8 +387,10 @@ class _ContentCard(QWidget):
         # Watch Later is its own button in the corner (owner): shown while the title is
         # queued, and on hover otherwise, so one click adds or removes it.
         self._queue_btn = _icon_utils.icon_button(
-            "watch_later", "Remove from Watch Later" if card.in_queue else "Add to Watch Later",
+            "watch_later", "Add to Watch Later",
             style="DISCOVER_SHELF_PAGE_BTN", px=max(10, round(12 * z)), parent=self._poster_frame)
+        if card.in_queue:
+            self._queue_btn.setToolTip("Remove from Watch Later")
         qs = max(20, round(22 * z))
         self._queue_btn.setFixedSize(qs, qs)
         self._queue_btn.move(cw - qs - round(4 * z), round(4 * z))

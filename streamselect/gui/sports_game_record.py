@@ -17,6 +17,7 @@ from typing import Optional
 from PyQt6.QtWidgets import QMenu
 
 from streamselect.core.epg_utils import to_local
+from streamselect.core.time_display import clock_text
 from streamselect.core.games.read import GameDTO, best_feed
 from streamselect.gui.game_card import preferred_feed_id
 
@@ -44,8 +45,8 @@ def add_record_action(menu: QMenu, view, game: GameDTO) -> None:
         return
     start, end = record_window(game, view.sports.get(game.sport))
     act = menu.addAction(f"Record this game  ({feed.title})")
-    act.setToolTip(f"Records {feed.title} from {to_local(start):%H:%M} until about "
-                   f"{to_local(end):%H:%M}, with a few minutes either side. StreamSelect has to "
+    act.setToolTip(f"Records {feed.title} from {clock_text(to_local(start))} until about "
+                   f"{clock_text(to_local(end))}, with a few minutes either side. StreamSelect has to "
                    "be running; it takes this source's connection, with a countdown if you're "
                    "watching something.")
     act.triggered.connect(lambda: view.recordGameRequested.emit(feed.channel_id, start, end, game.matchup))
