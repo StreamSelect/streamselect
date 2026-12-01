@@ -727,7 +727,8 @@ class SportsView(SportsRecordingsMixin, SportsBroadcastsMixin, SportsHeadersMixi
                         alerts=alerts_for(g, self._alerts), meta=meta,
                         league_logo=self._league_logo(g.league_logo))
         card.bell.toggled_rule.connect(self._set_alert)
-        if (tag := self._recording_tag(g)) is not None:
+        card.bell.extend_menu = lambda m, game=g: self._add_record_actions(m, game)
+        if (tag := self._recording_tag(g, card.bell)) is not None:
             card.tags.insertWidget(card.tags.indexOf(card.bell), tag)
         card.play.connect(self.playRequested)
         card.toggled.connect(self._toggle_open)
@@ -792,6 +793,7 @@ class SportsView(SportsRecordingsMixin, SportsBroadcastsMixin, SportsHeadersMixi
         # means nothing once it is over (owner, 2026-11-13).
         bell = AlertBell(g, alerts_for(g, self._alerts), over=playable)
         bell.toggled_rule.connect(self._set_alert)
+        bell.extend_menu = lambda m, game=g, done=playable: self._add_record_actions(m, game, finished=done)
         alerted = bell.covering and not playable
         if openable:
             row = QPushButton(g.matchup)
@@ -808,17 +810,11 @@ class SportsView(SportsRecordingsMixin, SportsBroadcastsMixin, SportsHeadersMixi
             row.setToolTip(f"{when} · Finished" + (" · right-click if it is still on" if back else ""))
         row.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
         row.finished = playable                # ("playable" marks a finished game here) for sports_tips
-        row.still_on = False
+        row.still_on = not openable and can_mark_not_finished(g, self._clock(), self.sports.get(g.sport))
         line = GameLine(when, first=first, times=times)
-        if not openable and can_mark_not_finished(g, self._clock(), self.sports.get(g.sport)):
-            line.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
-            line.customContextMenuRequested.connect(
-                lambda pos, game=g, w=line: self._finished_menu(game, w.mapToGlobal(pos)))
-            row.still_on = True
-        elif openable:                         # upcoming or on now: record it (sports_game_record)
-            line.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
-            line.customContextMenuRequested.connect(
-                lambda pos, game=g, w=line: self._game_menu(game, w.mapToGlobal(pos)))
+        line.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)    # the bell's menu, mirrored
+        line.customContextMenuRequested.connect(lambda pos, game=g, w=line, b=bell, s=row.still_on: (
+            self._game_menu(game, w.mapToGlobal(pos), b, still_on=s)))
         h = line.row_layout
         h.addWidget(row, 1)
         if label:
@@ -829,7 +825,7 @@ class SportsView(SportsRecordingsMixin, SportsBroadcastsMixin, SportsHeadersMixi
             on = QLabel("ALERT ON")            # words with the colour (B2, SV-Q51)
             _theme.style(on, "GAME_LIVE_TAG")
             h.addWidget(on)
-        if (tag := self._recording_tag(g)) is not None:
+        if (tag := self._recording_tag(g, bell)) is not None:
             h.addWidget(tag)
         h.addWidget(bell)
         row.bell = bell
@@ -969,16 +965,13 @@ class SportsView(SportsRecordingsMixin, SportsBroadcastsMixin, SportsHeadersMixi
             self._save()
         QTimer.singleShot(0, self._render)
 
-    def _finished_menu(self, game: GameDTO, at) -> None:
-        """Right-click on a finished game: bring it back if it went into extra time."""
-        menu = QMenu(self)
+    def _add_not_finished(self, menu: QMenu, game: GameDTO) -> None:
+        """A finished game's first menu item: bring it back if it went into extra time."""
         act = menu.addAction("Not finished — still on")
         adds = self.sports[game.sport].still_on_adds if game.sport in self.sports else None
         act.setToolTip("Put this game back in On now"
                        + (f" for another {int(adds.total_seconds() // 60)} minutes" if adds else ""))
-        menu.setToolTipsVisible(True)
         act.triggered.connect(lambda: self._mark_not_finished(game))
-        menu.exec(at)
 
     def _mark_not_finished(self, game: GameDTO) -> None:
         now = self._clock()

@@ -20,7 +20,7 @@ already draws.
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Optional
+from typing import Callable, Optional
 
 from PyQt6.QtCore import QPoint, Qt, pyqtSignal
 from PyQt6.QtGui import QPainter, QPixmap
@@ -428,13 +428,17 @@ class AlertBell(QPushButton):
             self.setToolTip("Alerting for these teams' events — click to change" if on
                             else "Alert me for these teams' next events")
         else:
-            self.setToolTip("Alert set — click to stop alerting for this event; right-click for more"
-                            if on else "Alert me before this event starts (right-click for more)")
+            self.setToolTip("Alert set — click to stop alerting for this event; right-click for more "
+                            "alerts and recording" if on
+                            else "Alert me before this event starts (right-click for more alerts and recording)")
         self._kinds = [] if over else [(THIS_EVENT, "", "Alert me for this event")]
         self._kinds += [(EITHER_SIDE, game.team_a, f"Alert me for every {game.team_a} event"),
                        (EITHER_SIDE, game.team_b, f"Alert me for every {game.team_b} event"),
                        (THESE_TWO, "", f"Alert me whenever {game.team_a} meet {game.team_b}")]
         self._rule_for = rule_for
+        #: The view's part of this game's menu (Sports: recording), after the alerts. The
+        #: bell's menu, the card's / row's right-click and the record tag all show it.
+        self.extend_menu: Optional[Callable[[QMenu], None]] = None
         self.clicked.connect(self._toggle_this)
 
     def _has(self, kind: str, side: str) -> bool:
@@ -451,12 +455,20 @@ class AlertBell(QPushButton):
 
     def build_menu(self) -> QMenu:
         menu = QMenu(self)
+        self.fill_menu(menu)
+        return menu
+
+    def fill_menu(self, menu: QMenu) -> None:
+        """The game's alert items, then the view's (recording): the one game menu."""
+        menu.setToolTipsVisible(True)
         for kind, side, label in self._kinds:
             act = menu.addAction(label)
             act.setCheckable(True)
             act.setChecked(self._has(kind, side))
             act.triggered.connect(lambda on, k=kind, s=side: self.toggled_rule.emit(self.game, k, s, on))
-        return menu
+        if self.extend_menu is not None:
+            menu.addSeparator()
+            self.extend_menu(menu)
 
     def contextMenuEvent(self, event) -> None:  # noqa: N802 (Qt API)
         self.build_menu().exec(event.globalPos())
@@ -774,17 +786,19 @@ class GameCard(QFrame):
         super().mouseDoubleClickEvent(event)
 
     def build_context_menu(self) -> Optional[QMenu]:
-        """Mark as finished, then the two reports on the card's own channel (owner,
-        2026-11-13): a one-channel card has no channel list to report from."""
-        if self.state not in (ON_NOW, ENDING):
-            return None
+        """On now: mark as finished and the two reports on the card's own channel (owner,
+        2026-11-13). Then, on every card, the bell's menu: alerts and recording, the same
+        items the bell and the record tag show (owner, 2026-12-01: mirrored)."""
         menu = QMenu(self)
-        menu.addAction("Mark as finished").triggered.connect(lambda: self.finished.emit(self.game))
-        feed = self.top_feed
-        if feed is not None and feed.channel_id:
+        if self.state in (ON_NOW, ENDING):
+            menu.addAction("Mark as finished").triggered.connect(lambda: self.finished.emit(self.game))
+            feed = self.top_feed
+            if feed is not None and feed.channel_id:
+                menu.addSeparator()
+                add_report_actions(menu, feed, lambda kind, on: (
+                    self.reportRequested if on else self.unreportRequested).emit(self.game, feed, kind))
             menu.addSeparator()
-            add_report_actions(menu, feed, lambda kind, on: (
-                self.reportRequested if on else self.unreportRequested).emit(self.game, feed, kind))
+        self.bell.fill_menu(menu)
         return menu
 
     def contextMenuEvent(self, event) -> None:  # noqa: N802 (Qt API)

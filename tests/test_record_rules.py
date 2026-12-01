@@ -119,3 +119,71 @@ def test_the_game_menu_offers_rules_and_dont_record(qapp, owned_widgets):
     v.recordingCancelRequested.connect(got.append)
     acts["Don't record this game"].trigger()
     assert got == ["r1"]
+
+
+def _texts(menu):
+    return [a.text() for a in menu.actions() if a.text()]
+
+
+def test_one_game_menu_bell_card_and_row_are_mirrored(qapp, owned_widgets, monkeypatch):
+    """The bell's menu, the card's right-click and a row's right-click show the same alert
+    and record items (owner, 2026-12-01)."""
+    from PyQt6.QtWidgets import QMenu
+    from streamselect.core.games.read import ON_NOW, UPCOMING
+    from streamselect.gui.game_card import GameCard
+
+    g = _game()
+    up = owned_widgets.own(GameCard(g, UPCOMING, NOW, timedelta(minutes=165)))
+    up.bell.extend_menu = lambda m: m.addAction("Record every NHL game")
+    bell = _texts(up.bell.build_menu())
+    assert "Alert me for this event" in bell and bell[-1] == "Record every NHL game"
+    assert _texts(up.build_context_menu()) == bell, "an upcoming card's right-click is the bell's menu"
+    live = owned_widgets.own(GameCard(g, ON_NOW, g.start_utc + timedelta(minutes=30), timedelta(minutes=165)))
+    live.bell.extend_menu = lambda m: m.addAction("Record every NHL game")
+    texts = _texts(live.build_context_menu())
+    assert texts[0] == "Mark as finished" and texts[-len(_texts(live.bell.build_menu())):] == _texts(
+        live.bell.build_menu()), "on now: its own items, then the same bell menu"
+
+    from streamselect.gui.sports_view_recordings import SportsRecordingsMixin
+    shown = []
+
+    class _Host(SportsRecordingsMixin, QMenu):
+        def _add_not_finished(self, menu, game):
+            menu.addAction("Not finished — still on")
+
+    host = owned_widgets.own(_Host())
+    monkeypatch.setattr(QMenu, "exec", lambda self, *a: shown.append(_texts(self)))
+    host._game_menu(g, None, up.bell, still_on=True)
+    assert shown == [["Not finished — still on", *bell]]
+
+
+def test_the_record_tag_opens_the_game_menu(qapp, owned_widgets):
+    from PyQt6.QtCore import QPoint, QPointF, Qt
+    from PyQt6.QtGui import QMouseEvent
+    from streamselect.gui.sports_view_recordings import _MenuTag
+
+    opened = []
+    bell = SimpleNamespace(build_menu=lambda: SimpleNamespace(exec=lambda at: opened.append(at)))
+    tag = owned_widgets.own(_MenuTag("RECORD ON", bell))
+    ev = QMouseEvent(QMouseEvent.Type.MouseButtonPress, QPointF(2, 2), QPointF(2, 2),
+                     Qt.MouseButton.LeftButton, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier)
+    tag.mousePressEvent(ev)
+    assert len(opened) == 1 and isinstance(opened[0], QPoint)
+    assert tag.cursor().shape() == Qt.CursorShape.PointingHandCursor
+
+
+def test_a_finished_game_offers_only_the_rules(qapp, owned_widgets):
+    from PyQt6.QtWidgets import QMenu, QWidget
+    from streamselect.gui.sports_view_recordings import SportsRecordingsMixin
+
+    class _View(SportsRecordingsMixin, QWidget):
+        sports = HOCKEY
+
+        def _prefs(self, _k):
+            return {}
+
+    v = owned_widgets.own(_View())
+    menu = owned_widgets.own(QMenu())
+    v._add_record_actions(menu, _game(), finished=True)
+    texts = _texts(menu)
+    assert texts and all(t.startswith(("Record every", "Record whenever")) for t in texts)

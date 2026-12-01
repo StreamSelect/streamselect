@@ -13,10 +13,12 @@ from __future__ import annotations
 
 from datetime import timedelta
 
+from PyQt6.QtCore import QPoint
 from PyQt6.QtWidgets import QLabel, QMenu, QPushButton
 
 from streamselect.gui import icon_utils as _icon_utils
 from streamselect.gui import theme as _theme
+from streamselect.gui.cursor_affordance import set_clickable
 from streamselect.gui.recording_indicators import game_recording
 
 
@@ -41,8 +43,9 @@ class SportsRecordingsMixin:
         return game_recording((f.channel_id for f in game.feeds), game.start_utc,
                               game.start_utc + length, list(self._recordings))
 
-    def _recording_tag(self, game):
-        """The tag for *game*'s recording, or None."""
+    def _recording_tag(self, game, bell=None):
+        """The tag for *game*'s recording, or None. RECORD ON / ● REC open the game's menu
+        (*bell*'s: alerts and recording); SAVED plays the recording."""
         rec = self._recording_of(game)
         if rec is None:
             return None
@@ -54,27 +57,32 @@ class SportsRecordingsMixin:
             btn.clicked.connect(lambda _=False, rid=rec.recording_id: self.recordingPlayRequested.emit(rid))
             return btn
         recording = rec.state == "recording"
-        tag = QLabel("● REC" if recording else "RECORD ON")
+        tag = _MenuTag("● REC" if recording else "RECORD ON", bell)
         _theme.style(tag, "GAME_REC_TAG" if recording else "GAME_LIVE_TAG")
-        tag.setToolTip("Recording now" if recording else "This game will be recorded")
+        tag.setToolTip(("Recording now" if recording else "This game will be recorded")
+                       + (": click to change or cancel" if bell is not None else ""))
         return tag
 
-    def _game_menu(self, game, at) -> None:
-        """Right-click on an upcoming or live game: record this game, or every game a rule
-        covers (a team, these two meeting, the whole league), or not this one."""
+    def _game_menu(self, game, at, bell, *, still_on: bool = False) -> None:
+        """Right-click on a game's row: the bell's menu (alerts, then recording), after
+        "Not finished" on a finished game that may still be on."""
         menu = QMenu(self)
-        menu.setToolTipsVisible(True)
-        self._add_record_actions(menu, game)
-        if not menu.isEmpty():
-            menu.exec(at)
+        if still_on:
+            self._add_not_finished(menu, game)
+            menu.addSeparator()
+        bell.fill_menu(menu)
+        menu.exec(at)
 
-    def _add_record_actions(self, menu: QMenu, game) -> None:
+    def _add_record_actions(self, menu: QMenu, game, *, finished: bool = False) -> None:
+        """The recording half of a game's menu. A finished game offers only the rules."""
         from streamselect.core.games.alerts import EITHER_SIDE, THESE_TWO, WHOLE_LEAGUE, rule_for
         from streamselect.core.watchlist_matching import RECORD
         from streamselect.gui.sports_game_record import add_record_action
 
         rec = self._recording_of(game)
-        if rec is not None and rec.state in ("scheduled", "recording"):
+        if finished:
+            pass
+        elif rec is not None and rec.state in ("scheduled", "recording"):
             act = menu.addAction("Don't record this game")
             act.setToolTip("Cancels this recording. A record rule won't schedule it again.")
             act.triggered.connect(lambda _=False, rid=rec.recording_id: self.recordingCancelRequested.emit(rid))
@@ -95,3 +103,19 @@ class SportsRecordingsMixin:
             act.setToolTip("Schedules each matching game when it is found, up to two days "
                            "ahead. Cancel one to skip just that game.")
             act.triggered.connect(lambda on, k=kind, s=side: self._set_alert(game, k, s, on, RECORD))
+
+
+class _MenuTag(QLabel):
+    """RECORD ON / ● REC: a click opens the game's menu under the tag."""
+
+    def __init__(self, text: str, bell=None):
+        super().__init__(text)
+        self._bell = bell
+        if bell is not None:
+            set_clickable(self)
+
+    def mousePressEvent(self, event) -> None:  # noqa: N802 (Qt API)
+        if self._bell is None:
+            super().mousePressEvent(event)
+            return
+        self._bell.build_menu().exec(self.mapToGlobal(QPoint(0, self.height())))

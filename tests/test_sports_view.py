@@ -382,7 +382,8 @@ def test_finished_games_from_different_days_get_a_sub_section_per_day(games_db, 
 def test_no_finished_game_opens_a_channel_list(games_db, qapp, owned_widgets):
     """Owner, 2026-11-13 (earlier days) and 2026-11-17 (today's too): a finished
     game's channels have moved on to whatever is on now, so its row is plain text.
-    Today's can be brought back on right-click; an earlier day's cannot."""
+    Today's can be brought back on right-click; an earlier day's cannot (its right-click
+    is only the bell's menu: team alerts and record rules)."""
     _copy_game_a_day_earlier(games_db, "Buffalo Sabres")
     later = START + timedelta(hours=4)          # every game over; still START's local day
     view = _view(games_db, qapp, owned_widgets, later)
@@ -393,9 +394,8 @@ def test_no_finished_game_opens_a_channel_list(games_db, qapp, owned_widgets):
     lines = {r.text(): r.parentWidget() for r in rows}
     past = next(w for t, w in lines.items() if "Ottawa Senators" in t)
     today = next(w for t, w in lines.items() if "Ottawa Senators" not in t)
-    assert today.contextMenuPolicy() == Qt.ContextMenuPolicy.CustomContextMenu
-    assert past.contextMenuPolicy() != Qt.ContextMenuPolicy.CustomContextMenu, \
-        "an earlier day's game cannot still be on"
+    assert [r.still_on for r in rows if r.parentWidget() is today] == [True]
+    assert [r.still_on for r in rows if r.parentWidget() is past] == [False], "an earlier day's game cannot still be on"
 
 
 def test_not_finished_puts_a_game_back_on_now_for_a_while(games_db, qapp, owned_widgets):
@@ -646,7 +646,8 @@ def test_a_live_card_reports_its_own_channel_so_a_one_channel_game_can_be_report
     card = _card(view, "Sabres")
     reported = card.top_feed
     texts = [a.text() for a in card.build_context_menu().actions() if not a.isSeparator()]
-    assert texts == ["Mark as finished", "Nothing showing", "Not this game"], texts
+    assert texts[:3] == ["Mark as finished", "Nothing showing", "Not this game"], texts
+    assert "Record every NHL game" in texts, "then the bell's menu: alerts and recording"
     next(a for a in card.build_context_menu().actions() if a.text() == "Nothing showing").trigger()
     _settle(qapp)
     _card(view, "Sabres").more_chip.click()
@@ -660,14 +661,18 @@ def test_a_live_card_reports_its_own_channel_so_a_one_channel_game_can_be_report
 
 
 def test_only_a_card_that_is_on_has_a_menu(qapp, owned_widgets):
-    """Nothing to report, or to mark finished, before a game starts."""
+    """Nothing to report, or to mark finished, before a game starts; every card's menu
+    then carries the bell's own items (owner, 2026-12-01: mirrored)."""
     from streamselect.gui.game_card import GameCard
     g = GameDTO(1, "hockey", "NHL", "A", "B", START, 1, False, 1, (_feed("a", "ONE"),))
     early = owned_widgets.own(GameCard(g, UPCOMING, START - timedelta(hours=1), HOCKEY.usual_length))
-    assert early.build_context_menu() is None
+    def texts(menu):
+        return [a.text() for a in menu.actions() if not a.isSeparator()]
+    assert texts(early.build_context_menu()) == texts(early.bell.build_menu()), "the bell's menu, no more"
     on = owned_widgets.own(GameCard(g, ON_NOW, START + timedelta(minutes=30), HOCKEY.usual_length))
-    assert [a.text() for a in on.build_context_menu().actions() if not a.isSeparator()] == [
-        "Mark as finished", "Nothing showing", "Not this game"], "a one-channel card can report its channel"
+    assert texts(on.build_context_menu()) == [
+        "Mark as finished", "Nothing showing", "Not this game", *texts(on.bell.build_menu())], (
+        "a one-channel card can report its channel; then the bell's menu")
 
 
 def test_a_header_tooltip_names_the_list_it_collapses(games_db, qapp, owned_widgets):
@@ -723,7 +728,8 @@ def test_a_card_whose_channel_is_reported_dims_and_flags_it_and_its_menu_is_tick
     assert flagged.report_icon is not None and flagged.report_icon.isVisibleTo(host_bad)
     assert "nothing showing" in flagged.report_icon.toolTip()
     assert _contrast(host_bad, flagged) < _contrast(host_ok, ok) * 0.7, "the reported card is drawn dimmer"
-    ticks = {a.text(): a.isChecked() for a in flagged.build_context_menu().actions() if a.isCheckable()}
+    ticks = {a.text(): a.isChecked() for a in flagged.build_context_menu().actions()
+             if a.isCheckable() and not a.text().startswith("Alert")}
     assert ticks == {"Nothing showing": True, "Not this game": False}, ticks
     assert not any(a.isChecked() for a in ok.build_context_menu().actions())
 
