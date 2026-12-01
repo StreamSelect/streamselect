@@ -826,6 +826,8 @@ class DiscoverView(DiscoverGroupsMixin, DiscoverTilesMixin, QWidget):
             self._flush_pending_collapsed()
         self._update_group_heads()
         self._previews_soon()
+        from streamselect.gui.discover_tour import offer_discover_tour
+        offer_discover_tour(self)          # the 1.5 layout explained, once per profile
         self._return_to_scroll_position()
         if self._refresh_pending:
             QTimer.singleShot(0, self.refresh)

@@ -434,3 +434,42 @@ def _on_tour_finished(host, tour: TourOverlay) -> None:
         message=("Hover over any button to see what it does. "
                  f"Take the tour again any time from {TOUR_MENU_PATH}."),
         type="info", auto_dismiss_seconds=12)
+
+
+def offer_view_tour(host, view, key: str, stops_of) -> bool:
+    """A view's own first-time tour (Sports, Discover): once per profile (*key* in
+    ``tips_seen``; Tools ▸ Show tips again resets it), started when the view has
+    settled, with ``stops_of(view)``'s stops for what is on screen then.
+
+    Returns:
+        True when the tour was scheduled.
+    """
+    from PyQt6.QtCore import QTimer
+
+    from streamselect.gui.just_in_time_tips import SETTLE_MS, seen
+
+    if seen(host, key):
+        return False
+    QTimer.singleShot(SETTLE_MS, lambda: _start_view_tour(host, view, key, stops_of))
+    return True
+
+
+def _start_view_tour(host, view, key: str, stops_of) -> None:
+    from streamselect.gui.just_in_time_tips import mark_seen, seen
+
+    if seen(host, key) or host.__dict__.get("_tour") is not None:
+        return
+    try:
+        if not (host.isVisible() and view.isVisible()):
+            return
+    except RuntimeError:           # the view went while we waited
+        return
+    stops = stops_of(view)
+    if not stops:
+        return
+    mark_seen(host, key)
+    overlay = TourOverlay(host, stops)
+    overlay._end_btn.setToolTip("Stop here. Tools ▸ Show tips again shows it again.")
+    host._tour = overlay
+    overlay.finished.connect(lambda: host.__dict__.pop("_tour", None))
+    overlay.start()

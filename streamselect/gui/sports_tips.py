@@ -19,10 +19,10 @@ from __future__ import annotations
 
 from typing import Optional
 
-from PyQt6.QtCore import QRect, QTimer
+from PyQt6.QtCore import QRect
 from PyQt6.QtWidgets import QWidget
 
-from streamselect.gui.just_in_time_tips import SETTLE_MS, mark_seen, seen, show_tip_once
+from streamselect.gui.just_in_time_tips import seen, show_tip_once
 
 #: ``tips_seen`` key of the Sports tour.
 SPORTS_TOUR_KEY = "sports_tour"
@@ -86,31 +86,10 @@ def _stops(view) -> list:
 
 def offer_sports_tour(host, view) -> bool:
     """The first time Sports shows games, start its tour. Returns True when scheduled."""
-    if seen(host, SPORTS_TOUR_KEY) or not (view.cards or view.rows):
+    from streamselect.gui.guided_tour import offer_view_tour
+    if not (view.cards or view.rows):
         return False
-    QTimer.singleShot(SETTLE_MS, lambda: _start_tour(host, view))
-    return True
-
-
-def _start_tour(host, view) -> None:
-    from streamselect.gui.guided_tour import TourOverlay
-
-    if seen(host, SPORTS_TOUR_KEY) or host.__dict__.get("_tour") is not None:
-        return
-    try:
-        if not (host.isVisible() and view.isVisible()):
-            return
-    except RuntimeError:           # the view went while we waited
-        return
-    stops = _stops(view)
-    if not stops:
-        return
-    mark_seen(host, SPORTS_TOUR_KEY)
-    overlay = TourOverlay(host, stops)
-    overlay._end_btn.setToolTip("Stop here. Tools ▸ Show tips again shows it again.")
-    host._tour = overlay
-    overlay.finished.connect(lambda: host.__dict__.pop("_tour", None))
-    overlay.start()
+    return offer_view_tour(host, view, SPORTS_TOUR_KEY, _stops)
 
 
 def _first(rows: list, pred) -> Optional[QWidget]:
