@@ -59,8 +59,8 @@ def _stops(view) -> list:
 
 def offer_discover_tour(view) -> bool:
     """The first time Discover has loaded, start its tour. Returns True when scheduled."""
-    from streamselect.gui.guided_tour import offer_view_tour
+    from streamselect.gui.tour_registry import offer
     host = view.window()
     if host is view or getattr(host, "config", None) is None:
         return False
-    return offer_view_tour(host, view, DISCOVER_TOUR_KEY, _stops)
+    return offer(host, "discover", view)

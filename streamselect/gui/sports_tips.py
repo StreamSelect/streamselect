@@ -85,11 +85,9 @@ def _stops(view) -> list:
 
 
 def offer_sports_tour(host, view) -> bool:
-    """The first time Sports shows games, start its tour. Returns True when scheduled."""
-    from streamselect.gui.guided_tour import offer_view_tour
-    if not (view.cards or view.rows):
-        return False
-    return offer_view_tour(host, view, SPORTS_TOUR_KEY, _stops)
+    """The first time Sports shows games, start its tour (``tour_registry``)."""
+    from streamselect.gui.tour_registry import offer
+    return offer(host, "sports", view)
 
 
 def _first(rows: list, pred) -> Optional[QWidget]:

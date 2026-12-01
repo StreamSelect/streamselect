@@ -30,6 +30,7 @@ def page(qapp, owned_widgets, tmp_path):
     view._on_shelf_ready(_ShelfData("Comedy", "genre:Comedy", [], header_only=True))
     view._flush_pending_collapsed()
     view._loading_lbl.hide()
+    view._loaded = True                         # ready: a loaded Discover is toured
     host.show()
     for _ in range(6):
         QApplication.processEvents()
@@ -60,3 +61,25 @@ def test_it_is_offered_once_per_profile(page):
     assert offer_discover_tour(view) is True
     mark_seen(host, DISCOVER_TOUR_KEY)
     assert offer_discover_tour(view) is False
+
+
+def test_every_tour_is_one_row_and_replays_from_the_menu(page, monkeypatch):
+    from streamselect.gui import tour_registry
+    host, view = page
+    assert [t.id for t in tour_registry.tours()] == ["main", "discover", "sports"]
+    started = []
+    monkeypatch.setattr("streamselect.gui.guided_tour.start_tour", lambda h: started.append("main"))
+    tour_registry.replay(host, "main")
+    assert started == ["main"]
+    host.config.tips_seen = ["discover_tour_1_5"]
+    host.discover_view = view
+    host.switch_to_discover_view = lambda: started.append("opened")
+    tour_registry.replay(host, "discover")
+    assert started[-1] == "opened" and "discover_tour_1_5" not in host.config.tips_seen, "shown again"
+
+
+def test_a_view_not_ready_yet_is_not_toured(page):
+    from streamselect.gui import tour_registry
+    host, view = page
+    view._loaded = False
+    assert tour_registry.offer(host, "discover", view) is False

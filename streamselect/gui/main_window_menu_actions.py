@@ -130,9 +130,14 @@ class _MenuActionsMixin:
         tools_menu.addSeparator()
         # The guided tour: menu-only until a user approves offering it
         # during a first scan (ROADMAP onboarding 6; guided_tour.py).
-        add("info", "Take the &tour",
-            "A one-minute walk through the main controls. You can take it again any time from here.",
-            self.start_tour)
+        tours_menu = tools_menu.addMenu("Take the &tour")      # every tour (tour_registry)
+        tours_menu.setToolTipsVisible(True)
+        from streamselect.gui.tour_registry import replay, tours
+        for tour in tours():
+            act = tours_menu.addAction(tour.label)
+            act.setToolTip("A one-minute walk through the main controls" if tour.id == "main"
+                           else f"Open {tour.label} and walk through it")
+            act.triggered.connect(lambda _=False, tid=tour.id: replay(self, tid))
         add("tips", "Show tips again",
             "Show each one-time tip again the next time its moment comes, such as opening a view "
             "for the first time.", self.reset_tips)
