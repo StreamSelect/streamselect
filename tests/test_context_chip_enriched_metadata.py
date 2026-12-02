@@ -32,7 +32,7 @@ from pathlib import Path
 
 import pytest
 
-from tests.conftest import tag_genres_like_ingestion
+from tests.conftest import tag_genres_like_ingestion, with_genres
 
 
 def _make_channel(session, *, name: str, provider_id: str = "p1",
@@ -173,7 +173,7 @@ def test_genre_chip_finds_a_genre_only_the_title_details_gave(db):
     from streamselect.core.repositories import RepositoryFactory
 
     with db.session_scope() as session:
-        session.add(MetadataDB(id="m1", title="Old Row Movie", genres=["Action", "Drama"]))
+        session.add(with_genres(MetadataDB(id="m1", title="Old Row Movie"), ["Action", "Drama"]))
         movie_id = _make_channel(session, name="EN - Old Row Movie (1990)", media_type="movie",
                                  metadata_id="m1", raw_data={})
         tag_genres_like_ingestion(session)

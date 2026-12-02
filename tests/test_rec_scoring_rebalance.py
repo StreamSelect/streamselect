@@ -23,7 +23,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from streamselect.core.database import ChannelDB, MetadataDB, UserRatingDB
-from tests.conftest import tag_genres_like_ingestion
+from tests.conftest import tag_genres_like_ingestion, with_genres
 
 
 # --------------------------------------------------------------------------- #
@@ -55,15 +55,15 @@ def _channel(session, name, *, media_type="movie", metadata_id=None,
 
 def _metadata(session, title, *, genres=None, cast=None, director=None,
               plot=None, year=None) -> MetadataDB:
-    meta = MetadataDB(
+    meta = with_genres(MetadataDB(
         id=str(uuid.uuid4()),
         title=title,
-        genres=genres or [],
+        
         cast=cast or [],
         director=director,
         plot=plot,
         year=year,
-    )
+    ), genres or [])
     session.add(meta)
     session.flush()
     return meta

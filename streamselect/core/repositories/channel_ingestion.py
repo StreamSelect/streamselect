@@ -62,6 +62,7 @@ from streamselect.core.region_codes import (
 from streamselect.core.content_identity import added_from_raw, content_key_for, release_year_from_raw, valid_tmdb_id
 from streamselect.core.fixture_titles import fixture_ingest_title
 from streamselect.core.repositories.channel_lens import metadata_years_for_chunk
+from streamselect.core.genres import has_any_genre
 from streamselect.core.repositories.sweep_guard import single_flight
 from streamselect.core.database import ChannelDB, MetadataDB
 from streamselect.core.filter_utils import extract_prefix
@@ -1259,16 +1260,16 @@ class ChannelIngestionMixin:
         limit: int,
         excluded_provider_ids: Optional[Set[str]] = None,
     ) -> List[Dict[str, str]]:
-        """Return MOVIE rows whose linked metadata row has **empty genres**.
+        """Return MOVIE rows that have a metadata row but **no genre**.
 
         The list ``raw_data`` for movies is sparse (no genre), so a movie that has
-        already been given a MetadataDB row (viewed at least once) still shows empty
-        ``genres`` — which makes it invisible to the genre-driven recommendation
+        already been given a MetadataDB row (viewed at least once) can still carry
+        no genre tag — which makes it invisible to the genre-driven recommendation
         scorer.  This selects those movies so the enrichment sweep can fetch their
         ``get_vod_info`` detail blob and harvest the real genres.
 
         Candidate predicate: ``media_type == 'movie'``, has a linked ``MetadataDB``
-        row whose ``genres`` is NULL or ``[]``, is visible, on a non-excluded
+        row, carries no genre tag (``core.genres``), is visible, on a non-excluded
         provider, and has **not** been attempted (``genre_enrich_state IS NULL``) —
         the persistent marker that makes the pass resumable and hits each row once.
 
@@ -1281,8 +1282,6 @@ class ChannelIngestionMixin:
             List of ``{"id", "provider_id", "source_id", "media_type"}`` dicts (plain
             dicts — no ORM objects escape the session).
         """
-        # ``MetadataDB.genres == []`` binds through JSONEncoded to the stored TEXT
-        # '[]' (the empty-list form), matching how empty genres are persisted.
         q = (
             self.session.query(
                 ChannelDB.id,
@@ -1294,7 +1293,7 @@ class ChannelIngestionMixin:
             .filter(ChannelDB.media_type == "movie")
             .filter(ChannelDB.is_hidden.is_(False))
             .filter(ChannelDB.genre_enrich_state.is_(None))
-            .filter(or_(MetadataDB.genres.is_(None), MetadataDB.genres == []))
+            .filter(~has_any_genre())
         )
         if excluded_provider_ids:
             q = q.filter(ChannelDB.provider_id.notin_(excluded_provider_ids))

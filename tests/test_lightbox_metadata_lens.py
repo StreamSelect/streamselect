@@ -43,6 +43,7 @@ from PyQt6.QtCore import Qt
 
 from streamselect.core.repositories import RepositoryFactory
 from streamselect.gui import theme as _theme
+from tests.conftest import with_genres
 
 
 @pytest.fixture(scope="module")
@@ -99,9 +100,9 @@ def _make_channel(session, *, cid, name, provider_id="p1", media_type="movie",
 
 def _make_metadata(session, *, mid, title, cast=None, director=None, genres=None):
     from streamselect.core.database import MetadataDB
-    meta = MetadataDB(
-        id=mid, title=title, cast=cast or [], director=director, genres=genres or [],
-    )
+    meta = with_genres(MetadataDB(
+        id=mid, title=title, cast=cast or [], director=director, 
+    ), genres or [])
     session.add(meta)
     session.flush()
     return meta

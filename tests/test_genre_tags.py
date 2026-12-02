@@ -25,16 +25,25 @@ def _genres(db, cid):
 
 
 def _film(db, genres, tagged=()):
+    """A title whose details were saved before genre moved to the tags: an
+    upgraded library still has the ``metadata.genres`` column, holding them."""
+    with db.engine.begin() as conn:
+        cols = {r[1] for r in conn.execute(text("PRAGMA table_info(metadata)"))}
+        if "genres" not in cols:
+            conn.execute(text("ALTER TABLE metadata ADD COLUMN genres TEXT"))
     with db.session_scope() as s:
         mid = str(uuid.uuid4())
-        s.add(MetadataDB(id=mid, title="Star Trek: First Contact", genres=genres, source="provider"))
+        s.add(MetadataDB(id=mid, title="Star Trek: First Contact", source="provider"))
         ch = ChannelDB(id=str(uuid.uuid4()), source_id="1", provider_id="p", media_type="movie",
                        name="EN - Star Trek: First Contact (1996)", metadata_id=mid)
         s.add(ch)
         s.flush()
         if tagged:
             RepositoryFactory(s).tags.set_content_tags(ch.id, [("genre", g, "provider_category") for g in tagged])
-        return ch.id
+        cid = ch.id
+    with db.engine.begin() as conn:
+        conn.execute(text("UPDATE metadata SET genres = :g WHERE id = :m"), {"g": json.dumps(genres), "m": mid})
+    return cid
 
 
 def test_metadata_genres_become_tags_in_listed_order_and_normalized():
@@ -53,7 +62,17 @@ def test_the_backfill_adds_the_missing_genres_and_keeps_the_existing_ones(db):
     assert set(got) == {"Science Fiction", "Action", "Adventure"}
     assert "provider_category" in got["Science Fiction"] and "metadata" in got["Science Fiction"], \
         "two sources agreeing are both recorded on the one tag"
-    assert not task.needs_run(SimpleNamespace(genre_tags_backfill_version=1))
+    assert not task.needs_run(SimpleNamespace(genre_tags_backfill_version=2))
+    with db.engine.connect() as conn:
+        assert conn.execute(text("SELECT COUNT(*) FROM metadata WHERE genres IS NOT NULL")).scalar() == 0, \
+            "the old column is emptied once its genres are tags"
+    assert not task.needs_run(SimpleNamespace(genre_tags_backfill_version=1)), \
+        "a library that ran version 1 has nothing left once the column is empty"
+
+
+def test_a_fresh_database_has_nothing_to_convert(db):
+    from types import SimpleNamespace
+    assert not GenreTagsBackfillTask(db).needs_run(SimpleNamespace(genre_tags_backfill_version=0))
 
 
 def test_a_retag_keeps_metadata_genres(db):

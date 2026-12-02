@@ -195,7 +195,6 @@ class OfflineMetadataBackfillTask:
 
                     _fill("title", result.title)
                     _fill("plot", result.plot)
-                    _fill("genres", result.genres)
                     # Credits are tags (core.credits), never metadata text, and
                     # genres live in the tags too (core.genres).
                     from streamselect.core.repositories.tag import TagRepository

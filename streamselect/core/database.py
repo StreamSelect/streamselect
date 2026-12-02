@@ -164,7 +164,7 @@ class ChannelDB(Base):
     # in the per-title get_vod_info response. A one-time background pass fetches that endpoint for
     # movies whose linked MetadataDB row has empty genres and fills them. This marks the attempt so
     # a residual (detail blob also carried no genre) is never re-fetched:
-    #   NULL       — not yet attempted (a genre-backfill candidate when metadata.genres is empty)
+    #   NULL       — not yet attempted (a genre-backfill candidate when the movie has no genre tag)
     #   'fetched'  — detail endpoint carried a genre; harvested into the metadata row
     #   'none'     — detail endpoint attempted but carried no genre (leave it be)
     # Movie-scoped (series list rows already carry genre). NOT in _CATALOG_UPDATE_COLS.
@@ -296,7 +296,8 @@ class MetadataDB(Base):
     year = Column(Integer, index=True)
     runtime = Column(Integer)
     
-    genres = Column(JSONEncoded)
+    # No genres column: a title's genres are tags (core/genres.py). The physical
+    # column stays, emptied, because an older build still reads it.
     media_type = Column(String, default="unknown", index=True)
 
     # People (cast is the new name, actors kept for backwards compatibility)
@@ -972,7 +973,6 @@ class Database:
         ("metadata",  "cast"),
         ("metadata",  "crew"),
         ("metadata",  "actors"),
-        ("metadata",  "genres"),
         ("providers", "urls"),
         ("channels",  "event_metadata"),
     ]

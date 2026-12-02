@@ -27,7 +27,7 @@ from streamselect.core.database import (
     ChannelDB, MetadataDB, TagDB, UserRatingDB,
 )
 from streamselect.core.preference_engine import compute_weights, score_candidates
-from tests.conftest import tag_genres_like_ingestion
+from tests.conftest import tag_genres_like_ingestion, with_genres
 
 
 def _seed(session, **channel_kwargs) -> str:
@@ -37,7 +37,7 @@ def _seed(session, **channel_kwargs) -> str:
     is empty and ``score_candidates`` returns nothing, so every assertion
     below would pass for the wrong reason.
     """
-    meta = MetadataDB(id=str(uuid.uuid4()), title="Great Drama", genres=["Drama"])
+    meta = with_genres(MetadataDB(id=str(uuid.uuid4()), title="Great Drama"), ["Drama"])
     session.add(meta)
     session.flush()
 

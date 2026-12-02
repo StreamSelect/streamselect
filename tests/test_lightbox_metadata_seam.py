@@ -136,6 +136,11 @@ def test_main_card_populated_from_fetched_metadata(tmp_path):
     with db.session_scope() as s:
         _make_provider(s)
         _make_channel(s, cid="main", name="Rich Movie", content_key="k-rich|movie")
+        # Genres are tags (core.genres): the real metadata save writes them,
+        # which this stub manager skips, so the test writes them as that save would.
+        from streamselect.core.repositories import RepositoryFactory
+        from streamselect.core.tag_decomposer import metadata_genre_tags
+        RepositoryFactory(s).tags.set_content_tags("main", metadata_genre_tags(_RICH.genres))
 
     mm = _StubMM({"main": _RICH})
     data = _load(db, _config(tmp_path), mm, "main")

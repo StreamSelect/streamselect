@@ -24,7 +24,7 @@ from datetime import datetime
 from pathlib import Path
 
 import pytest
-from tests.conftest import tag_genres_like_ingestion
+from tests.conftest import tag_genres_like_ingestion, with_genres
 
 
 # ---------------------------------------------------------------------------
@@ -41,13 +41,13 @@ def _make_db(path: Path):
 def _make_metadata(session, title: str, genres=None, year: int | None = None,
                     cast=None):
     from streamselect.core.database import MetadataDB
-    meta = MetadataDB(
+    meta = with_genres(MetadataDB(
         id=str(uuid.uuid4()),
         title=title,
-        genres=genres or [],
+        
         year=year,
         cast=cast,
-    )
+    ), genres or [])
     session.add(meta)
     session.flush()
     return meta

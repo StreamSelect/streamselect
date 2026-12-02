@@ -32,6 +32,7 @@ import pytest
 from streamselect.core import idf_corpus
 from streamselect.core import preference_engine as pe
 from streamselect.core.database import ChannelDB, MetadataDB, UserRatingDB
+from tests.conftest import with_genres
 
 
 @pytest.fixture(autouse=True)
@@ -55,8 +56,8 @@ def _rate(db, channel_id: str = "c1", rating: int = 1) -> None:
     with db.session_scope() as s:
         if not s.query(ChannelDB).filter_by(id=channel_id).first():
             meta_id = f"meta_{channel_id}"
-            s.add(MetadataDB(id=meta_id, title="A Film", genres="Drama",
-                             plot="a quiet drama about people and weather"))
+            s.add(with_genres(MetadataDB(id=meta_id, title="A Film", 
+                             plot="a quiet drama about people and weather"), "Drama"))
             s.add(ChannelDB(id=channel_id, source_id=channel_id, provider_id="p",
                             name="A Film", media_type="movie",
                             detected_title="A Film", metadata_id=meta_id))

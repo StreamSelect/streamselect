@@ -50,16 +50,16 @@ def test_cast_empty_list_round_trips(db_session):
 
 
 # ---------------------------------------------------------------------------
-# genres column
+# crew column
 # ---------------------------------------------------------------------------
 
-def test_genres_list_round_trips(db_session):
-    """genres list must survive a DB round-trip."""
+def test_crew_list_round_trips(db_session):
+    """A crew list must survive a DB round-trip."""
     from streamselect.core.database import MetadataDB
-    genres = ["Drama", "Thriller", "Mystery"]
-    _make_meta(db_session, MetadataDB, genres=genres)
-    result = db_session.query(MetadataDB).filter_by(id="test-1").first().genres
-    assert result == genres
+    crew = [{"name": "Ada", "job": "Editor"}, {"name": "Bo", "job": "Composer"}]
+    _make_meta(db_session, MetadataDB, crew=crew)
+    result = db_session.query(MetadataDB).filter_by(id="test-1").first().crew
+    assert result == crew
 
 
 # ---------------------------------------------------------------------------

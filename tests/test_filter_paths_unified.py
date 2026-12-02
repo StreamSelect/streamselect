@@ -45,7 +45,7 @@ from streamselect.core.database import ChannelDB, MetadataDB, ProviderDB, UserRa
 from streamselect.core.discovery_engine import get_by_genre, get_recently_added, get_top_rated
 from streamselect.core.preference_engine import compute_weights, score_candidates
 from streamselect.core.repositories import RepositoryFactory
-from tests.conftest import tag_genres_like_ingestion
+from tests.conftest import tag_genres_like_ingestion, with_genres
 
 
 # ---------------------------------------------------------------------------
@@ -77,7 +77,7 @@ def _add_channel(
     """
     cid = str(uuid.uuid4())
     mid = str(uuid.uuid4())
-    session.add(MetadataDB(id=mid, title=name, genres=["Action"], media_type=media_type))
+    session.add(with_genres(MetadataDB(id=mid, title=name, media_type=media_type), ["Action"]))
     session.add(
         ChannelDB(
             id=cid,

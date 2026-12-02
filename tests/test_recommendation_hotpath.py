@@ -24,7 +24,7 @@ from sqlalchemy.orm import sessionmaker
 from streamselect.core.database import (
     Base, ChannelDB, MetadataDB, UserRatingDB,
 )
-from tests.conftest import tag_genres_like_ingestion
+from tests.conftest import tag_genres_like_ingestion, with_genres
 
 
 # ---------------------------------------------------------------------------
@@ -70,16 +70,16 @@ def _make_channel(session, name: str, media_type: str = "movie",
 def _make_metadata(session, title: str, genres=None, director: str | None = None,
                    year: int | None = None, plot: str | None = None,
                    rating: float | None = None, cast=None) -> MetadataDB:
-    meta = MetadataDB(
+    meta = with_genres(MetadataDB(
         id=str(uuid.uuid4()),
         title=title,
-        genres=genres or [],
+        
         director=director,
         year=year,
         plot=plot,
         rating=rating,
         cast=cast or [],
-    )
+    ), genres or [])
     session.add(meta)
     session.flush()
     return meta

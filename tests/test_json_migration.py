@@ -80,16 +80,16 @@ def test_double_encoded_provider_urls_is_normalized(file_db):
 
 def test_single_encoded_row_is_left_untouched(file_db):
     """Correctly single-encoded values must not be altered (idempotency safety)."""
-    real = ["Drama", "Thriller"]
+    real = [{"name": "Ada", "job": "Editor"}]
     _raw_insert(file_db, "metadata", {
-        "id": "m2", "title": "Show", "genres": json.dumps(real),  # single-encoded
+        "id": "m2", "title": "Show", "crew": json.dumps(real),  # single-encoded
     })
 
     _reset_migration_gate(file_db)
     file_db._normalize_double_encoded_json()
 
     with file_db.session_scope() as s:
-        got = s.query(MetadataDB).filter_by(id="m2").first().genres
+        got = s.query(MetadataDB).filter_by(id="m2").first().crew
     assert got == real
 
 

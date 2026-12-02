@@ -418,7 +418,7 @@ class ChannelEnrichmentMixin:
             harvest: ``{channel_id: {field: value}}`` — see `_HARVEST_FIELDS`.
 
         Returns:
-            The number of metadata rows whose ``genres`` were populated this call.
+            The number of titles that gained genres (as tags) this call.
         """
         # Local: an import-scope edge from the repository layer to a metadata
         # provider module would be a new cross-layer dependency at load time.
@@ -478,6 +478,7 @@ class ChannelEnrichmentMixin:
 
         for cid, h in harvest.items():
             has_genre = bool(h.get("genres"))
+            filled += has_genre   # tagged above; genre lives in the tags
             if media_by_cid.get(cid) == "movie":
                 (movie_fetched if has_genre else movie_none).append(cid)
 
@@ -492,8 +493,6 @@ class ChannelEnrichmentMixin:
             for field in HARVEST_FIELDS:
                 if not getattr(meta, field) and h.get(field):
                     setattr(meta, field, h[field])
-                    if field == "genres":
-                        filled += 1
 
         if movie_fetched:
             self.session.execute(

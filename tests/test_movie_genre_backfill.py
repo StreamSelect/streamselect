@@ -21,6 +21,8 @@ from streamselect.core.database import ChannelDB, Database, MetadataDB, Provider
 from streamselect.core.repositories import RepositoryFactory
 from streamselect.core.repositories.tag import _clear_tag_cache
 from streamselect.core.tmdb_enrichment_manager import TmdbEnrichmentManager
+from streamselect.core.genres import genres_of
+from tests.conftest import tag_genres_like_ingestion, with_genres
 
 
 # ---------------------------------------------------------------------------
@@ -79,7 +81,7 @@ def _movie_with_metadata(
     meta_id = None
     if with_metadata:
         meta_id = str(uuid.uuid4())
-        session.add(MetadataDB(id=meta_id, title="Title", genres=genres if genres is not None else []))
+        session.add(with_genres(MetadataDB(id=meta_id, title="Title"), genres if genres is not None else []))
     cid = str(uuid.uuid4())
     session.add(
         ChannelDB(
@@ -88,7 +90,7 @@ def _movie_with_metadata(
             genre_enrich_state=genre_enrich_state,
         )
     )
-    session.flush()
+    tag_genres_like_ingestion(session)   # genres live in the tags (core.genres)
     return cid, meta_id
 
 
@@ -135,7 +137,7 @@ def test_harvest_fills_empty_genres_and_marks_fetched(db):
 
     with db.session_scope(commit=False) as session:
         meta = session.query(MetadataDB).filter_by(id=meta_id).one()
-        assert meta.genres == ["Action", "Thriller"]
+        assert genres_of(session, cid) == ("Action", "Thriller"), "genres land as tags"
         assert meta.plot == "Boom."
         from streamselect.core.credits import credits_for
         assert credits_for(session, [cid])[cid].directors == ("Y",), "credits land as tags"
@@ -143,7 +145,7 @@ def test_harvest_fills_empty_genres_and_marks_fetched(db):
         assert state == "fetched"
 
 
-def test_harvest_never_overwrites_existing_genres(db):
+def test_harvest_adds_genres_beside_existing_ones_never_removes_them(db):
     with db.session_scope() as session:
         _provider(session)
         cid, meta_id = _movie_with_metadata(session, genres=["Documentary"])
@@ -152,10 +154,11 @@ def test_harvest_never_overwrites_existing_genres(db):
         filled = RepositoryFactory(session).channels.apply_metadata_harvest(
             {cid: {"genres": ["Action"], "plot": None, "cast": [], "director": None}}
         )
-    assert filled == 0  # already had genres → untouched
+    assert filled == 1
 
     with db.session_scope(commit=False) as session:
-        assert session.query(MetadataDB).filter_by(id=meta_id).one().genres == ["Documentary"]
+        # Tags capture every source's genres (capture generously, DR-0006).
+        assert set(genres_of(session, cid)) == {"Documentary", "Action"}
         # attempted + genre present in blob → 'fetched' (never re-fetched)
         assert session.query(ChannelDB.genre_enrich_state).filter_by(id=cid).scalar() == "fetched"
 
@@ -170,7 +173,7 @@ def test_harvest_empty_blob_marks_none(db):
             {cid: {"genres": [], "plot": None, "cast": [], "director": None}}
         )
     with db.session_scope(commit=False) as session:
-        assert session.query(MetadataDB).filter_by(id=meta_id).one().genres == []
+        assert genres_of(session, cid) == ()
         assert session.query(ChannelDB.genre_enrich_state).filter_by(id=cid).scalar() == "none"
 
 
@@ -239,7 +242,7 @@ def test_backfill_makes_genreless_movie_recommendable(db, config_obj, monkeypatc
 
     with db.session_scope(commit=False) as session:
         meta = session.query(MetadataDB).filter_by(id=meta_id).one()
-        assert meta.genres == ["Action", "Adventure"]
+        assert genres_of(session, cid) == ("Action", "Adventure")
         assert meta.plot == "Kaboom"
         assert session.query(ChannelDB.genre_enrich_state).filter_by(id=cid).scalar() == "fetched"
 

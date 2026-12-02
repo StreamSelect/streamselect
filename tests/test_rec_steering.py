@@ -27,7 +27,7 @@ from types import SimpleNamespace
 import pytest
 
 from streamselect.core.database import ChannelDB, MetadataDB, UserRatingDB, WatchQueueDB
-from tests.conftest import tag_genres_like_ingestion
+from tests.conftest import tag_genres_like_ingestion, with_genres
 
 
 @pytest.fixture(scope="module")
@@ -68,13 +68,13 @@ def _channel(session, name, *, media_type="movie", metadata_id=None,
 
 
 def _metadata(session, title, *, genres=None, cast=None, director=None) -> MetadataDB:
-    meta = MetadataDB(
+    meta = with_genres(MetadataDB(
         id=str(uuid.uuid4()),
         title=title,
-        genres=genres or [],
+        
         cast=cast or [],
         director=director,
-    )
+    ), genres or [])
     session.add(meta)
     session.flush()
     return meta

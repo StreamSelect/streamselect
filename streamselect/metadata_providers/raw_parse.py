@@ -113,11 +113,12 @@ def extract_artwork(info: dict) -> tuple[Optional[str], Optional[str]]:
             first_or_none(info.get("backdrop_path")))
 
 
-#: The keys :func:`harvest_detail_metadata` returns, owned by the function that
-#: PRODUCES them rather than by the writer that consumes them — so adding a
-#: field is one edit here, and no consumer can drift from the contract.
-#: ``genres`` leads because ``apply_metadata_harvest`` counts only that one.
-HARVEST_FIELDS = ("genres", "plot", "poster_url", "backdrop_url", "original_language")
+#: The keys :func:`harvest_detail_metadata` returns that fill a ``MetadataDB``
+#: row, owned by the function that PRODUCES them rather than by the writer that
+#: consumes them — so adding a field is one edit here, and no consumer can drift
+#: from the contract. Its ``genres`` key is not one: genres become tags
+#: (``apply_metadata_harvest``), the one home of genre.
+HARVEST_FIELDS = ("plot", "poster_url", "backdrop_url", "original_language")
 
 
 def _alt_titles(info: dict) -> list:

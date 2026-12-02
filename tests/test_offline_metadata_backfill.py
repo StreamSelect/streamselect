@@ -75,7 +75,8 @@ def test_a_series_gets_its_plot_cast_and_genre_from_raw_data(db):
         assert ch.metadata_id, "no metadata row was linked"
         meta = session.get(MetadataDB, ch.metadata_id)
         assert meta.plot.startswith("With a documentary")
-        assert meta.genres == ["Drama", "Crime"]
+        from streamselect.core.genres import genres_of
+        assert set(genres_of(session, "c1")) == {"Drama", "Crime"}, "genres land as tags"
         from streamselect.core.credits import credits_for
         assert [n for n, _c in credits_for(session, ["c1"])["c1"].cast] == ["Hugo Speer", "Sharon Small"]
         assert meta.rating == 7.0
@@ -122,8 +123,9 @@ def test_an_existing_enriched_row_is_never_overwritten(db):
         meta = session.get(MetadataDB, "meta_c1")
         assert meta.plot == "A carefully fetched synopsis.", "enriched plot was clobbered"
         assert meta.title == "Proper Title"
-        # ...but empty fields on that row still get filled.
-        assert meta.genres == ["Drama", "Crime"]
+        # ...but what it lacked still arrives: its genres, as tags.
+        from streamselect.core.genres import genres_of
+        assert set(genres_of(session, "c1")) == {"Drama", "Crime"}
 
 
 def test_an_adopted_row_keeps_its_fetched_at(db):

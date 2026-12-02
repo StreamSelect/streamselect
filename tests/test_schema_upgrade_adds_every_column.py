@@ -166,7 +166,7 @@ ORIGINAL_COLUMNS: dict[str, frozenset[str]] = {
         "name", "order", "provider_id", "rules", "updated_at",
     }),
     "metadata": frozenset({
-        "actors", "backdrop_url", "director", "fetched_at", "genres", "id",
+        "actors", "backdrop_url", "director", "fetched_at", "id",
         "imdb_id", "media_type", "plot", "poster_url", "rating",
         "rating_count", "runtime", "source", "tagline", "title", "tmdb_id",
         "year",

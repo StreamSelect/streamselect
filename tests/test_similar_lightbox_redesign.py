@@ -29,6 +29,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from tests.conftest import with_genres
 
 
 # ---------------------------------------------------------------------------
@@ -322,10 +323,10 @@ class TestOverlayEndToEnd:
             _make_provider(session, "pa", is_active=True, exp=now + timedelta(days=9))
             _make_provider(session, "pb", is_active=True, exp=now + timedelta(days=9))
             _make_provider(session, "pdis", is_active=False, exp=now + timedelta(days=9))
-            session.add(MetadataDB(id="m1", title="12 Monkeys", year=1995, runtime=129,
-                                   rating=8.0, genres=["Sci-Fi", "Thriller"],
+            session.add(with_genres(MetadataDB(id="m1", title="12 Monkeys", year=1995, runtime=129,
+                                   rating=8.0, 
                                    cast=[{"name": "Bruce Willis"}], director="Terry Gilliam",
-                                   plot="A convict is sent back in time."))
+                                   plot="A convict is sent back in time."), ["Sci-Fi", "Thriller"]))
             session.flush()
             o = _make_channel(session, cid="ch-o", name="12 Monkeys Origin",
                               provider_id="pa", content_key="tmdb:63|movie")

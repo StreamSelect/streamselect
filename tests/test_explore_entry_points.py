@@ -31,7 +31,7 @@ from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 import pytest
-from tests.conftest import wire_nav_host
+from tests.conftest import wire_nav_host, with_genres
 from streamselect.gui import icons as _icons
 
 
@@ -163,9 +163,9 @@ def _recommended_seed_db(path: Path):
         session.flush()
 
         def _meta(mid, title):
-            session.add(MetadataDB(id=mid, title=title, genres=genres, cast=cast,
+            session.add(with_genres(MetadataDB(id=mid, title=title, cast=cast,
                                    director="Cy Rune", plot="A crew sails the void.",
-                                   year=2020))
+                                   year=2020), genres))
 
         def _ch(cid, name, mid, provider_id="pa"):
             session.add(ChannelDB(id=cid, source_id=str(uuid.uuid4()),

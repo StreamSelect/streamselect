@@ -48,7 +48,7 @@ from pathlib import Path
 
 import pytest
 
-from tests.conftest import tag_genres_like_ingestion
+from tests.conftest import tag_genres_like_ingestion, with_genres
 
 from streamselect.core.database import ChannelDB, Database, MetadataDB, UserRatingDB
 from streamselect.core.repositories import RepositoryFactory
@@ -326,10 +326,10 @@ def test_recommendations_score_candidates_honours_keyword_exclusion(file_db):
     from streamselect.core.preference_engine import compute_weights, score_candidates
 
     with file_db.session_scope() as session:
-        meta_drama = MetadataDB(
-            id=str(uuid.uuid4()), title="Great Drama", genres=["Drama"],
+        meta_drama = with_genres(MetadataDB(
+            id=str(uuid.uuid4()), title="Great Drama", 
             director="Jane Director", year=2019, plot="a moving drama",
-        )
+        ), ["Drama"])
         session.add(meta_drama)
         session.flush()
 

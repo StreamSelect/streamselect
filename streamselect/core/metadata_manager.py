@@ -451,7 +451,9 @@ class MetadataManager:
     def _metadata_db_to_result(self, metadata: MetadataDB, session=None,
                                channel_id: "str | None" = None) -> MetadataResult:
         """Convert MetadataDB to MetadataResult. Cast and directors come from
-        ``core.credits`` (the one reader of credits) when the channel is known."""
+        ``core.credits`` (the one reader of credits) and genres from
+        ``core.genres`` (the one reader of genre) when the channel is known."""
+        from streamselect.core.genres import genres_of
         cast, director = metadata.cast or [], metadata.director
         if session is not None and channel_id:
             from streamselect.core.credits import credits_for
@@ -474,7 +476,7 @@ class MetadataManager:
             crew=metadata.crew or [],
             director=director,
 
-            genres=metadata.genres or [],
+            genres=list(genres_of(session, channel_id)) if session is not None and channel_id else [],
             content_rating=metadata.content_rating,
 
             rating=metadata.rating,
@@ -559,7 +561,6 @@ class MetadataManager:
             _keep(metadata, "backdrop_url", result.backdrop_url)
 
             _keep(metadata, "crew", result.crew)
-            _keep(metadata, "genres", result.genres)
 
             _keep(metadata, "content_rating", result.content_rating)
 

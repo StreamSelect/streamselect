@@ -3677,28 +3677,49 @@ def content_card(channel_id: str, title: str, media_type: str = "movie", **field
     return ContentCard(channel_id=channel_id, title=title, media_type=media_type, **{**base, **fields})
 
 
+#: Genres a test's title details carry, by metadata id (see :func:`with_genres`).
+_METADATA_GENRES: dict[str, list] = {}
+
+
+@pytest.fixture(autouse=True)
+def _forget_metadata_genres():
+    _METADATA_GENRES.clear()
+    yield
+
+
+def with_genres(meta, genres):
+    """A ``MetadataDB`` whose title details list *genres*; returns *meta*.
+
+    Genre is not stored on the metadata row (the tags are its one home): in
+    the app a metadata save turns the details' genres into tags. A test that
+    builds the row directly records them here, and
+    :func:`tag_genres_like_ingestion` tags every channel linked to it.
+    """
+    _METADATA_GENRES[meta.id] = list(genres or [])
+    return meta
+
+
 def tag_genres_like_ingestion(session) -> None:
     """Give every channel the genre tags the app would have written for it.
 
     Genre lives only in the tags (``core.genres``). Ingestion tags a raw
-    ``genre`` field and the metadata save tags ``MetadataDB.genres``; a test
-    that inserts rows directly skips both, so call this after seeding. Uses the
-    production normalisation (``genres_from_raw``, ``metadata_genre_tags``),
-    never a parallel rule.
+    ``genre`` field and the metadata save tags the title details' genres
+    (:func:`with_genres`); a test that inserts rows directly skips both, so
+    call this after seeding. Uses the production normalisation
+    (``genres_from_raw``, ``metadata_genre_tags``), never a parallel rule.
     """
-    from streamselect.core.database import ChannelDB, MetadataDB
+    from streamselect.core.database import ChannelDB
     from streamselect.core.filter_utils import genres_from_raw
     from streamselect.core.repositories.tag import TagRepository
     from streamselect.core.tag_decomposer import metadata_genre_tags
 
     session.flush()
     tags = TagRepository(session)
-    rows = (session.query(ChannelDB.id, ChannelDB.raw_data, MetadataDB.genres)
-            .outerjoin(MetadataDB, MetadataDB.id == ChannelDB.metadata_id).all())
-    for cid, raw, meta_genres in rows:
+    rows = session.query(ChannelDB.id, ChannelDB.raw_data, ChannelDB.metadata_id).all()
+    for cid, raw, metadata_id in rows:
         listed = genres_from_raw((raw or {}).get("genre"))
         items = [("genre", g, "genre", None, i) for i, g in enumerate(listed)]
-        items += metadata_genre_tags(meta_genres if isinstance(meta_genres, list) else [])
+        items += metadata_genre_tags(_METADATA_GENRES.get(metadata_id, []))
         if items:
             tags.set_content_tags(cid, items)
     session.flush()

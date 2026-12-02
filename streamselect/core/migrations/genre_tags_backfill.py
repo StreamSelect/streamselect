@@ -21,7 +21,11 @@ Passes, while the old columns still exist:
 
 Then **metadata genres** become tags, by keyset reads on ``channel_key`` and
 one bulk upsert per batch, like ``credit_tags_backfill``. The links carry the
-persistent ``metadata`` feeder, so a later re-tag keeps them.
+persistent ``metadata`` feeder, so a later re-tag keeps them. Then the
+``metadata.genres`` column is emptied: nothing reads it any more. It is emptied
+rather than dropped because an older build still selects it and would fail to
+start without it (the two channel columns are safe to drop: an older build
+re-adds them itself).
 """
 from __future__ import annotations
 
@@ -35,8 +39,9 @@ if TYPE_CHECKING:
     from streamselect.core.config import Config
     from streamselect.core.database import Database
 
-#: Bumped when this should sweep again.
-CURRENT_VERSION: int = 1
+#: Bumped when this should sweep again. 2: metadata.genres is emptied after
+#: its genres became tags (version 1 converted them and kept the column).
+CURRENT_VERSION: int = 2
 
 _BATCH = 2000
 
@@ -76,6 +81,11 @@ class GenreTagsBackfillTask:
     def __init__(self, db: "Database") -> None:
         self._db = db
 
+    def _has_metadata_genres_column(self) -> bool:
+        """Whether ``metadata.genres`` exists (a fresh database never has it)."""
+        with self._db.engine.connect() as conn:
+            return any(row[1] == "genres" for row in conn.execute(text("PRAGMA table_info(metadata)")))
+
     def _old_columns(self) -> set[str]:
         """Which of the retired channel genre columns this database still has."""
         with self._db.engine.connect() as conn:
@@ -89,10 +99,11 @@ class GenreTagsBackfillTask:
         try:
             if self._old_columns():
                 return True
+            if not self._has_metadata_genres_column():
+                return False
             with self._db.engine.connect() as conn:
                 return bool(conn.execute(text(
-                    "SELECT EXISTS(SELECT 1 FROM channels c JOIN metadata m "
-                    f"ON m.id = c.metadata_id WHERE {_HAS_GENRES})")).scalar())
+                    f"SELECT EXISTS(SELECT 1 FROM metadata m WHERE {_HAS_GENRES})")).scalar())
         except Exception:
             logger.exception("genre_tags_backfill: could not check; skipping")
             return False
@@ -147,6 +158,21 @@ class GenreTagsBackfillTask:
                 return
             self._complete_from_columns()
             self._drop_old_columns()
+        if self._has_metadata_genres_column():
+            self._tag_metadata_genres(progress_cb, is_cancelled)
+            if not is_cancelled():
+                self._empty_metadata_genres()
+
+    def _empty_metadata_genres(self) -> None:
+        """The metadata genres are tags now; the column keeps nothing."""
+        with self._db.engine.begin() as conn:
+            emptied = conn.execute(text(
+                "UPDATE metadata SET genres = NULL WHERE genres IS NOT NULL")).rowcount or 0
+        logger.info("genre_tags_backfill: metadata.genres emptied on {:,} row(s)", emptied)
+
+    def _tag_metadata_genres(self, progress_cb: Callable[[int, int], None],
+                             is_cancelled: Callable[[], bool]) -> None:
+        """Every channel's stored metadata genres become genre tags."""
         from streamselect.core.repositories.tag import TagRepository
         from streamselect.core.tag_decomposer import metadata_genre_tags
 

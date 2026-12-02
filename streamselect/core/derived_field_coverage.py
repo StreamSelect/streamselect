@@ -34,7 +34,6 @@ CHANNEL_FIELDS: tuple[str, ...] = (
 METADATA_FIELDS: tuple[str, ...] = (
     "title",
     "plot",
-    "genres",
     "cast",
     "director",
     "rating",

@@ -21,7 +21,7 @@ from pathlib import Path
 
 import pytest
 
-from tests.conftest import tag_genres_like_ingestion
+from tests.conftest import tag_genres_like_ingestion, with_genres
 
 from streamselect.core.database import ChannelDB, Database, MetadataDB, UserRatingDB
 from streamselect.core.preference_engine import (
@@ -40,7 +40,7 @@ def session(tmp_path: Path):
 
 def _liked_title(session, *, genres: list[str]) -> None:
     """Store one thumbs-up on a title carrying *genres*."""
-    meta = MetadataDB(id=str(uuid.uuid4()), title="Liked", genres=genres, cast=[])
+    meta = with_genres(MetadataDB(id=str(uuid.uuid4()), title="Liked", cast=[]), genres)
     session.add(meta)
     session.flush()
     ch = ChannelDB(
@@ -123,8 +123,8 @@ def test_muting_a_genre_mutes_its_other_spellings(tmp_path) -> None:
         _liked_title(s, genres=["Drama"])
 
         # A candidate the user has not rated, tagged in French.
-        meta = MetadataDB(id=str(uuid.uuid4()), title="Candidat",
-                          genres=["Drame"], cast=[])
+        meta = with_genres(MetadataDB(id=str(uuid.uuid4()), title="Candidat",
+                          cast=[]), ["Drame"])
         s.add(meta)
         s.flush()
         s.add(ChannelDB(

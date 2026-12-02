@@ -4,9 +4,10 @@ Genre used to live in four places: two name-derived columns
 (``detected_genre`` / ``detected_genres``), ``metadata.genres`` and the tags.
 They disagreed, and each screen showed whichever one it happened to read:
 Similar Content read only the metadata list, the rows read the name-derived
-columns, Browse read the tags. The tags are a strict superset (every genre in
-the old columns is a tag on the same channel, and the metadata genres were
-folded in by ``genre_tags_backfill``), so every genre read goes through here.
+columns, Browse read the tags. Now the tags are the only store: the old
+columns' genres and the metadata genres were folded in by
+``genre_tags_backfill``, which then dropped the columns and emptied
+``metadata.genres``; every writer writes tags and every read goes through here.
 
 Order: a link's ``ord`` is the position the source listed the genre in (its
 genre field, then its category), so the FIRST genre is the one the source led
@@ -99,6 +100,16 @@ def has_genre(genres, channel_key_col=None):
         select(ContentTagDB.tag_id)
         .join(TagDB, TagDB.id == ContentTagDB.tag_id)
         .where(ContentTagDB.channel_key == key_col, TagDB.type == GENRE, TagDB.value.in_(canon))
+    )
+
+
+def has_any_genre(channel_key_col=None):
+    """SQL: the channel carries at least one genre tag."""
+    key_col = ChannelDB.channel_key if channel_key_col is None else channel_key_col
+    return exists(
+        select(ContentTagDB.tag_id)
+        .join(TagDB, TagDB.id == ContentTagDB.tag_id)
+        .where(ContentTagDB.channel_key == key_col, TagDB.type == GENRE)
     )
 
 
