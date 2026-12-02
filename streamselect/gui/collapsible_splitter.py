@@ -1,7 +1,7 @@
 """Collapsible splitter: left-click a handle to collapse, right-click to maximize."""
 from PyQt6.QtWidgets import QSplitter, QSplitterHandle
-from PyQt6.QtCore import Qt, QPointF, QSize, pyqtSignal
-from PyQt6.QtGui import QColor, QContextMenuEvent, QMouseEvent, QPainter
+from PyQt6.QtCore import Qt, QPointF, QRectF, QSize, pyqtSignal
+from PyQt6.QtGui import QColor, QContextMenuEvent, QMouseEvent, QPainter, QPainterPath, QPen
 
 from streamselect.core import runtime_env
 from streamselect.gui import theme as _theme
@@ -12,10 +12,11 @@ class CollapsibleSplitterHandle(QSplitterHandle):
     """Custom splitter handle that collapses panels on click.
 
     The click-to-collapse gesture used to be invisible: a bare, near-zero-width
-    handle with no affordance.  It now advertises itself — a minimum thickness
-    (:data:`GRIP_THICKNESS`), a painted row of muted grip dots
-    (:meth:`paintEvent`), a pointing-hand cursor (via the ``cursor_affordance``
-    chokepoint), and a tooltip — so the collapse gesture is discoverable.
+    handle with no affordance. It now advertises itself: a minimum thickness
+    (:data:`GRIP_THICKNESS`), a full-length divider line with a tab whose arrow
+    points the way a click moves the panel (:meth:`paintEvent`), the resize
+    cursor (via the ``cursor_affordance`` chokepoint), and a tooltip. Three grip
+    dots came first; testers took them for a drawing glitch.
     """
 
     # Signal when handle is clicked (not dragged)
@@ -24,22 +25,24 @@ class CollapsibleSplitterHandle(QSplitterHandle):
     #: and two-finger click on macOS) — hence contextMenuEvent, not a button test.
     maximize_requested = pyqtSignal()
 
-    #: Minimum handle thickness (px) so the grip dots have room to show — a bare
+    #: Minimum handle thickness (px) so the tab has room to show — a bare
     #: QSplitterHandle is near-zero-width on most styles.
     GRIP_THICKNESS = 14
     #: macOS: a narrow strip is a hard target on a Retina trackpad, and the
     #: handle had the pointing hand rather than the resize arrows macOS users
     #: look for — "hard to grab on Mac, fine on Linux" (user report).
     MAC_GRIP_THICKNESS = 24
-    #: Number / geometry of the centred grip dots painted on the handle.
-    _GRIP_DOTS = 3
-    _GRIP_DOT_RADIUS = 1.0
-    _GRIP_DOT_GAP = 4.0
+    #: The tab across the divider: length along the handle, width across it.
+    _TAB_LENGTH = 48
+    _TAB_WIDTH = 12
+    #: Half-height of the arrow inside the tab.
+    _ARROW = 3.5
 
     def __init__(self, orientation, parent):
         super().__init__(orientation, parent)
         self.drag_started = False
         self.click_pos = None
+        self._hovered = False
         # Discoverability: tooltip + the platform's resize arrows, on every
         # platform. Dragging is the primary gesture, and the arrows are what
         # says "this column can be resized" (user report — macOS got them
@@ -54,7 +57,7 @@ class CollapsibleSplitterHandle(QSplitterHandle):
         return cls.MAC_GRIP_THICKNESS if runtime_env.is_macos() else cls.GRIP_THICKNESS
 
     def sizeHint(self) -> QSize:
-        """Guarantee enough thickness across the handle to show the grip dots."""
+        """Guarantee enough thickness across the handle to show the tab."""
         hint = super().sizeHint()
         if self.orientation() == Qt.Orientation.Horizontal:
             # Horizontal splitter → vertical handle strip: thickness is the WIDTH.
@@ -63,34 +66,64 @@ class CollapsibleSplitterHandle(QSplitterHandle):
             hint.setHeight(max(hint.height(), self.grip_thickness()))
         return hint
 
-    def paintEvent(self, event) -> None:
-        """Draw the default handle, then a centred row of muted grip dots.
+    def enterEvent(self, event) -> None:
+        self._hovered = True
+        self.update()
+        super().enterEvent(event)
 
-        The dots run along the handle's long axis (a horizontal splitter has
-        vertical handle strips → dots stack vertically) so the affordance reads
-        the same on every orientation.
+    def leaveEvent(self, event) -> None:
+        self._hovered = False
+        self.update()
+        super().leaveEvent(event)
+
+    def _arrow_direction(self) -> int:
+        """+1 if a click moves the panel toward the right/bottom, -1 if left/top.
+
+        Pointing toward the panel collapses it; once collapsed the arrow flips
+        and points back out, which is what says "a panel is here".
         """
-        super().paintEvent(event)
+        splitter = self.splitter()
+        index = splitter.panel_for_handle(self) if isinstance(splitter, CollapsibleSplitter) else None
+        if index is None:
+            return 1
+        toward = 1 if index == splitter.indexOf(self) else -1
+        return -toward if splitter.is_panel_collapsed(index) else toward
+
+    def paintEvent(self, event) -> None:
+        """A divider line the full length, and a tab with an arrow at its middle.
+
+        Drawn for a vertical strip; a horizontal one (vertical splitter) is the
+        same drawing turned a quarter, so "right" becomes "down".
+        """
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
-        painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(QColor(_theme.COLOR_SPLITTER_GRIP))
+        length, across = self.height(), self.width()
+        if self.orientation() == Qt.Orientation.Vertical:
+            painter.translate(self.width(), 0)
+            painter.rotate(90)
+            length, across = self.width(), self.height()
+        mid = int(across / 2) + 0.5          # on a pixel centre, so the 1 px line stays crisp
+        painter.setPen(QPen(QColor(_theme.COLOR_BORDER), 1))
+        painter.drawLine(QPointF(mid, 0), QPointF(mid, length))
 
-        rect = self.rect()
-        cx = rect.center().x()
-        cy = rect.center().y()
-        span = self._GRIP_DOT_GAP * (self._GRIP_DOTS - 1)
-        r = self._GRIP_DOT_RADIUS
-        if self.orientation() == Qt.Orientation.Horizontal:
-            # Vertical strip → stack the dots vertically, centred.
-            top = cy - span / 2.0
-            for i in range(self._GRIP_DOTS):
-                painter.drawEllipse(QPointF(cx, top + i * self._GRIP_DOT_GAP), r, r)
-        else:
-            # Horizontal strip → lay the dots out horizontally, centred.
-            left = cx - span / 2.0
-            for i in range(self._GRIP_DOTS):
-                painter.drawEllipse(QPointF(left + i * self._GRIP_DOT_GAP, cy), r, r)
+        hover = self._hovered
+        width = min(across - 2, self._TAB_WIDTH)
+        tab = QRectF(mid - width / 2.0, (length - self._TAB_LENGTH) / 2.0, width, self._TAB_LENGTH)
+        painter.setPen(QPen(QColor(_theme.COLOR_ACCENT if hover else _theme.COLOR_BORDER), 1))
+        painter.setBrush(QColor(_theme.COLOR_ROW_HOVER_FILL if hover else _theme.COLOR_BG_CARD))
+        painter.drawRoundedRect(tab, 4, 4)
+
+        pen = QPen(QColor(_theme.COLOR_ACCENT if hover else _theme.COLOR_SPLITTER_GRIP), 1.6)
+        pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+        pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
+        painter.setPen(pen)
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        d, a, c = self._arrow_direction(), self._ARROW, tab.center()
+        arrow = QPainterPath()
+        arrow.moveTo(c.x() - d * a / 2, c.y() - a)
+        arrow.lineTo(c.x() + d * a / 2, c.y())
+        arrow.lineTo(c.x() - d * a / 2, c.y() + a)
+        painter.drawPath(arrow)
         painter.end()
 
     def mousePressEvent(self, event: QMouseEvent):

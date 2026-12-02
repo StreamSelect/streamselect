@@ -224,7 +224,7 @@ class TestMidnightIsDerivedFromTheTokenLayer:
         """COLOR_SPLITTER_GRIP/COLOR_FACET_CATEGORY/COLOR_LINK aren't stored in
         the palette dicts — they're recomputed FROM another token every time
         tokens are (re)bound, same as before this PR."""
-        assert theme.COLOR_SPLITTER_GRIP == theme.COLOR_MUTED_2
+        assert theme.COLOR_SPLITTER_GRIP == theme.COLOR_TEXT
         assert theme.COLOR_FACET_CATEGORY == theme.COLOR_ACCENT_ORANGE
         assert theme.COLOR_LINK == theme.COLOR_ACCENT_BLUE
 

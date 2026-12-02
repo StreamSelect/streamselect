@@ -191,7 +191,7 @@ def _apply_palette_tokens(palette: dict[str, object]) -> None:
         g[name] = value
     # Derived tokens — composed from another token, not an independent
     # literal, so they aren't stored in theme_palettes.py's palette dicts.
-    g["COLOR_SPLITTER_GRIP"] = g["COLOR_MUTED_2"]
+    g["COLOR_SPLITTER_GRIP"] = g["COLOR_TEXT"]
     g["COLOR_FACET_CATEGORY"] = g["COLOR_ACCENT_ORANGE"]
     g["COLOR_LINK"] = g["COLOR_ACCENT_BLUE"]
 
