@@ -153,7 +153,7 @@ def test_favorite_and_queue_stay_visible_because_they_are_state(section, qapp):
         assert _button(row, "Favorites").isVisible(), (
             "Favorite is hidden — its state is no longer visible at a glance"
         )
-        assert _button(row, "Watch Later").isVisible(), (
+        assert _button(row, "Watch Queue").isVisible(), (
             "the in-queue marker is hidden — same problem"
         )
 
