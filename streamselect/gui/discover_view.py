@@ -31,7 +31,8 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from loguru import logger
-from PyQt6.QtCore import QThread, QTimer, Qt, pyqtSignal
+from PyQt6 import sip
+from PyQt6.QtCore import QPoint, QThread, QTimer, Qt, pyqtSignal
 from PyQt6.QtWidgets import (
     QHBoxLayout, QLabel, QPushButton, QScrollArea,
     QStackedWidget,
@@ -44,6 +45,7 @@ from streamselect.core.discovery_engine import ContentCard
 from streamselect.gui.discover_browse import _BrowseView
 from streamselect.gui.discover_card import card_zoom_slider
 from streamselect.gui.discover_groups import DEFAULT_EXPANDED, DiscoverGroupsMixin, seed_dashboard_defaults
+from streamselect.gui.scroll_into_view import bring_into_view
 from streamselect.gui.discover_shelf import _Shelf
 from streamselect.gui.discover_tiles import DiscoverTilesMixin, ShelfTile
 from streamselect.gui import deferred_config_save as _cfgsave
@@ -429,12 +431,12 @@ class DiscoverView(DiscoverGroupsMixin, DiscoverTilesMixin, QWidget):
         _cfgsave.save_soon(self)
 
     def _on_expand_requested(self, shelf_key: str) -> None:
-        """Expand a shelf — fetching its cards first if not yet loaded.
-
-        If the shelf is still in the D2 pending buffer (not yet built into a
-        widget), flush the batch immediately so ``_move_shelf`` finds the widget.
-        """
+        """Expand a shelf (fetching its cards if not loaded) and scroll it into view. A shelf
+        still in the D2 pending buffer is flushed first so ``_move_shelf`` finds it."""
         self._flush_if_pending(shelf_key)
+        tile = shelf.tile if (shelf := self._shelf_widgets.get(shelf_key)) is not None else None
+        self._focus_keep = (tile.mapTo(self._page_scroll.widget(), QPoint(0, 0)).y()
+                            if tile is not None and tile.isVisible() else None)   # the clicked tile stays on screen
         if self._shelf_zones.get(shelf_key) == _ZONE_PINNED:     # a collapsed pin opens in place
             self._shelf_widgets[shelf_key].set_collapsed(False)
             self._set_pin_collapsed(shelf_key, False)
@@ -443,17 +445,22 @@ class DiscoverView(DiscoverGroupsMixin, DiscoverTilesMixin, QWidget):
             # instantly; the card row fills in asynchronously if header-only.
             self._move_shelf(shelf_key, _ZONE_EXPANDED)
             self._save_zone_config()
+        self._focus_shelf = shelf_key                    # shown again once its cards land
+        QTimer.singleShot(0, lambda: self._show_shelf(shelf_key))
 
-        if shelf_key in self._loaded_shelf_keys:
-            # Cards already present — nothing more to do.
-            return
-
-        if self._inflight_expand == shelf_key:
-            # Fetch already in flight for this key — don't double-submit.
-            return
+        if shelf_key in self._loaded_shelf_keys or self._inflight_expand == shelf_key:
+            return              # cards already here, or their fetch is in flight
 
         # Kick a lazy card fetch for this shelf.
         self._start_expand_fetch(shelf_key)
+
+    def _show_shelf(self, shelf_key: str, tries: int = 5) -> None:
+        """Scroll the shelf the user just opened into view, once the layout has placed it."""
+        if sip.isdeleted(self) or (shelf := self._shelf_widgets.get(shelf_key)) is None or sip.isdeleted(shelf):
+            return
+        if not shelf.isVisible() and tries:
+            QTimer.singleShot(20, lambda: self._show_shelf(shelf_key, tries - 1))
+        bring_into_view(self._page_scroll, shelf, keep=self.__dict__.get("_focus_keep"))
 
     def _start_expand_fetch(self, shelf_key: str) -> None:
         """Start a background ``_ShelfCardsWorker`` for *shelf_key*.
@@ -537,6 +544,9 @@ class DiscoverView(DiscoverGroupsMixin, DiscoverTilesMixin, QWidget):
         if cards:
             self.tmdbEnrichRequested.emit([c.channel_id for c in cards])
 
+        if shelf_key == self.__dict__.get("_focus_shelf"):
+            self._focus_shelf = None                     # once: a later refill never scrolls
+            QTimer.singleShot(0, lambda: self._show_shelf(shelf_key))
         # Trigger image loading for the newly visible cards.
         QTimer.singleShot(120, shelf._load_visible)
 

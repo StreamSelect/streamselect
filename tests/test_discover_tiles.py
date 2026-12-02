@@ -213,3 +213,38 @@ def test_a_featured_actor_shelf_finds_their_films_too(tmp_path):
                         media_type="movie", raw_data={"cast": "Al Pacino"}))
     with db.session_scope(commit=False) as s:
         assert sorted(c.title for c in get_by_actor(s, "Clint Eastwood")) == ["Rawhide", "Unforgiven"]
+
+
+def test_an_opened_row_stays_under_the_clicked_tile_and_scrolls_only_as_needed(view):
+    """Tester, 2026-12-01: an opened shelf landed below the screen. Owner, the same day: it
+    should open where the tile was, under the pointer, without the page jumping."""
+    view._start_expand_fetch = lambda key: None
+    area = view._page_scroll
+    inner = area.widget()
+    view.resize(1000, 520)
+    area.verticalScrollBar().setValue(0)
+    _settle()
+    key = max(GENRE_KEYS, key=lambda k: _y(view, view._shelf_widgets[k].tile))     # a bottom-row tile
+    tile_y = view._shelf_widgets[key].tile.mapTo(inner, QPoint(0, 0)).y()
+    view._on_expand_requested(key)
+    shelf = view._shelf_widgets[key]
+
+    def settle():
+        for _ in range(10):
+            QTest.qWait(25)
+
+    def place():
+        settle()
+        vp, top = area.viewport().height(), area.verticalScrollBar().value()
+        row_top = shelf.mapTo(inner, QPoint(0, 0)).y()
+        return tile_y - top, row_top - top, row_top + shelf.height() - top, vp
+
+    clicked, row_top, row_bottom, vp = place()
+    assert 0 <= row_top and abs(row_top - clicked) <= 16, "the row opened where the tile was, on screen"
+    assert row_bottom <= vp, "scrolled just enough to show all of it"
+    assert area.verticalScrollBar().value() <= tile_y, "never past the click"
+    view._fill_shelf(key, [ContentCard(channel_id=f"k{i}", title=f"K{i}", media_type="movie",
+                                       thumbnail_url=None, rating=None, year=None, genre=None)
+                           for i in range(6)])
+    clicked, row_top, _bottom, vp = place()
+    assert 0 <= row_top < vp and abs(row_top - clicked) <= 16, "the same once its titles arrive"
