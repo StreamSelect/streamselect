@@ -218,6 +218,11 @@ class UniformCardGrid:
         self._bands = list(bands)
         self._runs_cache.clear()
 
+    def append_cards(self, cards: list) -> None:
+        """Add cards after the last one, keeping the live widgets (a next page)."""
+        self._cards.extend(cards)
+        self._runs_cache.clear()
+
     def set_item_size(self, item_w: int, item_h: int) -> None:
         """Change the card size. The caller re-sets the cards to rebuild them."""
         self._item_w = max(1, int(item_w))

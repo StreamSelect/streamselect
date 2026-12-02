@@ -265,6 +265,9 @@ class _BrowseView(QWidget):
             return
         self._all_cards = self._all_cards + list(cards)
         self._all_pending_cards.extend(cards)
+        # The grid holds its own copy (set_cards): without this the page grew and
+        # the grid did not, so Show all stopped at the first page after the seed.
+        self._grid.append_cards(cards)
 
         # Grow the LIST widget immediately (cheap text rows).
         self._add_list_rows(cards)

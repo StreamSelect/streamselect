@@ -1616,3 +1616,35 @@ def test_clear_recipe_also_clears_center_cloud_filter(qapp):
     assert view._cloud._filter_edit.text() == "", (
         "clear_recipe() must clear the center facet-value filter text"
     )
+
+
+def test_scrolling_show_all_keeps_paging_past_the_first_page(qapp):
+    """Tester, 2026-12-01: a 3,200-match recipe's Show all stopped at ~100 titles. The
+    grid kept its own copy of the cards, so an appended page never grew the scroll
+    area and the next near-bottom never came."""
+    from PyQt6.QtWidgets import QApplication
+
+    view, seam = _make_view(qapp)
+    view._active = True
+    view._recipe_includes = {"genre": {"Comedy"}}
+    view.resize(1200, 800)
+    view.show()
+    try:
+        view._on_results_loaded(([_FakeCard(f"c{i}", f"C{i}") for i in range(60)], 3200))
+        view._on_show_all()
+        delivered = 0
+        for page in range(4):
+            bar = view._browse._grid_scroll.verticalScrollBar()
+            bar.setValue(bar.maximum())
+            for _ in range(3):
+                QApplication.processEvents()
+            asks = [c for c in seam.calls if c["on_result"] == view._on_see_all_loaded]
+            assert len(asks) == delivered + 1, f"scrolling to the end asks for page {page + 2}"
+            view._on_see_all_loaded([_FakeCard(f"p{page}_{i}", f"P{i}") for i in range(60)])
+            delivered += 1
+            for _ in range(3):
+                QApplication.processEvents()
+        assert view._browse._grid.count() == 60 + 4 * 60, "every page reached the grid"
+    finally:
+        from tests.conftest import destroy_widget
+        destroy_widget(view)
