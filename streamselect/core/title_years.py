@@ -48,11 +48,15 @@ def current_year() -> int:
 
 def name_range(*texts) -> tuple[int, int] | None:
     """The (first, last) of a year range written in any of *texts*, in order of
-    size whatever order it was written in ("(2025-2024)" -> (2024, 2025))."""
+    size whatever order it was written in ("(2025-2024)" -> (2024, 2025)).
+
+    A run cannot end in the future, so a "range" reaching past this year is a
+    title number beside a year ("|AR| LX 2048 - 2020"), not a span."""
+    now = current_year()
     for text in texts:
         for a, b in _RANGE_RE.findall(str(text or "")):
             ya, yb = _plausible_year(a), _plausible_year(b)
-            if ya and yb:
+            if ya and yb and max(ya, yb) <= now:
                 return (min(ya, yb), max(ya, yb))
     return None
 
@@ -172,18 +176,23 @@ def apply_episode_years(session: "Session", provider_id: str, series_source_id: 
 
 
 def ingest_years(raw_data, *, metadata_year=None, name_year=None, name=None,
-                 known_last: int | None = None) -> tuple[int | None, int | None]:
+                 known_last: int | None = None, media_type: str | None = None,
+                 ) -> tuple[int | None, int | None]:
     """(first, last) for a channel at ingestion: ``content_identity.title_year``
     for the first; the last from a range in the name, else the first. A last
     year already known (from episode air dates, applied when the series was
-    opened) is kept when it is later."""
+    opened) is kept when it is later. A LIVE channel has none: it is not a
+    title, and the dates in event names are schedule times (one source writes a
+    placeholder "(2098-12-31 08:00)" on its empty slots)."""
     from streamselect.core.content_identity import title_year
+    if media_type == "live":
+        return (None, None)
     first = title_year(raw_data, metadata_year=metadata_year, name_year=name_year, name=name)
     if first is None:
         return (None, None)
     named = name_range(name_year, name)
     last = max(first, named[1] if named else first)
-    if known_last and known_last > last:
+    if known_last and last < known_last <= current_year():   # episodes never air in the future
         last = known_last
     return (first, last)
 

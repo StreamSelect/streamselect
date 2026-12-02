@@ -352,8 +352,13 @@ def _last_name_year(name) -> int | None:
     """The LAST plausible year (a range counts as its start) written in *name*:
     "Cinderella 1950 (SUB)" -> 1950, "KNIGHT RIDER 1982-1986" -> 1982. Last, not
     first: a leading number is usually part of the title ("1962 Halloween
-    Massacre (2023)")."""
-    found = [y for y in (_plausible_year(m) for m in _NAME_YEAR_RE.findall(str(name or ""))) if y]
+    Massacre (2023)"). A bare number in the FUTURE is a title, not a date ("2036
+    Origin Unknown", "2099: The Soldier Protocol"); an announced future year is
+    written in brackets, which the name reader's own year (``name_year``) keeps."""
+    from datetime import date
+    now = date.today().year
+    found = [y for y in (_plausible_year(m) for m in _NAME_YEAR_RE.findall(str(name or "")))
+             if y and y <= now]
     return found[-1] if found else None
 
 

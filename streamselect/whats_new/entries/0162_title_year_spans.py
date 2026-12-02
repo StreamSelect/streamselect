@@ -18,6 +18,8 @@ ENTRY = WhatsNewEntry(
         "none); whether a series' years come from its episode dates, the years in its name, or "
         "whichever covers more; and whether a series with an episode this year is still running "
         "or ended with it.",
+        "Numbers in titles are not years: \"2036 Origin Unknown\" and \"LX 2048\" no longer "
+        "appear under the 2030s or 2040s, and live channels carry no year at all.",
         "The first launch after updating spends about a minute on this in the background.",
     ),
     test_steps=(
@@ -30,5 +32,6 @@ ENTRY = WhatsNewEntry(
         "Recipes ▸ the Decade tile: decades, then 2020 … 2026. Click 2024: the recipe adds 2024.",
         "Settings ▸ Recipes ▸ Single years: The last few years, How many: 2, OK. Reopen Recipes: "
         "only the last two years appear after the decades.",
+        "Recipes ▸ the Decade tile: no 2030s, 2040s or later decades appear.",
     ),
 )

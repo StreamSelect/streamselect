@@ -551,7 +551,7 @@ class ChannelIngestionMixin:
             new_added = added_from_raw(_raw.get("added") or _raw.get("last_modified"))
             new_release_year, new_last_year = ingest_years(
                 _raw, metadata_year=_metadata_years.get(channel.id), name_year=parsed.year,
-                name=channel.name, known_last=channel.detected_last_year)
+                name=channel.name, known_last=channel.detected_last_year, media_type=channel.media_type)
 
             # Restricted-content detection (user-reported gap): the provider's
             # is_adult flag is unreliable, so this catches XXX/ADULT/X-prefix naming

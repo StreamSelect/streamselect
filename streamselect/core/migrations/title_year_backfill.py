@@ -33,13 +33,14 @@ if TYPE_CHECKING:
     from streamselect.core.database import Database
 
 #: Bumped when this should sweep again. 2: first AND last year, a decade tag
-#: per decade spanned, ranges shared among copies.
-CURRENT_VERSION: int = 2
+#: per decade spanned, ranges shared among copies. 3: no year for live channels,
+#: and a bare future number in a name is not a year ("2036 Origin Unknown").
+CURRENT_VERSION: int = 3
 
 _BATCH = 5000
 
 _ROWS = (
-    "SELECT c.channel_key, c.id, c.name, c.detected_release_year, c.detected_last_year, "
+    "SELECT c.channel_key, c.id, c.name, c.media_type, c.detected_release_year, c.detected_last_year, "
     "  c.detected_still_running, c.detected_year, m.year, "
     "  json_extract(c.raw_data, '$.releaseDate'), json_extract(c.raw_data, '$.release_date'), "
     "  (SELECT group_concat(t.type || ':' || t.value) FROM content_tags ct JOIN tags t ON t.id = ct.tag_id "
@@ -105,10 +106,10 @@ class TitleYearBackfillTask:
 
     def _years(self, rows, ingest_years) -> int:
         updates = []
-        for key, _cid, name, first, last, _running, name_year, meta_year, rd1, rd2, _dec in rows:
+        for key, _cid, name, media_type, first, last, _running, name_year, meta_year, rd1, rd2, _dec in rows:
             new_first, new_last = ingest_years({"releaseDate": rd1, "release_date": rd2},
                                                metadata_year=meta_year, name_year=name_year,
-                                               name=name, known_last=last)
+                                               name=name, known_last=last, media_type=media_type)
             if (new_first, new_last) != (first, last):
                 updates.append({"k": key, "f": new_first, "l": new_last})
         if updates:
@@ -119,7 +120,7 @@ class TitleYearBackfillTask:
 
     def _decades(self, rows, year_tags, TagRepository) -> int:
         redo: dict[str, list] = {}
-        for _key, cid, _name, first, last, running, *_rest, old in rows:
+        for _key, cid, _name, _media_type, first, last, running, *_rest, old in rows:
             want = year_tags(first, last, bool(running))
             if {f"{t}:{v}" for t, v in want} != set((old or "").split(",")) - {""}:
                 redo[cid] = [(t, v, "name_parse") for t, v in want]

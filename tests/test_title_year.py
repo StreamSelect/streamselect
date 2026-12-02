@@ -57,7 +57,7 @@ def test_an_existing_library_gets_one_year_and_decade_tags_from_it(db):
         assert s.get(ChannelDB, "maryellen").detected_release_year == 2016
     assert _decade(db, "halloween") == ["2020s"], "the decade tag follows the one year"
     assert _decade(db, "maryellen") == ["2010s"]
-    assert not task.needs_run(SimpleNamespace(title_year_backfill_version=2))
+    assert not task.needs_run(SimpleNamespace(title_year_backfill_version=3))
 
 
 def test_ingestion_stores_the_one_year(db):
@@ -210,3 +210,24 @@ def test_the_recipe_decade_tile_shows_the_picked_years_after_the_decades(qapp):
         assert got == [("year", "2026")], "a year chip adds a year ingredient"
     finally:
         destroy_widget(grid)
+
+
+def test_a_bare_future_number_is_a_title_not_a_year():
+    assert title_year({}, name="NF - 2036 Origin Unknown") is None
+    assert title_year({}, name="|NL| 2099: The Soldier Protocol") is None
+    assert title_year({}, name_year="2027", name="NL - A QUIET PLACE PART 3 (2027)") == 2027, \
+        "an announced year in brackets still counts"
+
+
+def test_a_live_channel_has_no_title_year():
+    assert ty.ingest_years({}, name="(Victory+ 002) | (2098-12-31 08:00:01)", media_type="live") == (None, None)
+
+
+def test_a_wrong_stored_future_year_is_not_kept():
+    assert ty.ingest_years({}, name="NF - 2036 Origin Unknown", known_last=2036) == (None, None)
+    assert ty.ingest_years({}, name_year="1997", name="EN - South Park (1997)", known_last=2025) == (1997, 2025)
+
+
+def test_a_title_number_beside_a_year_is_not_a_range():
+    assert ty.name_range("|AR| LX 2048 - 2020") is None
+    assert ty.ingest_years({}, name_year="2020", name="|AR| LX 2048 - 2020", known_last=2048) == (2020, 2020)
