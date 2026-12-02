@@ -317,30 +317,66 @@ def added_from_raw(value) -> int | None:
         return None
 
 
-def release_year_from_raw(raw_data, name: str | None = None) -> int | None:
-    """A title's release year: the provider's ``releaseDate`` / ``release_date``,
-    else a plausible year in its name (*name*, or the payload's own ``name``).
+#: Years outside this range are not a title's year ("1080" from a resolution).
+_YEAR_MIN, _YEAR_MAX = 1880, 2100
 
-    Sibling of :func:`added_from_raw`; stored at ingestion as
-    ``ChannelDB.detected_release_year`` so the Discover year and decade shelves
-    query an indexed column instead of reading every row's payload (30 s a shelf).
+
+def _plausible_year(text) -> int | None:
+    m = re.match(r"\s*(\d{4})", str(text or ""))
+    year = int(m.group(1)) if m else None
+    return year if year is not None and _YEAR_MIN <= year <= _YEAR_MAX else None
+
+
+def release_date_year(raw_data) -> int | None:
+    """The year of the provider's own ``releaseDate`` / ``release_date`` field.
 
     Args:
         raw_data: The provider's stream record (``dict``; anything else reads as empty).
-        name: The channel name, when the caller has it.
 
     Returns:
-        The year, or ``None`` when neither source names one.
+        The year, or ``None`` when the payload states no plausible date.
     """
-    from streamselect.core.content_dedup import _YEAR_EXTRACT_RE
-
     rd = raw_data if isinstance(raw_data, dict) else {}
     for key in ("releaseDate", "release_date"):
-        m = re.match(r"(\d{4})", str(rd.get(key) or ""))
-        if m:
-            return int(m.group(1))
-    m = _YEAR_EXTRACT_RE.search(name or str(rd.get("name") or ""))
-    return int(m.group(1)) if m else None
+        year = _plausible_year(rd.get(key))
+        if year is not None:
+            return year
+    return None
+
+
+#: A year, or the start of a year range ("1982-1986"), anywhere in a name.
+_NAME_YEAR_RE = re.compile(r"(?<!\d)(\d{4})(?:\s*[-\u2013]\s*\d{4})?(?!\d)")
+
+
+def _last_name_year(name) -> int | None:
+    """The LAST plausible year (a range counts as its start) written in *name*:
+    "Cinderella 1950 (SUB)" -> 1950, "KNIGHT RIDER 1982-1986" -> 1982. Last, not
+    first: a leading number is usually part of the title ("1962 Halloween
+    Massacre (2023)")."""
+    found = [y for y in (_plausible_year(m) for m in _NAME_YEAR_RE.findall(str(name or ""))) if y]
+    return found[-1] if found else None
+
+
+def title_year(raw_data, *, metadata_year=None, name_year=None, name=None) -> int | None:
+    """A title's ONE year, stored at ingestion as ``ChannelDB.detected_release_year``.
+
+    In order: the provider's release date, then the title's metadata year, then
+    the year the name reader found (``parse_channel_name(...).year``, the first
+    year of a range like "1993-2002"), then the last plausible year written in
+    the name (the reader skips bare ones: "Cinderella 1950 (SUB)"). The old
+    fallback took the FIRST 4-digit run, so "1962 Halloween Massacre (2023)" was
+    filed under 1962 (measured: 367 titles off by years).
+
+    Args:
+        raw_data: The provider's stream record.
+        metadata_year: ``MetadataDB.year`` of the title's details, if any.
+        name_year: The name reader's year text, if any.
+        name: The channel name, for the last fallback.
+    """
+    return (release_date_year(raw_data)
+            or _plausible_year(metadata_year)
+            or _plausible_year(name_year)
+            or _last_name_year(name))
 
 
 # ---------------------------------------------------------------------------
@@ -511,3 +547,11 @@ def content_key_for(channel) -> str:
     domain: str | None = getattr(channel, "source_domain", None)
     strategy = _STRATEGY_REGISTRY.get(domain, _DEFAULT_STRATEGY) if domain else _DEFAULT_STRATEGY
     return strategy.compute_key(channel)
+
+
+def title_year_column(channel_cls):
+    """SQL: a channel's one year as text, for the tag feeders that take a year
+    string (decade tags come from it, so Browse, recipes and Discover's decade
+    shelves agree)."""
+    from sqlalchemy import String, cast
+    return cast(channel_cls.detected_release_year, String)

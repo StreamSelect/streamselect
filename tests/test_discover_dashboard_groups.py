@@ -407,10 +407,10 @@ def test_kept_recommendations_show_without_working_them_out_again(tmp_path, monk
 @pytest.mark.parametrize("raw, name, year", [
     ({"releaseDate": "1994-09-23"}, "The Shawshank Redemption", 1994),
     ({"release_date": "2025"}, "", 2025),
-    ({"name": "Heat (1995)"}, None, 1995),           # the payload's own name is the fallback
+    ({"name": "Heat (1995)"}, "Heat (1995)", 1995),
     ({}, "News 24/7", None),
     ("not a dict", "Alien (1979)", 1979),
 ])
-def test_the_release_year_comes_from_the_payload_then_the_name(raw, name, year):
-    from streamselect.core.content_identity import release_year_from_raw
-    assert release_year_from_raw(raw, name) == year
+def test_the_year_comes_from_the_payload_then_the_name(raw, name, year):
+    from streamselect.core.content_identity import title_year
+    assert title_year(raw, name=name) == year

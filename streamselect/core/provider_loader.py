@@ -23,6 +23,7 @@ from streamselect.core.repositories.channel_upsert import flush_channel_batch
 from streamselect.core.db_lock import retry_on_lock
 from streamselect.core.sql_batching import fetch_in_chunks
 from streamselect.providers.factory import get_provider
+from streamselect.core.content_identity import title_year_column
 
 # Columns written by the catalog loader on every channel upsert.
 # On conflict (same `id`), ONLY these columns are updated — derived fields
@@ -44,9 +45,8 @@ _CATALOG_COLS: tuple[str, ...] = (
     "category",
     "category_id",
     "logo_url",
-    # Parsed since forever (xtream.py) but dropped here, so NULL on every row and EPG
-    # tier-1 matching never fired. test_catalog_columns_cover_the_channel.py now checks
-    # this list against the Channel model, so a new field can't be silently discarded.
+    # Once dropped here (NULL everywhere, EPG tier-1 never fired); this list is now
+    # checked against the Channel model (test_catalog_columns_cover_the_channel.py).
     "epg_channel_id",
     "media_type",
     "is_adult",
@@ -778,7 +778,7 @@ class ProviderLoadThread(QThread):
                             ChannelDB.detected_prefix,
                             ChannelDB.detected_quality,
                             ChannelDB.detected_region,
-                            ChannelDB.detected_year,
+                            title_year_column(ChannelDB),   # the one year: decade tags agree with Discover
                             ChannelDB.raw_data,
                             ChannelDB.tag_fingerprint,
                             ChannelDB.media_type,

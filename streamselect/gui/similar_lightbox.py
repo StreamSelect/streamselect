@@ -307,7 +307,7 @@ class SimilarTitleLightbox(QWidget):
                     similar.append({
                         "id": c.id,
                         "name": c.detected_title or c.name,
-                        "year": (c_meta.year if c_meta else None) or c.detected_year,
+                        "year": c.detected_release_year,   # the one year
                         "poster_url": channel_thumbnail(c) or (c_meta.poster_url if c_meta else None),
                         "media_type": c.media_type or "",
                         # Strip-card badges (mirror the details-pane Similar rows). All read
@@ -363,7 +363,7 @@ class SimilarTitleLightbox(QWidget):
                     # Main card content: the on-demand MetadataResult (not the stored
                     # row). Falls back to the channel's ingested detected_year.
                     "poster_url": meta.poster_url if meta else None,
-                    "year": (meta.year if meta else None) or ch.detected_year,
+                    "year": ch.detected_release_year,   # the one year (title_year)
                     "rating": meta.rating if meta else None,
                     "runtime": meta.runtime if meta else None,
                     # From the genre tags, the one home of genre (core.genres).

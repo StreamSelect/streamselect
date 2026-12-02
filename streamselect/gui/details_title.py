@@ -333,7 +333,10 @@ class _MetadataSection(QWidget):
         self.title_label.setToolTip(channel.name)
 
         # Byline — kind and year, in that order, on the line under the title.
-        self._byline_year = getattr(channel, "detected_year", None) or ""
+        # The title's one year (what Discover files it under); the name's year
+        # text only for a shape that does not carry it.
+        self._byline_year = str(getattr(channel, "detected_release_year", None)
+                                or getattr(channel, "detected_year", None) or "")
         self._byline_kind = (channel.media_type or "unknown").title()
         self._refresh_byline()
 
@@ -405,8 +408,8 @@ class _MetadataSection(QWidget):
             self._tagline_lbl.show()
 
         if metadata.year:
-            # Metadata year wins over the one parsed out of the channel name:
-            # it comes from release_date, resolved at ingestion.
+            # The cached result's year IS the title's one year when the channel is
+            # known (metadata_manager._metadata_db_to_result).
             self._byline_year = str(metadata.year)
             self._refresh_byline()
 

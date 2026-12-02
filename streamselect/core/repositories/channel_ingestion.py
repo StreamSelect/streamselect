@@ -59,7 +59,7 @@ from streamselect.core.region_codes import (
     exclusion_code,
     normalize_region_code,
 )
-from streamselect.core.content_identity import added_from_raw, content_key_for, release_year_from_raw, valid_tmdb_id
+from streamselect.core.content_identity import added_from_raw, content_key_for, title_year, valid_tmdb_id
 from streamselect.core.fixture_titles import fixture_ingest_title
 from streamselect.core.repositories.channel_lens import metadata_years_for_chunk
 from streamselect.core.genres import has_any_genre
@@ -550,7 +550,8 @@ class ChannelIngestionMixin:
 
             # W-1: from the stored raw_data, as convert_to_channel reads it (series send "last_modified").
             new_added = added_from_raw(_raw.get("added") or _raw.get("last_modified"))
-            new_release_year = release_year_from_raw(_raw, channel.name)
+            new_release_year = title_year(_raw, metadata_year=_metadata_years.get(channel.id),
+                                          name_year=parsed.year, name=channel.name)
 
             # Restricted-content detection (user-reported gap): the provider's
             # is_adult flag is unreliable, so this catches XXX/ADULT/X-prefix naming

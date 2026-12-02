@@ -42,6 +42,8 @@ def _stub_movie(**kw):
     ch.is_adult = False
     ch.detected_title = kw.get("detected_title", "Spider-Man No Way Home")
     ch.detected_year = kw.get("detected_year", "2021")
+    # The one year the byline shows (title_year); the stub keeps it equal.
+    ch.detected_release_year = int(ch.detected_year) if ch.detected_year else None
     ch.detected_prefix = kw.get("detected_prefix", "EN")
     ch.detected_quality = kw.get("detected_quality", "4K")
     ch.detected_region = None

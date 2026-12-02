@@ -128,7 +128,7 @@ def _row_from_channel(
     return TrailRowDTO(
         id=ch.id,
         title=ch.detected_title or ch.name,
-        year=(c_meta.year if c_meta else None) or ch.detected_year,
+        year=ch.detected_release_year,   # the one year (title_year)
         poster_url=channel_thumbnail(ch) or (c_meta.poster_url if c_meta else None),
         media_type=ch.media_type or "",
         provider_id=ch.provider_id,

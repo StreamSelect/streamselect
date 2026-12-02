@@ -59,9 +59,16 @@ def _add_channel(
     detected_quality: str | None = None,
     detected_region: str | None = None,
     detected_year: str | None = None,
+    detected_release_year: int | None = None,
     raw_data: dict | None = None,
 ) -> str:
-    """Insert a minimal ChannelDB row and return its id."""
+    """Insert a minimal ChannelDB row and return its id.
+
+    The title's one year (detected_release_year, what decade tags come from)
+    defaults to the name's year, as ingestion would store it.
+    """
+    if detected_release_year is None and detected_year:
+        detected_release_year = int(detected_year[:4])
     channel_id = str(uuid.uuid4())
     with db.session_scope() as session:
         ch = ChannelDB(
@@ -75,6 +82,7 @@ def _add_channel(
             detected_quality=detected_quality,
             detected_region=detected_region,
             detected_year=detected_year,
+            detected_release_year=detected_release_year,
             raw_data=raw_data,
         )
         session.add(ch)
@@ -204,9 +212,10 @@ class TestTagHookPopulatesTags:
         assert ("region", "US") in type_value_pairs
 
     def test_decade_tag_from_detected_year(self, file_db, cfg):
-        """A channel with detected_year='1998' gets a decade:1990s tag."""
+        """A channel whose year is 1998 gets a decade:1990s tag (from the one
+        year, detected_release_year — the year Discover files it under)."""
         pid = _make_provider_id()
-        cid = _add_channel(file_db, provider_id=pid, detected_year="1998")
+        cid = _add_channel(file_db, provider_id=pid, detected_year="1998", detected_release_year=1998)
 
         _run_tag_hook(file_db, pid, cfg)
 

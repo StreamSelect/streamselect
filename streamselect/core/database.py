@@ -145,7 +145,7 @@ class ChannelDB(Base):
 
     detected_rating = Column(Float, nullable=True, index=True)    # DB-4: rating_from_raw()
     detected_added  = Column(Integer, nullable=True, index=True)  # DB-4: added_from_raw()
-    detected_release_year = Column(Integer, nullable=True, index=True)  # release_year_from_raw(): year/decade shelves
+    detected_release_year = Column(Integer, nullable=True, index=True)  # the title's ONE year (content_identity.title_year)
     # tmdb enrichment provenance marker (Phase 2 — see tmdb_enrichment_manager.py).
     # Encodes HOW/whether a row's tmdb id was resolved, driving the fetch-once guard and
     # the "Missing TMDb data" analytics funnel:

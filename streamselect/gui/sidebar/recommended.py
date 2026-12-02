@@ -164,7 +164,7 @@ class RecommendedSection(CollapsibleSection):
             get_active_category_filter,
             get_excluded_prefixes,
         )
-        from streamselect.core.database import MetadataDB
+        from streamselect.core.database import ChannelDB
         # THE SAME exclusion set every other surface resolves. This section
         # resolved one of the four and the rail showed content the user had
         # excluded — including adult content with the adult filter on, because
@@ -199,20 +199,17 @@ class RecommendedSection(CollapsibleSection):
             if recs:
                 record_impressions(session, [sc.channel_id for sc in recs])
 
-            # Batch-fetch years from metadata so we can display them without
-            # embedding years in channel names.
+            # Each title's one year, by CHANNEL id. (This used to look channel ids
+            # up as metadata ids, which never match, so no year ever showed.)
             year_by_id: dict[str, str] = {}
             if recs:
                 ids = [sc.channel_id for sc in recs]
-                for row in (
-                    session.query(MetadataDB.id, MetadataDB.year, MetadataDB.release_date)
-                    .filter(MetadataDB.id.in_(ids))
+                for cid, year in (
+                    session.query(ChannelDB.id, ChannelDB.detected_release_year)
+                    .filter(ChannelDB.id.in_(ids), ChannelDB.detected_release_year.isnot(None))
                     .all()
                 ):
-                    if row.year:
-                        year_by_id[row.id] = str(row.year)
-                    elif row.release_date and len(row.release_date) >= 4:
-                        year_by_id[row.id] = row.release_date[:4]
+                    year_by_id[cid] = str(year)
         except Exception:
             logger.exception("RecommendedSection bg refresh error")
             # Emit an error sentinel (mirrors the no-weights path, which emits None)

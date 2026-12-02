@@ -56,9 +56,16 @@ def _add_channel(
     detected_quality: str | None = None,
     detected_region: str | None = None,
     detected_year: str | None = None,
+    detected_release_year: int | None = None,
     raw_data: dict | None = None,
 ) -> str:
-    """Insert a minimal ChannelDB row and return its id."""
+    """Insert a minimal ChannelDB row and return its id.
+
+    The title's one year (detected_release_year, what decade tags come from)
+    defaults to the name's year, as ingestion would store it.
+    """
+    if detected_release_year is None and detected_year:
+        detected_release_year = int(detected_year[:4])
     channel_id = str(uuid.uuid4())
     with db.session_scope() as session:
         ch = ChannelDB(
@@ -72,6 +79,7 @@ def _add_channel(
             detected_quality=detected_quality,
             detected_region=detected_region,
             detected_year=detected_year,
+            detected_release_year=detected_release_year,
             raw_data=raw_data,
         )
         session.add(ch)
@@ -286,8 +294,9 @@ class TestBackfillPopulatesTags:
         assert ("genre", "Thriller") in type_value_pairs
 
     def test_decade_from_detected_year(self, file_db, cfg):
-        """A channel with detected_year='2003' gets a decade:2000s tag."""
-        cid = _add_channel(file_db, detected_year="2003")
+        """A channel whose year is 2003 gets a decade:2000s tag (from the one
+        year, detected_release_year)."""
+        cid = _add_channel(file_db, detected_year="2003", detected_release_year=2003)
         _run_backfill(file_db, cfg)
 
         tags = _tags_for(file_db, cid)

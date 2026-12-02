@@ -114,7 +114,8 @@ def _seed_db(path: Path):
         session.flush()
         o = ChannelDB(id="o", source_id=str(uuid.uuid4()), provider_id="pa",
                       name="The Sea Beast", media_type="movie",
-                      content_key="tmdb:1|movie", detected_region="EN")
+                      content_key="tmdb:1|movie", detected_region="EN",
+                      detected_release_year=2022)   # its one year, from the details' 2022
         o.metadata_id = "m-o"
         session.add(o)
         session.add(ChannelDB(id="s1", source_id=str(uuid.uuid4()), provider_id="pa",

@@ -48,7 +48,8 @@ def _make_provider(session, pid="p1"):
 
 
 def _make_channel(session, *, cid, name, content_key, provider_id="p1",
-                  media_type="movie", metadata_id=None, detected_year=None):
+                  media_type="movie", metadata_id=None, detected_year=None,
+                  detected_release_year=None):
     from streamselect.core.database import ChannelDB
     ch = ChannelDB(
         id=cid,
@@ -59,6 +60,7 @@ def _make_channel(session, *, cid, name, content_key, provider_id="p1",
         content_key=content_key,
         metadata_id=metadata_id,
         detected_year=detected_year,
+        detected_release_year=detected_release_year,
     )
     session.add(ch)
     session.flush()
@@ -135,7 +137,8 @@ def test_main_card_populated_from_fetched_metadata(tmp_path):
     db = _make_db(tmp_path / "seam_main.db")
     with db.session_scope() as s:
         _make_provider(s)
-        _make_channel(s, cid="main", name="Rich Movie", content_key="k-rich|movie")
+        _make_channel(s, cid="main", name="Rich Movie", content_key="k-rich|movie",
+                      detected_release_year=2021)   # what the details' 2021 makes it (title_year)
         # Genres are tags (core.genres): the real metadata save writes them,
         # which this stub manager skips, so the test writes them as that save would.
         from streamselect.core.repositories import RepositoryFactory
@@ -181,7 +184,8 @@ def test_missing_metadata_degrades_gracefully(tmp_path):
     with db.session_scope() as s:
         _make_provider(s)
         _make_channel(s, cid="main", name="Bare Movie",
-                      content_key="k-bare|movie", detected_year=1998)
+                      content_key="k-bare|movie", detected_year=1998,
+                      detected_release_year=1998)
 
     mm = _StubMM({})  # returns None for every id
     data = _load(db, _config(tmp_path), mm, "main")
@@ -189,7 +193,7 @@ def test_missing_metadata_degrades_gracefully(tmp_path):
     assert data, "even with no metadata the card gets its channel-derived skeleton"
     assert data.get("name") == "Bare Movie"
     assert data.get("plot") is None
-    # Falls back to the ingested detected_year (stored as a string on ChannelDB).
+    # The title's one year, stored on the channel at ingestion.
     assert str(data.get("year")) == "1998"
     assert mm.calls == ["main"]
     db.close()

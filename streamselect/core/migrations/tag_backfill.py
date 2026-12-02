@@ -68,6 +68,7 @@ from loguru import logger
 from sqlalchemy import text
 
 from streamselect.core.migrations import tag_backfill_targets as targets
+from streamselect.core.content_identity import title_year_column
 
 if TYPE_CHECKING:
     from streamselect.core.config import Config
@@ -663,7 +664,7 @@ class TagBackfillTask:
                     ChannelDB.detected_prefix,
                     ChannelDB.detected_quality,
                     ChannelDB.detected_region,
-                    ChannelDB.detected_year,
+                    title_year_column(ChannelDB),   # the one year: decade tags agree with Discover
                     ChannelDB.raw_data,
                     ChannelDB.media_type,
                     ChannelDB.detected_audio,

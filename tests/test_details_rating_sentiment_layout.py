@@ -45,6 +45,7 @@ def _stub_channel(**kwargs):
     ch.is_adult = False
     ch.detected_title = kwargs.get("detected_title", "Test Title")
     ch.detected_year = kwargs.get("detected_year", None)
+    ch.detected_release_year = int(ch.detected_year) if ch.detected_year else None
     ch.detected_prefix = kwargs.get("detected_prefix", None)
     ch.detected_quality = kwargs.get("detected_quality", None)
     ch.detected_region = kwargs.get("detected_region", None)

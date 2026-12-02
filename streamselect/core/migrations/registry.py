@@ -50,6 +50,7 @@ from streamselect.core.migrations import (
     sports_reclassify,
     tag_backfill,
     tag_case_merge,
+    title_year_backfill,
     tmdb_id_backfill,
     tmdb_sibling_propagation,
     unknown_region_cleanup,
@@ -92,6 +93,7 @@ _MODULES = {m.__name__.rsplit(".", 1)[-1]: m for m in (
     sports_reclassify,
     tag_backfill,
     tag_case_merge,
+    title_year_backfill,
     tmdb_id_backfill,
     tmdb_sibling_propagation,
     unknown_region_cleanup,
@@ -131,6 +133,9 @@ TASKS: tuple[tuple[str, str, str], ...] = (
     ("genre_tags_backfill", "GenreTagsBackfillTask", ""),
     # Empties columns a field left behind when it moved to one home.
     ("retired_columns", "RetiredColumnsTask", ""),
+    # Each title's one year (and decade tags from it); after the reparse and the
+    # metadata-year backfill it reads.
+    ("title_year_backfill", "TitleYearBackfillTask", ""),
     ("feeder_codes_compact", "FeederCodesCompactTask", ""),
     ("person_identity", "PersonIdentityTask", ""),
     ("person_aliases", "PersonAliasTask", ""),

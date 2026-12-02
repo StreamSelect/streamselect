@@ -20,7 +20,7 @@ from sqlalchemy import func, literal_column, text
 from loguru import logger
 
 from streamselect.core import channel_visibility
-from streamselect.core.content_identity import release_year_from_raw, title_key
+from streamselect.core.content_identity import title_key
 
 
 # ---------------------------------------------------------------------------
@@ -51,11 +51,6 @@ class ContentCard:
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
-
-def _raw_year(channel) -> int | None:
-    """Best-effort year: raw_data releaseDate → title regex (the ingestion resolver)."""
-    return release_year_from_raw(channel.raw_data, channel.name)
-
 
 def poster_url_from_raw(raw_data) -> str | None:
     """Resolve the poster URL a provider shipped, from its raw stream record.
@@ -125,7 +120,7 @@ def _to_card(channel, meta=None, fav_ids=None, queue_ids=None,
         media_type=channel.media_type,
         thumbnail_url=channel_thumbnail(channel),
         rating=_r if _r is not None and 0 < _r < 10 else None,
-        year=_raw_year(channel),
+        year=getattr(channel, "detected_release_year", None),   # the one year, stored at ingestion
         is_favorite=channel.id in (fav_ids or set()),
         in_queue=channel.id in (queue_ids or set()),
         already_watched=already_watched,

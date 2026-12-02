@@ -448,6 +448,15 @@ class MetadataManager:
                 pass
         return None
 
+    @staticmethod
+    def _channel_year(session, channel_id) -> int | None:
+        """The title's one year (``ChannelDB.detected_release_year``), if known."""
+        if session is None or not channel_id:
+            return None
+        from streamselect.core.database import ChannelDB
+        return session.query(ChannelDB.detected_release_year).filter(
+            ChannelDB.id == channel_id).scalar()
+
     def _metadata_db_to_result(self, metadata: MetadataDB, session=None,
                                channel_id: "str | None" = None) -> MetadataResult:
         """Convert MetadataDB to MetadataResult. Cast and directors come from
@@ -463,7 +472,8 @@ class MetadataManager:
                 director = ", ".join(found.directors) or None
         return MetadataResult(
             title=metadata.title,
-            year=self._derive_year(metadata.year, metadata.release_date),
+            year=(self._channel_year(session, channel_id)
+                  or self._derive_year(metadata.year, metadata.release_date)),
             plot=metadata.plot,
             tagline=metadata.tagline,
             original_language=metadata.original_language,
@@ -584,6 +594,11 @@ class MetadataManager:
             # a replace, so a thinner fetch never erases a known credit.
             from streamselect.core.repositories.tag import TagRepository
             from streamselect.core.tag_decomposer import credit_tags, metadata_genre_tags
+            # The title's one year can now use the details' year (content_identity.title_year).
+            from streamselect.core.content_identity import title_year
+            channel.detected_release_year = title_year(
+                channel.raw_data, metadata_year=metadata.year,
+                name_year=channel.detected_year, name=channel.name)
             # Genres too: the tags are the one place genre is read from.
             TagRepository(session).set_content_tags(
                 channel.id, credit_tags(result.cast, result.director)
