@@ -40,6 +40,7 @@ from streamselect.gui.cursor_affordance import set_clickable
 from streamselect.gui.flow_layout import FlowLayout
 from streamselect.gui.lightbox_breadcrumb import LightboxBreadcrumb
 from streamselect.gui.lightbox_facets import LensChrome, cast_links_html, genre_chips
+from streamselect.gui.trail_map_view import _ElidedTitleLabel
 from streamselect.gui.lightbox_keyhints import LightboxKeyHints
 from streamselect.gui.sim_badges import make_sim_badges
 
@@ -899,9 +900,10 @@ class _LightboxCard(QFrame):
         img.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
         col.addWidget(poster_wrap)
 
-        name_lbl = QLabel(name)
+        # At most two lines, then "…" (full name in the tooltip): a long title ran to
+        # five lines and pushed the badges out of the fixed-height strip.
+        name_lbl = _ElidedTitleLabel(name, max_lines=2)
         _theme.style(name_lbl, "LIGHTBOX_SIM_NAME")
-        name_lbl.setWordWrap(True)
         name_lbl.setFixedWidth(_SIM_W)
         col.addWidget(name_lbl)
 

@@ -222,3 +222,36 @@ class TestGrowToContent:
         finally:
             container.deleteLater()
             qapp.processEvents()
+
+
+def test_a_strip_card_shows_its_whole_badge_line_inside_the_strip(qapp):
+    """Tester, 2026-12-01: long titles ran to five lines and pushed the badges out of the
+    strip, and narrow cards cut the language chip ("DEN" -> "DE") inside its border."""
+    from PyQt6.QtCore import QPoint
+    from PyQt6.QtWidgets import QLabel
+
+    from streamselect.gui.similar_lightbox_card import _LightboxCard
+
+    data = _rich_data()
+    data["similar"] = [{"id": f"s{i}", "name": n, "year": 2001, "rating": 7.4, "lang": lang,
+                        "poster_url": None, "media_type": "movie", "user_rating": 1, "in_queue": True}
+                       for i, (n, lang) in enumerate([
+                           ("The Lord of the Rings: The Return of the King (Extended Edition)", "EXYU"),
+                           ("Looper", "MULTI"), ("Primer", "DEN")])]
+    card = _LightboxCard()
+    card.populate(data)
+    card.apply_overlay_size(1400, 1000)
+    card.show()
+    try:
+        for _ in range(15):
+            qapp.processEvents()
+        strip = card._strip_scroll
+        for lang in ("EXYU", "MULTI", "DEN"):
+            chip = next(w for w in strip.findChildren(QLabel) if w.text() == lang)
+            assert chip.width() >= chip.sizeHint().width(), f"{lang} chip drawn whole"
+            assert chip.mapTo(strip, QPoint(0, chip.height())).y() <= strip.height(), "inside the strip"
+        year = next(w for w in strip.findChildren(QLabel) if w.text() == "2001")
+        assert year.mapTo(strip, QPoint(0, year.height())).y() <= strip.height(), "the last line fits"
+    finally:
+        from tests.conftest import destroy_widget
+        destroy_widget(card)

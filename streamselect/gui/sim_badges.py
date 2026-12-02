@@ -1,8 +1,8 @@
 """Shared "Similar-titles" badge renderer — one builder for every surface.
 
 A single source of truth for the compact badge cluster shown on a title card /
-row: a meta line (language/region + ★rating, with the year on the right) above a
-state-glyph line that shows only the ACTIVE engagement states — liked (👍), in
+row: a meta line (language/region + ★rating) above a state-glyph line (year on its
+right) that shows only the ACTIVE engagement states — liked (👍), in
 Watch Later (📋), favorited (★), watched (green ✓).
 
 Introduced by the Explore trail-map: the lightbox similar-strip cards
@@ -33,7 +33,7 @@ def make_sim_badges(item: dict, width: int | None = None, show_year: bool = True
         width: Optional fixed width for the cluster (the lightbox strip cards pass
             the poster width so the badges align under the poster). ``None`` lets it
             size to its content (the trail-map rows want that).
-        show_year: Whether to render the year on the right of the meta line. The
+        show_year: Whether to render the year, right of the state glyphs. The
             lightbox strip cards keep it (their only year); trail-map rows pass
             ``False`` because they show the year on their own title line (else it
             would appear twice).
@@ -60,6 +60,9 @@ def make_sim_badges(item: dict, width: int | None = None, show_year: bool = True
         # identically on the lightbox strip AND the trail-map rows.
         _theme.style(lang_lbl, "LANG_CHIP")
         lang_lbl.setToolTip(f"Language / region: {lang}")
+        # Never squeezed: in a narrow card the layout cut "DEN" to "DE" inside its border.
+        lang_lbl.ensurePolished()
+        lang_lbl.setMinimumWidth(lang_lbl.sizeHint().width())
         meta.addWidget(lang_lbl)
     rating = item.get("rating")
     if rating:
@@ -68,11 +71,6 @@ def make_sim_badges(item: dict, width: int | None = None, show_year: bool = True
         star.setToolTip(f"Rating: {rating}")
         meta.addWidget(star)
     meta.addStretch()
-    year = item.get("year")
-    if show_year:
-        year_lbl = QLabel(str(year) if year else "")
-        _theme.style(year_lbl, "LIGHTBOX_SIM_YEAR")
-        meta.addWidget(year_lbl)
     box.addLayout(meta)
 
     # State-glyph line: only the active states (distinct shape + tooltip each).
@@ -96,6 +94,13 @@ def make_sim_badges(item: dict, width: int | None = None, show_year: bool = True
             g.setToolTip(tip)
             glyphs.addWidget(g)
     glyphs.addStretch()
+    # The year sits right of the state marks: on the chip line a narrow card cut it
+    # (and the chip) short; the marks line always has room.
+    year = item.get("year")
+    if show_year and year:
+        year_lbl = QLabel(str(year))
+        _theme.style(year_lbl, "LIGHTBOX_SIM_YEAR")
+        glyphs.addWidget(year_lbl)
     box.addLayout(glyphs)
 
     return wrap
