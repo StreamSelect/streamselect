@@ -204,7 +204,18 @@ def _ink_rgb(label):
     return best
 
 
-def test_a_row_reported_now_dims_slightly_with_a_grey_flag(qapp, owned_widgets):
+@pytest.fixture
+def default_theme(qapp):
+    """The default palette for the colour checks below, whatever an earlier test left
+    active (a light palette's flag ink is warm, not grey); restored afterwards."""
+    from streamselect.gui import theme
+    before = theme.current_theme()
+    theme.apply_theme("Midnight")
+    yield
+    theme.apply_theme(before)
+
+
+def test_a_row_reported_now_dims_slightly_with_a_grey_flag(qapp, owned_widgets, default_theme):
     """Owner, 2026-11-23: "dim it and keep the flag grey". A row only reported before
     keeps full strength (its date says the rest)."""
     from streamselect.gui.game_card import REPORTED_ROW_OPACITY
