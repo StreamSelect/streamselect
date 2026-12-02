@@ -1269,6 +1269,7 @@ class Config(_WatchStateMixin, _ConfigMigrationsMixin, BaseModel):
     metadata_year_backfill_version: int = 0
     credit_tags_backfill_version: int = 0
     genre_tags_backfill_version: int = 0
+    retired_columns_version: int = 0
     feeder_codes_compact_version: int = 0
     person_aliases_version: int = 0
     # ── Signal checking ─────────────────────────────────────────────────

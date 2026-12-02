@@ -39,7 +39,7 @@ def qapp():
 def _dto(title, section, person=None, term="cage"):
     return ChannelListDTO(
         id=str(uuid.uuid4()), name=title, media_type="movie", provider_id="p",
-        is_favorite=False, category=None, quality=None, detected_prefix=None,
+        is_favorite=False, category=None, detected_prefix=None,
         detected_region=None, detected_quality=None, detected_year=None,
         detected_title=title, section_key=section, match_person=person,
         match_tier=tier_for_row(title, person, section, term),

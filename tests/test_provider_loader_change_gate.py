@@ -81,7 +81,7 @@ def test_interrupted_store_prunes_nothing(fake_provider, tmp_db):
         s.add(ChannelDB(
             id="stale_ch", source_id="stale_ch", provider_id=fake_provider.id,
             name="Stale Channel", category="News", media_type="live",
-            quality="hd", last_seen_at=old_seen_at,
+            last_seen_at=old_seen_at,
         ))
 
     thread = ProviderLoadThread(fake_provider, tmp_db)
@@ -131,7 +131,7 @@ def test_completed_pass_still_prunes_with_the_gate_in_place(fake_provider, tmp_d
         s.add(ChannelDB(
             id="stale_ch", source_id="stale_ch", provider_id=fake_provider.id,
             name="Stale Channel", category="News", media_type="live",
-            quality="hd", last_seen_at=old_seen_at,
+            last_seen_at=old_seen_at,
         ))
 
     thread = ProviderLoadThread(fake_provider, tmp_db)

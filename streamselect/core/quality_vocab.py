@@ -360,3 +360,25 @@ def _collapse_same_rank(quality: list[str]) -> list[str]:
         seen_ranks.add(rank)
         deduped.append(token)
     return deduped
+
+
+def quality_from_name_words(name: str | None) -> str | None:
+    """The coarse last-resort quality reading of a whole channel name.
+
+    "UHD"/"4K" anywhere -> UHD, else "FHD"/"1080" -> FHD, else "HD"/"720" -> HD,
+    else "SD" -> SD. Substring matching, so it catches what the structured parse
+    misses ("TNT HD(BK)", "BTN+ 1 HD (D)") and also misreads a call sign
+    ("WHDH" -> HD). It used to run in the Xtream converter and be STORED as a
+    second quality column (``channels.quality``); ingestion now asks it only
+    when nothing better named a quality, and stores one answer.
+    """
+    text = name or ""
+    if "UHD" in text or "4K" in text:
+        return "UHD"
+    if "FHD" in text or "1080" in text:
+        return "FHD"
+    if "HD" in text or "720" in text:
+        return "HD"
+    if "SD" in text:
+        return "SD"
+    return None

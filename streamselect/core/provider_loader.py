@@ -49,7 +49,6 @@ _CATALOG_COLS: tuple[str, ...] = (
     # this list against the Channel model, so a new field can't be silently discarded.
     "epg_channel_id",
     "media_type",
-    "quality",
     "is_adult",
     "raw_data",
     "detected_tmdb_id",
@@ -58,7 +57,6 @@ _CATALOG_COLS: tuple[str, ...] = (
     "detected_release_year",
     "source_num",
     "source_category",
-    "source_quality_flags",
 )
 
 # The same set minus `id` — on conflict we update all catalog fields except the PK.
@@ -328,7 +326,6 @@ class ProviderLoadThread(QThread):
         processed = 0
         current_source_category: str | None = None
         header_group: str | None = None   # the provider group the ##…## row sits in
-        current_source_quality: str | None = None
         changed_ids: set[str] = set()
 
         # Snapshot BEFORE any upsert runs in this refresh. _flush_batch below
@@ -375,7 +372,6 @@ class ProviderLoadThread(QThread):
                     parsed = _parse_hash_header(channel.name)
                     if parsed is not None:
                         current_source_category = parsed[0] or None
-                        current_source_quality = parsed[1] or None
                         header_group = channel.category
                         # The ##...## header is a positional *marker* labelling the
                         # channels that follow it — not real content (its "stream"
@@ -391,7 +387,7 @@ class ProviderLoadThread(QThread):
                 if (channel.media_type == "live" and current_source_category
                         and channel.category != header_group
                         and current_source_category.upper() not in (channel.category or "").upper()):
-                    current_source_category = current_source_quality = None
+                    current_source_category = None
 
                 batch.append({
                     "id": channel.id,
@@ -404,7 +400,6 @@ class ProviderLoadThread(QThread):
                     "logo_url": channel.logo_url,
                     "epg_channel_id": channel.epg_channel_id,
                     "media_type": channel.media_type,
-                    "quality": channel.quality.value,
                     "is_adult": is_adult,
                     "raw_data": channel.raw_data,
                     "detected_tmdb_id": channel.detected_tmdb_id,
@@ -418,7 +413,6 @@ class ProviderLoadThread(QThread):
                     "tmdb_enrich_state": "list" if channel.detected_tmdb_id else None,
                     "source_num": source_num,
                     "source_category": current_source_category if channel.media_type == "live" else None,
-                    "source_quality_flags": current_source_quality if channel.media_type == "live" else None,
                 })
 
                 processed += 1

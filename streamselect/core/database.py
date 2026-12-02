@@ -49,7 +49,7 @@ class ChannelDB(Base):
     epg_channel_id = Column(String)
     
     media_type = Column(String, default="unknown", index=True)
-    quality = Column(String, default="unknown", index=True)
+    # Quality's one home is detected_quality; the substring-guess ``quality`` column is retired.
     
     metadata_id = Column(String, index=True)
     
@@ -259,10 +259,8 @@ class ChannelDB(Base):
     # Provider-ordering and header-derived category (live channels only)
     # source_num: the `num` field from the Xtream API — provider's canonical display order
     # source_category: label extracted from the nearest preceding ##...## header in the stream list
-    # source_quality_flags: comma-separated quality markers decoded from that header (HD,RAW,60FPS,UHD)
     source_num           = Column(Integer, index=True)
     source_category      = Column(String)  # partial index, see __table_args__
-    source_quality_flags = Column(String)
 
     # User-defined category — assigned via "Add to Category" right-click action.
     # Appears as a custom Discovery shelf; influences recommendations via category_mood.

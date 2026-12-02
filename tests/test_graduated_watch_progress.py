@@ -253,7 +253,6 @@ def _make_channel_list_dto(watch_percent: int, watch_completed: bool, watch_prog
         provider_id="p1",
         is_favorite=False,
         category=None,
-        quality=None,
         detected_prefix=None,
         detected_region=None,
         detected_quality=None,
@@ -384,7 +383,7 @@ def test_compose_display_text_live_channel_no_glyph():
     model = _build_model(partial_threshold_pct=10)
     dto = ChannelListDTO(
         id="l1", name="Live Channel", media_type="live",
-        provider_id="p1", is_favorite=False, category=None, quality=None,
+        provider_id="p1", is_favorite=False, category=None,
         detected_prefix=None, detected_region=None, detected_quality=None,
         detected_year=None, detected_title=None,
         watch_completed=True, watch_progress=100, watch_percent=80,

@@ -142,7 +142,7 @@ def test_an_empty_recipe_still_shows_nothing(file_db):
 
 def _row(cid, **kw) -> ChannelListDTO:
     base = {"id": cid, "name": f"EN - {cid}", "media_type": "movie", "provider_id": "p",
-            "is_favorite": False, "category": "c", "quality": None, "detected_prefix": "EN",
+            "is_favorite": False, "category": "c", "detected_prefix": "EN",
             "detected_region": None, "detected_quality": None, "detected_year": "1999",
             "detected_title": cid}
     return ChannelListDTO(**{**base, **kw})

@@ -57,18 +57,18 @@ def repo(db_session):
     return ChannelRepository(db_session)
 
 
-def _prefixes(db_session, repo, name: str, api_quality: str = "") -> tuple:
+def _prefixes(db_session, repo, name: str) -> tuple:
     """Create a channel, run update_detected_prefixes, return (prefix, quality, region)."""
-    ch = make_channel(db_session, name, quality=api_quality)
+    ch = make_channel(db_session, name)
     db_session.commit()
     repo.update_detected_prefixes()
     db_session.refresh(ch)
     return ch.detected_prefix, ch.detected_quality, ch.detected_region
 
 
-def _all_fields(db_session, repo, name: str, api_quality: str = "") -> tuple:
+def _all_fields(db_session, repo, name: str) -> tuple:
     """Like _prefixes but also returns detected_title and detected_year."""
-    ch = make_channel(db_session, name, quality=api_quality)
+    ch = make_channel(db_session, name)
     db_session.commit()
     repo.update_detected_prefixes()
     db_session.refresh(ch)

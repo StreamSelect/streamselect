@@ -102,7 +102,6 @@ def test_happy_path_unchanged(tmp_db, fake_provider):
     stub_channel_1.logo_url = ""
     stub_channel_1.epg_channel_id = None
     stub_channel_1.media_type = "live"
-    stub_channel_1.quality.value = "UNKNOWN"
     stub_channel_1.raw_data = {}
     stub_channel_1.detected_tmdb_id = None
     stub_channel_1.detected_rating = None   # DB-4: the upsert carries both
@@ -120,7 +119,6 @@ def test_happy_path_unchanged(tmp_db, fake_provider):
     stub_channel_2.logo_url = ""
     stub_channel_2.epg_channel_id = None
     stub_channel_2.media_type = "movie"
-    stub_channel_2.quality.value = "UNKNOWN"
     stub_channel_2.raw_data = {}
     stub_channel_2.detected_tmdb_id = None
     stub_channel_2.detected_rating = None   # DB-4: the upsert carries both

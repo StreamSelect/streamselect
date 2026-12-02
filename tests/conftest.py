@@ -3085,9 +3085,7 @@ def make_channel_double(**overrides: object) -> "MagicMock":
     shared-factory rule and its derived-guard rule pointing the same way.
 
     Args:
-        **overrides: Any channel attribute to set explicitly. ``quality`` is
-            special-cased: pass the string (``quality="hd"``) and it is wrapped
-            in the ``.value`` shape production reads.
+        **overrides: Any channel attribute to set explicitly.
 
     Returns:
         The configured double.
@@ -3107,10 +3105,6 @@ def make_channel_double(**overrides: object) -> "MagicMock":
     ch.category_id = "cat1"
     ch.logo_url = ""
     ch.name = "Test Channel"
-
-    quality = overrides.pop("quality", "hd")
-    ch.quality = MagicMock()
-    ch.quality.value = quality
 
     for key, value in overrides.items():
         setattr(ch, key, value)

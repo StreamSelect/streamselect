@@ -32,7 +32,6 @@ def _dto(channel_id: str, **kwargs) -> ChannelListDTO:
         "detected_title": None,
         "detected_year": None,
         "category": None,
-        "quality": None,
         "watch_completed": False,
         "watch_progress": 0,
         "watch_percent": 0,

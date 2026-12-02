@@ -4,7 +4,6 @@ import statistics
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Optional, List
-from enum import Enum
 
 from streamselect.core.url_policy import UrlRankingPolicy, get_url_ranking_policy
 
@@ -15,15 +14,6 @@ class MediaType:
     LIVE = "live"
     MOVIE = "movie"
     SERIES = "series"
-    UNKNOWN = "unknown"
-
-
-class StreamQuality(Enum):
-    """Stream quality indicator"""
-    SD = "sd"
-    HD = "hd"
-    FHD = "fhd"
-    UHD = "uhd"
     UNKNOWN = "unknown"
 
 
@@ -49,7 +39,6 @@ class Channel:
     
     # Media info
     media_type: str = MediaType.UNKNOWN  # Use MediaType constants or any provider-specific string
-    quality: StreamQuality = StreamQuality.UNKNOWN
     
     # Linking
     metadata_id: Optional[str] = None  # Links to Metadata object

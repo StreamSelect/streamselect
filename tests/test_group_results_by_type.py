@@ -40,7 +40,6 @@ def _make_dto(**overrides) -> ChannelListDTO:
         "provider_id": "prov1",
         "is_favorite": False,
         "category": None,
-        "quality": None,
         "detected_prefix": None,
         "detected_region": None,
         "detected_quality": None,

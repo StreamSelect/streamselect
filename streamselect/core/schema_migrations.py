@@ -32,7 +32,6 @@ COLUMN_MIGRATIONS: list[tuple[str, str, str]] = [
     ("channels",     "rec_last_shown",            "DATETIME"),
     ("channels",     "source_num",                "INTEGER"),
     ("channels",     "source_category",           "TEXT"),
-    ("channels",     "source_quality_flags",      "TEXT"),
     ("channels",     "detected_quality",           "TEXT"),
     ("channels",     "detected_region",            "TEXT"),
     ("channels",     "detected_title",             "TEXT"),

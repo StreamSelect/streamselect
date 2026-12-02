@@ -8,7 +8,7 @@ import aiohttp
 from loguru import logger
 
 from streamselect.core.provider_probe import auth_granted
-from streamselect.core.models import Channel, Provider, MediaType, StreamQuality, ProviderURL
+from streamselect.core.models import Channel, Provider, MediaType, ProviderURL
 from streamselect.core.connection_tracker import ConnectionTracker
 from streamselect.core.content_identity import added_from_raw, rating_from_raw, release_year_from_raw, valid_tmdb_id
 from streamselect.core.discovery_engine import poster_url_from_raw
@@ -353,15 +353,6 @@ class XtreamAPI:
 
         # Determine quality
         name = raw_data.get('name', '')
-        quality = StreamQuality.UNKNOWN
-        if 'UHD' in name or '4K' in name:
-            quality = StreamQuality.UHD
-        elif 'FHD' in name or '1080' in name:
-            quality = StreamQuality.FHD
-        elif 'HD' in name or '720' in name:
-            quality = StreamQuality.HD
-        elif 'SD' in name:
-            quality = StreamQuality.SD
         
         # Resolve the provider's category NAME from its id via category_map (the
         # join the streams endpoint can't do — it carries only the id). Fall back
@@ -384,7 +375,6 @@ class XtreamAPI:
             logo_url=poster_url_from_raw(raw_data),
             epg_channel_id=raw_data.get('epg_channel_id'),
             media_type=media_type,
-            quality=quality,
             raw_data=raw_data,
             # Capture the provider's canonical TMDb id once, at ingestion (the
             # compute-once principle). Validated by the shared valid_tmdb_id so

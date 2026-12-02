@@ -132,7 +132,7 @@ ORIGINAL_COLUMNS: dict[str, frozenset[str]] = {
         "added_at", "category", "category_id", "cover_url",
         "detected_prefix", "epg_channel_id", "id", "is_favorite",
         "is_hidden", "language", "last_played", "logo_url", "media_type",
-        "metadata_id", "name", "play_count", "provider_id", "quality",
+        "metadata_id", "name", "play_count", "provider_id",
         "raw_data", "source_id", "stream_url", "updated_at",
     }),
     # DB-9 rebuilt this table (channel_id str -> channel_key int FK; id and

@@ -130,7 +130,6 @@ class ChannelListDTO:
     provider_id: str
     is_favorite: bool
     category: str | None
-    quality: str | None
     detected_prefix: str | None
     detected_region: str | None
     detected_quality: str | None
@@ -257,7 +256,6 @@ class ChannelListDTO:
             provider_id=ch.provider_id,
             is_favorite=bool(ch.is_favorite),
             category=ch.category,
-            quality=ch.quality,
             detected_prefix=ch.detected_prefix,
             detected_region=ch.detected_region,
             detected_quality=ch.detected_quality,

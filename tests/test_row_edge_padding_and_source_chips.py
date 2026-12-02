@@ -57,7 +57,6 @@ def _dto(**overrides) -> ChannelListDTO:
         "provider_id": "p1",
         "is_favorite": False,
         "category": None,
-        "quality": None,
         "detected_prefix": "EN",
         "detected_region": "US",
         "detected_quality": "4K",

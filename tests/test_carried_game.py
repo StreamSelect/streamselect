@@ -73,7 +73,7 @@ def test_only_rows_stored_as_a_kind_are_given_the_game(db):
 
 def _live_slot_dto(carried) -> ChannelListDTO:
     return ChannelListDTO(id=str(uuid.uuid4()), name="US: SOCCER PPV 80", media_type="live",
-                          provider_id="p1", is_favorite=False, category="PPV", quality=None,
+                          provider_id="p1", is_favorite=False, category="PPV",
                           detected_prefix=None, detected_region=None, detected_quality=None,
                           detected_year=None, detected_title="SOCCER PPV 80", user_rating=0,
                           sport_type=sc.SLOT, carried_game=carried)

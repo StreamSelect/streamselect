@@ -43,7 +43,6 @@ def _make_dto(**overrides) -> ChannelListDTO:
         "provider_id": "prov1",
         "is_favorite": False,
         "category": "",
-        "quality": "unknown",
         "detected_prefix": None,
         "detected_region": None,
         "detected_quality": None,
@@ -79,7 +78,6 @@ def test_from_orm_survives_session_close(tmp_path):
             name="EN - The Matrix (1999)",
             media_type="movie",
             category="Action",
-            quality="HD",
             is_favorite=True,
             detected_prefix="EN",
             detected_region="US",
@@ -101,7 +99,6 @@ def test_from_orm_survives_session_close(tmp_path):
     assert dto.provider_id == "prov1"
     assert dto.is_favorite is True
     assert dto.category == "Action"
-    assert dto.quality == "HD"
     assert dto.detected_prefix == "EN"
     assert dto.detected_region == "US"
     assert dto.detected_quality == "HD"
@@ -243,7 +240,7 @@ def test_favorite_toggle_replaces_frozen_dto(qapp):
     win.load_favorites = MagicMock()
 
     cid = "chan-1"
-    original = _make_dto(id=cid, name="Movie", category="Action", quality="HD",
+    original = _make_dto(id=cid, name="Movie", category="Action", detected_quality="HD",
                          is_favorite=False, media_type="movie")
     win.all_channels = [("☆M Movie [Action] (HD)", original)]
 
@@ -267,4 +264,4 @@ def test_favorite_toggle_replaces_frozen_dto(qapp):
     assert stored.id == cid
     assert stored.name == "Movie"
     assert stored.category == "Action"
-    assert stored.quality == "HD"
+    assert stored.detected_quality == "HD"

@@ -21,6 +21,7 @@
     "Config.content_key_backfill_version",
     "Config.credit_tags_backfill_version",
     "Config.genre_tags_backfill_version",
+    "Config.retired_columns_version",
     "Config.detected_reparse_version",
     "Config.discover_shelf_order",
     "Config.epg_channel_id_backfill_version",

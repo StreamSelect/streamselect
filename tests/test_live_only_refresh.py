@@ -34,7 +34,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 from streamselect.core.database import ChannelDB, Database
-from streamselect.core.models import Channel, MediaType, Provider, StreamQuality
+from streamselect.core.models import Channel, MediaType, Provider
 from streamselect.core.provider_loader import ProviderLoadThread
 
 
@@ -75,7 +75,6 @@ def _live_channel(provider_id: str, source_id: str, name: str) -> Channel:
         category="Sports",
         category_id="1",
         media_type=MediaType.LIVE,
-        quality=StreamQuality.HD,
         raw_data={},
     )
 

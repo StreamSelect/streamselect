@@ -38,7 +38,7 @@ from tests.conftest import make_bare_channel_list_model, set_model_channels
 def _dto(cid: str) -> ChannelListDTO:
     return ChannelListDTO(
         id=cid, name=f"Channel {cid}", media_type="live", provider_id="p",
-        is_favorite=False, category=None, quality=None, detected_prefix=None,
+        is_favorite=False, category=None, detected_prefix=None,
         detected_region=None, detected_quality=None, detected_year=None,
         detected_title=None,
     )

@@ -33,7 +33,7 @@ def _dto(name, *, section_key=None, person=None, year=None, category=None,
          media_type="movie"):
     return ChannelListDTO(
         id=str(uuid.uuid4()), name=name, media_type=media_type, provider_id="p1",
-        is_favorite=False, category=category, quality=None, detected_prefix=None,
+        is_favorite=False, category=category, detected_prefix=None,
         detected_region=None, detected_quality=None, detected_year=year,
         detected_title=name, section_key=section_key, match_person=person,
     )

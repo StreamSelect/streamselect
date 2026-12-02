@@ -157,7 +157,7 @@ def _list_dto(**overrides):
 
     base = {
         "id": "c1", "name": "Some Movie RAW", "media_type": "movie",
-        "provider_id": "p1", "is_favorite": False, "category": None, "quality": None,
+        "provider_id": "p1", "is_favorite": False, "category": None,
         "detected_prefix": None, "detected_region": None, "detected_year": None,
         "detected_title": "Some Movie", "detected_quality": "RAW",
     }

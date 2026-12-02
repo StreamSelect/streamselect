@@ -144,9 +144,6 @@ def test_channel_double_binds_every_catalog_column() -> None:
     unbindable = []
     for col in _CATALOG_COLS:
         value = getattr(channel, col)
-        # `quality` is read as `.value` by the loader, not directly.
-        if col == "quality":
-            value = value.value
         if isinstance(value, MagicMock):
             unbindable.append(col)
 

@@ -245,7 +245,7 @@ def test_the_dto_carries_the_window(qapp):
     """A parse that never reaches the row is the an earlier change shape."""
     dto = ChannelListDTO(
         id="c1", name="MLB 01 | A x B", media_type="live", provider_id="p",
-        is_favorite=False, category=None, quality=None, detected_prefix=None,
+        is_favorite=False, category=None, detected_prefix=None,
         detected_region=None, detected_quality=None, detected_year=None,
         detected_title=None,
         event_start_time=NOW - 1 * H, event_stop_time=NOW + 1 * H,
@@ -265,14 +265,14 @@ def test_the_model_serves_the_window_as_one_pair(qapp):
     model = ChannelListModel()
     dated = ChannelListDTO(
         id="c1", name="MLB 01 | A x B", media_type="live", provider_id="p",
-        is_favorite=False, category=None, quality=None, detected_prefix=None,
+        is_favorite=False, category=None, detected_prefix=None,
         detected_region=None, detected_quality=None, detected_year=None,
         detected_title=None,
         event_start_time=NOW - 1 * H, event_stop_time=NOW + 1 * H,
     )
     plain = ChannelListDTO(
         id="c2", name="EN - A Movie", media_type="movie", provider_id="p",
-        is_favorite=False, category=None, quality=None, detected_prefix=None,
+        is_favorite=False, category=None, detected_prefix=None,
         detected_region=None, detected_quality=None, detected_year=None,
         detected_title=None,
     )

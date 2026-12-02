@@ -146,6 +146,8 @@ CHANNEL_DEAD_INDEX_NAMES: tuple[str, ...] = (
     # Its column went with genre's move to ONE store (the tags); the index has
     # to go first, or SQLite refuses to drop the column (genre_tags_backfill).
     "ix_channels_detected_genre",
+    # The retired substring-guess quality column (detected_quality is quality's one home).
+    "ix_channels_quality",
 )
 
 #: The 24 partial ``Index`` objects themselves, ready to splice straight into

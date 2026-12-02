@@ -50,7 +50,7 @@ from streamselect.core.channel_name_utils import (
 from streamselect.core.content_labels import (
     AI_VOICEOVER_VALUE, AGE_RATING_PREFIXES, detect_ai_provenance, is_restricted,
 )
-from streamselect.core.quality_vocab import QUALITY_TOKENS
+from streamselect.core.quality_vocab import QUALITY_TOKENS, quality_from_name_words
 from streamselect.core.category_headings import collection_group_key, headings_by_provider, read_category
 from streamselect.core.collection_quality import collection_quality_text
 from streamselect.core.region_codes import (
@@ -404,7 +404,7 @@ class ChannelIngestionMixin:
             #   1. Name suffix  ("CNN HD" → "HD")
             #   2. Compound prefix quality  ("4K" from "4K-DE - Title")
             #   3. Quality-as-prefix  ("HD - Movie" → "HD")
-            #   4. API quality field  (channel.quality = "hd" → "HD")
+            #   4. The coarse whole-name reading (quality_from_name_words)
             quality: str | None = None
             if parsed.quality:
                 quality = parsed.quality[0].upper()
@@ -413,10 +413,8 @@ class ChannelIngestionMixin:
             elif prefix and prefix.upper() in QUALITY_TOKENS:
                 quality = prefix.upper()
                 prefix = None  # quality token must not display as a category prefix
-            elif channel.quality and channel.quality.upper() not in ("UNKNOWN", ""):
-                api_q = channel.quality.upper()
-                if api_q in QUALITY_TOKENS:
-                    quality = api_q
+            elif (coarse := quality_from_name_words(channel.name)) in QUALITY_TOKENS:
+                quality = coarse
 
             # Safety net: Guard #3 only fires when Guards 1 and 2 didn't. If Guard 1
             # (parsed.quality) fired first, prefix is still "4K". Clear it here regardless.

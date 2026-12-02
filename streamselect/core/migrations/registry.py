@@ -46,6 +46,7 @@ from streamselect.core.migrations import (
     query_indexes,
     raw_field_backfill,
     restricted_backfill,
+    retired_columns,
     sports_reclassify,
     tag_backfill,
     tag_case_merge,
@@ -87,6 +88,7 @@ _MODULES = {m.__name__.rsplit(".", 1)[-1]: m for m in (
     query_indexes,
     raw_field_backfill,
     restricted_backfill,
+    retired_columns,
     sports_reclassify,
     tag_backfill,
     tag_case_merge,
@@ -127,6 +129,8 @@ TASKS: tuple[tuple[str, str, str], ...] = (
     ("credit_tags_backfill", "CreditTagsBackfillTask", ""),
     # Metadata genres into the genre tags, the one place genre is read from.
     ("genre_tags_backfill", "GenreTagsBackfillTask", ""),
+    # Empties columns a field left behind when it moved to one home.
+    ("retired_columns", "RetiredColumnsTask", ""),
     ("feeder_codes_compact", "FeederCodesCompactTask", ""),
     ("person_identity", "PersonIdentityTask", ""),
     ("person_aliases", "PersonAliasTask", ""),

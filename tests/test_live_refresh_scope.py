@@ -17,7 +17,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 from streamselect.core.database import ChannelDB, ContentTagDB, Database, ProviderDB
-from streamselect.core.models import Channel, MediaType, Provider, StreamQuality
+from streamselect.core.models import Channel, MediaType, Provider
 from streamselect.core.provider_loader import ProviderLoadThread
 from streamselect.gui.main_window_providers import _ProviderMixin
 from streamselect.gui.refresh_queue_manager import RefreshQueueManager
@@ -43,7 +43,7 @@ def _provider() -> Provider:
 def _load(db, kind):
     live = Channel(id=f"{PID}_1", source_id="1", provider_id=PID, name="UK| SKY NEWS HD",
                    stream_url="http://example.com/live/1", category="UK| NEWS",
-                   category_id="1", media_type=MediaType.LIVE, quality=StreamQuality.HD,
+                   category_id="1", media_type=MediaType.LIVE,
                    raw_data={})
     plugin = MagicMock()
     plugin.fetch_channels = AsyncMock(return_value=[live])

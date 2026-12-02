@@ -16,7 +16,7 @@ from sqlalchemy import text
 
 from streamselect.core.channel_index_policy import CHANNEL_IDENTITY_INDEX, identity_index_sql
 from streamselect.core.database import ChannelDB, Database, WatchQueueDB
-from streamselect.core.models import Channel, MediaType, Provider, StreamQuality
+from streamselect.core.models import Channel, MediaType, Provider
 from streamselect.core.provider_loader import ProviderLoadThread
 from streamselect.core.repositories.channel_identity import ChannelIds, typed_channel_id
 
@@ -33,7 +33,7 @@ def _provider() -> Provider:
 def _ch(number: str, media_type: str, name: str) -> Channel:
     return Channel(id=f"{PID}_{number}", source_id=number, provider_id=PID, name=name,
                    stream_url=f"http://example.com/{media_type}/{number}", category="C",
-                   category_id="1", media_type=media_type, quality=StreamQuality.HD, raw_data={})
+                   category_id="1", media_type=media_type, raw_data={})
 
 
 def _refresh(db, channels, kind="full"):

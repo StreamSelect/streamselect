@@ -873,8 +873,8 @@ class _FavoritesMixin:
                 display_text = new_ch.name
                 if new_ch.category:
                     display_text += f" [{new_ch.category}]"
-                if new_ch.quality and new_ch.quality != "unknown":
-                    display_text += f" ({new_ch.quality})"
+                if new_ch.detected_quality:
+                    display_text += f" ({new_ch.detected_quality})"
                 self.all_channels[i] = (display_text, new_ch)
                 break
 

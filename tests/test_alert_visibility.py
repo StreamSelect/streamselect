@@ -152,7 +152,7 @@ def _dto(cid: str, *, title: str = "Dune", media_type: str = "movie"):
     from streamselect.core.repositories.dtos import ChannelListDTO
     return ChannelListDTO(
         id=cid, name=title, media_type=media_type, provider_id="p1",
-        is_favorite=False, category=None, quality=None,
+        is_favorite=False, category=None,
         detected_prefix=None, detected_region=None, detected_quality=None,
         detected_year=None, detected_title=title,
     )
