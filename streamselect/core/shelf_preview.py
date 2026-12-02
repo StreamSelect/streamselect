@@ -31,10 +31,10 @@ def _predicate(shelf_key: str, include_live: bool):
     if kind == "genre":
         from streamselect.core.genres import has_genre
         return [films, has_genre(value)]
-    if kind == "year":
-        return [films, ChannelDB.detected_release_year == int(value)]
-    if kind == "decade":
-        return [films, ChannelDB.detected_release_year.between(int(value), int(value) + 9)]
+    if kind in ("year", "decade"):
+        from streamselect.core.title_years import overlaps    # any year of its span
+        start = int(value)
+        return [films, overlaps(ChannelDB, start, start + (0 if kind == "year" else 9))]
     if kind == "collection":
         group = func.coalesce(ChannelDB.detected_collection_group, ChannelDB.detected_collection)
         return [group == value] + ([] if include_live else [ChannelDB.media_type.in_(PLATFORM_SHELF_MEDIA_TYPES)])

@@ -1371,6 +1371,14 @@ def mock_settings_density_widget(dlg) -> None:
     dlg._channel_thumbnails_check.isChecked.return_value = True
     dlg._poster_cache_spin = MagicMock()
     dlg._poster_cache_spin.value.return_value = 1024
+    dlg._series_years_source_combo = MagicMock()
+    dlg._series_years_source_combo.currentData.return_value = "episodes"
+    dlg._series_latest_this_year_combo = MagicMock()
+    dlg._series_latest_this_year_combo.currentData.return_value = "running"
+    dlg._recipe_years_combo = MagicMock()
+    dlg._recipe_years_combo.currentData.return_value = "decade"
+    dlg._recipe_years_spin = MagicMock()
+    dlg._recipe_years_spin.value.return_value = 3
     dlg._collapse_variants_check = MagicMock()
     dlg._collapse_variants_check.isChecked.return_value = False
     dlg._theme_combo = MagicMock()
@@ -1562,6 +1570,19 @@ def wire_settings_density_widget(dlg) -> None:
     dlg._poster_cache_spin = QSpinBox()
     dlg._poster_cache_spin.setRange(0, 1_000_000)
     dlg._poster_cache_spin.setValue(1024)
+    dlg._series_years_source_combo = QComboBox()
+    for label, value in (("Episode air dates", "episodes"), ("Years in the name", "name"),
+                         ("Whichever covers more", "widest")):
+        dlg._series_years_source_combo.addItem(label, value)
+    dlg._series_latest_this_year_combo = QComboBox()
+    for label, value in (("Still running", "running"), ("Ended with that episode", "ended")):
+        dlg._series_latest_this_year_combo.addItem(label, value)
+    dlg._recipe_years_combo = QComboBox()
+    for label, value in (("This decade", "decade"), ("The last few years", "last"), ("None", "none")):
+        dlg._recipe_years_combo.addItem(label, value)
+    dlg._recipe_years_spin = QSpinBox()
+    dlg._recipe_years_spin.setRange(1, 200)
+    dlg._recipe_years_spin.setValue(3)
     # Collapse-variants opt-in and the theme combo — same group,
     # so they live in this factory rather than eight duplicated stubs.
     dlg._collapse_variants_check = QCheckBox()

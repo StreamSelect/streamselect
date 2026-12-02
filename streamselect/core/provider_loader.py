@@ -23,7 +23,7 @@ from streamselect.core.repositories.channel_upsert import flush_channel_batch
 from streamselect.core.db_lock import retry_on_lock
 from streamselect.core.sql_batching import fetch_in_chunks
 from streamselect.providers.factory import get_provider
-from streamselect.core.content_identity import title_year_column
+from streamselect.core.title_years import apply_episode_years, span_text_column
 
 # Columns written by the catalog loader on every channel upsert.
 # On conflict (same `id`), ONLY these columns are updated — derived fields
@@ -54,7 +54,6 @@ _CATALOG_COLS: tuple[str, ...] = (
     "detected_tmdb_id",
     "detected_rating",
     "detected_added",
-    "detected_release_year",
     "source_num",
     "source_category",
 )
@@ -405,7 +404,6 @@ class ProviderLoadThread(QThread):
                     "detected_tmdb_id": channel.detected_tmdb_id,
                     "detected_rating": channel.detected_rating,
                     "detected_added": channel.detected_added,
-                    "detected_release_year": channel.detected_release_year,
                     # Provenance marker for the enrichment funnel: 'list' means the id
                     # came straight from the provider's list row (Phase-1 harvest).  Set
                     # on INSERT only — it is NOT in _CATALOG_UPDATE_COLS, so a later
@@ -778,7 +776,7 @@ class ProviderLoadThread(QThread):
                             ChannelDB.detected_prefix,
                             ChannelDB.detected_quality,
                             ChannelDB.detected_region,
-                            title_year_column(ChannelDB),   # the one year: decade tags agree with Discover
+                            span_text_column(ChannelDB),   # first-last: decade tags cover the span
                             ChannelDB.raw_data,
                             ChannelDB.tag_fingerprint,
                             ChannelDB.media_type,
@@ -956,17 +954,14 @@ class ProviderLoadThread(QThread):
 
 class ProviderTestThread(QThread):
     """Background thread for testing provider connection"""
-    
     result = pyqtSignal(bool, str)  # success, message
     progress = pyqtSignal(str)  # status message
-    
     def __init__(self, provider_type: str, url: str, username: str, password: str):
         super().__init__()
         self.provider_type = provider_type
         self.url = url
         self.username = username
         self.password = password
-    
     def run(self):
         """Run connection test"""
         try:
@@ -1001,9 +996,10 @@ class SeriesLoadThread(QThread):
     
     finished = pyqtSignal(bool, str, object)  # success, message, series_data
     progress = pyqtSignal(str)  # status message
-    
-    def __init__(self, provider: Provider, series_id: str, series_name: str, db: Database):
+    def __init__(self, provider: Provider, series_id: str, series_name: str, db: Database,
+                 year_settings: tuple[str, str] = ("running", "episodes")):
         super().__init__()
+        self.year_settings = year_settings   # (latest-episode-this-year, which source wins)
         self.provider = provider
         self.series_id = series_id
         self.series_name = series_name
@@ -1286,6 +1282,7 @@ class SeriesLoadThread(QThread):
             # Each episode's info carries the provider's own ffprobe (PLAYED-5).
             session.flush()
             StreamInfoRepository(session).upsert_provider_records(provider_streams)
+            apply_episode_years(session, self.provider.id, self.series_id, *self.year_settings)
             session.commit()
             logger.info(f"Stored {season_count} seasons and {total_episodes} episodes for {self.series_name}")
         finally:

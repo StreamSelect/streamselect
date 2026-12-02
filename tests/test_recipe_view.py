@@ -136,6 +136,8 @@ def _make_view(qapp):
         pass
 
     class _FakeConfig:
+        recipe_single_years = "decade"      # Settings > Recipes: single years
+        recipe_single_years_count = 3
         # _ContentCard / the strip read these presentation fields at build time.
         discover_zoom = 1.0
         movie_icon = "🎬"

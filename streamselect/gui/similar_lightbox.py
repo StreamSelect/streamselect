@@ -26,6 +26,7 @@ from typing import TYPE_CHECKING
 from loguru import logger
 
 from streamselect.core.genres import genres_of
+from streamselect.core.title_years import year_label
 from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtGui import QColor, QPainter, QPixmap
 from PyQt6.QtWidgets import QHBoxLayout, QPushButton, QVBoxLayout, QWidget
@@ -307,7 +308,8 @@ class SimilarTitleLightbox(QWidget):
                     similar.append({
                         "id": c.id,
                         "name": c.detected_title or c.name,
-                        "year": c.detected_release_year,   # the one year
+                        "year": year_label(c.detected_release_year, c.detected_last_year,
+                                           c.detected_still_running) or None,
                         "poster_url": channel_thumbnail(c) or (c_meta.poster_url if c_meta else None),
                         "media_type": c.media_type or "",
                         # Strip-card badges (mirror the details-pane Similar rows). All read
@@ -363,7 +365,8 @@ class SimilarTitleLightbox(QWidget):
                     # Main card content: the on-demand MetadataResult (not the stored
                     # row). Falls back to the channel's ingested detected_year.
                     "poster_url": meta.poster_url if meta else None,
-                    "year": ch.detected_release_year,   # the one year (title_year)
+                    "year": year_label(ch.detected_release_year, ch.detected_last_year,
+                                       ch.detected_still_running) or None,
                     "rating": meta.rating if meta else None,
                     "runtime": meta.runtime if meta else None,
                     # From the genre tags, the one home of genre (core.genres).

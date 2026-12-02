@@ -6,7 +6,7 @@
     "streamselect/core/database.py": 1329,
     "streamselect/core/filter_utils.py": 1237,
     "streamselect/core/players/mpv.py": 1200,
-    "streamselect/core/provider_loader.py": 1297,
+    "streamselect/core/provider_loader.py": 1294,
     "streamselect/core/repositories/channel.py": 1704,
     "streamselect/core/repositories/channel_ingestion.py": 1305,
     "streamselect/core/series_monitor.py": 1034,

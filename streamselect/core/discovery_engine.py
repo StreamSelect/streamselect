@@ -452,16 +452,17 @@ def get_by_decade(session, decade: int, limit: int = 30, fav_ids=None, years: in
                   excluded_provider_ids: list[str] | None = None, dead_signal_streak_floor: int | None = None,
                   ) -> list[ContentCard]:
     """Movies and series from a decade (e.g. decade=1990 → 1990–1999); a year
-    shelf passes ``years=1`` (``decade=2026`` → 2026 only). Reads the stored,
-    indexed ``detected_release_year`` (it read every row's payload: 30 s a shelf)."""
+    shelf passes ``years=1`` (``decade=2026`` → 2026 only). A title is on the shelf
+    when any year of its stored span falls in the window (title_years.overlaps)."""
     from streamselect.core.database import ChannelDB, MetadataDB
+    from streamselect.core.title_years import overlaps
     q = (
         session.query(ChannelDB, MetadataDB)
         .outerjoin(MetadataDB, ChannelDB.metadata_id == MetadataDB.id)
         .filter(
             ChannelDB.media_type.in_(["movie", "series"]),
             ChannelDB.is_hidden == False,  # noqa: E712
-            ChannelDB.detected_release_year.between(decade, decade + years - 1),
+            overlaps(ChannelDB, decade, decade + years - 1),   # any year of its span
             ChannelDB.detected_rating >= 5,
             ChannelDB.detected_rating < 10,
         )
@@ -608,35 +609,41 @@ def get_year_counts(session,
                     adult_mode: str = "all", force_adult_provider_ids: list[str] | None = None,
                     excluded_provider_ids: list[str] | None = None, dead_signal_streak_floor: int | None = None,
                     ) -> Counter:
-    """Count movies and series by year (1950–2030), for the decade and year shelves:
-    one GROUP BY on the stored, indexed ``detected_release_year``."""
+    """How many movies and series cover each year, for the decade and year
+    shelves. A title counts in every year its span covers ("House (2004-2012)"
+    in each of 2004..2012; a running show through this year). One GROUP BY on
+    the stored (first, last) pairs, expanded here: there are few distinct pairs.
+    Every year the data holds counts: no range limit."""
     from streamselect.core.database import ChannelDB
+    from streamselect.core.title_years import last_year_column
+    last = last_year_column(ChannelDB)
     q = (
-        session.query(ChannelDB.detected_release_year, func.count(ChannelDB.id))
+        session.query(ChannelDB.detected_release_year, last, func.count(ChannelDB.id))
         .filter(
             ChannelDB.media_type.in_(["movie", "series"]),
             ChannelDB.is_hidden == False,  # noqa: E712
-            ChannelDB.detected_release_year.between(1950, 2030),
+            ChannelDB.detected_release_year.isnot(None),
         )
     )
     q = _apply_prefix_filter(q, excluded_prefixes, include_uncategorized, excluded_content_types, excluded_keywords, excluded_categories)
     q = _apply_adult_filter(q, adult_mode, force_adult_provider_ids)
     q = _apply_provider_exclusion(q, excluded_provider_ids, dead_signal_streak_floor)
-    return Counter(dict(q.group_by(ChannelDB.detected_release_year).all()))
+    counts: Counter = Counter()
+    for first, end, n in q.group_by(ChannelDB.detected_release_year, last).all():
+        for year in range(first, max(first, end or first) + 1):
+            counts[year] += n
+    return counts
 
 
-def time_shelf_keys(year_counts: Counter, this_year: int, floor: int = 5) -> list[str]:
-    """The Decades group's shelf keys: this decade a year at a time, newest first,
-    then each earlier decade, a year or decade holding at least *floor* titles."""
+def time_shelf_keys(year_counts: Counter, this_year: int) -> list[str]:
+    """The Decades group's shelf keys: this decade (and any later year the data
+    holds) a year at a time, newest first, then every earlier decade that holds
+    a title. No minimum and no range limit (owner: "if it's 1 show in the 1920s,
+    that's fine, that's the data")."""
     this_decade = this_year // 10 * 10
-    years = sorted((y for y, n in year_counts.items() if this_decade <= y <= this_year and n >= floor),
-                   reverse=True)
-    decades: Counter = Counter()
-    for y, n in year_counts.items():
-        if y < this_decade:
-            decades[y // 10 * 10] += n
-    return [f"year:{y}" for y in years] + [f"decade:{d}" for d in sorted(
-        (d for d, n in decades.items() if n >= floor), reverse=True)]
+    years = sorted((y for y, n in year_counts.items() if y >= this_decade and n), reverse=True)
+    decades = {y // 10 * 10 for y, n in year_counts.items() if y < this_decade and n}
+    return [f"year:{y}" for y in years] + [f"decade:{d}" for d in sorted(decades, reverse=True)]
 
 
 def _rank_genres_by_preference(genres: list[str], liked_ids: set,

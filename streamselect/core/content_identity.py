@@ -547,11 +547,3 @@ def content_key_for(channel) -> str:
     domain: str | None = getattr(channel, "source_domain", None)
     strategy = _STRATEGY_REGISTRY.get(domain, _DEFAULT_STRATEGY) if domain else _DEFAULT_STRATEGY
     return strategy.compute_key(channel)
-
-
-def title_year_column(channel_cls):
-    """SQL: a channel's one year as text, for the tag feeders that take a year
-    string (decade tags come from it, so Browse, recipes and Discover's decade
-    shelves agree)."""
-    from sqlalchemy import String, cast
-    return cast(channel_cls.detected_release_year, String)

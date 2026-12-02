@@ -30,8 +30,8 @@ def test_this_decade_is_a_year_at_a_time_and_earlier_ones_are_decades():
 
     counts = Counter({2026: 9, 2025: 40, 2024: 3, 2021: 12, 2019: 4, 2015: 2, 1994: 30, 1951: 4})
     assert time_shelf_keys(counts, 2026) == [
-        "year:2026", "year:2025", "year:2021",          # 2024 holds 3: under the floor of 5
-        "decade:2010", "decade:1990",                   # 2019 + 2015 = 6; the 1950s hold 4
+        "year:2026", "year:2025", "year:2024", "year:2021",   # every year with data: no minimum
+        "decade:2010", "decade:1990", "decade:1950",          # the 1950s' 4 titles are enough
     ]
 
 

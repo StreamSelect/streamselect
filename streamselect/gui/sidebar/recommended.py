@@ -204,12 +204,14 @@ class RecommendedSection(CollapsibleSection):
             year_by_id: dict[str, str] = {}
             if recs:
                 ids = [sc.channel_id for sc in recs]
-                for cid, year in (
-                    session.query(ChannelDB.id, ChannelDB.detected_release_year)
+                from streamselect.core.title_years import year_label
+                for cid, first, last, running in (
+                    session.query(ChannelDB.id, ChannelDB.detected_release_year,
+                                  ChannelDB.detected_last_year, ChannelDB.detected_still_running)
                     .filter(ChannelDB.id.in_(ids), ChannelDB.detected_release_year.isnot(None))
                     .all()
                 ):
-                    year_by_id[cid] = str(year)
+                    year_by_id[cid] = year_label(first, last, running)
         except Exception:
             logger.exception("RecommendedSection bg refresh error")
             # Emit an error sentinel (mirrors the no-weights path, which emits None)

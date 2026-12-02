@@ -24,6 +24,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from streamselect.core.title_years import year_label
+
 
 @dataclass(frozen=True)
 class TrailRowDTO:
@@ -128,7 +130,7 @@ def _row_from_channel(
     return TrailRowDTO(
         id=ch.id,
         title=ch.detected_title or ch.name,
-        year=ch.detected_release_year,   # the one year (title_year)
+        year=year_label(ch.detected_release_year, ch.detected_last_year, ch.detected_still_running) or None,
         poster_url=channel_thumbnail(ch) or (c_meta.poster_url if c_meta else None),
         media_type=ch.media_type or "",
         provider_id=ch.provider_id,

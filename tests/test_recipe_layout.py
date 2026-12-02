@@ -56,6 +56,8 @@ _FakeCard = content_card     # the real ContentCard (tests/conftest.py)
 
 
 class _FakeConfig:
+    recipe_single_years = "decade"      # Settings > Recipes: single years
+    recipe_single_years_count = 3
     """Duck-typed config with the presentation fields the cards/browse read."""
 
     discover_zoom = 1.0

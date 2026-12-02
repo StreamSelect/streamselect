@@ -1025,6 +1025,16 @@ class Config(_WatchStateMixin, _ConfigMigrationsMixin, BaseModel):
     # Image caching settings
     image_cache_enabled: bool = True  # Enable image caching
     image_cache_dir: str = Field(default_factory=lambda: str(app_paths.image_cache_dir()))
+    #: A series whose latest episode aired this year: "running" (shows "2016–" and
+    #: counts through this year) or "ended" (its last year is that episode's year).
+    series_latest_episode_this_year: str = Field(default="running", json_schema_extra=PROFILE)
+    #: Which wins when a series' episode air dates and a year range in its name
+    #: disagree: "episodes", "name", or "widest" (whichever covers more years).
+    series_years_source: str = Field(default="episodes", json_schema_extra=PROFILE)
+    #: Which years the recipe Decade tile also offers one by one: "decade" (this
+    #: decade so far), "last" (the last recipe_single_years_count years) or "none".
+    recipe_single_years: str = Field(default="decade", json_schema_extra=PROFILE)
+    recipe_single_years_count: int = Field(default=3, json_schema_extra=PROFILE)
     #: Disk space for downloaded posters (Settings ▸ Interface). 0 keeps none:
     #: each poster is fetched, shown and dropped. Was 500, which held only
     #: ~2,000 posters, so a large library kept evicting them.

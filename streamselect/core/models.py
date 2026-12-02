@@ -65,7 +65,6 @@ class Channel:
     # json_extract()'ing raw_data per row.
     detected_rating: Optional[float] = None
     detected_added: Optional[int] = None
-    detected_release_year: Optional[int] = None   # release_date_year here; title_year at ingestion
 
     # Timestamps
     added_at: datetime = field(default_factory=datetime.now)

@@ -50,7 +50,6 @@ class ChannelDB(Base):
     
     media_type = Column(String, default="unknown", index=True)
     # Quality's one home is detected_quality; the substring-guess ``quality`` column is retired.
-    
     metadata_id = Column(String, index=True)
     
     is_favorite = Column(Boolean, default=False)  # STORAGE-1a: dropped (D58), subsumed by ix_channels_favorite_hidden_name
@@ -145,7 +144,9 @@ class ChannelDB(Base):
 
     detected_rating = Column(Float, nullable=True, index=True)    # DB-4: rating_from_raw()
     detected_added  = Column(Integer, nullable=True, index=True)  # DB-4: added_from_raw()
-    detected_release_year = Column(Integer, nullable=True, index=True)  # the title's ONE year (content_identity.title_year)
+    detected_release_year = Column(Integer, nullable=True, index=True)  # the title's FIRST year (content_identity.title_year)
+    detected_last_year = Column(Integer, nullable=True)       # its LAST year (core/title_years.py)
+    detected_still_running = Column(Boolean, nullable=True)  # still airing: counts through this year
     # tmdb enrichment provenance marker (Phase 2 — see tmdb_enrichment_manager.py).
     # Encodes HOW/whether a row's tmdb id was resolved, driving the fetch-once guard and
     # the "Missing TMDb data" analytics funnel:
@@ -190,8 +191,7 @@ class ChannelDB(Base):
     # NOT in _CATALOG_COLS / _CATALOG_UPDATE_COLS — the provider upsert never overwrites it.
     detected_audio = Column(JSONEncoded, nullable=True)
 
-    # Genre lives in ONE place, the genre tags (core/genres.py); the two
-    # name-derived columns that duplicated it are gone (genre_tags_backfill).
+    # Genre lives only in the genre tags (core/genres.py).
 
     # Restricted-content detection (user-reported gap): the provider's ``is_adult``
     # API flag is unreliable — some providers never set it even for content that is

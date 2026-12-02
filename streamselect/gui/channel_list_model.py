@@ -272,7 +272,7 @@ class ChannelListModel(ChannelListGroupingMixin, QAbstractListModel):
         if role == TITLE_ROLE:
             return channel.detected_title or channel.name
         if role == YEAR_ROLE:
-            return channel.detected_year or ""
+            return channel.year_text
         if role == QUALITY_TOKEN_ROLE:
             return channel.detected_quality or ""
         if role == LANGUAGE_ROLE:
@@ -747,7 +747,7 @@ class ChannelListModel(ChannelListGroupingMixin, QAbstractListModel):
             f" · {quality_display(channel.detected_quality)}"
             if channel.detected_quality else ""
         )
-        year_str = f" · {channel.detected_year}" if channel.detected_year else ""
+        year_str = f" · {channel.year_text}" if channel.year_text else ""
         bare = channel.detected_title or channel.name
 
         glyph, colour = self._playback_indicator(channel)

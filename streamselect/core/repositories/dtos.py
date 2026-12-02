@@ -135,8 +135,10 @@ class ChannelListDTO:
     detected_quality: str | None
     detected_year: str | None
     detected_title: str | None
-    # The title's ONE year (content_identity.title_year), what Discover files it under.
+    # The title's years (core/title_years.py): first, last, still running.
     detected_release_year: int | None = None
+    detected_last_year: int | None = None
+    detected_still_running: bool | None = None
     # Watch-completion fields (VOD only; both default False/0 for live channels)
     watch_completed: bool = False   # sticky "finished" flag — shown as ✓ in list
     watch_progress: int = 0         # resume position in seconds (0 when completed or unwatched)
@@ -219,6 +221,13 @@ class ChannelListDTO:
     carried_game: "object | None" = None
 
     @property
+    def year_text(self) -> str:
+        """"1995", "2004–2012", or "1989–"; the name's year text when no year is stored."""
+        from streamselect.core.title_years import year_label
+        return (year_label(self.detected_release_year, self.detected_last_year,
+                           self.detected_still_running) or (self.detected_year or ""))
+
+    @property
     def genre(self) -> str | None:
         """The first genre: the one the title's source led with."""
         return self.genres[0] if self.genres else None
@@ -264,6 +273,8 @@ class ChannelListDTO:
             detected_year=ch.detected_year,
             detected_title=ch.detected_title,
             detected_release_year=getattr(ch, "detected_release_year", None),
+            detected_last_year=getattr(ch, "detected_last_year", None),
+            detected_still_running=getattr(ch, "detected_still_running", None),
             watch_completed=bool(getattr(ch, "watch_completed", False)),
             watch_progress=int(getattr(ch, "watch_progress", 0) or 0),
             watch_percent=int(getattr(ch, "watch_percent", 0) or 0),

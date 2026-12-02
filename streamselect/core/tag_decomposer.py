@@ -276,9 +276,7 @@ def decompose_name_parse(
         tags.extend(_classify_prefix_token(detected_region, config))
 
     if detected_year:
-        decade_tag = _year_to_decade(detected_year)
-        if decade_tag:
-            tags.append(decade_tag)
+        tags.extend(_year_to_decades(detected_year))
 
     if detected_name_collection:
         tags.append(("collection", detected_name_collection, CONF_STRONG_PRIOR))
@@ -886,29 +884,18 @@ def _build_collection(parts: Sequence[str]) -> str | None:
     return " ".join(cleaned)
 
 
-def _year_to_decade(year_str: str) -> tuple[str, str, float] | None:
-    """Extract a ``decade`` tag from a year or year-range string.
-
-    Accepts ``"2024"``, ``"1993-2002"``, ``"1993–2002"`` (en-dash).
-    Uses the *start* year of a range.  Returns ``None`` for unparseable input.
-
-    The decade value follows the convention used in ``discovery_engine``
-    (e.g. year 1994 → decade ``"1990s"``).
-    """
+def _year_to_decades(year_str: str) -> list[tuple[str, str, float]]:
+    """``decade`` and ``year`` tags for a year or a span: "1999-2007" (or
+    "1999–2007") -> 1990s, 2000s and each year 1999..2007
+    (``title_years.year_tags``). Any year the first-year rule accepts counts;
+    no decade floor."""
+    from streamselect.core.content_identity import _plausible_year
+    from streamselect.core.title_years import name_range, year_tags
     if not year_str:
-        return None
-    # Strip range suffix (e.g. "1993-2002" → "1993", "1993–2002" → "1993")
-    m = re.match(r"(\d{4})", year_str)
-    if not m:
-        return None
-    try:
-        year = int(m.group(1))
-    except ValueError:
-        return None
-    if year < 1900 or year > 2100:
-        return None
-    decade = (year // 10) * 10
-    return ("decade", f"{decade}s", CONF_DENOTED)
+        return []
+    found = name_range(year_str)
+    first, last = found if found else (_plausible_year(year_str), None)
+    return [(facet, value, CONF_DENOTED) for facet, value in year_tags(first, last, False)]
 
 
 def _dedup(tags: list[tuple[str, str, float]]) -> list[tuple[str, str, float]]:

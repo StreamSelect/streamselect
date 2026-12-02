@@ -41,7 +41,7 @@ SECTION_TYPE_ROLE = Qt.ItemDataRole.UserRole + 7
 # parsing the composed string. Return None (via the default data() fallthrough)
 # on header rows — only "channel" kind rows populate them.
 TITLE_ROLE = Qt.ItemDataRole.UserRole + 8         # detected_title or name (str)
-YEAR_ROLE = Qt.ItemDataRole.UserRole + 9          # detected_year or "" (str)
+YEAR_ROLE = Qt.ItemDataRole.UserRole + 9          # year_text: "1995" / "2004–2012" / "1989–" (str)
 QUALITY_TOKEN_ROLE = Qt.ItemDataRole.UserRole + 10  # raw detected_quality token or ""
 LANGUAGE_ROLE = Qt.ItemDataRole.UserRole + 11     # detected_region code or ""
 RATING_ROLE = Qt.ItemDataRole.UserRole + 12       # user_rating: -1, 0, or 1 (int)

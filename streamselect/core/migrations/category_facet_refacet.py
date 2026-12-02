@@ -49,7 +49,7 @@ from typing import TYPE_CHECKING, Callable
 
 from loguru import logger
 
-from streamselect.core.content_identity import title_year_column
+from streamselect.core.title_years import span_text_column
 
 if TYPE_CHECKING:
     from streamselect.core.config import Config
@@ -237,7 +237,7 @@ class CategoryFacetRefacetTask:
                     ChannelDB.detected_prefix,
                     ChannelDB.detected_quality,
                     ChannelDB.detected_region,
-                    title_year_column(ChannelDB),   # the one year: decade tags agree with Discover
+                    span_text_column(ChannelDB),   # first-last: decade tags cover the span
                     ChannelDB.raw_data,
                     ChannelDB.media_type,
                     ChannelDB.detected_audio,

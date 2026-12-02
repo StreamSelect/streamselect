@@ -412,8 +412,7 @@ def test_the_version_is_ahead_of_the_field_count():
     assert CURRENT_VERSION == 5
     assert set(FIELDS) == {
         "runtime", "trailer_url", "detected_rating", "detected_added", "tmdb_id",
-        "detected_release_year",
-    }
+    }   # version 5's detected_release_year is now title_year_backfill's (core/title_years.py)
 
 
 # --------------------------------------------------------------------------

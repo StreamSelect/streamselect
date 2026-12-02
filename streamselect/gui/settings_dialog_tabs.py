@@ -582,6 +582,65 @@ class SettingsTabsMixin:
         self._rec_impression_spin.setValue(int(round(defaults.impression_decay * 100)))
         self._rec_liked_cap_spin.setValue(defaults.liked_cap)
 
+    def _build_recipes_tab(self) -> QWidget:
+        """Recipes: which years the Decade tile offers one by one, and how a
+        series' first and last year are decided (what decade and year chips,
+        and Discover's year shelves, count it under)."""
+        tab = QWidget()
+        layout = QVBoxLayout(tab)
+        layout.setSpacing(16)
+        layout.setContentsMargins(12, 12, 12, 12)
+        years_group = QGroupBox("Series years")
+        years_form = QFormLayout(years_group)
+        years_form.setSpacing(8)
+        self._series_years_source_combo = QComboBox()
+        for label, value in (("Episode air dates", "episodes"), ("Years in the name", "name"),
+                             ("Whichever covers more", "widest")):
+            self._series_years_source_combo.addItem(label, value)
+        self._series_years_source_combo.setToolTip(
+            "When a series' episode air dates and the years in its name disagree,\n"
+            "which one sets its first and last year. Episode dates are read when\n"
+            "you open a series. Applies the next time a series is opened."
+        )
+        years_form.addRow("Years come from:", self._series_years_source_combo)
+        self._series_latest_this_year_combo = QComboBox()
+        for label, value in (("Still running (shown as 2016–)", "running"),
+                             ("Ended with that episode", "ended")):
+            self._series_latest_this_year_combo.addItem(label, value)
+        self._series_latest_this_year_combo.setToolTip(
+            "A series whose latest episode aired this year. Still running counts it\n"
+            "through the current year; Ended makes that episode's year its last, so\n"
+            "a cancelled show is settled without checking again next year."
+        )
+        years_form.addRow("Latest episode this year:", self._series_latest_this_year_combo)
+        layout.addWidget(years_group)
+
+        recipes_group = QGroupBox("Recipes")
+        recipes_form = QFormLayout(recipes_group)
+        recipes_form.setSpacing(8)
+        self._recipe_years_combo = QComboBox()
+        for label, value in (("This decade", "decade"), ("The last few years", "last"), ("None", "none")):
+            self._recipe_years_combo.addItem(label, value)
+        self._recipe_years_combo.setToolTip(
+            "Besides whole decades, which years the Decade tile offers one by one,\n"
+            "e.g. 2020, 2021 … 2026. Applies the next time you open Recipes."
+        )
+        recipes_form.addRow("Single years:", self._recipe_years_combo)
+        self._recipe_years_spin = QSpinBox()
+        self._recipe_years_spin.setRange(1, 200)
+        self._recipe_years_spin.setSuffix(" years")
+        self._recipe_years_spin.setToolTip("How many recent years, counting this one, for \"The last few years\".")
+        recipes_form.addRow("How many:", self._recipe_years_spin)
+        # A bound method, never a lambda holding self: a lambda keeps the dialog alive.
+        self._recipe_years_combo.currentIndexChanged.connect(self._sync_recipe_years_spin)
+        layout.addWidget(recipes_group)
+        layout.addStretch()
+        return tab
+
+    def _sync_recipe_years_spin(self, *_args) -> None:
+        """"How many" applies only to "The last few years"."""
+        self._recipe_years_spin.setEnabled(self._recipe_years_combo.currentData() == "last")
+
     def _build_interface_tab(self) -> QWidget:
         """Build the Interface tab containing Search and Sidebar settings."""
         tab = QWidget()
@@ -708,6 +767,7 @@ class SettingsTabsMixin:
         )
         posters_form.addRow("Keep posters on disk:", self._poster_cache_spin)
         layout.addWidget(posters_group)
+
 
         sources_group = QGroupBox("Sources")
         sources_form = QFormLayout(sources_group)

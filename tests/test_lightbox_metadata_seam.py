@@ -158,7 +158,7 @@ def test_main_card_populated_from_fetched_metadata(tmp_path):
     assert data.get("genres") == ["Drama", "Thriller"]
     assert data.get("rating") == 7.8
     assert data.get("runtime") == 118
-    assert data.get("year") == 2021
+    assert data.get("year") == "2021"      # the title's year label (core/title_years.year_label)
     db.close()
 
 

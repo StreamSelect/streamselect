@@ -23,6 +23,7 @@ import pytest
 from streamselect.core.database import ChannelDB, ProviderDB
 from streamselect.core.repositories import RepositoryFactory
 from streamselect.core.repositories.dtos import TagSearchResultDTO
+from tests.conftest import ConfigDefaultsFallback
 
 
 # ===========================================================================
@@ -258,7 +259,7 @@ def _make_view(qapp):
     class _FakeDB:
         pass
 
-    class _FakeConfig:
+    class _FakeConfig(ConfigDefaultsFallback):
         discover_zoom = 1.0
         movie_icon = "🎬"
         series_icon = "📺"

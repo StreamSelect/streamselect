@@ -58,6 +58,7 @@ def _facet_meta() -> dict[str, tuple[str, str, str]]:
         "region":     ("Region",        _theme.COLOR_FACET_REGION,     "FROM"),
         "platform":   ("Platform",      _theme.COLOR_FACET_PLATFORM,   "ON"),
         "decade":     ("Decade",        _theme.COLOR_FACET_DECADE,     "ERA"),
+        "year":       ("Year",          _theme.COLOR_FACET_DECADE,     "ERA"),   # chips in the Decade tile
         "quality":    ("Quality",       _theme.COLOR_FACET_QUALITY,    "FINISH"),
         "collection": ("Collection",    _theme.COLOR_FACET_COLLECTION, "SET"),
         # People — the same light blue as the Details pane's Cast chips.
@@ -196,14 +197,15 @@ def _generate_recipe_name(
 # ---------------------------------------------------------------------------
 
 
-def _decade_sort_key(value: str) -> int:
-    """Chronological sort key for a decade tag value (``"1990s"`` → ``1990``).
-
-    Decade tiles order their chips by era, not by catalogue weight; a non-numeric
-    value sorts last.
+def _decade_sort_key(value: str) -> tuple[int, int]:
+    """Chronological sort key for a decade tile value: whole decades first
+    ("1990s" → 1990), then the current decade's single years ("2024"), so the
+    strip reads "… 2010s 2020s 2020 2021 … 2026". A non-numeric value sorts last.
     """
-    m = re.match(r"\s*(\d{3,4})", value or "")
-    return int(m.group(1)) if m else 9999
+    m = re.match(r"\s*(\d{3,4})(s?)", value or "")
+    if not m:
+        return (2, 9999)
+    return (0 if m.group(2) else 1, int(m.group(1)))
 
 
 class _TagSearchBar(QWidget):
@@ -312,8 +314,14 @@ class _ClusterTile(QFrame):
         items: list,
         includes: set,
         excludes: set,
+        years: tuple[list, set, set] | None = None,
     ) -> None:
-        """Render *facet*'s top-N ``TagCountDTO`` list with current recipe marks."""
+        """Render *facet*'s top-N ``TagCountDTO`` list with current recipe marks.
+
+        *years* (the Decade tile only): ``(year items, includes, excludes)`` of
+        the single years Settings shows one by one, chipped after the decades;
+        a year chip adds a ``year`` ingredient.
+        """
         self._facet = facet
         color = _facet_color(facet)
         display = _facet_display(facet)
@@ -328,7 +336,8 @@ class _ClusterTile(QFrame):
         )
         self._hdr_btn.setToolTip(f"Browse all {display} tags")
         self._see_all_btn.setToolTip(f"Browse all {display} tags")
-        self._sub_lbl.setText(f"· {len(items)} tags")
+        year_items, year_inc, year_exc = years or ([], set(), set())
+        self._sub_lbl.setText(f"· {len(items) + len(year_items)} tags")
 
         is_decade = facet == "decade"
         # Decade orders chronologically; every other facet keeps the engine's
@@ -353,19 +362,17 @@ class _ClusterTile(QFrame):
         mn, mx = min(counts), max(counts)
 
         self._body.flow().clear()
-        for dto in ordered:
-            if dto.value in includes:
-                state = "include"
-            elif dto.value in excludes:
-                state = "exclude"
-            else:
-                state = "none"
+        chips = [(facet, dto, includes, excludes) for dto in ordered]
+        chips += [("year", dto, year_inc, year_exc)
+                  for dto in sorted(year_items, key=lambda d: _decade_sort_key(d.value))]
+        for chip_facet, dto, inc, exc in chips:
+            state = "include" if dto.value in inc else "exclude" if dto.value in exc else "none"
             token = _theme.FONT_CLOUD_3 if is_decade else _count_to_font_token(dto.channel_count, mn, mx)
             btn = _TagButton(
                 dto.value, dto.channel_count, state, token, color,
-                facet_type=facet, display=display_map.get(dto.value),
+                facet_type=chip_facet, display=display_map.get(dto.value),
             )
-            btn.clicked.connect(self._make_handler(dto.value))
+            btn.clicked.connect(self._make_handler(dto.value, chip_facet))
             self._body.flow().add(btn)
         self._body.refresh_layout()
 
@@ -387,9 +394,9 @@ class _ClusterTile(QFrame):
     def _emit_facet(self) -> None:
         self.facet_clicked.emit(self._facet)
 
-    def _make_handler(self, value: str):
+    def _make_handler(self, value: str, facet: str | None = None):
         def _h() -> None:
-            self.tag_clicked.emit(self._facet, value)
+            self.tag_clicked.emit(facet or self._facet, value)
         return _h
 
 
@@ -412,6 +419,8 @@ class _ClusterGrid(QWidget):
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
+        #: Years the Decade tile shows one by one (RecipeView sets it from Settings).
+        self.single_years: set[int] = set()
         self._data: dict[str, list] = {}
         #: A load has landed. Not ``bool(self._data)``: an empty library loads
         #: an EMPTY dict, which read as "still loading" forever.
@@ -518,10 +527,16 @@ class _ClusterGrid(QWidget):
 
     def _make_tile(self, facet: str, items: list) -> "_ClusterTile":
         tile = _ClusterTile()
+        years = None
+        if facet == "decade":   # this decade's (or the last N) years, one by one (Settings)
+            shown = {str(y) for y in self.single_years}
+            years = ([d for d in self._data.get("year", []) if d.value in shown],
+                     self._includes.get("year", set()), self._excludes.get("year", set()))
         tile.set_data(
             facet, items,
             self._includes.get(facet, set()),
             self._excludes.get(facet, set()),
+            years,
         )
         tile.facet_clicked.connect(self.facet_selected)
         tile.tag_clicked.connect(self.tag_clicked)

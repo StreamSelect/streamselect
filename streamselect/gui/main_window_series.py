@@ -115,7 +115,8 @@ class _SeriesMixin:
             provider=provider,
             series_id=channel.source_id,
             series_name=channel.name,
-            db=self.db
+            db=self.db,
+            year_settings=(self.config.series_latest_episode_this_year, self.config.series_years_source),
         )
         load_thread.finished.connect(self.on_series_loaded)
         load_thread.progress.connect(lambda msg: self.status(msg, ms=0))

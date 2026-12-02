@@ -24,6 +24,7 @@ import pytest
 from streamselect.core.database import ChannelDB, ProviderDB
 from streamselect.core.repositories import RepositoryFactory
 from streamselect.core.repositories.dtos import TagCountDTO
+from tests.conftest import ConfigDefaultsFallback
 
 
 # ---------------------------------------------------------------------------
@@ -202,7 +203,7 @@ class _FakeSeam:
         raise AssertionError(f"No _run_query for {on_result!r}")
 
 
-class _FakeConfig:
+class _FakeConfig(ConfigDefaultsFallback):
     """Duck-typed config; splitter fields absent → view falls back to defaults."""
 
     recipe_col1_collapsed = False

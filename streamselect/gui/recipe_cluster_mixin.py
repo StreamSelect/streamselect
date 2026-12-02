@@ -41,7 +41,7 @@ class _RecipeClusterMixin:
         Exclusions), off the ``_run_query`` seam.
         """
         scope = self._tag_scope()
-        facets = list(_ALL_CLUSTER_FACETS)
+        facets = list(_ALL_CLUSTER_FACETS) + ["year"]   # single years join the Decade tile
         limit = _CLUSTER_LIMIT_PER_FACET
         self._run_query(
             lambda repos: repos.tags.get_top_tags_per_facet(
@@ -74,6 +74,9 @@ class _RecipeClusterMixin:
 
     def _render_clusters(self) -> None:
         """Render the cluster grid from cached data + current recipe marks."""
+        from streamselect.core.title_years import single_years
+        self._cluster_grid.single_years = single_years(
+            self._config.recipe_single_years, self._config.recipe_single_years_count)
         self._cluster_grid.set_clusters(
             self._cluster_data, self._recipe_includes, self._recipe_excludes
         )

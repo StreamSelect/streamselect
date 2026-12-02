@@ -256,6 +256,11 @@ SECTION_GROUPS: tuple[tuple[str, tuple[tuple[str, str, str, str], ...]], ...] = 
          "Steering dials for the Recommendations engine: the movie/series mix and "
          "how much weight genre, director, cast, and keywords carry. Every dial "
          "ships at a sane default, so an untouched tab is fine."),
+        ("recipes", "Recipes", "_build_recipes_tab",
+         "Which years the Decade tile offers one by one besides whole decades, and "
+         "how a series' first and last year are decided: from its episodes' air "
+         "dates or the years in its name, and whether a show with an episode this "
+         "year is still running."),
         ("signal", "Signal checking", "_build_signal_tab",
          "How StreamSelect decides an event stream is dead air rather than a picture, "
          "and what it does with the ones that are. A check spends a provider "
@@ -747,6 +752,15 @@ class SettingsDialog(SettingsTabsMixin, SettingsMetadataTabMixin, SettingsDownlo
         self._poster_cache_spin.blockSignals(True)
         self._poster_cache_spin.setValue(int(getattr(c, "image_cache_max_size_mb", 1024) or 0))
         self._poster_cache_spin.blockSignals(False)
+        for combo, value in ((self._series_years_source_combo, getattr(c, "series_years_source", "episodes")),
+                             (self._series_latest_this_year_combo,
+                              getattr(c, "series_latest_episode_this_year", "running")),
+                             (self._recipe_years_combo, getattr(c, "recipe_single_years", "decade"))):
+            combo.blockSignals(True)
+            combo.setCurrentIndex(max(0, combo.findData(value)))
+            combo.blockSignals(False)
+        self._recipe_years_spin.setValue(int(getattr(c, "recipe_single_years_count", 3) or 3))
+        self._sync_recipe_years_spin()
         self._channel_thumbnails_check.blockSignals(True)
         self._channel_thumbnails_check.setChecked(
             getattr(c, "channel_list_thumbnails", True)
@@ -928,6 +942,12 @@ class SettingsDialog(SettingsTabsMixin, SettingsMetadataTabMixin, SettingsDownlo
         c.channel_list_thumbnails = self._channel_thumbnails_check.isChecked()
         # APPLIED by the host on settings_applied (_apply_image_cache_setting).
         c.image_cache_max_size_mb = self._poster_cache_spin.value()
+        # Read when a series is opened (main_window_series), so saving is applying.
+        c.series_years_source = self._series_years_source_combo.currentData()
+        c.series_latest_episode_this_year = self._series_latest_this_year_combo.currentData()
+        # Read each time Recipes renders its Decade tile.
+        c.recipe_single_years = self._recipe_years_combo.currentData()
+        c.recipe_single_years_count = self._recipe_years_spin.value()
         # Written like every other setting; APPLIED by the host on
         # settings_applied (MainWindow connects apply_menu_bar_auto_hide).
         # Reaching for self.parent() here instead would both bypass that

@@ -473,7 +473,7 @@ class MetadataManager:
         return MetadataResult(
             title=metadata.title,
             year=(self._channel_year(session, channel_id)
-                  or self._derive_year(metadata.year, metadata.release_date)),
+                  or self._derive_year(metadata.year, metadata.release_date)),   # its FIRST year
             plot=metadata.plot,
             tagline=metadata.tagline,
             original_language=metadata.original_language,

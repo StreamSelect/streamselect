@@ -57,7 +57,7 @@ def test_an_existing_library_gets_one_year_and_decade_tags_from_it(db):
         assert s.get(ChannelDB, "maryellen").detected_release_year == 2016
     assert _decade(db, "halloween") == ["2020s"], "the decade tag follows the one year"
     assert _decade(db, "maryellen") == ["2010s"]
-    assert not task.needs_run(SimpleNamespace(title_year_backfill_version=1))
+    assert not task.needs_run(SimpleNamespace(title_year_backfill_version=2))
 
 
 def test_ingestion_stores_the_one_year(db):
@@ -82,3 +82,131 @@ def test_a_metadata_save_gives_a_yearless_title_its_year(db):
                                  MetadataResult(title="Maryellen", release_date="2016-12-02"))
     with db.session_scope(commit=False) as s:
         assert s.get(ChannelDB, "c1").detected_release_year == 2016
+
+
+# ── first and last year (owner 2026-12-02: "start year and end year") ────────
+
+from collections import Counter  # noqa: E402
+
+from streamselect.core import title_years as ty  # noqa: E402
+
+
+def test_a_span_reads_first_dash_last_and_a_running_show_first_dash():
+    assert ty.year_label(1995, 1995, False) == "1995"
+    assert ty.year_label(2004, 2012, False) == "2004–2012"
+    assert ty.year_label(1989, 2024, True) == "1989–", "no 'present': the dash says ongoing"
+
+
+def test_a_span_counts_in_every_decade_it_touches_with_no_floor():
+    assert ty.decades(2004, 2012, False) == ["2000s", "2010s"]
+    assert ty.decades(1913, 1947, False) == ["1910s", "1920s", "1930s", "1940s"]
+    assert ty.decades(2019, 2019, True, now=2026) == ["2010s", "2020s"], "running counts through now"
+
+
+def test_a_title_is_tagged_with_every_decade_and_year_it_covers():
+    assert ty.year_tags(2018, 2020, False) == [("decade", "2010s"), ("decade", "2020s"),
+                                                ("year", "2018"), ("year", "2019"), ("year", "2020")]
+
+
+@pytest.mark.parametrize("mode, count, want", [
+    ("decade", 3, {2020, 2021, 2022, 2023, 2024, 2025, 2026}),
+    ("last", 3, {2024, 2025, 2026}),
+    ("last", 1, {2026}),            # "show the current year individually"
+    ("none", 3, set()),
+])
+def test_which_single_years_recipes_show_is_a_setting(mode, count, want):
+    assert ty.single_years(mode, count, now=2026) == want
+
+
+def test_a_range_is_stored_smaller_first_whatever_order_it_was_written():
+    assert ty.name_range("SPT - Highlights (2025-2024)") == (2024, 2025)
+    assert ty.name_range("EN - Friends 4K (1994–2004)") == (1994, 2004)
+
+
+@pytest.mark.parametrize("source, want", [("episodes", (1973, 1974)), ("name", (1973, 1975)),
+                                          ("widest", (1973, 1975))])
+def test_which_source_wins_is_a_setting(source, want):
+    assert ty.combine((1973, 1974), (1973, 1975), source) == want
+
+
+def _series(db, *, name, key="k|series", detected_year=None, source="s1", provider="p"):
+    with db.session_scope() as s:
+        s.add(ChannelDB(id=f"{provider}_{source}", source_id=source, provider_id=provider,
+                        media_type="series", name=name, content_key=key, detected_year=detected_year))
+
+
+def _episodes(db, dates, source="s1", provider="p"):
+    from streamselect.core.database import EpisodeDB
+    with db.session_scope() as s:
+        for i, d in enumerate(dates):
+            s.add(EpisodeDB(id=f"e{source}{i}", season_id=f"{source}_s1", series_id=source,
+                            provider_id=provider, episode_id=str(i),
+                            episode_num=i + 1, season_num=1, title=f"E{i}", air_date=d))
+
+
+@pytest.mark.parametrize("mode, running", [("running", True), ("ended", False)])
+def test_opening_a_series_gives_it_its_episodes_span(db, mode, running):
+    _series(db, name="EN - South Park (1997)", detected_year="1997")
+    _series(db, name="EN - South Park 4K (1997)", detected_year="1997", source="s2")   # another copy
+    _episodes(db, ["1997-08-13", "2026-02-04"])
+    with db.session_scope() as s:
+        assert ty.apply_episode_years(s, "p", "s1", mode, now=2026)
+    with db.session_scope(commit=False) as s:
+        for cid in ("p_s1", "p_s2"):
+            ch = s.get(ChannelDB, cid)
+            assert (ch.detected_release_year, ch.detected_last_year) == (1997, 2026)
+            assert bool(ch.detected_still_running) is running
+
+
+def test_the_backfill_shares_a_range_with_every_copy_and_tags_each_decade(db):
+    _series(db, name="EN - Friends (1994) (US)", key="friends|series", detected_year="1994")
+    _series(db, name="EN - Friends 4K (1994–2004)", key="friends|series",
+            detected_year="1994–2004", source="s2")
+    TitleYearBackfillTask(db).run(lambda *_: None, lambda: False)
+    with db.session_scope(commit=False) as s:
+        assert s.get(ChannelDB, "p_s1").detected_last_year == 2004, "the plain copy learns the range"
+    assert sorted(_decade(db, "p_s1")) == ["1990s", "2000s"]
+
+
+def test_discover_counts_every_year_of_a_span_and_offers_every_decade_with_data(db):
+    from streamselect.core.discovery_engine import get_year_counts, time_shelf_keys
+    with db.session_scope() as s:
+        s.add(ChannelDB(id="house", source_id="1", provider_id="p", media_type="series", name="House",
+                        detected_release_year=2004, detected_last_year=2012))
+        s.add(ChannelDB(id="lloyd", source_id="2", provider_id="p", media_type="movie", name="Safety Last",
+                        detected_release_year=1923, detected_last_year=1923))
+    with db.session_scope(commit=False) as s:
+        counts = get_year_counts(s)
+    assert counts[2004] == counts[2012] == 1 and counts[2013] == 0
+    keys = time_shelf_keys(Counter(counts), 2026)
+    assert "decade:1920" in keys, "one 1920s film is enough: no minimum"
+    assert "decade:2000" in keys and "decade:2010" in keys
+
+
+def test_recipes_order_decades_then_this_decades_years():
+    from streamselect.gui.recipe_widgets import _decade_sort_key
+    values = ["2024", "2020s", "1990s", "2020", "2010s"]
+    assert sorted(values, key=_decade_sort_key) == ["1990s", "2010s", "2020s", "2020", "2024"]
+
+
+def test_the_recipe_decade_tile_shows_the_picked_years_after_the_decades(qapp):
+    from types import SimpleNamespace as NS
+    from streamselect.gui.recipe_widgets import _ClusterGrid
+    from streamselect.gui.weighted_tag_cloud import _TagButton
+    from tests.conftest import destroy_widget
+    grid = _ClusterGrid()
+    try:
+        grid.single_years = {2025, 2026}
+        data = {"decade": [NS(value="2020s", channel_count=9), NS(value="1990s", channel_count=4)],
+                "year": [NS(value="2026", channel_count=3), NS(value="2025", channel_count=2),
+                         NS(value="2019", channel_count=8)]}
+        grid.set_clusters(data, {}, {})
+        tile = next(t for t in grid.tiles() if t._facet == "decade")
+        got = []
+        tile.tag_clicked.connect(lambda facet, value: got.append((facet, value)))
+        chips = tile.findChildren(_TagButton)
+        assert [b._value for b in chips] == ["1990s", "2020s", "2025", "2026"], "2019 is not picked"
+        next(b for b in chips if b._value == "2026").click()
+        assert got == [("year", "2026")], "a year chip adds a year ingredient"
+    finally:
+        destroy_widget(grid)

@@ -16,6 +16,7 @@ import pytest
 
 from tests.conftest import content_card
 from dataclasses import dataclass
+from tests.conftest import ConfigDefaultsFallback
 
 
 # ---------------------------------------------------------------------------
@@ -66,7 +67,7 @@ def _make_view(qapp):
     class _FakeDB:
         pass
 
-    class _FakeConfig:
+    class _FakeConfig(ConfigDefaultsFallback):
         discover_zoom = 1.0
         movie_icon = "🎬"
         series_icon = "📺"

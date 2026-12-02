@@ -40,6 +40,7 @@ from streamselect.gui import theme
 from streamselect.gui import theme_palettes as tp
 from streamselect.gui.filter_panel import FilterPanel
 from streamselect.gui.main_window import MainWindow
+from tests.conftest import ConfigDefaultsFallback
 
 
 @pytest.fixture(autouse=True)
@@ -282,7 +283,7 @@ class TestRecipeViewFollowsThePalette:
             def _run_query(self, query_fn, on_result, *, token_ref=None, on_error=None):
                 pass
 
-        class _FakeConfig:
+        class _FakeConfig(ConfigDefaultsFallback):
             discover_zoom = 1.0
             global_filter_paused = True
             saved_recipes: list = []

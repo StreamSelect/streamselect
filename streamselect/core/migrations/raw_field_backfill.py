@@ -60,7 +60,7 @@ from typing import TYPE_CHECKING, Callable
 
 from loguru import logger
 
-from streamselect.core.content_identity import added_from_raw, rating_from_raw, release_date_year
+from streamselect.core.content_identity import added_from_raw, rating_from_raw
 from streamselect.metadata_providers.provider_metadata import (
     runtime_from_raw, tmdb_id_from_raw, trailer_from_raw,
 )
@@ -110,7 +110,6 @@ FIELDS: "dict[str, tuple[str, object]]" = {
     "detected_rating": ("ChannelDB", _detected_rating_from_raw),
     "detected_added": ("ChannelDB", _detected_added_from_raw),
     "tmdb_id": ("MetadataDB", tmdb_id_from_raw),
-    "detected_release_year": ("ChannelDB", release_date_year),   # the rest is title_year's, at ingestion
 }
 
 

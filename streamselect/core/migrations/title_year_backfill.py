@@ -1,4 +1,4 @@
-"""Backfill: every title's ONE year, and decade tags made from it.
+"""Backfill: every title's years (first, last) and decade tags made from them.
 
 A title's year was worked out twice: ``detected_year`` (the name's year, else
 the metadata year) and ``detected_release_year`` (the provider's release date,
@@ -8,14 +8,17 @@ and the two disagreed on 487 titles of a 499k-channel library, 367 by more than
 a year — mostly a number in the title ("1962 Halloween Massacre (2023)" filed
 under 1962).
 
-``detected_release_year`` is now the one year (``content_identity.title_year``:
-release date, then metadata year, then the name reader's year), and decade tags
-are made from it. This recomputes both for an existing library from stored
-columns only (no name is re-parsed): ``detected_year`` already holds the name
-reader's year, else the metadata year, so it stands in for both fallbacks.
+Now a title has a FIRST year (``detected_release_year``, by
+``content_identity.title_year``) and a LAST year (``detected_last_year``, from a
+range in its name, or its episodes' air dates once the series is opened — see
+``core/title_years.py``), and one decade tag per decade its span touches. This
+recomputes them for an existing library from stored columns only (no name is
+re-parsed): ``detected_year`` already holds the name reader's year, else the
+metadata year, so it stands in for both fallbacks. Then a range one copy of a
+title knows is shared with its other copies.
 
 Keyset batches on ``channel_key``; decade links are rewritten only for channels
-whose decade changed.
+whose decades changed.
 """
 from __future__ import annotations
 
@@ -29,29 +32,25 @@ if TYPE_CHECKING:
     from streamselect.core.config import Config
     from streamselect.core.database import Database
 
-#: Bumped when this should sweep again.
-CURRENT_VERSION: int = 1
+#: Bumped when this should sweep again. 2: first AND last year, a decade tag
+#: per decade spanned, ranges shared among copies.
+CURRENT_VERSION: int = 2
 
 _BATCH = 5000
 
 _ROWS = (
-    "SELECT c.channel_key, c.id, c.name, c.detected_release_year, c.detected_year, m.year, "
+    "SELECT c.channel_key, c.id, c.name, c.detected_release_year, c.detected_last_year, "
+    "  c.detected_still_running, c.detected_year, m.year, "
     "  json_extract(c.raw_data, '$.releaseDate'), json_extract(c.raw_data, '$.release_date'), "
-    "  (SELECT t.value FROM content_tags ct JOIN tags t ON t.id = ct.tag_id "
-    "     WHERE ct.channel_key = c.channel_key AND t.type = 'decade' AND ct.source = 0 LIMIT 1) "
+    "  (SELECT group_concat(t.type || ':' || t.value) FROM content_tags ct JOIN tags t ON t.id = ct.tag_id "
+    "     WHERE ct.channel_key = c.channel_key AND t.type IN ('decade', 'year') AND ct.source = 0) "
     "FROM channels c LEFT JOIN metadata m ON m.id = c.metadata_id "
     "WHERE c.channel_key > :k ORDER BY c.channel_key LIMIT :n"
 )
 
 
-def _decade(year: int | None) -> str | None:
-    from streamselect.core.tag_decomposer import _year_to_decade
-    found = _year_to_decade(str(year)) if year else None
-    return found[1] if found else None
-
-
 class TitleYearBackfillTask:
-    """Recompute each title's one year and rebuild its decade tag from it."""
+    """Recompute each title's first and last year and rebuild its decade tags."""
 
     id: str = "title_year_backfill"
     label: str = "Settling each title's year"
@@ -72,47 +71,67 @@ class TitleYearBackfillTask:
 
     def run(self, progress_cb: Callable[[int, int], None],
             is_cancelled: Callable[[], bool], config: "Config | None" = None) -> None:
-        """Every channel's year, then its decade tag where that changed."""
-        from streamselect.core.content_identity import title_year
+        """Every channel's years, ranges shared among copies, then decade tags."""
         from streamselect.core.repositories.tag import TagRepository
+        from streamselect.core.title_years import ingest_years, share_ranges_among_copies, year_tags
 
         with self._db.engine.connect() as conn:
             total = conn.execute(text("SELECT COUNT(*) FROM channels")).scalar() or 0
-        done, last_key, years_changed, decades_changed = 0, -1, 0, 0
         progress_cb(0, total)
+        changed = self._sweep(lambda rows: self._years(rows, ingest_years), is_cancelled,
+                              lambda n: progress_cb(min(n, total), total * 2))
+        if is_cancelled():
+            return
+        with self._db.session_scope() as session:
+            shared = share_ranges_among_copies(session)
+        retagged = self._sweep(lambda rows: self._decades(rows, year_tags, TagRepository), is_cancelled,
+                               lambda n: progress_cb(min(total + n, total * 2), total * 2))
+        logger.info("title_year_backfill: {:,} channel(s); {:,} year(s) changed, {:,} shared "
+                    "from copies, {:,} decade set(s) rewritten", total, changed, shared, retagged)
+
+    def _sweep(self, handle, is_cancelled, progress) -> int:
+        """Keyset batches over every channel; *handle* returns how many it changed."""
+        done, last_key, changed = 0, -1, 0
         while not is_cancelled():
             with self._db.engine.connect() as conn:
                 rows = conn.execute(text(_ROWS), {"k": last_key, "n": _BATCH}).all()
             if not rows:
                 break
-            new_years: list[dict] = []
-            redo: dict[str, list] = {}
-            for key, cid, name, stored, name_year, meta_year, rd1, rd2, old_decade in rows:
-                last_key = key
-                year = title_year({"releaseDate": rd1, "release_date": rd2},
-                                  metadata_year=meta_year, name_year=name_year, name=name)
-                if year != stored:
-                    new_years.append({"k": key, "y": year})
-                decade = _decade(year)
-                if decade != old_decade:
-                    redo[cid] = [("decade", decade, "name_parse")] if decade else []
-            with self._db.session_scope() as session:
-                if new_years:
-                    session.execute(text(
-                        "UPDATE channels SET detected_release_year = :y WHERE channel_key = :k"), new_years)
-                if redo:
-                    session.execute(text(
-                        "DELETE FROM content_tags WHERE source = 0 AND channel_key IN "
-                        "(SELECT channel_key FROM channels WHERE id IN (SELECT value FROM json_each(:ids))) "
-                        "AND tag_id IN (SELECT id FROM tags WHERE type = 'decade')"),
-                        {"ids": json.dumps(list(redo))})
-                    TagRepository(session).set_content_tags_bulk({c: v for c, v in redo.items() if v})
-            years_changed += len(new_years)
-            decades_changed += len(redo)
+            last_key = rows[-1][0]
+            changed += handle(rows)
             done += len(rows)
-            progress_cb(done, total)
-        logger.info("title_year_backfill: {:,} channel(s), {:,} year(s) and {:,} decade(s) changed",
-                    done, years_changed, decades_changed)
+            progress(done)
+        return changed
+
+    def _years(self, rows, ingest_years) -> int:
+        updates = []
+        for key, _cid, name, first, last, _running, name_year, meta_year, rd1, rd2, _dec in rows:
+            new_first, new_last = ingest_years({"releaseDate": rd1, "release_date": rd2},
+                                               metadata_year=meta_year, name_year=name_year,
+                                               name=name, known_last=last)
+            if (new_first, new_last) != (first, last):
+                updates.append({"k": key, "f": new_first, "l": new_last})
+        if updates:
+            with self._db.session_scope() as session:
+                session.execute(text("UPDATE channels SET detected_release_year = :f, "
+                                     "detected_last_year = :l WHERE channel_key = :k"), updates)
+        return len(updates)
+
+    def _decades(self, rows, year_tags, TagRepository) -> int:
+        redo: dict[str, list] = {}
+        for _key, cid, _name, first, last, running, *_rest, old in rows:
+            want = year_tags(first, last, bool(running))
+            if {f"{t}:{v}" for t, v in want} != set((old or "").split(",")) - {""}:
+                redo[cid] = [(t, v, "name_parse") for t, v in want]
+        if redo:
+            with self._db.session_scope() as session:
+                session.execute(text(
+                    "DELETE FROM content_tags WHERE source = 0 AND channel_key IN "
+                    "(SELECT channel_key FROM channels WHERE id IN (SELECT value FROM json_each(:ids))) "
+                    "AND tag_id IN (SELECT id FROM tags WHERE type IN ('decade', 'year'))"),
+                    {"ids": json.dumps(list(redo))})
+                TagRepository(session).set_content_tags_bulk({c: v for c, v in redo.items() if v})
+        return len(redo)
 
     def on_completed(self, config: "Config") -> None:
         """Stamp the version so this stops checking on every launch."""

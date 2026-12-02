@@ -146,7 +146,7 @@ class TestDataLayer:
         assert [r.id for r in rows] == ["s1", "o"], "order must match the id list"
         origin = next(r for r in rows if r.id == "o")
         assert origin.title == "The Sea Beast"
-        assert origin.year == 2022
+        assert origin.year == "2022"      # the year label
         assert origin.rating == 7.0
         assert origin.poster_url == "http://p/o.jpg"
         assert origin.lang == "EN"

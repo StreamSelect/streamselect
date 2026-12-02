@@ -59,7 +59,8 @@ from streamselect.core.region_codes import (
     exclusion_code,
     normalize_region_code,
 )
-from streamselect.core.content_identity import added_from_raw, content_key_for, title_year, valid_tmdb_id
+from streamselect.core.content_identity import added_from_raw, content_key_for, valid_tmdb_id
+from streamselect.core.title_years import ingest_years, share_ranges_among_copies
 from streamselect.core.fixture_titles import fixture_ingest_title
 from streamselect.core.repositories.channel_lens import metadata_years_for_chunk
 from streamselect.core.genres import has_any_genre
@@ -283,6 +284,8 @@ class ChannelIngestionMixin:
             # without waiting for a background provider-detail fetch. Same shared helper
             # the one-time migration uses.
             tmdb_adopted = self.propagate_tmdb_from_title_siblings(provider_id)
+            self._retry_on_lock("share_ranges_among_copies",   # one copy's "1994–2004" reaches the rest
+                                lambda: share_ranges_among_copies(self.session) and self.session.commit())
 
         logger.info(
             f"Updated parsed name fields for {updated} of {processed} channels "
@@ -540,18 +543,15 @@ class ChannelIngestionMixin:
                     "sub":   _sub_langs,
                 }
                 # Normalize: drop all-empty dict to None
-                if (not new_detected_audio["form"]
-                        and not new_detected_audio["audio"]
-                        and not new_detected_audio["dub"]
-                        and not new_detected_audio["sub"]):
+                if not any(new_detected_audio[k] for k in ("form", "audio", "dub", "sub")):
                     new_detected_audio = None
 
             _raw = channel.raw_data or {}
-
             # W-1: from the stored raw_data, as convert_to_channel reads it (series send "last_modified").
             new_added = added_from_raw(_raw.get("added") or _raw.get("last_modified"))
-            new_release_year = title_year(_raw, metadata_year=_metadata_years.get(channel.id),
-                                          name_year=parsed.year, name=channel.name)
+            new_release_year, new_last_year = ingest_years(
+                _raw, metadata_year=_metadata_years.get(channel.id), name_year=parsed.year,
+                name=channel.name, known_last=channel.detected_last_year)
 
             # Restricted-content detection (user-reported gap): the provider's
             # is_adult flag is unreliable, so this catches XXX/ADULT/X-prefix naming
@@ -614,6 +614,7 @@ class ChannelIngestionMixin:
                 or new_name_collection != channel.detected_name_collection
                 or new_detected_audio != channel.detected_audio
                 or new_added != channel.detected_added or new_release_year != channel.detected_release_year
+                or new_last_year != channel.detected_last_year
                 or new_restricted != bool(channel.detected_restricted)
                 or new_collection != channel.detected_collection
                 or collection_group_key(new_collection) != channel.detected_collection_group
@@ -634,6 +635,7 @@ class ChannelIngestionMixin:
                 channel.content_key     = new_content_key
                 channel.detected_audio  = new_detected_audio
                 channel.detected_added, channel.detected_release_year = new_added, new_release_year
+                channel.detected_last_year = new_last_year
                 channel.detected_restricted = new_restricted
                 channel.detected_collection = new_collection
                 channel.detected_collection_group = collection_group_key(new_collection)
