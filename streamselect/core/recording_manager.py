@@ -50,7 +50,7 @@ from loguru import logger
 from streamselect.core.download_manager import library_dir, safe_filename
 
 
-def recordings_dir(config) -> "Path":
+def recordings_dir(config, *, create: bool = True) -> "Path":
     """``<root>/Recordings`` — a sibling of Downloads, never the same folder.
 
     Settled: "Separate folder, same root. Downloads/ and Recordings/
@@ -58,7 +58,7 @@ def recordings_dir(config) -> "Path":
     it is dated, it may be partial, and it is the one a media server should not
     file as a movie.
     """
-    return library_dir(config) / "Recordings"
+    return library_dir(config, create=create) / "Recordings"
 from streamselect.core.epg_utils import now_utc
 from streamselect.core.http_headers import STREAM_HTTP_HEADERS
 

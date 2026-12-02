@@ -97,3 +97,17 @@ def test_the_recording_page_says_where_recordings_go(qapp):
 def test_a_host_without_a_recording_manager_just_plays():
     from streamselect.gui.recording_playback import play_recording_instead
     assert play_recording_instead(object(), SimpleNamespace(id="ch1")) is False
+
+
+def test_the_recording_page_opens_when_the_folder_cannot_be_made(qapp, tmp_path):
+    """v1.6.0's Mac suite: showing the path created it, so an unwritable folder broke Settings."""
+    from streamselect.gui.settings_dialog import SettingsDialog
+    from tests.test_settings_tab_layout import _FakeConfig
+    blocker = tmp_path / "a_file"
+    blocker.write_text("")
+    cfg = _FakeConfig()
+    cfg.download_dir = str(blocker / "lib")          # under a file: mkdir must fail
+    dlg = SettingsDialog(cfg, parent=None)
+    assert dlg._rec_folder_label.text() == str(blocker / "lib" / "Recordings")
+    assert not (blocker / "lib").exists()
+    dlg.close()

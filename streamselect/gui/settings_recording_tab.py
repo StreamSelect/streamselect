@@ -89,7 +89,7 @@ class SettingsRecordingTabMixin:
 
         group = QGroupBox("Where recordings go")
         row = QHBoxLayout(group)
-        folder = recordings_dir(self.config)
+        folder = recordings_dir(self.config, create=False)   # showing a path never creates it
         self._rec_folder_label = QLabel(str(folder))
         self._rec_folder_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         self._rec_folder_label.setToolTip("Recordings are saved here, beside Downloads")

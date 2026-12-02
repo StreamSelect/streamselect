@@ -125,11 +125,12 @@ class DownloadProgress:
         return min(1.0, self.downloaded_bytes / self.total_bytes)
 
 
-def library_dir(config) -> Path:
-    """Where finished downloads live, expanded and created on demand."""
+def library_dir(config, *, create: bool = True) -> Path:
+    """Where finished downloads live, expanded and (unless *create* is False) created."""
     raw = getattr(config, "download_dir", None) or app_paths.default_library_dir()
     path = app_paths.expand_user(raw)
-    path.mkdir(parents=True, exist_ok=True)
+    if create:
+        path.mkdir(parents=True, exist_ok=True)
     return path
 
 
