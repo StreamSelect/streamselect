@@ -1,5 +1,5 @@
 """StreamSelect - IPTV Stream Organizer"""
 
-__version__ = "1.6.1"
+__version__ = "1.7.0"
 __author__ = "StreamSelect Contributors"
 __license__ = "GPL-3.0"
