@@ -99,7 +99,6 @@ def test_now_plating_card_emits_context_menu_through_seam(qapp):
         thumbnail_url=None,
         rating=None,
         year=2021,
-        genre="Drama",
     )
     strip.load_results([card], total_count=1)
 

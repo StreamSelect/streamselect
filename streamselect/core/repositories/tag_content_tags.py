@@ -243,8 +243,9 @@ class ContentTagCrudMixin:
             channel_id: The ``ChannelDB.id`` to look up.
 
         Returns:
-            List of ``ChannelTagDTO``, sorted by facet then value.
-            An empty list is returned when the channel has no tags.
+            List of ``ChannelTagDTO``, sorted by facet, then the link's order
+            (a genre's position as the source listed it, a cast member's
+            billing), then value. Empty when the channel has no tags.
         """
         from streamselect.core.repositories.dtos import ChannelTagDTO, _SOURCE_GIVEN_FEEDERS
 
@@ -258,7 +259,7 @@ class ContentTagCrudMixin:
             .join(ContentTagDB, ContentTagDB.tag_id == TagDB.id)
             .join(ChannelDB, ChannelDB.channel_key == ContentTagDB.channel_key)
             .filter(ChannelDB.id == channel_id)
-            .order_by(TagDB.type, TagDB.value)
+            .order_by(TagDB.type, ContentTagDB.ord.is_(None), ContentTagDB.ord, TagDB.value)
             .all()
         )
 
@@ -276,7 +277,7 @@ class ContentTagCrudMixin:
                     confidence=_compute_confidence(feeder_list),
                     feeders=tuple(feeder_list),
                 ))
-        dtos.sort(key=lambda d: (d.facet_type, d.value))
+        dtos.sort(key=lambda d: d.facet_type)    # stable: keeps the link order within a facet
         return dtos
 
     def tags_for(self, channel_id: str) -> List[Tuple[str, str]]:

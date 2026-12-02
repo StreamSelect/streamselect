@@ -351,18 +351,6 @@ def test_a_language_code_leaves_the_region_facet(db):
         assert _tags_of(session, "il") == {("region", "IL")}, "a real country stays a region"
 
 
-def test_the_row_lists_stored_genres_are_refolded(db):
-    with db.session_scope() as session:
-        session.add(ChannelDB(id="a", source_id="s", provider_id="p", name="a",
-                              media_type="movie", detected_genre="Comedy طنز",
-                              detected_genres=["Comedy طنز", "دراما"]))
-    _run(db)
-    with db.session_scope(commit=False) as session:
-        ch = session.query(ChannelDB).filter_by(id="a").one()
-        assert ch.detected_genres == ["Comedy", "Drama"]
-        assert ch.detected_genre == "Comedy"
-
-
 @pytest.mark.parametrize("raw,expected", [
     ("Comedy طنز اجتماعی", ["Comedy", "Drama"]),             # R1: social -> Drama
     ("دراما ﺗﺸﻮﻳﻖ ﻭﺇﺛﺎﺭﺓ", ["Drama", "Thriller"]),     # presentation forms + joined "and"

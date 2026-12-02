@@ -23,6 +23,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from streamselect.core.database import ChannelDB, MetadataDB, UserRatingDB
+from tests.conftest import tag_genres_like_ingestion
 
 
 # --------------------------------------------------------------------------- #
@@ -129,6 +130,7 @@ def test_actor_needs_two_titles_to_count(tmp_path):
         _rate(session, c2.id, 1)
         session.commit()
 
+        tag_genres_like_ingestion(session)
         weights = compute_weights(session)
         assert "Repeated Star" in weights.actors      # support == 2 → counts
         assert weights.actors["Repeated Star"] > 0
@@ -232,6 +234,7 @@ def test_balance_off_yields_movies_only(tmp_path):
     session = db.get_session()
     try:
         movie_ids, series_ids = _build_movie_heavy_fixture(session)
+        tag_genres_like_ingestion(session)
         weights = compute_weights(session)
         recs = score_candidates(session, weights, limit=4)
         types = {r.channel_id: r.media_type for r in recs}
@@ -251,6 +254,7 @@ def test_balance_on_yields_mix(tmp_path):
     session = db.get_session()
     try:
         movie_ids, series_ids = _build_movie_heavy_fixture(session)
+        tag_genres_like_ingestion(session)
         weights = compute_weights(session)
         recs = score_candidates(session, weights, limit=4, balance_media_types=True)
         got = [r.media_type for r in recs]
@@ -289,6 +293,7 @@ def test_diversify_off_stacks_same_actor(tmp_path):
     session = db.get_session()
     try:
         _build_actor_repeat_fixture(session)
+        tag_genres_like_ingestion(session)
         weights = compute_weights(session)
         recs = score_candidates(session, weights, limit=4)
         assert recs[0].score_people == ("Star",)
@@ -306,6 +311,7 @@ def test_diversify_on_surfaces_other_content(tmp_path):
     session = db.get_session()
     try:
         _build_actor_repeat_fixture(session)
+        tag_genres_like_ingestion(session)
         weights = compute_weights(session)
         recs = score_candidates(session, weights, limit=4, diversify_people=True)
         assert recs[0].score_people == ("Star",)   # strongest match still leads

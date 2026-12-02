@@ -209,27 +209,15 @@ class ChannelRepository(ChannelIngestionMixin, ChannelEnrichmentMixin,
         """Get channel by ID"""
         return self.session.query(ChannelDB).filter_by(id=channel_id).first()
 
-    def get_detected_genre(self, channel_id: str) -> Optional[str]:
-        """Return the channel's ingestion-computed primary genre, or None.
+    def get_primary_genre(self, channel_id: str) -> Optional[str]:
+        """Return the channel's first genre (the one its source led with), or None.
 
-        Reads the stored ``detected_genre`` rather than re-deriving it from
-        ``raw_data`` (compute-once; one indexed column beats a JSON scan). One
-        column, one row — safe to call from a click handler.
-
-        Args:
-            channel_id: The ``ChannelDB.id``.
-
-        Returns:
-            The genre, or None when the row is gone or carries no usable value.
+        From the genre tags, the one home of genre (``core.genres``). One
+        indexed lookup — safe to call from a click handler.
         """
-        row = (
-            self.session.query(ChannelDB.detected_genre)
-            .filter(ChannelDB.id == channel_id)
-            .first()
-        )
-        if not row:
-            return None
-        return (row[0] or "").strip() or None
+        from streamselect.core.genres import genres_of
+        genres = genres_of(self.session, channel_id)
+        return genres[0] if genres else None
 
     def get_playable_dto(self, channel_id: str) -> "Optional[PlayableChannelDTO]":
         """Return a PlayableChannelDTO for *channel_id*, or None if not found.
@@ -931,12 +919,8 @@ class ChannelRepository(ChannelIngestionMixin, ChannelEnrichmentMixin,
             query = query.filter(channel_text_search_predicate(search_query))
 
         # Strict genre filter — from details-pane genre chip clicks. No passthrough:
-        # only movies/series matching the requested genre. Primary match is
-        # ``detected_genres`` — the ingestion-computed canonical genre list
-        # (same field ``discovery_engine.get_by_genre`` reads, see
-        # ``update_detected_prefixes()``) — via the exact-match ``json_each``
-        # pattern that function uses; falls back to a raw_data.genre LIKE for
-        # rows ingested before detected_genres existed / not yet re-swept.
+        # only movies/series carrying the requested genre tag (genre_predicate,
+        # the same match discovery_engine.get_by_genre uses).
         if strict_genre_filter:
             query = query.filter(
                 ChannelDB.media_type.in_(GENRE_MEDIA_TYPES),

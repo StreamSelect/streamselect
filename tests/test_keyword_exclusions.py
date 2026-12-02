@@ -48,6 +48,8 @@ from pathlib import Path
 
 import pytest
 
+from tests.conftest import tag_genres_like_ingestion
+
 from streamselect.core.database import ChannelDB, Database, MetadataDB, UserRatingDB
 from streamselect.core.repositories import RepositoryFactory
 
@@ -63,7 +65,6 @@ def _add_channel(
     detected_title: str | None = None,
     detected_prefix: str | None = None,
     media_type: str = "movie",
-    detected_genres=None,
     raw_data=None,
     metadata_id: str | None = None,
     provider_id: str = "p1",
@@ -78,7 +79,6 @@ def _add_channel(
             detected_title=detected_title,
             detected_prefix=detected_prefix,
             media_type=media_type,
-            detected_genres=detected_genres,
             raw_data=raw_data,
             metadata_id=metadata_id,
         )
@@ -297,12 +297,13 @@ def test_discover_get_by_genre_honours_keyword_exclusion(file_db):
     with file_db.session_scope() as session:
         _add_channel(
             session, name="WWE Wrestling Drama Special", detected_title="WWE Wrestling Drama Special",
-            detected_genres=["Drama"], raw_data={"rating": "8.0", "genre": "Drama"},
+            raw_data={"rating": "8.0", "genre": "Drama"},
         )
         kept_id = _add_channel(
             session, name="Great Drama Movie", detected_title="Great Drama Movie",
-            detected_genres=["Drama"], raw_data={"rating": "7.5", "genre": "Drama"},
+            raw_data={"rating": "7.5", "genre": "Drama"},
         )
+        tag_genres_like_ingestion(session)
 
     with file_db.session_scope(commit=False) as session:
         without_kw = discovery_engine.get_by_genre(session, "Drama", limit=30)

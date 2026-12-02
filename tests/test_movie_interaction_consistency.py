@@ -119,7 +119,6 @@ def _content_card(qapp, channel_id: str):
         thumbnail_url=None,   # no thumbnail → no ImageCache interaction in __init__
         rating=None,
         year=2021,
-        genre=None,
     )
     return _ContentCard(card, MagicMock(), Config())
 

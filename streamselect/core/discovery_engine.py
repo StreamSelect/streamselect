@@ -21,7 +21,6 @@ from loguru import logger
 
 from streamselect.core import channel_visibility
 from streamselect.core.content_identity import release_year_from_raw, title_key
-from streamselect.core.filter_utils import genres_from_raw, normalize_genre
 
 
 # ---------------------------------------------------------------------------
@@ -37,7 +36,6 @@ class ContentCard:
     thumbnail_url: str | None
     rating: float | None
     year: int | None
-    genre: str | None    # primary genre only (first segment)
     is_favorite: bool = False
     in_queue: bool = False
     already_watched: bool = False
@@ -70,8 +68,7 @@ def poster_url_from_raw(raw_data) -> str | None:
 
     Called at INGESTION (``XtreamProvider`` stores the result on
     ``ChannelDB.logo_url``) so render and query code can read the stored column
-    instead of scanning ``raw_data`` JSON per row — the same compute-once rule
-    ``_primary_genre`` below spells out, and for the same reason.
+    instead of scanning ``raw_data`` JSON per row (compute once at ingestion).
 
     Args:
         raw_data: The provider's stream record, or None.
@@ -99,23 +96,6 @@ def channel_thumbnail(channel) -> str | None:
     if stored:
         return stored
     return poster_url_from_raw(getattr(channel, "raw_data", None))
-
-
-def _primary_genre(channel) -> str | None:
-    """Compute the primary (first-segment) canonical genre from raw_data.
-
-    NOTE: this is the **ingestion-time** derivation helper — it powers
-    ``ChannelDB.detected_genre`` (computed once by ``update_detected_prefixes()``
-    in ``core/repositories/channel.py``). Render/query code must read the
-    stored ``channel.detected_genre`` field directly and never call this at
-    runtime (the project rules "compute once at ingestion, read everywhere else") —
-    a raw_data JSON scan per row is exactly what made Discover genre-shelf
-    expand take 15-20s (#genre-perf).  Kept as a thin wrapper around the
-    shared :func:`~streamselect.core.filter_utils.genres_from_raw` splitter so the
-    segmentation/canonicalisation logic has one definition.
-    """
-    genres = genres_from_raw((channel.raw_data or {}).get("genre"))
-    return genres[0] if genres else None
 
 
 def _to_card(channel, meta=None, fav_ids=None, queue_ids=None,
@@ -146,11 +126,6 @@ def _to_card(channel, meta=None, fav_ids=None, queue_ids=None,
         thumbnail_url=channel_thumbnail(channel),
         rating=_r if _r is not None and 0 < _r < 10 else None,
         year=_raw_year(channel),
-        # Ingestion-computed stored field — never re-parse raw_data at render
-        # time (the project rules "compute once at ingestion, read everywhere else").
-        # None on pre-backfill rows or channels with no provider genre, same
-        # as the old _primary_genre(channel) behaviour for those cases.
-        genre=getattr(channel, "detected_genre", None),
         is_favorite=channel.id in (fav_ids or set()),
         in_queue=channel.id in (queue_ids or set()),
         already_watched=already_watched,
@@ -444,37 +419,22 @@ def get_by_genre(session, genre: str, limit: int = 30, fav_ids=None,
                  ) -> list[ContentCard]:
     """Content matching a genre, sorted by rating.
 
-    *genre* is the **canonical** label (from ``get_all_genres``).  Matches the
-    ingestion-computed ``ChannelDB.detected_genres`` list (see
-    ``update_detected_prefixes()`` in ``core/repositories/channel.py``) — every
-    raw-alias/HTML-escape/segment-boundary complexity that used to live here
-    (D5 / DR-0005, bugs A + B) was resolved once at ingestion into that stored,
-    already-canonicalised list, so a "Drama" shelf still pulls in rows whose
-    raw provider genre was "Drame" / "Dramma" / "دراما", and a multi-genre row
-    like "Action & Adventure / Sci-Fi" still appears on both the Action &
-    Adventure and Science Fiction shelves — without re-parsing raw_data.
-
-    Perf (#genre-perf): the old implementation ran a ~200-condition
-    ``json_extract(raw_data, '$.genre') LIKE …`` OR-chain against the full
-    ``raw_data`` blob for every movie/series row (240k+), taking 15-20s per
-    shelf expand.  This reads the small pre-extracted ``detected_genres``
-    column instead — no raw_data touch, no per-row alias fan-out.
+    *genre* is the **canonical** label (from ``get_all_genres``), matched on
+    the genre tags (``core.genres``, the one home of genre): canonicalised at
+    ingestion, so a "Drama" shelf still pulls in rows whose raw provider genre
+    was "Drame" / "Dramma" / "دراما", and a multi-genre row appears on each of
+    its genres' shelves. An indexed EXISTS, never a raw_data scan (#genre-perf:
+    that took 15-20 s per shelf).
     """
     from streamselect.core.database import ChannelDB, MetadataDB
-    _target = normalize_genre(genre)
-    _genre_match = text(
-        "EXISTS (SELECT 1 FROM json_each(channels.detected_genres) AS dg_je "
-        "WHERE dg_je.value = :genre_target)"
-    ).bindparams(genre_target=_target)
+    from streamselect.core.genres import has_genre
     q = (
         session.query(ChannelDB, MetadataDB)
         .outerjoin(MetadataDB, ChannelDB.metadata_id == MetadataDB.id)
         .filter(
             ChannelDB.media_type.in_(["movie", "series"]),
             ChannelDB.is_hidden == False,  # noqa: E712
-            ChannelDB.raw_data.isnot(None),
-            ChannelDB.detected_genres.isnot(None),
-            _genre_match,
+            has_genre(genre),
         )
     )
     q = _apply_prefix_filter(q, excluded_prefixes, include_uncategorized, excluded_content_types, excluded_keywords, excluded_categories)
@@ -627,32 +587,22 @@ def get_all_genres(session, min_count: int = 10,
                    ) -> list[str]:
     """Return individual genre names that have ≥ min_count entries.
 
-    Reads the ingestion-computed ``ChannelDB.detected_genres`` list (already
-    split on ``/``/``,`` and canonicalised — cross-language aliases like
-    Drame/Dramma/دراما already collapsed into "Drama", D5 / DR-0005) instead of
-    parsing ``raw_data`` at query time. Only counts genres from channels that
-    pass the global category filter.
-
-    Perf (#genre-perf): selects only the small ``detected_genres`` column —
-    no ``raw_data`` touch, no full ORM objects, no per-row string splitting —
-    then streams with ``yield_per``.
+    Counts the genre tags (``core.genres``, the one home of genre) of the
+    movies and series that pass the caller's filters, in one grouped query.
     """
     from streamselect.core.database import ChannelDB
+    from streamselect.core.genres import genre_counts
     q = (
-        session.query(ChannelDB.detected_genres)
+        session.query(ChannelDB.channel_key)
         .filter(
             ChannelDB.media_type.in_(["movie", "series"]),
             ChannelDB.is_hidden == False,  # noqa: E712
-            ChannelDB.detected_genres.isnot(None),
         )
     )
     q = _apply_prefix_filter(q, excluded_prefixes, include_uncategorized, excluded_content_types, excluded_keywords, excluded_categories)
     q = _apply_adult_filter(q, adult_mode, force_adult_provider_ids)
     q = _apply_provider_exclusion(q, excluded_provider_ids, dead_signal_streak_floor)
-    counter: Counter = Counter()
-    for (genres,) in q.yield_per(5000):
-        for g in (genres or ()):
-            counter[g] += 1
+    counter = Counter(genre_counts(session, q))
     return [g for g, cnt in counter.most_common() if cnt >= min_count]
 
 
@@ -704,21 +654,18 @@ def _rank_genres_by_preference(genres: list[str], liked_ids: set,
                                 ) -> list[str]:
     """Sort genres so those with more liked content appear first.
 
-    Reads the ingestion-computed ``detected_genres`` list — bounded by
-    ``liked_ids`` (typically small) so this was never the perf hotspot, but
-    reading the stored field keeps every genre read on one chokepoint.
+    Reads the liked titles' genre tags (``core.genres``) — bounded by
+    ``liked_ids`` (typically small).
     """
     if not liked_ids:
         return genres
     from streamselect.core.database import ChannelDB
+    from streamselect.core.genres import genres_by_id
     genre_score: dict[str, int] = dict.fromkeys(genres, 0)
-    q = (
-        session.query(ChannelDB.detected_genres)
-        .filter(ChannelDB.id.in_(liked_ids))
-    )
+    q = session.query(ChannelDB.id).filter(ChannelDB.id.in_(liked_ids))
     q = _apply_prefix_filter(q, excluded_prefixes, include_uncategorized, excluded_content_types, excluded_keywords, excluded_categories)
-    for (dg,) in q.yield_per(5000):
-        for g in (dg or ()):
+    for dg in genres_by_id(session, [cid for (cid,) in q.all()]).values():
+        for g in dg:
             if g in genre_score:
                 genre_score[g] += 1
     return sorted(genres, key=lambda g: genre_score[g], reverse=True)

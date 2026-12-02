@@ -214,7 +214,7 @@ def test_discover_card_gets_hand_cursor(qapp):
 
     card_data = ContentCard(
         channel_id="ch-001", title="Test Movie", media_type="movie",
-        thumbnail_url=None, rating=None, year=2023, genre="Action",
+        thumbnail_url=None, rating=None, year=2023,
     )
     card = _ContentCard(card_data, _FakeImageCache(), config)
 

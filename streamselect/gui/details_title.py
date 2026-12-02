@@ -22,14 +22,12 @@ from __future__ import annotations
 
 import html as _html
 
-import re
 
 from PyQt6.QtCore import QSize, Qt, pyqtSignal
 from PyQt6.QtWidgets import (
     QApplication, QHBoxLayout, QLabel, QSizePolicy, QVBoxLayout, QWidget,
 )
 
-from streamselect.core.filter_utils import normalize_genre
 from streamselect.core.tag_provenance import guess_reason, strongest_kind
 from streamselect.gui import icon_utils as _icon_utils
 from streamselect.gui import theme as _theme
@@ -98,7 +96,6 @@ class _MetadataSection(QWidget):
         self._byline_content_rating = ""
         self._is_live = False
         self._episode_mode = False
-        self._metadata_genres: list[str] = []
         self._tag_genre_items: list = []
         self._tmdb_id: str | None = None
         self._imdb_id: str | None = None
@@ -443,32 +440,6 @@ class _MetadataSection(QWidget):
 
         self._refresh_rating_row_visibility()
 
-        if metadata.genres:
-            # Providers deliver genres as a list, a slash-joined or a
-            # comma-joined string; split on ',' and '/' (never '&' — "Sci-Fi &
-            # Fantasy" is one TMDB genre), de-dupe case-insensitively, and fold
-            # each leaf to its canonical key via normalize_genre — the same
-            # table ingestion and stats use, so this pane agrees with the
-            # row's detected_genre instead of showing the provider's raw
-            # wording.
-            genres: list[str] = []
-            seen: set[str] = set()
-            for g in metadata.genres:
-                parts = re.split(r"\s*[/,]\s*", g) if isinstance(g, str) else [g]
-                for p in parts:
-                    name = p.strip() if isinstance(p, str) else p
-                    if not name:
-                        continue
-                    if isinstance(name, str):
-                        name = normalize_genre(name)
-                    key = name.casefold() if isinstance(name, str) else name
-                    if key in seen:
-                        continue
-                    seen.add(key)
-                    genres.append(name)
-            self._metadata_genres = genres
-        else:
-            self._metadata_genres = []
         self._rebuild_genre_row()
 
     def set_genre_tags(self, tags) -> None:
@@ -476,8 +447,7 @@ class _MetadataSection(QWidget):
 
         Called from ``DetailsPaneWidget.apply_channel_tags`` with the
         facet_type == "genre" subset of the channel's tags (``ChannelTagDTO``).
-        A tag not already present among the metadata genres renders as its
-        own chip; one whose strongest feeder kind is "inference"
+        Each genre renders as a chip; one whose strongest feeder kind is "inference"
         (``tag_provenance.strongest_kind``) renders dashed, with a "Guessed
         ..." tooltip from ``tag_provenance.guess_reason``.
         """
@@ -518,7 +488,6 @@ class _MetadataSection(QWidget):
         self._imdb_chip.hide()
         self._refresh_rating_row_visibility()
         self._genres_loading_lbl.hide()
-        self._metadata_genres = []
         self._tag_genre_items = []
         self._clear_genre_chips()
         self._genres_container.hide()
@@ -570,19 +539,19 @@ class _MetadataSection(QWidget):
         self._sync_genre_row()
 
     def _rebuild_genre_row(self) -> None:
-        """Rebuild the genre row from the metadata genres plus any tag genres.
+        """Rebuild the genre row from the title's genre tags, first genre first.
 
-        Metadata genres render first (via ``_populate_genre_chips``, unchanged
-        logic); tag genres not already present are appended, dashed when
-        their strongest feeder kind is "inference".
+        The tags are the one home of genre (``core.genres``); the metadata
+        genres were folded into them, so the row no longer merges two lists.
+        A genre whose strongest feeder kind is "inference" renders dashed.
         """
         if self._is_live:
             self._genres_loading_lbl.hide()
             self._clear_genre_chips()
             self._sync_genre_row()   # a live channel can still have a collection
             return
-        self._populate_genre_chips(self._metadata_genres)
-        seen = {g.casefold() for g in self._metadata_genres}
+        self._clear_genre_chips()
+        seen: set[str] = set()
         for tag in self._tag_genre_items:
             if tag.value.casefold() in seen:
                 continue

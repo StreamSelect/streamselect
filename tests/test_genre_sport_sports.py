@@ -154,7 +154,7 @@ class TestCollectTagsSportNormalization:
             detected_year=None,
             raw_data={"genre": "Sports"},
         )
-        genre_values = [v for t, v, _feeder in tags if t == "genre"]
+        genre_values = [v for t, v, _feeder, *_ in tags if t == "genre"]
         assert "Sports" in genre_values, (
             f"Expected genre:Sports in tag output, got genre values: {genre_values}"
         )
@@ -174,7 +174,7 @@ class TestCollectTagsSportNormalization:
             detected_year=None,
             raw_data={"genre": "Sport"},
         )
-        genre_values = [v for t, v, _feeder in tags if t == "genre"]
+        genre_values = [v for t, v, _feeder, *_ in tags if t == "genre"]
         assert "Sports" in genre_values, (
             f"raw_data genre='Sport' (singular) must produce genre:Sports, "
             f"got genre values: {genre_values}"

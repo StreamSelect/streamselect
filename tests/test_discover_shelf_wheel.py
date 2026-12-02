@@ -28,7 +28,7 @@ def page(qapp, owned_widgets, tmp_path):
     inner = QWidget()
     v = QVBoxLayout(inner)
     cards = [ContentCard(channel_id=f"c{i}", title=f"T{i}", media_type="movie", thumbnail_url=None,
-                         rating=7.0, year=2000, genre="x") for i in range(40)]
+                         rating=7.0, year=2000) for i in range(40)]
     shelves = [_Shelf(f"S{i}", f"genre:{i}", cards, MagicMock(), Config(config_dir=tmp_path)) for i in range(4)]
     for s in shelves:
         v.addWidget(s)

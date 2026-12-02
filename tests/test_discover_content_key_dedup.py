@@ -92,7 +92,6 @@ class TestDedupCardsContentKey:
             thumbnail_url=None,
             rating=rating,
             year=2020,
-            genre="Drama",
             content_key=content_key,
         )
 

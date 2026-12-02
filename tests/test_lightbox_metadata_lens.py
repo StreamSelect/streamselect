@@ -41,6 +41,7 @@ import uuid
 import pytest
 from PyQt6.QtCore import Qt
 
+from streamselect.core.repositories import RepositoryFactory
 from streamselect.gui import theme as _theme
 
 
@@ -76,7 +77,7 @@ def _make_provider(session, pid="p1", active=True):
 
 
 def _make_channel(session, *, cid, name, provider_id="p1", media_type="movie",
-                  content_key=None, metadata_id=None, detected_genres=None,
+                  content_key=None, metadata_id=None,
                   raw_data=None, detected_title=None, is_hidden=False):
     from streamselect.core.database import ChannelDB
     ch = ChannelDB(
@@ -88,7 +89,6 @@ def _make_channel(session, *, cid, name, provider_id="p1", media_type="movie",
         media_type=media_type,
         content_key=content_key,
         metadata_id=metadata_id,
-        detected_genres=detected_genres,
         raw_data=raw_data,
         is_hidden=is_hidden,
     )
@@ -469,17 +469,18 @@ def test_person_lens_and_the_channel_list_filter_resolve_the_same_titles(tmp_pat
 def test_genre_lens_matches_the_canonical_genre(tmp_path):
     """A click on a provider's localized genre finds the canonicalised rows.
 
-    ``detected_genres`` stores the canonical English label at ingestion, so the
-    lens has to canonicalise the clicked value the same way the channel-list
-    genre chip does — otherwise a French "Drame" click finds nothing.
+    The genre tags store the canonical English label at ingestion, so the lens
+    has to canonicalise the clicked value the same way the channel-list genre
+    chip does — otherwise a French "Drame" click finds nothing.
     """
     db = _make_db(tmp_path / "lens_genre.db")
     with db.session_scope() as s:
         _make_provider(s)
-        _make_channel(s, cid="c1", name="Sad Film", detected_genres=["Drama"],
-                      content_key="k-sad|movie")
-        _make_channel(s, cid="c2", name="Funny Film", detected_genres=["Comedy"],
-                      content_key="k-fun|movie")
+        _make_channel(s, cid="c1", name="Sad Film", content_key="k-sad|movie")
+        _make_channel(s, cid="c2", name="Funny Film", content_key="k-fun|movie")
+        tags = RepositoryFactory(s).tags
+        tags.set_content_tags("c1", [("genre", "Drama", "genre")])
+        tags.set_content_tags("c2", [("genre", "Comedy", "genre")])
 
     with db.session_scope(commit=False) as s:
         repo = _repo(s)

@@ -970,15 +970,17 @@ def title_tags(titles, feeder: str = "provider_detail") -> list[tuple]:
 
 
 def metadata_genre_tags(genres) -> list[tuple]:
-    """A title's metadata genres as tag items, in the order the source listed them.
+    """A title's metadata genres as ``(type, value, feeder)`` tag items.
 
     The same leaf normalization as a ``genre`` field (``"Drame"`` -> Drama, junk
     dropped), with the persistent ``metadata`` feeder: these come from a detail
     fetch a catalog re-tag cannot repeat, so a re-tag must never delete them.
+    No position: the order the source's own genre field and category give is
+    the one a row leads with, and an upsert's position would overwrite it.
     """
     items: list[tuple] = []
-    for i, raw in enumerate(genres or []):
+    for raw in genres or []:
         for facet, value, _conf in _decompose_genre(str(raw or "")):
-            items.append((facet, value, "metadata", None, i))
+            items.append((facet, value, "metadata"))
     return items
 

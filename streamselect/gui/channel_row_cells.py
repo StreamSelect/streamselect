@@ -163,7 +163,7 @@ ROW_RAIL_ORDER: tuple[str, ...] = (
 ROW_CHIP_ORDER: tuple[str, ...] = (CHIP_SLOT_QUALITY,) + ROW_META_ORDER + ROW_RAIL_ORDER
 
 #: How many genres a row will show before it stops (an earlier change — "show multiple
-#: genres when present"). ``detected_genres`` regularly holds 4+ segments;
+#: genres when present"). A title regularly carries 4+ genres;
 #: past three they stop being scannable and start eating the title's box.
 _MAX_GENRES = 3
 
@@ -488,10 +488,8 @@ def _genre_cells(genres, fallback: str = "") -> list[_Cell]:
     genre is a real option later — it needs per-word hit rects, which is a
     different change from this one.
 
-    Reads the ingestion-computed ``detected_genres`` list; *fallback* is the
-    single ``detected_genre`` for rows ingested before that column existed and
-    not yet re-swept. Neither is ever re-derived at render — both are stored
-    fields (``update_detected_prefixes``).
+    Reads the row's genres (from the genre tags, ``core.genres``); *fallback* is
+    the single first genre, used when the tuple is empty.
     """
     values = [g for g in (genres or ()) if g]
     if not values and fallback:

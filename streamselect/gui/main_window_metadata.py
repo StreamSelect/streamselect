@@ -93,21 +93,27 @@ def _similar_content_keys(session, channel_id: str, tmdb_settings, config) -> li
     keys = _tmdb_recommended_keys(session, channel_id, tmdb_settings)
     if keys:
         return keys
-    from streamselect.core.database import ChannelDB, MetadataDB
+    from streamselect.core.database import ChannelDB
+    from streamselect.core.genres import genres_of
     from streamselect.core.preference_engine import (
         AttributeWeights, recommendation_scope, score_candidates,
     )
-    ch = session.get(ChannelDB, channel_id)
-    md = session.get(MetadataDB, ch.metadata_id) if ch is not None and ch.metadata_id else None
-    if md is None:
+    if session.get(ChannelDB, channel_id) is None:
         return []
     from streamselect.core.credits import credits_for
     people = credits_for(session, [channel_id]).get(channel_id)
     cast = people.cast_names()[:6] if people else []
+    # Genres from the tags, the one home of genre. Reading only the metadata
+    # list left this empty for nearly every title (tester feedback: "Similar
+    # Content doesn't do anything").
     weights = AttributeWeights(
-        genres=dict.fromkeys(md.genres or [], 1.0),
+        genres=dict.fromkeys(genres_of(session, channel_id), 1.0),
         directors=dict.fromkeys(people.directors if people else [], 1.5),
         actors=dict.fromkeys(cast, 1.0),
+        # This title stands in for a rating: score_candidates returns nothing
+        # for weights built from no rated title (is_empty), so without it this
+        # section was always empty unless TMDb answered.
+        rated_count=1,
     )
     if not (weights.genres or weights.directors or weights.actors):
         return []

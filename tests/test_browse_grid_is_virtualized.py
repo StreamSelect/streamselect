@@ -31,7 +31,7 @@ from streamselect.gui.discover_browse import _BrowseView
 
 
 def _card(i: int) -> ContentCard:
-    return ContentCard(f"c{i}", f"Title {i}", "movie", "", 7.5, "2024", "Drama")
+    return ContentCard(f"c{i}", f"Title {i}", "movie", "", 7.5, "2024")
 
 
 @pytest.fixture

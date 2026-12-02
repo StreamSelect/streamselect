@@ -28,7 +28,7 @@ BTN_MARGIN = 2
 def _cards(n: int) -> list[ContentCard]:
     return [
         ContentCard(channel_id=f"c{i}", title=f"Title {i}", media_type="movie",
-                    thumbnail_url=None, rating=None, year=None, genre=None)
+                    thumbnail_url=None, rating=None, year=None)
         for i in range(n)
     ]
 

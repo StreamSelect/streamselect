@@ -314,9 +314,9 @@ class ChannelListModel(ChannelListGroupingMixin, QAbstractListModel):
         if role == COLLECTION_ROLE:
             return channel.detected_collection or ""
         if role == GENRE_ROLE:
-            return channel.detected_genre or ""
+            return channel.genre or ""
         if role == GENRES_ROLE:
-            return tuple(channel.detected_genres or ())
+            return tuple(channel.genres or ())
         if role == MEDIA_KIND_ROLE:
             return _media_kind(channel.media_type)
         if role == SPORT_ROLE:

@@ -34,16 +34,17 @@ def host(tmp_path):
     with db.session_scope() as session:
         session.add(ProviderDB(id="p1", name="S", type="xtream", url="u",
                                is_active=True, account_status="Active"))
-        for cid, genre in (("with-genre", "Drama"), ("no-genre", None),
-                           ("blank-genre", "   ")):
+        for cid in ("with-genre", "no-genre", "blank-genre"):
             session.add(ChannelDB(
                 id=cid, source_id=str(uuid.uuid4()), provider_id="p1",
                 name=cid, media_type="movie", is_hidden=False,
-                detected_genre=genre,
             ))
+    from streamselect.core.repositories import RepositoryFactory
+    with db.session_scope() as session:     # genre lives in the tags (core.genres)
+        RepositoryFactory(session).tags.set_content_tags("with-genre", [("genre", "Drama", "genre")])
 
     win = MainWindow.__new__(MainWindow)
-    win.db = db  # the read goes through ChannelRepository.get_detected_genre
+    win.db = db  # the read goes through ChannelRepository.get_primary_genre
     seeded: list[tuple[str, str]] = []
     switched: list[bool] = []
     win._on_tag_discover_requested = lambda ft, v: seeded.append((ft, v))

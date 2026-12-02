@@ -65,9 +65,7 @@ particular string happen to contain a sub/dub marker", not a real coverage
 gap. This census is deliberately scoped to fields that are either (a) read
 from a raw-payload key whose PRESENCE differs by media_type
 (``detected_tmdb_id``/``detected_rating``/``detected_added`` from
-``convert_to_channel``; ``detected_genre``/``detected_genres`` from
-``genres_from_raw``/``genres_from_category``, which read different sources
-per type by an explicit ``GENRE_MEDIA_TYPES`` branch), (b) the identity
+``convert_to_channel``), (b) the identity
 computation every collapse surface depends on (``content_key``), or (c) named
 explicitly as a flagship instance in the audit (``detected_year`` — see
 below). Extending the population is a deliberate edit to ``CHANNEL_FIELDS``/
@@ -209,9 +207,8 @@ SERIES_RAW = {
 
 #: Category name mapped for the movie fixture — a plausible, common real-world
 #: category ("US Movies") that does NOT cross-walk to a genre via
-#: genres_from_category's strict recognized_genre() allowlist, matching the
-#: a large library's majority case (84.6% of movies get no detected_genre this
-#: way — most provider categories are not genre-shaped).
+#: genres_from_category's strict recognized_genre() allowlist — most provider
+#: categories are not genre-shaped.
 _MOVIE_CATEGORY_MAP = {"1109": "US Movies"}
 
 def _run_ingestion(tmp_path) -> dict:

@@ -19,7 +19,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from tests.conftest import collect_loader_shelves
+from tests.conftest import collect_loader_shelves, tag_genres_like_ingestion
 
 
 # ---------------------------------------------------------------------------
@@ -78,6 +78,7 @@ def seeded_db(tmp_path):
         ]
         for row in rows:
             session.add(row)
+        tag_genres_like_ingestion(session)
         session.commit()
     finally:
         session.close()
@@ -243,7 +244,6 @@ class TestFetchCardsForKey:
             session.close()
 
         assert len(cards) > 0, "fetch_cards_for_key should return Action cards"
-        assert all(c.genre == "Action" for c in cards)
 
     def test_recently_added_key(self, seeded_db):
         """fetch_cards_for_key('recently_added', limit=30) returns cards."""
@@ -380,7 +380,6 @@ class TestLazyExpandWorker:
             thumbnail_url=None,
             rating=8.0,
             year=2020,
-            genre="Test",
         )
 
         shelf.set_cards([card], image_cache=image_cache, config=cfg)
@@ -419,7 +418,7 @@ class TestLazyExpandWorker:
 
         card = ContentCard(
             channel_id="ch-1", title="Great Movie", media_type="movie",
-            thumbnail_url=None, rating=8.0, year=2020, genre="Test",
+            thumbnail_url=None, rating=8.0, year=2020,
         )
         shelf.set_cards([card], image_cache=image_cache, config=cfg)
 

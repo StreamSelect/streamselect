@@ -21,6 +21,8 @@ from pathlib import Path
 
 import pytest
 
+from tests.conftest import tag_genres_like_ingestion
+
 from streamselect.core.database import ChannelDB, Database, MetadataDB, UserRatingDB
 from streamselect.core.preference_engine import (
     _split_genres, compute_weights, score_candidates,
@@ -48,7 +50,7 @@ def _liked_title(session, *, genres: list[str]) -> None:
     session.add(ch)
     session.flush()
     session.add(UserRatingDB(channel_id=ch.id, rating=1))
-    session.flush()
+    tag_genres_like_ingestion(session)
 
 
 # ── the user-visible outcome ────────────────────────────────────────────────
@@ -129,7 +131,7 @@ def test_muting_a_genre_mutes_its_other_spellings(tmp_path) -> None:
             id=str(uuid.uuid4()), source_id=str(uuid.uuid4()), provider_id="p1",
             name="Candidat", media_type="movie", metadata_id=meta.id,
         ))
-        s.flush()
+        tag_genres_like_ingestion(s)
 
         weights = compute_weights(s)
 

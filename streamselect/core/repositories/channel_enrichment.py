@@ -454,7 +454,7 @@ class ChannelEnrichmentMixin:
         from streamselect.core.repositories.stream_info import StreamInfoRepository
         streams = StreamInfoRepository(self.session)
         from streamselect.core.repositories.tag import TagRepository
-        from streamselect.core.tag_decomposer import credit_tags, title_tags
+        from streamselect.core.tag_decomposer import credit_tags, metadata_genre_tags, title_tags
         tags = TagRepository(self.session)
         # The channel's own title(s): an "alternate" title equal to them is not one.
         own_titles = {cid: (name, title) for cid, name, title in self.session.query(
@@ -467,7 +467,9 @@ class ChannelEnrichmentMixin:
             # and the cast/director clouds' source.
             own = {(t or "").casefold() for t in own_titles.get(cid, ())}
             alts = [t for t in h.get("alt_titles") or [] if t.casefold() not in own]
-            items = title_tags(alts) + credit_tags(h.get("cast"), h.get("director"))
+            # Genres too: the tags are the one home of genre (core.genres).
+            items = (title_tags(alts) + credit_tags(h.get("cast"), h.get("director"))
+                     + metadata_genre_tags(h.get("genres")))
             if items:
                 tags.set_content_tags(cid, items)
         filled = 0

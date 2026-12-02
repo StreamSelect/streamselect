@@ -399,19 +399,23 @@ def compute_weights(session, settings: RecScoringSettings | None = None) -> Attr
             meta_map[meta.id] = meta
 
     from streamselect.core.credits import credits_for
+    from streamselect.core.genres import genres_by_id
     credits = credits_for(session, [ch.id for ch, _ in signal_pairs if ch])
+    genre_map = genres_by_id(session, [ch.id for ch, _ in signal_pairs if ch])
 
     for channel, sig in signal_pairs:
-        if not channel or not channel.metadata_id:
+        if not channel:
+            continue
+        # Level 1 — structured attributes. Genre comes from the tags (core.genres),
+        # so a title counts for its genres whether or not it has metadata.
+        for genre in _split_genres(list(genre_map.get(channel.id, ()))):
+            weights.genres[genre] = weights.genres.get(genre, 0.0) + sig * dials.genre_weight
+        if not channel.metadata_id:
             continue
         meta = meta_map.get(channel.metadata_id)
         if not meta:
             continue
         people = credits.get(channel.id)
-
-        # Level 1 — structured attributes
-        for genre in _split_genres(_loads(meta.genres) or []):
-            weights.genres[genre] = weights.genres.get(genre, 0.0) + sig * dials.genre_weight
 
         for director in people.directors if people else ():
             weights.directors[director] = (
@@ -733,7 +737,7 @@ def score_candidates(session, weights: AttributeWeights, limit: int = 30,
                         variant_counts[dedup_key] = variant_counts.pop(existing, 0)
                     null_year_map[norm_mt] = dedup_key
 
-        genres = _split_genres(_loads(meta.genres) or [])
+        genres = _split_genres(meta.genres or [])
         cast   = _loads(meta.cast)   or []
         kws    = extract_keywords(meta.plot) if meta.plot else []
 

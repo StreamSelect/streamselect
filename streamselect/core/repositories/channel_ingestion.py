@@ -61,10 +61,10 @@ from streamselect.core.region_codes import (
 )
 from streamselect.core.content_identity import added_from_raw, content_key_for, release_year_from_raw, valid_tmdb_id
 from streamselect.core.fixture_titles import fixture_ingest_title
-from streamselect.core.repositories.channel_lens import GENRE_MEDIA_TYPES, metadata_years_for_chunk
+from streamselect.core.repositories.channel_lens import metadata_years_for_chunk
 from streamselect.core.repositories.sweep_guard import single_flight
 from streamselect.core.database import ChannelDB, MetadataDB
-from streamselect.core.filter_utils import extract_prefix, genres_from_category, genres_from_raw
+from streamselect.core.filter_utils import extract_prefix
 from streamselect.core.category_region import category_region_fallback
 
 # Moved here WITH _start_year_int, its only user (the project rules: take the private
@@ -547,14 +547,7 @@ class ChannelIngestionMixin:
                         and not new_detected_audio["sub"]):
                     new_detected_audio = None
 
-            # Compute canonical genre(s) (#genre-perf): genres_from_raw() wins;
-            # else genres_from_category(), movie/series only (live = bouquet, not genre).
             _raw = channel.raw_data or {}
-            _genre_list = genres_from_raw(_raw.get("genre"))
-            if not _genre_list and channel.media_type in GENRE_MEDIA_TYPES:
-                _genre_list = genres_from_category(channel.category)
-            new_detected_genre  = _genre_list[0] if _genre_list else None
-            new_detected_genres = _genre_list or None
 
             # W-1: from the stored raw_data, as convert_to_channel reads it (series send "last_modified").
             new_added = added_from_raw(_raw.get("added") or _raw.get("last_modified"))
@@ -620,8 +613,6 @@ class ChannelIngestionMixin:
                 or new_content_key != channel.content_key
                 or new_name_collection != channel.detected_name_collection
                 or new_detected_audio != channel.detected_audio
-                or new_detected_genre != channel.detected_genre
-                or new_detected_genres != channel.detected_genres
                 or new_added != channel.detected_added or new_release_year != channel.detected_release_year
                 or new_restricted != bool(channel.detected_restricted)
                 or new_collection != channel.detected_collection
@@ -642,8 +633,6 @@ class ChannelIngestionMixin:
                 channel.detected_year   = new_year
                 channel.content_key     = new_content_key
                 channel.detected_audio  = new_detected_audio
-                channel.detected_genre  = new_detected_genre
-                channel.detected_genres = new_detected_genres
                 channel.detected_added, channel.detected_release_year = new_added, new_release_year
                 channel.detected_restricted = new_restricted
                 channel.detected_collection = new_collection

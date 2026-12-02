@@ -18,9 +18,10 @@ Measured on a large library, channel ...e1_6984 ("FR - Kiss Me First"):
 Both rendered on screen at the same time: the row said "Drama", the pane said
 "Drame". One fact, two answers.
 
-This canonicalizes PRESENTATION only — ``metadata.genres`` keeps the provider's
-own wording, so no language variant is destroyed, and when the UI speaks other
-languages the display layer slots in over the same key.
+Since genre moved to ONE store (the genre tags, ``core.genres``), the pane shows
+the tags, and the canonical spelling is decided once, when the metadata save
+writes them (``tag_decomposer.metadata_genre_tags``). These tests drive that whole
+path: metadata genres -> tags -> chips.
 """
 
 from __future__ import annotations
@@ -29,7 +30,8 @@ import pytest
 from PyQt6.QtWidgets import QApplication, QPushButton
 
 from streamselect.core.config import Config
-from streamselect.metadata_providers.base import MetadataResult
+from streamselect.core.repositories.dtos import ChannelTagDTO
+from streamselect.core.tag_decomposer import metadata_genre_tags
 
 
 @pytest.fixture(scope="module")
@@ -37,9 +39,10 @@ def qapp():
     return QApplication.instance() or QApplication([])
 
 
-def _metadata(genres):
-    """The REAL MetadataResult the pane is given in production."""
-    return MetadataResult(title="Kiss Me First", genres=list(genres))
+def _show(section, genres):
+    """Give the pane the genre tags a metadata save writes for *genres*."""
+    values = list(dict.fromkeys(v for _t, v, _f in metadata_genre_tags(genres)))
+    section.set_genre_tags([ChannelTagDTO("genre", v, True, 1 / 3, ("metadata",)) for v in values])
 
 
 @pytest.fixture()
@@ -78,7 +81,7 @@ def _chip_texts(section) -> list[str]:
 )
 def test_localised_provider_genres_render_canonically(section, raw, expected):
     """The pane must not show the provider's own wording."""
-    section.load_metadata(_metadata(raw))
+    _show(section, raw)
     QApplication.processEvents()
 
     texts = _chip_texts(section)
@@ -94,11 +97,10 @@ def test_localised_provider_genres_render_canonically(section, raw, expected):
 def test_it_agrees_with_what_the_list_row_shows(section):
     """The actual defect: two surfaces disagreeing about one channel.
 
-    The delegate reads the ingestion-computed ``detected_genre``; this pane
-    reads ``metadata.genres``. Given the same title they must now agree.
+    Both now read the genre tags; given the same title they must agree.
     """
-    list_row_value = "Drama"                       # channels.detected_genre
-    section.load_metadata(_metadata(["Drame"]))   # metadata.genres
+    list_row_value = "Drama"                       # the row's first genre
+    _show(section, ["Drame"])
     QApplication.processEvents()
 
     assert list_row_value in _chip_texts(section)
@@ -106,9 +108,7 @@ def test_it_agrees_with_what_the_list_row_shows(section):
 
 def test_already_canonical_genres_are_untouched(section):
     """No over-correction: an English payload passes straight through."""
-    section.load_metadata(
-        _metadata(["Action & Adventure", "Sci-Fi & Fantasy"])
-    )
+    _show(section, ["Action & Adventure", "Sci-Fi & Fantasy"])
     QApplication.processEvents()
 
     assert _chip_texts(section) == ["Action & Adventure", "Sci-Fi & Fantasy"]
@@ -116,7 +116,7 @@ def test_already_canonical_genres_are_untouched(section):
 
 def test_variants_that_fold_together_produce_one_chip(section):
     """"Drame" and "Drama" from two merged providers are the same genre."""
-    section.load_metadata(_metadata(["Drame", "Drama", "Dramma"]))
+    _show(section, ["Drame", "Drama", "Dramma"])
     QApplication.processEvents()
 
     assert _chip_texts(section).count("Drama") == 1
@@ -131,7 +131,7 @@ def test_the_click_emits_the_canonical_key(section):
     seen: list[str] = []
     section.genre_clicked.connect(seen.append)
 
-    section.load_metadata(_metadata(["Drame"]))
+    _show(section, ["Drame"])
     QApplication.processEvents()
     next(
         w for i in range(section._genres_layout.count())
@@ -147,7 +147,7 @@ def test_an_unknown_genre_is_passed_through_not_dropped(section):
     A genre nobody has mapped yet must still show — dropping it would be
     censorial about the one thing the provider actually told us.
     """
-    section.load_metadata(_metadata(["Tokusatsu"]))
+    _show(section, ["Tokusatsu"])
     QApplication.processEvents()
 
     assert "Tokusatsu" in _chip_texts(section)

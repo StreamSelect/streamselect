@@ -28,7 +28,6 @@ from streamselect.core import channel_visibility
 from streamselect.core.visibility_resolver import resolve_scope
 from sqlalchemy import or_
 
-from streamselect.core.filter_utils import normalize_genre
 from streamselect.core.database import ChannelDB, MetadataDB
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
@@ -96,29 +95,19 @@ def person_predicate(name: str):
 
 
 def genre_predicate(genre: str):
-    """Single definition of "this channel carries this genre".
+    """Single definition of "this channel carries this genre": the genre tags.
 
-    Matches the ingested ``detected_genres`` JSON array on the CANONICAL genre
-    (so a French "Drame" click answers with the rows stored as "Drama"), falling
-    back to a substring match on the raw provider genre for rows written before
-    that field existed. Pair it with a ``media_type`` restriction to
-    :data:`GENRE_MEDIA_TYPES`.
+    Canonicalised, so a French "Drame" click answers with the rows tagged
+    Drama. Pair it with a ``media_type`` restriction to
+    :data:`GENRE_MEDIA_TYPES`. The tags are the one home of genre
+    (``core.genres``); the name-derived columns and the raw-field LIKE this
+    used to OR in are a subset of them.
 
     Args:
-        genre: Genre as displayed; canonicalised here.
+        genre: Genre as displayed; canonicalised by ``core.genres.has_genre``.
     """
-    from sqlalchemy import text as _text
-
-    canon = normalize_genre(genre)
-    return or_(
-        _text(
-            "EXISTS (SELECT 1 FROM json_each(channels.detected_genres) AS dg_je "
-            "WHERE dg_je.value = :_strict_genre_exact)"
-        ).bindparams(_strict_genre_exact=canon),
-        _text(
-            "json_extract(raw_data, '$.genre') LIKE :_strict_genre"
-        ).bindparams(_strict_genre=f"%{genre}%"),
-    )
+    from streamselect.core.genres import has_genre
+    return has_genre(genre)
 
 
 def collapse_best_variant(rows, config=None, limit=None) -> "List[ChannelDB]":

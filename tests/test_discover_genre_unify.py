@@ -2,7 +2,7 @@
 
 Drame (fr) / Dramma (it) / Drama (en) must render as a single "Drama" shelf
 (get_all_genres), and opening that shelf must pull in all three (get_by_genre) —
-not just the English rows. _primary_genre canonicalises a card's genre. This is
+not just the English rows. This is
 the DR-0005 canonicalization pilot, reusing filter_utils.normalize_genre.
 """
 
@@ -11,6 +11,7 @@ from __future__ import annotations
 import uuid
 
 import pytest
+from tests.conftest import tag_genres_like_ingestion
 
 
 @pytest.fixture()
@@ -35,6 +36,7 @@ def genre_db(tmp_path):
                     name=f"{label} {i}", media_type="movie",
                     raw_data={"genre": label, "rating": "7.0"},
                 ))
+        tag_genres_like_ingestion(session)
         session.commit()
     finally:
         session.close()
@@ -86,50 +88,3 @@ def test_get_by_genre_matches_foreign_aliases(genre_db):
     assert any(t.startswith("Dramma") for t in titles), "Italian Dramma rows must be matched"
     # No Comedy bleed-in.
     assert not any(t.startswith("Comed") for t in titles)
-    # Every returned card's genre is the canonical label.
-    assert all(c.genre == "Drama" for c in cards), (
-        f"cards must report canonical genre; got {[c.genre for c in cards]}"
-    )
-
-
-def test_primary_genre_canonicalizes():
-    """_primary_genre returns the canonical label for a raw alias (first segment)."""
-    from streamselect.core.discovery_engine import _primary_genre
-
-    drame = type("Ch", (), {"raw_data": {"genre": "Drame"}})()
-    assert _primary_genre(drame) == "Drama"
-
-    # First segment of a compound string is canonicalised.
-    compound = type("Ch", (), {"raw_data": {"genre": "Drame / Action"}})()
-    assert _primary_genre(compound) == "Drama"
-
-    # An unknown genre passes through unchanged.  (NB: "Telenovela" is no longer
-    # unknown — an earlier change folds it into "Soap Opera" — so use a genuinely-unknown label.)
-    unknown = type("Ch", (), {"raw_data": {"genre": "SomeFutureGenre"}})()
-    assert _primary_genre(unknown) == "SomeFutureGenre"
-
-
-def test_pure_and_compound_genres_stay_distinct():
-    """De-pollution: the app never invents a SciFi/Fantasy/Action tag the source
-    didn't assert. A pure 'Fantasy' must NOT collapse into 'Sci-Fi & Fantasy'
-    (that would drop a pure-Fantasy title like GoT into a SciFi bucket); the
-    compound is its own source-defined category (user steer).
-    """
-    from streamselect.core.filter_utils import normalize_genre
-
-    # Compounds are their own categories — never split, never re-tagged.
-    assert normalize_genre("Sci-Fi & Fantasy") == "Sci-Fi & Fantasy"
-    assert normalize_genre("Action & Adventure") == "Action & Adventure"
-
-    # Pure forms stay pure — they do NOT fold into the compound.
-    assert normalize_genre("Fantasy") == "Fantasy"
-    assert normalize_genre("Science Fiction") == "Science Fiction"
-    assert normalize_genre("Action") == "Action"
-    assert normalize_genre("Adventure") == "Adventure"
-
-    # Abbreviations / cross-language map to the matching PURE canonical…
-    assert normalize_genre("sci-fi") == "Science Fiction"
-    assert normalize_genre("fantascienza") == "Science Fiction"   # it. (pure)
-    assert normalize_genre("abenteuer") == "Adventure"            # de. (pure)
-    # …while a cross-language alias of the COMPOUND maps to the compound.
-    assert normalize_genre("Science-Fiction & Fantastique") == "Sci-Fi & Fantasy"

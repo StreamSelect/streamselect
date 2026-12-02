@@ -24,6 +24,7 @@ from datetime import datetime
 from pathlib import Path
 
 import pytest
+from tests.conftest import tag_genres_like_ingestion
 
 
 # ---------------------------------------------------------------------------
@@ -102,6 +103,7 @@ def test_weights_do_not_multiply_across_rated_variants(tmp_path):
                            content_key="control|movie", metadata_id=meta.id)
         _make_rating(session, ch.id, 1)
     with db_ctrl.session_scope(commit=False) as session:
+        tag_genres_like_ingestion(session)
         control_weights = compute_weights(session)
     expected = control_weights.genres["Action"]
     assert expected > 0.0
@@ -116,6 +118,7 @@ def test_weights_do_not_multiply_across_rated_variants(tmp_path):
                                content_key="variant|movie", metadata_id=meta.id)
             _make_rating(session, ch.id, 1)
     with db.session_scope(commit=False) as session:
+        tag_genres_like_ingestion(session)
         weights = compute_weights(session)
 
     assert weights.genres["Action"] == pytest.approx(expected), (
@@ -144,6 +147,7 @@ def test_actor_corroboration_gate_survives_variant_collapse(tmp_path):
             _make_rating(session, ch.id, 1)
 
     with db.session_scope(commit=False) as session:
+        tag_genres_like_ingestion(session)
         weights = compute_weights(session)
 
     assert "Sole Actor" not in weights.actors, (
@@ -171,6 +175,7 @@ def test_counts_describe_titles_not_rows(tmp_path):
             _make_rating(session, ch.id, 1)
 
     with db.session_scope(commit=False) as session:
+        tag_genres_like_ingestion(session)
         weights = compute_weights(session)
 
     assert weights.rated_count == 1, (
@@ -189,6 +194,7 @@ def test_counts_describe_titles_not_rows(tmp_path):
         _make_rating(session, ch2.id, 1)
 
     with db.session_scope(commit=False) as session:
+        tag_genres_like_ingestion(session)
         weights2 = compute_weights(session)
 
     assert weights2.rated_count == 2, (
@@ -217,6 +223,7 @@ def test_no_content_key_rows_stay_distinct(tmp_path):
         _make_rating(session, ch2.id, 1)
 
     with db.session_scope(commit=False) as session:
+        tag_genres_like_ingestion(session)
         weights = compute_weights(session)
 
     assert weights.rated_count == 2, (
@@ -248,6 +255,7 @@ def test_explicit_rating_beats_favorite_in_same_title(tmp_path):
         _make_rating(session, ch_dis.id, -1)
 
     with db.session_scope(commit=False) as session:
+        tag_genres_like_ingestion(session)
         weights = compute_weights(session)
 
     assert weights.genres.get("Horror", 0.0) < 0.0, (

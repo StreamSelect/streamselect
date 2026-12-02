@@ -55,6 +55,18 @@ from streamselect.core.tag_source import ROLE_BITS, facet_match
 # lock is mandatory.
 _TAG_ID_CACHE: Dict[Tuple[str, str], int] = {}
 _TAG_ID_LOCK: threading.Lock = threading.Lock()
+#: The database the cached ids belong to. Ids are per database: a cached id
+#: read against another one names a different tag (or none), so the cache is
+#: dropped whenever the database changes (tests open many; the app opens one).
+_TAG_ID_CACHE_DB: list[str] = [""]
+
+
+def _scope_cache_to(session) -> None:
+    """Empty the id cache if *session* is bound to a different database. Hold the lock."""
+    url = str(session.get_bind().url)
+    if _TAG_ID_CACHE_DB[0] != url:
+        _TAG_ID_CACHE.clear()
+        _TAG_ID_CACHE_DB[0] = url
 
 
 def _tag_cache_key(type: str, value: str) -> tuple[str, str]:
@@ -128,6 +140,7 @@ class TagRepository(ContentTagCrudMixin, FacetQueryMixin):
 
         # Fast path — cache hit, no DB round-trip needed.
         with _TAG_ID_LOCK:
+            _scope_cache_to(self.session)
             cached_id = _TAG_ID_CACHE.get(cache_key)
 
         if cached_id is not None:
@@ -208,6 +221,7 @@ class TagRepository(ContentTagCrudMixin, FacetQueryMixin):
             The persistent tag id.
         """
         with _TAG_ID_LOCK:
+            _scope_cache_to(self.session)
             cached_id = _TAG_ID_CACHE.get(_tag_cache_key(type, value))
         if cached_id is not None:
             return cached_id

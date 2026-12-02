@@ -12,12 +12,11 @@ own first four, through the one card dispatcher, with no count.
 
 from __future__ import annotations
 
-from sqlalchemy import func, text
+from sqlalchemy import func
 
 from streamselect.core.discovery_engine import (
     ContentCard, _apply_adult_filter, _apply_prefix_filter, _apply_provider_exclusion, _dedup_cards, _to_card,
 )
-from streamselect.core.filter_utils import normalize_genre
 
 _NEWEST_POOL = 40      # rows read to find four distinct titles after the cross-source collapse
 
@@ -30,9 +29,8 @@ def _predicate(shelf_key: str, include_live: bool):
     kind, _, value = shelf_key.partition(":")
     films = ChannelDB.media_type.in_(["movie", "series"])
     if kind == "genre":
-        return [films, ChannelDB.detected_genres.isnot(None), text(
-            "EXISTS (SELECT 1 FROM json_each(channels.detected_genres) AS je WHERE je.value = :g)"
-        ).bindparams(g=normalize_genre(value))]
+        from streamselect.core.genres import has_genre
+        return [films, has_genre(value)]
     if kind == "year":
         return [films, ChannelDB.detected_release_year == int(value)]
     if kind == "decade":

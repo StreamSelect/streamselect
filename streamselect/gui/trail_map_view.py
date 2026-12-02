@@ -586,6 +586,9 @@ class TrailMapView(QWidget):
             finally:
                 loop.close()
             detail = metadata_to_detail(meta)
+            from streamselect.core.genres import genres_of
+            with self._db.session_scope(commit=False) as session:
+                detail["genres"] = list(genres_of(session, channel_id))
         except Exception:
             logger.exception("TrailMap detail metadata fetch failed for %s", channel_id)
         self._detail_ready.emit(channel_id, detail)

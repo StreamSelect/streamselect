@@ -25,8 +25,6 @@ CHANNEL_FIELDS: tuple[str, ...] = (
     "detected_release_year",
     "detected_year",
     "content_key",
-    "detected_genre",
-    "detected_genres",
 )
 
 #: MetadataDB columns computed by metadata_from_raw (offline_metadata_backfill

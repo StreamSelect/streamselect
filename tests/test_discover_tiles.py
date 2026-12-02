@@ -18,6 +18,7 @@ from PyQt6.QtWidgets import QApplication
 
 from streamselect.core.discovery_engine import ContentCard
 from streamselect.gui.discover_groups import GENRES
+from tests.conftest import tag_genres_like_ingestion
 
 GENRE_KEYS = [f"genre:G{i}" for i in range(6)]
 
@@ -80,7 +81,7 @@ def test_clicking_a_tile_opens_the_shelf_as_a_row_where_it_was(view):
 def test_a_tile_shows_titles_on_hover_and_its_count(view):
     tile = _tiles(view)[0]
     cards = [ContentCard(channel_id=f"c{i}", title=f"Film {i}", media_type="movie", thumbnail_url=None,
-                         rating=None, year=None, genre=None) for i in range(5)]
+                         rating=None, year=None) for i in range(5)]
     tile.set_preview(cards, 17_300)
     assert [s.toolTip() for s in tile.slots] == ["Film 0", "Film 1", "Film 2", "Film 3"]
     assert tile.count_lbl.text() == "17.3k titles"
@@ -109,8 +110,9 @@ def test_a_preview_is_the_newest_titles_and_the_count_after_exclusions(tmp_path)
             for prefix in ("EN", "XX"):                         # XX is excluded below
                 s.add(ChannelDB(id=str(uuid.uuid4()), source_id=str(uuid.uuid4()), provider_id="p1",
                                 name=f"{prefix} - Horror {i}", detected_title=f"Horror {i}", detected_prefix=prefix,
-                                media_type="movie", detected_genres=["Horror"], detected_added=1000 + i,
-                                content_key=f"horror {i}|movie", raw_data={}))
+                                media_type="movie", detected_added=1000 + i,
+                                content_key=f"horror {i}|movie", raw_data={"genre": "Horror"}))
+        tag_genres_like_ingestion(s)
     fk = {"excluded_prefixes": ["XX"], "include_uncategorized": True}
     with db.session_scope(commit=False) as s:
         cards, count = shelf_preview(s, Config(config_dir=tmp_path), "genre:Horror", fk=fk, af={}, ek={})
@@ -179,7 +181,7 @@ def test_opening_or_collapsing_a_row_never_reloads_the_tiles_posters(view):
     for i, t in enumerate(tiles):
         t.set_preview([ContentCard(channel_id=f"c{i}{j}", title=f"T{i}{j}", media_type="movie",
                                    thumbnail_url=f"http://img.example.com/{i}/{j}.jpg", rating=None,
-                                   year=None, genre=None) for j in range(4)], 10)
+                                   year=None) for j in range(4)], 10)
     poster = QPixmap(200, 300)
     for url, cb in list(delivered.items()):
         cb(url, poster)
@@ -244,7 +246,7 @@ def test_an_opened_row_stays_under_the_clicked_tile_and_scrolls_only_as_needed(v
     assert row_bottom <= vp, "scrolled just enough to show all of it"
     assert area.verticalScrollBar().value() <= tile_y, "never past the click"
     view._fill_shelf(key, [ContentCard(channel_id=f"k{i}", title=f"K{i}", media_type="movie",
-                                       thumbnail_url=None, rating=None, year=None, genre=None)
+                                       thumbnail_url=None, rating=None, year=None)
                            for i in range(6)])
     clicked, row_top, _bottom, vp = place()
     assert 0 <= row_top < vp and abs(row_top - clicked) <= 16, "the same once its titles arrive"

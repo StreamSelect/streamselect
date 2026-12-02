@@ -32,11 +32,12 @@ from pathlib import Path
 
 import pytest
 
+from tests.conftest import tag_genres_like_ingestion
+
 
 def _make_channel(session, *, name: str, provider_id: str = "p1",
                    media_type: str = "movie", metadata_id: str | None = None,
-                   raw_data: dict | None = None,
-                   detected_genres: list | None = None) -> str:
+                   raw_data: dict | None = None) -> str:
     from streamselect.core.database import ChannelDB
 
     cid = str(uuid.uuid4())
@@ -48,7 +49,6 @@ def _make_channel(session, *, name: str, provider_id: str = "p1",
         media_type=media_type,
         metadata_id=metadata_id,
         raw_data=raw_data,
-        detected_genres=detected_genres,
     ))
     return cid
 
@@ -135,13 +135,10 @@ def test_person_chip_still_matches_raw_only_cast(db):
     )
 
 
-def test_genre_chip_matches_via_detected_genres(db):
-    """A movie whose raw_data.genre does NOT literally contain 'Drama' (it was
-    canonicalised from a differently-worded/aliased provider string into the
-    stored ``detected_genres`` at ingestion) is still returned by the Genre
-    chip (strict_genre_filter), because the chip now reads detected_genres —
-    the same ingestion-computed field discovery_engine.get_by_genre reads —
-    instead of re-deriving from the raw blob.
+def test_genre_chip_matches_the_canonical_genre_tag(db):
+    """A movie whose raw genre does NOT literally say "Drama" ("Drame") is still
+    returned by the Genre chip (strict_genre_filter): the chip reads the genre
+    tags, where ingestion stored the canonical spelling.
     """
     from streamselect.core.repositories import RepositoryFactory
 
@@ -149,13 +146,13 @@ def test_genre_chip_matches_via_detected_genres(db):
         movie_id = _make_channel(
             session, name="EN - The Shawshank Redemption (1994)", media_type="movie",
             raw_data={"genre": "Drame"},  # raw provider string, NOT literally "Drama"
-            detected_genres=["Drama"],     # ingestion-canonicalised
         )
         # Distractor: different genre entirely.
         _make_channel(
             session, name="EN - Some Comedy (2001)", media_type="movie",
-            raw_data={"genre": "Comedy"}, detected_genres=["Comedy"],
+            raw_data={"genre": "Comedy"},
         )
+        tag_genres_like_ingestion(session)
 
     with db.session_scope(commit=False) as session:
         repos = RepositoryFactory(session)
@@ -163,31 +160,24 @@ def test_genre_chip_matches_via_detected_genres(db):
         result_ids = {r.id for r in results}
 
     assert movie_id in result_ids, (
-        "strict_genre_filter must match the canonical detected_genres list, "
+        "strict_genre_filter must match the canonical genre tag, "
         "not require a literal raw_data.genre substring match."
     )
     assert len(results) == 1, f"Expected exactly 1 match, got {len(results)}: {result_ids}"
 
 
-def test_genre_chip_still_matches_raw_fallback(db):
-    """A movie with no detected_genres (e.g. ingested before the field existed)
-    but a raw_data.genre literal substring match still returns — the fallback
-    must keep working.
-    """
+def test_genre_chip_finds_a_genre_only_the_title_details_gave(db):
+    """A genre that came from the title's details (metadata), not the catalog,
+    is a genre tag like any other, so the chip finds it."""
+    from streamselect.core.database import MetadataDB
     from streamselect.core.repositories import RepositoryFactory
 
     with db.session_scope() as session:
-        movie_id = _make_channel(
-            session, name="EN - Old Row Movie (1990)", media_type="movie",
-            raw_data={"genre": "Action/Drama"}, detected_genres=None,
-        )
+        session.add(MetadataDB(id="m1", title="Old Row Movie", genres=["Action", "Drama"]))
+        movie_id = _make_channel(session, name="EN - Old Row Movie (1990)", media_type="movie",
+                                 metadata_id="m1", raw_data={})
+        tag_genres_like_ingestion(session)
 
     with db.session_scope(commit=False) as session:
-        repos = RepositoryFactory(session)
-        results = repos.channels.get_all(strict_genre_filter="Drama")
-        result_ids = {r.id for r in results}
-
-    assert movie_id in result_ids, (
-        "The raw_data.genre LIKE fallback must still work for rows with no "
-        "detected_genres yet."
-    )
+        results = RepositoryFactory(session).channels.get_all(strict_genre_filter="Drama")
+        assert movie_id in {r.id for r in results}

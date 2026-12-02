@@ -959,7 +959,7 @@ class _NavMixin:
         from streamselect.core.repositories import RepositoryFactory   # local, as elsewhere here
 
         with self.db.session_scope(commit=False) as session:
-            genre = RepositoryFactory(session).channels.get_detected_genre(channel_id)
+            genre = RepositoryFactory(session).channels.get_primary_genre(channel_id)
         if genre:
             self._on_tag_discover_requested("genre", genre)
             return

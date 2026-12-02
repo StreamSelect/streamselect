@@ -24,7 +24,7 @@ def page(qapp, owned_widgets, tmp_path):
     host.setCentralWidget(view)
     host.resize(1200, 1400)
     card = ContentCard(channel_id="c", title="T", media_type="movie", thumbnail_url=None, rating=None,
-                       year=None, genre=None)
+                       year=None)
     view._on_shelf_ready(_ShelfData("Recently Added", "recently_added", [card]))
     view._on_shelf_ready(_ShelfData("Watch Later", "user_cat:Watch Later", [], header_only=True))
     view._on_shelf_ready(_ShelfData("Comedy", "genre:Comedy", [], header_only=True))

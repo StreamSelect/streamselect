@@ -72,10 +72,6 @@ COLUMN_MIGRATIONS: list[tuple[str, str, str]] = [
     ("watch_queue",  "season_num",                 "INTEGER"),
     ("watch_queue",  "episode_num",                "INTEGER"),
     ("watch_queue",  "episode_title",              "TEXT"),
-    # Discover genre-shelf perf (#genre-perf) — stored canonical genre(s),
-    # computed at ingestion; see ChannelDB.detected_genre(s) above.
-    ("channels",     "detected_genre",             "TEXT"),
-    ("channels",     "detected_genres",            "TEXT"),
     # Wave 5 — graduated play-failure ledger (roadmap S3, an earlier change).
     ("stream_retry", "play_fail_count",             "INTEGER DEFAULT 0"),
     ("stream_retry", "last_play_error",             "TEXT"),

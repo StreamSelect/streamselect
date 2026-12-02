@@ -3675,3 +3675,30 @@ def content_card(channel_id: str, title: str, media_type: str = "movie", **field
     from streamselect.core.discovery_engine import ContentCard
     base = {"thumbnail_url": None, "rating": None, "year": None, "genre": None}
     return ContentCard(channel_id=channel_id, title=title, media_type=media_type, **{**base, **fields})
+
+
+def tag_genres_like_ingestion(session) -> None:
+    """Give every channel the genre tags the app would have written for it.
+
+    Genre lives only in the tags (``core.genres``). Ingestion tags a raw
+    ``genre`` field and the metadata save tags ``MetadataDB.genres``; a test
+    that inserts rows directly skips both, so call this after seeding. Uses the
+    production normalisation (``genres_from_raw``, ``metadata_genre_tags``),
+    never a parallel rule.
+    """
+    from streamselect.core.database import ChannelDB, MetadataDB
+    from streamselect.core.filter_utils import genres_from_raw
+    from streamselect.core.repositories.tag import TagRepository
+    from streamselect.core.tag_decomposer import metadata_genre_tags
+
+    session.flush()
+    tags = TagRepository(session)
+    rows = (session.query(ChannelDB.id, ChannelDB.raw_data, MetadataDB.genres)
+            .outerjoin(MetadataDB, MetadataDB.id == ChannelDB.metadata_id).all())
+    for cid, raw, meta_genres in rows:
+        listed = genres_from_raw((raw or {}).get("genre"))
+        items = [("genre", g, "genre", None, i) for i, g in enumerate(listed)]
+        items += metadata_genre_tags(meta_genres if isinstance(meta_genres, list) else [])
+        if items:
+            tags.set_content_tags(cid, items)
+    session.flush()

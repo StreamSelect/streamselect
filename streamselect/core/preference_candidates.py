@@ -72,11 +72,9 @@ class Candidate:
     content_key: str | None
     last_played: datetime | None
     rec_shown_count: int | None
-    # MetadataDB fields — the join partner, 1:1 on metadata_id == MetadataDB.id.
-    # genres/cast are JSONEncoded columns: the TypeDecorator's
-    # process_result_value already decodes them at the Core level, so these
-    # arrive as plain Python list/dict — no different from an ORM read.
+    # The title's genres, from the genre tags (core.genres), first first.
     genres: list | None
+    # MetadataDB fields — the join partner, 1:1 on metadata_id == MetadataDB.id.
     cast: list | None
     plot: str | None
     director: str | None
@@ -114,6 +112,7 @@ def fetch_candidates(session, scope: "VisibilityScope") -> list[Candidate]:
     query = _build_candidates_query(session, scope)
 
     from streamselect.core.credits import cast_names
+    from streamselect.core.genres import genre_names
 
     from streamselect.core.ui_yield import yield_to_ui
 
@@ -131,7 +130,7 @@ def fetch_candidates(session, scope: "VisibilityScope") -> list[Candidate]:
             detected_quality=detected_quality, detected_year=detected_year,
             detected_title=detected_title, content_key=content_key,
             last_played=last_played, rec_shown_count=rec_shown_count,
-            genres=genres, cast=[{"name": n} for n in cast_names(cast)], plot=plot,
+            genres=genre_names(genres), cast=[{"name": n} for n in cast_names(cast)], plot=plot,
             director=director,
             poster_url=poster_url, rating=rating, year=year,
         ))
@@ -149,6 +148,7 @@ def _build_candidates_query(session, scope: "VisibilityScope"):
     """
     from streamselect.core import channel_visibility
     from streamselect.core.credits import cast_column, director_column
+    from streamselect.core.genres import genre_column
     from streamselect.core.database import ChannelDB, MetadataDB
 
     query = (
@@ -165,7 +165,7 @@ def _build_candidates_query(session, scope: "VisibilityScope"):
             ChannelDB.content_key,
             ChannelDB.last_played,
             ChannelDB.rec_shown_count,
-            MetadataDB.genres,
+            genre_column(ChannelDB),                # core.genres — the one genre reader
             cast_column(ChannelDB, MetadataDB),      # core.credits — the one credits reader
             MetadataDB.plot,
             director_column(ChannelDB, MetadataDB),

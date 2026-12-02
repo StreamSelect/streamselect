@@ -11,7 +11,7 @@ ENTRY = WhatsNewEntry(
         "under Science Fiction, and about 3,000 titles were under no genre at all.",
         "When two places agree on a genre, the app records both, so the genre counts as "
         "better supported.",
-        "The first launch after updating spends about 15 seconds on this in the background.",
+        "The first launch after updating spends about 20 seconds on this in the background.",
     ),
     test_steps=(
         "Launch once and let the background task \"Indexing genres\" finish.",

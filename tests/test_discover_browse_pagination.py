@@ -69,7 +69,6 @@ def _cards(prefix: str, n: int) -> list[ContentCard]:
             thumbnail_url=None,   # None → no async poster load attempted
             rating=None,
             year=None,
-            genre=None,
         )
         for i in range(n)
     ]

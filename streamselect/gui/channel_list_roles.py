@@ -66,14 +66,11 @@ PRIMARY_LANGUAGE_ROLE = Qt.ItemDataRole.UserRole + 22    # detected_prefix or ""
 SECONDARY_LANGUAGE_ROLE = Qt.ItemDataRole.UserRole + 23  # detected_collection_language or "" — category's disagreeing language marker
 SUBTITLE_MARKER_ROLE = Qt.ItemDataRole.UserRole + 24     # detected_collection_subdub or "" — e.g. "AR-SUB"
 COLLECTION_ROLE = Qt.ItemDataRole.UserRole + 25          # detected_collection or "" — clean category (marker stripped)
-# Genre chip (comfy line 2's taxonomy group, an earlier change Part C) — ChannelDB.detected_genre,
-# the FIRST canonical genre segment, computed once at ingestion (see database.py);
-# read directly here, never re-derived at render.
-GENRE_ROLE = Qt.ItemDataRole.UserRole + 26                # detected_genre or ""
-# EVERY canonical genre segment — ChannelDB.detected_genres, computed in the same
-# ingestion pass as detected_genre. The row paints up to _MAX_GENRES of them
-#; GENRE_ROLE above stays the single-genre fallback for rows ingested
-# before the column existed and not yet re-swept.
+# Genre chip (comfy line 2's taxonomy group) — the title's FIRST genre, the one
+# its source led with, from the genre tags (core.genres, the one home of genre).
+GENRE_ROLE = Qt.ItemDataRole.UserRole + 26                # first genre or ""
+# EVERY genre of the title, first first (ChannelListDTO.genres). The row paints
+# up to _MAX_GENRES of them.
 GENRES_ROLE = Qt.ItemDataRole.UserRole + 27               # tuple[str, ...] (possibly empty)
 
 #: Sport and league — same model, same delegate as every other row, because the

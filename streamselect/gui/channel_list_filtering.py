@@ -40,7 +40,7 @@ def haystack(dto: ChannelListDTO) -> str:
         dto.detected_year, dto.detected_region, dto.detected_quality,
         dto.detected_prefix, dto.media_type,
     )
-    extra = getattr(dto, "detected_genres", None) or ()
+    extra = getattr(dto, "genres", None) or ()
     if isinstance(extra, str):
         extra = (extra,)
     return " ".join(str(p) for p in (*parts, *extra) if p).lower()

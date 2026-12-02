@@ -27,6 +27,7 @@ from streamselect.core.database import (
     ChannelDB, MetadataDB, TagDB, UserRatingDB,
 )
 from streamselect.core.preference_engine import compute_weights, score_candidates
+from tests.conftest import tag_genres_like_ingestion
 
 
 def _seed(session, **channel_kwargs) -> str:
@@ -60,6 +61,7 @@ def _seed(session, **channel_kwargs) -> str:
 
 
 def _ids(session, **kwargs) -> set[str]:
+    tag_genres_like_ingestion(session)
     weights = compute_weights(session)
     assert not weights.is_empty(), "sanity: the liked title produced taste weights"
     return {sc.channel_id for sc in score_candidates(session, weights, limit=30, **kwargs)}

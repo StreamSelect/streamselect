@@ -129,7 +129,6 @@ class TagCaseMergeTask:
             if is_cancelled():
                 return
             merged += _fold_vocabulary(session)
-            _refold_detected_genres(session)
             session.commit()
         progress_cb(1, 1)
         logger.info("tag_case_merge: folded {} tag row(s)", merged)
@@ -212,29 +211,3 @@ def _fold_vocabulary(session) -> int:
         _fold_tag(session, tid, others)
         folded += 1
     return folded
-
-
-def _refold_detected_genres(session) -> None:
-    """Re-resolve the stored ``detected_genre(s)`` columns the row list reads."""
-    import json
-
-    from streamselect.core.genre_words import resolve_genres
-
-    for key, raw in session.execute(text(
-            "SELECT channel_key, detected_genres FROM channels "
-            "WHERE detected_genres IS NOT NULL AND detected_genres != '[]'")).all():
-        try:
-            old = json.loads(raw) if isinstance(raw, str) else list(raw or [])
-        except ValueError:
-            continue
-        new: list[str] = []
-        for g in old:
-            for c in resolve_genres(g):
-                if c not in new:
-                    new.append(c)
-        if new != old:
-            session.execute(text(
-                "UPDATE channels SET detected_genres = :g, detected_genre = :first "
-                "WHERE channel_key = :k"),
-                {"g": json.dumps(new), "first": new[0] if new else None, "k": key})
-

@@ -1239,12 +1239,6 @@ class Config(_WatchStateMixin, _ConfigMigrationsMixin, BaseModel):
     # News/Religious/24-7) from language:/platform: to category: (live) or genre: (VOD).
     category_facet_version: int = 0
 
-    # Internal migration version for the detected_genre(s) backfill (#genre-perf).
-    # Bump CURRENT_VERSION in streamselect/core/migrations/detected_genre_backfill.py for a
-    # one-time pass populating ChannelDB.detected_genre/detected_genres on pre-existing
-    # rows — what lets Discover's genre shelves read a stored indexed field instead of
-    # alias-matching against raw_data on every shelf expand.
-    genre_backfill_version: int = 0
     # One-time cleanups of detected_region inherited from an unrelated content_key
     # sibling. Both only ever CLEAR — an empty region is honest, a guessed one is how
     # the mislabels happened. bad_region_cleanup.py: a region contradicting the row's
@@ -1269,7 +1263,7 @@ class Config(_WatchStateMixin, _ConfigMigrationsMixin, BaseModel):
     #: Version of the metadata.year derivation that has been applied.
     metadata_year_backfill_version: int = 0
     credit_tags_backfill_version: int = 0
-    metadata_genre_tags_backfill_version: int = 0
+    genre_tags_backfill_version: int = 0
     feeder_codes_compact_version: int = 0
     person_aliases_version: int = 0
     # ── Signal checking ─────────────────────────────────────────────────

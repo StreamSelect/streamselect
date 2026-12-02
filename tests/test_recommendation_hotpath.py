@@ -24,6 +24,7 @@ from sqlalchemy.orm import sessionmaker
 from streamselect.core.database import (
     Base, ChannelDB, MetadataDB, UserRatingDB,
 )
+from tests.conftest import tag_genres_like_ingestion
 
 
 # ---------------------------------------------------------------------------
@@ -227,6 +228,7 @@ class TestComputeWeightsEquivalence:
         _make_rating(session, ch2.id, -1)  # disliked
         session.commit()
 
+        tag_genres_like_ingestion(session)
         weights = compute_weights(session)
 
         # Liked genres/director should be positive
@@ -252,6 +254,7 @@ class TestComputeWeightsEquivalence:
         session = Session()
         session.commit()
 
+        tag_genres_like_ingestion(session)
         weights = compute_weights(session)
         assert weights.is_empty()
 
@@ -295,6 +298,7 @@ class TestComputeWeightsEquivalence:
 
         session.commit()
 
+        tag_genres_like_ingestion(session)
         weights = compute_weights(session)
         # At least some keywords should be weighted
         assert len(weights.keywords) > 0, (
@@ -360,6 +364,7 @@ class TestScoreCandidatesEquivalence:
 
         cand_action, cand_drama, cand_comedy = self._build_fixture(session)
 
+        tag_genres_like_ingestion(session)
         weights = compute_weights(session)
         results = score_candidates(session, weights, limit=30)
 
@@ -396,6 +401,7 @@ class TestScoreCandidatesEquivalence:
                               metadata_id=meta.id)
         session.commit()
 
+        tag_genres_like_ingestion(session)
         weights = compute_weights(session)
         results = score_candidates(session, weights, limit=30)
         ids = [r.channel_id for r in results]
@@ -434,6 +440,7 @@ class TestScoreCandidatesEquivalence:
                                       metadata_id=meta_good.id)
         session.commit()
 
+        tag_genres_like_ingestion(session)
         weights = compute_weights(session)
         results = score_candidates(session, weights, limit=30)
         ids = [r.channel_id for r in results]
@@ -466,6 +473,7 @@ class TestScoreCandidatesEquivalence:
                                   metadata_id=meta.id)
         session.commit()
 
+        tag_genres_like_ingestion(session)
         weights = compute_weights(session)
         results = score_candidates(session, weights, limit=30)
         ids = [r.channel_id for r in results]
@@ -498,6 +506,7 @@ class TestScoreCandidatesEquivalence:
 
         cand_action, cand_drama, cand_comedy = self._build_fixture(session)
 
+        tag_genres_like_ingestion(session)
         weights = compute_weights(session)
         results = score_candidates(session, weights, limit=30)
 

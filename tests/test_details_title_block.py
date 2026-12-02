@@ -102,7 +102,9 @@ def test_byline_runtime_under_an_hour_has_no_hours_segment(qapp):
 
 def test_genre_chips_use_the_facet_genre_chip_sheet(qapp):
     section = _MetadataSection(_make_config())
-    section.load_metadata(MetadataResult(genres=["Action", "Adventure"]))
+    section.set_genre_tags([ChannelTagDTO(facet_type="genre", value=g, source_given=True,
+                                          confidence=1 / 3, feeders=("genre",))
+                            for g in ("Action", "Adventure")])
 
     chips = _genre_chips(section)
     assert chips, "expected at least one genre chip"
@@ -113,8 +115,9 @@ def test_genre_chips_use_the_facet_genre_chip_sheet(qapp):
 
 def test_guessed_tag_genre_renders_dashed_with_guessed_tooltip(qapp):
     section = _MetadataSection(_make_config())
-    section.load_metadata(MetadataResult(genres=["Action"]))
     section.set_genre_tags([
+        ChannelTagDTO(facet_type="genre", value="Action", source_given=True,
+                      confidence=1 / 3, feeders=("genre",)),
         ChannelTagDTO(facet_type="genre", value="Thriller", source_given=False,
                       confidence=0.2, feeders=("name_parse",)),
     ])
@@ -127,7 +130,7 @@ def test_guessed_tag_genre_renders_dashed_with_guessed_tooltip(qapp):
     assert chips["Thriller"].toolTip().startswith("Guessed "), (
         f"expected a 'Guessed ...' tooltip, got {chips['Thriller'].toolTip()!r}"
     )
-    # The metadata genre stays solid (not dashed) — only the guessed one is.
+    # The source's genre stays solid (not dashed) — only the guessed one is.
     assert "dashed" not in chips["Action"].styleSheet()
 
 

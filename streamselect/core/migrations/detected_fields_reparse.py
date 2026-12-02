@@ -1,9 +1,9 @@
 """Shared ``run()`` for every migration task that re-derives the ``detected_*``
 channel fields via a full ``update_detected_prefixes()`` pass.
 
-Five migration tasks — ``category_marker_backfill.py``,
-``collection_token_cleanup_backfill.py``, ``detected_genre_backfill.py``,
-``detected_title_reparse.py`` and ``restricted_backfill.py`` — had a
+Four migration tasks — ``category_marker_backfill.py``,
+``collection_token_cleanup_backfill.py``, ``detected_title_reparse.py`` and
+``restricted_backfill.py`` — had a
 byte-identical ``run()`` body: open a ``session_scope``, build a
 ``RepositoryFactory``, call
 ``repos.channels.update_detected_prefixes(provider_id=None, progress_cb=...,

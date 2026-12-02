@@ -147,7 +147,7 @@ class TestCollectTagsMediaTypeRouting:
             raw_data=None,
             media_type="live",
         )
-        type_values = {(t, v) for t, v, _ in tags}
+        type_values = {(t, v) for t, v, *_ in tags}
         assert ("category", "Sports") in type_values
         assert ("platform", "Sports") not in type_values
         assert ("language", "Sports") not in type_values
@@ -165,7 +165,7 @@ class TestCollectTagsMediaTypeRouting:
             raw_data=None,
             media_type="movie",
         )
-        type_values = {(t, v) for t, v, _ in tags}
+        type_values = {(t, v) for t, v, *_ in tags}
         assert ("genre", "Sports") in type_values
         assert ("platform", "Sports") not in type_values
 
@@ -182,7 +182,7 @@ class TestCollectTagsMediaTypeRouting:
             raw_data=None,
             media_type="live",
         )
-        type_values = {(t, v) for t, v, _ in tags}
+        type_values = {(t, v) for t, v, *_ in tags}
         assert ("category", "Adult") in type_values
         assert ("language", "Adult") not in type_values
 
@@ -199,7 +199,7 @@ class TestCollectTagsMediaTypeRouting:
             raw_data=None,
             media_type="movie",
         )
-        type_values = {(t, v) for t, v, _ in tags}
+        type_values = {(t, v) for t, v, *_ in tags}
         assert ("genre", "Adult") in type_values
         assert ("language", "Adult") not in type_values
 
@@ -216,7 +216,7 @@ class TestCollectTagsMediaTypeRouting:
             raw_data=None,
             media_type="live",
         )
-        type_values = {(t, v) for t, v, _ in tags}
+        type_values = {(t, v) for t, v, *_ in tags}
         assert ("language", "English") in type_values
 
     def test_drama_genre_untouched(self, cfg):
@@ -232,7 +232,7 @@ class TestCollectTagsMediaTypeRouting:
             raw_data={"genre": "Drama"},
             media_type="live",
         )
-        type_values = {(t, v) for t, v, _ in tags}
+        type_values = {(t, v) for t, v, *_ in tags}
         assert ("genre", "Drama") in type_values
         assert ("category", "Drama") not in type_values
 

@@ -47,6 +47,9 @@ def rows_to_dtos(repos, rows: list, search_query: str | None) -> list:
     # A sports row with no sport of its own (an event slot, a many-sports network,
     # an unidentified matchup) shows the sport of the game the finder placed on it
     # now (One Sports List slice 3): one query for the page, never stored.
+    # Genres from the tags, the one home of genre: one query for the page.
+    from streamselect.core.genres import genres_by_key
+    genre_map = genres_by_key(repos.session, [c.channel_key for c in rows])
     carried = carried_games(repos.session, [c.id for c in rows
                                             if sports_catalog.is_kind(getattr(c, "sport_type", None))],
                             now_utc())
@@ -83,6 +86,7 @@ def rows_to_dtos(repos, rows: list, search_query: str | None) -> list:
                 c.detected_title or c.name, person, section, term)
                 if term else 0),
             carried_game=carried.get(c.id),
+            genres=genre_map.get(c.channel_key, ()),
         )
 
     return [_dto(c) for c in rows]

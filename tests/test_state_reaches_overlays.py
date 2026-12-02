@@ -33,7 +33,7 @@ def test_row_changes_speaks_each_rows_field_names():
     assert row_changes({"rating": -1, "is_suppressed": True, "watch_completed": True}, v) == {
         "user_rating": -1, "is_rec_suppressed": True, "watch_completed": True}
     card = ContentCard(channel_id="a", title="A", media_type="movie", thumbnail_url=None,
-                       rating=None, year=None, genre=None, progress_fraction=0.4)
+                       rating=None, year=None, progress_fraction=0.4)
     assert row_changes({"rating": 1, "watch_completed": True}, card) == {
         "user_rating": 1, "is_liked": True, "already_watched": True, "progress_fraction": 0.0}
     assert row_changes({"watch_completed": True, "in_queue": True}, {"id": "a", "watched": False,
@@ -114,7 +114,7 @@ def test_discover_rebuilds_only_the_shelf_holding_the_card(qapp):
 
     def card(cid):
         return ContentCard(channel_id=cid, title=cid, media_type="movie", thumbnail_url=None,
-                           rating=None, year=None, genre=None)
+                           rating=None, year=None)
     view = DiscoverView.__new__(DiscoverView)
     view._image_cache = view._config = None
     view._trigger_image_load_all = lambda: None

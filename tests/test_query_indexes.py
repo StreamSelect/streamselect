@@ -445,14 +445,14 @@ def test_a_legacy_full_index_leaves_an_already_partial_one_alone(tmp_path):
     already converted (as every column is, right after ``create_all()``) must
     come out byte-identical. This is the shape check itself: DB-11 fixed a
     bug where an unconditional-by-name drop rebuilt every partial index —
-    ``detected_genre`` included — on every single launch.
+    ``genre_enrich_state`` included — on every single launch.
     """
     database = Database(f"sqlite:///{tmp_path}/mixed_shapes.db")
     database.create_tables()
 
     with database.engine.connect() as conn:
         # Already partial: leave it exactly as create_all() built it.
-        already_partial_sql = _index_sql(conn, "ix_channels_detected_genre")
+        already_partial_sql = _index_sql(conn, "ix_channels_genre_enrich_state")
         assert already_partial_sql and "WHERE" in already_partial_sql.upper()
 
         # Legacy full: simulate a pre-STORAGE-1a shape for a second column.
@@ -467,7 +467,7 @@ def test_a_legacy_full_index_leaves_an_already_partial_one_alone(tmp_path):
 
     with database.engine.connect() as conn:
         rebuilt_sql = _index_sql(conn, "ix_channels_last_played")
-        partial_sql_after = _index_sql(conn, "ix_channels_detected_genre")
+        partial_sql_after = _index_sql(conn, "ix_channels_genre_enrich_state")
 
     assert rebuilt_sql is not None and "WHERE" in rebuilt_sql.upper(), (
         f"legacy full index was not converted to partial: {rebuilt_sql}"
@@ -481,7 +481,7 @@ def test_a_legacy_full_index_leaves_an_already_partial_one_alone(tmp_path):
 #: verified here rather than trusted: a ``col = ?`` equality lookup must
 #: still choose the PARTIAL ``col IS NOT NULL`` index, because SQLite's
 #: partial-index analysis recognises that the equality implies the WHERE.
-_PARTIAL_EQUALITY_COLUMNS = ("last_played", "tmdb_enrich_state", "detected_genre")
+_PARTIAL_EQUALITY_COLUMNS = ("last_played", "tmdb_enrich_state", "genre_enrich_state")
 
 
 def test_partial_indexes_still_serve_an_equality_lookup_on_their_own_column(tmp_path):
@@ -501,7 +501,7 @@ def test_partial_indexes_still_serve_an_equality_lookup_on_their_own_column(tmp_
                 name=f"N{i:04d}", media_type="movie", is_hidden=False,
                 last_played=(datetime(2024, 1, 1) if i % 25 == 0 else None),
                 tmdb_enrich_state=("fetched" if i % 17 == 0 else None),
-                detected_genre=("Drama" if i % 11 == 0 else None),
+                genre_enrich_state=("fetched" if i % 11 == 0 else None),
             ))
     _run(QueryIndexTask(database))
 
@@ -513,7 +513,7 @@ def test_partial_indexes_still_serve_an_equality_lookup_on_their_own_column(tmp_
     probes = {
         "last_played": f"SELECT id FROM channels WHERE last_played = '{last_played_literal}'",
         "tmdb_enrich_state": "SELECT id FROM channels WHERE tmdb_enrich_state = 'fetched'",
-        "detected_genre": "SELECT id FROM channels WHERE detected_genre = 'Drama'",
+        "genre_enrich_state": "SELECT id FROM channels WHERE genre_enrich_state = 'fetched'",
     }
     for col in _PARTIAL_EQUALITY_COLUMNS:
         sql = probes[col]

@@ -196,11 +196,13 @@ class OfflineMetadataBackfillTask:
                     _fill("title", result.title)
                     _fill("plot", result.plot)
                     _fill("genres", result.genres)
-                    # Credits are tags (core.credits), never metadata text.
+                    # Credits are tags (core.credits), never metadata text, and
+                    # genres live in the tags too (core.genres).
                     from streamselect.core.repositories.tag import TagRepository
-                    from streamselect.core.tag_decomposer import credit_tags
+                    from streamselect.core.tag_decomposer import credit_tags, metadata_genre_tags
                     TagRepository(session).set_content_tags(
-                        channel.id, credit_tags(result.cast, result.director))
+                        channel.id, credit_tags(result.cast, result.director)
+                        + metadata_genre_tags(result.genres))
                     _fill("rating", result.rating)
                     _fill("release_date", result.release_date)
                     _fill("poster_url", result.poster_url)

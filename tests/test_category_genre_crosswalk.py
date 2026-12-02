@@ -171,63 +171,63 @@ class TestCategoryGenreCrosswalk:
     def test_en_action_thriller_has_genre_action(self, cfg):
         """|EN| ACTION/THRILLER category → genre:Action is emitted."""
         tags = decompose("provider_category", "|EN| ACTION/THRILLER", config=cfg)
-        assert any(t == "genre" and v == "Action" for t, v, _ in tags), (
+        assert any(t == "genre" and v == "Action" for t, v, *_ in tags), (
             f"Expected genre:Action in {tags}"
         )
 
     def test_en_action_thriller_has_genre_thriller(self, cfg):
         """|EN| ACTION/THRILLER category → genre:Thriller is emitted."""
         tags = decompose("provider_category", "|EN| ACTION/THRILLER", config=cfg)
-        assert any(t == "genre" and v == "Thriller" for t, v, _ in tags), (
+        assert any(t == "genre" and v == "Thriller" for t, v, *_ in tags), (
             f"Expected genre:Thriller in {tags}"
         )
 
     def test_en_action_thriller_has_language_english(self, cfg):
         """|EN| ACTION/THRILLER → language:English is NOT lost (additive)."""
         tags = decompose("provider_category", "|EN| ACTION/THRILLER", config=cfg)
-        assert any(t == "language" and v == "English" for t, v, _ in tags), (
+        assert any(t == "language" and v == "English" for t, v, *_ in tags), (
             f"language:English must not be dropped: {tags}"
         )
 
     def test_en_action_thriller_has_collection(self, cfg):
         """|EN| ACTION/THRILLER → collection tag is NOT lost (additive)."""
         tags = decompose("provider_category", "|EN| ACTION/THRILLER", config=cfg)
-        assert any(t == "collection" for t, _, _ in tags), (
+        assert any(t == "collection" for t, _, *_ in tags), (
             f"collection tag must not be dropped: {tags}"
         )
 
     def test_fr_drame_yields_genre_drama(self, cfg):
         """|FR| DRAME → genre:Drama (cross-language foreign alias)."""
         tags = decompose("provider_category", "|FR| DRAME", config=cfg)
-        assert any(t == "genre" and v == "Drama" for t, v, _ in tags), (
+        assert any(t == "genre" and v == "Drama" for t, v, *_ in tags), (
             f"Expected genre:Drama in {tags}"
         )
 
     def test_pl_komedie_yields_genre_comedy(self, cfg):
         """|PL| KOMEDIE → genre:Comedy (Polish Comedy alias)."""
         tags = decompose("provider_category", "|PL| KOMEDIE", config=cfg)
-        assert any(t == "genre" and v == "Comedy" for t, v, _ in tags), (
+        assert any(t == "genre" and v == "Comedy" for t, v, *_ in tags), (
             f"Expected genre:Comedy in {tags}"
         )
 
     def test_dramat_yields_genre_drama(self, cfg):
         """Category containing DRAMAT → genre:Drama (Polish Drama alias)."""
         tags = decompose("provider_category", "EN | DRAMAT", config=cfg)
-        assert any(t == "genre" and v == "Drama" for t, v, _ in tags), (
+        assert any(t == "genre" and v == "Drama" for t, v, *_ in tags), (
             f"Expected genre:Drama in {tags}"
         )
 
     def test_plain_action_yields_genre(self, cfg):
         """Plain 'ACTION' as sole category token → genre:Action."""
         tags = decompose("provider_category", "ACTION", config=cfg)
-        assert any(t == "genre" and v == "Action" for t, v, _ in tags), (
+        assert any(t == "genre" and v == "Action" for t, v, *_ in tags), (
             f"Expected genre:Action in {tags}"
         )
 
     def test_horror_yields_genre(self, cfg):
         """'HORROR' → genre:Horror."""
         tags = decompose("provider_category", "HORROR", config=cfg)
-        assert any(t == "genre" and v == "Horror" for t, v, _ in tags), (
+        assert any(t == "genre" and v == "Horror" for t, v, *_ in tags), (
             f"Expected genre:Horror in {tags}"
         )
 
@@ -236,7 +236,7 @@ class TestCategoryGenreCrosswalk:
     def test_netflix_movies_no_genre(self, cfg):
         """'NETFLIX MOVIES' must produce NO genre tag."""
         tags = decompose("provider_category", "NETFLIX MOVIES", config=cfg)
-        genre_tags = [(t, v) for t, v, _ in tags if t == "genre"]
+        genre_tags = [(t, v) for t, v, *_ in tags if t == "genre"]
         assert not genre_tags, (
             f"'NETFLIX MOVIES' must not emit genre tags, got: {genre_tags}"
         )
@@ -244,7 +244,7 @@ class TestCategoryGenreCrosswalk:
     def test_top_imdb_oscar_movies_no_genre(self, cfg):
         """'TOP IMDB/OSCAR MOVIES' must produce NO genre tag."""
         tags = decompose("provider_category", "TOP IMDB/OSCAR MOVIES", config=cfg)
-        genre_tags = [(t, v) for t, v, _ in tags if t == "genre"]
+        genre_tags = [(t, v) for t, v, *_ in tags if t == "genre"]
         assert not genre_tags, (
             f"'TOP IMDB/OSCAR MOVIES' must not emit genre tags, got: {genre_tags}"
         )
@@ -252,13 +252,13 @@ class TestCategoryGenreCrosswalk:
     def test_en_netflix_movies_no_genre(self, cfg):
         """'|EN| NETFLIX MOVIES' → language:English + collection, NO genre."""
         tags = decompose("provider_category", "|EN| NETFLIX MOVIES", config=cfg)
-        genre_tags = [(t, v) for t, v, _ in tags if t == "genre"]
+        genre_tags = [(t, v) for t, v, *_ in tags if t == "genre"]
         assert not genre_tags, (
             f"'|EN| NETFLIX MOVIES' must not emit genre tags, got: {genre_tags}"
         )
         # But language and collection must still be present.
-        assert any(t == "language" and v == "English" for t, v, _ in tags)
-        assert any(t == "collection" for t, _, _ in tags)
+        assert any(t == "language" and v == "English" for t, v, *_ in tags)
+        assert any(t == "collection" for t, _, *_ in tags)
 
     # ── Confidence: category-derived genre uses CONF_STRONG_PRIOR ───────────
 
@@ -298,7 +298,7 @@ class TestCategoryGenreCrosswalk:
     def test_no_duplicate_genre_tags(self, cfg):
         """No duplicate (genre, value) pairs from a single compound category."""
         tags = decompose("provider_category", "ACTION | ACTION/THRILLER", config=cfg)
-        genre_pairs = [(t, v) for t, v, _ in tags if t == "genre"]
+        genre_pairs = [(t, v) for t, v, *_ in tags if t == "genre"]
         assert len(genre_pairs) == len(set(genre_pairs)), (
             f"Duplicate genre tags found: {genre_pairs}"
         )
@@ -308,7 +308,7 @@ class TestCategoryGenreCrosswalk:
     def test_header_feeder_also_applies(self, cfg):
         """The genre cross-walk applies to the header feeder as well."""
         tags = decompose("header", "## DRAMA ##", config=cfg)
-        assert any(t == "genre" and v == "Drama" for t, v, _ in tags), (
+        assert any(t == "genre" and v == "Drama" for t, v, *_ in tags), (
             f"Expected genre:Drama from header feeder: {tags}"
         )
 
@@ -337,7 +337,7 @@ class TestMoviePathEndToEnd:
             detected_year=None,
             raw_data={},  # no genre field — movie path
         )
-        type_value_feeder = [(t, v, f) for t, v, f in tags]
+        type_value_feeder = [(t, v, f) for t, v, f, *_ in tags]
         # Should now include genre:Action and genre:Thriller from provider_category
         assert any(t == "genre" and v == "Action" for t, v, f in type_value_feeder), (
             f"Expected genre:Action for movie path, got: {type_value_feeder}"
@@ -363,7 +363,7 @@ class TestMoviePathEndToEnd:
             detected_year=None,
             raw_data=None,  # None — old-style movie path
         )
-        assert any(t == "genre" and v == "Drama" for t, v, f in tags), (
+        assert any(t == "genre" and v == "Drama" for t, v, f, *_ in tags), (
             f"Expected genre:Drama for FR | DRAME movie path, got: {tags}"
         )
 
@@ -379,7 +379,7 @@ class TestMoviePathEndToEnd:
             detected_year=None,
             raw_data=None,
         )
-        genre_tags = [(t, v) for t, v, f in tags if t == "genre"]
+        genre_tags = [(t, v) for t, v, f, *_ in tags if t == "genre"]
         assert not genre_tags, (
             f"Platform-only category 'NETFLIX | HD' must not produce genre tags, got: {genre_tags}"
         )
@@ -402,7 +402,7 @@ class TestMoviePathEndToEnd:
             raw_data={"genre": "Action"},  # both paths for Action
         )
         # Should have two entries for (genre, Action) — one per feeder
-        action_feeders = {f for t, v, f in tags if t == "genre" and v == "Action"}
+        action_feeders = {f for t, v, f, *_ in tags if t == "genre" and v == "Action"}
         assert "genre" in action_feeders, "genre feeder must appear from raw_data"
         assert "provider_category" in action_feeders, (
             "provider_category feeder must appear from category cross-walk"
@@ -421,6 +421,6 @@ class TestMoviePathEndToEnd:
             raw_data={"genre": "Drama"},  # series: has raw_data genre
         )
         # Both feeders should corroborate genre:Drama
-        drama_feeders = {f for t, v, f in tags if t == "genre" and v == "Drama"}
+        drama_feeders = {f for t, v, f, *_ in tags if t == "genre" and v == "Drama"}
         assert "genre" in drama_feeders
         assert "provider_category" in drama_feeders

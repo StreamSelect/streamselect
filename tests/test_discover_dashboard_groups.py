@@ -20,6 +20,7 @@ from PyQt6.QtWidgets import QApplication
 from streamselect.gui.discover_groups import (
     APP, CATEGORIES, DECADES, GENRES, GROUPS, LISTS, PINNED, group_of, seed_dashboard_defaults,
 )
+from tests.conftest import tag_genres_like_ingestion
 
 # ── the Decades group's shelves ──────────────────────────────────────────
 
@@ -95,11 +96,12 @@ def test_the_loader_sends_the_groups_in_page_order_with_region_chips(tmp_path):
         s.add(ProviderDB(id="p1", name="P", type="xtream", url="http://x.example.com", is_active=True))
         for i in range(12):
             s.add(ChannelDB(id=f"c{i}", source_id=f"c{i}", provider_id="p1", name=f"Film {i}",
-                            media_type="movie", detected_rating=7.0, detected_genres=["Drama"],
+                            media_type="movie", detected_rating=7.0,
                             detected_collection="KOMEDIE", detected_collection_group="KOMEDIE",
                             detected_region="PL", user_category="Watch Later" if i < 2 else None,
                             detected_release_year=1994,
-                            raw_data={"releaseDate": "1994-01-01", "rating": "7"}))
+                            raw_data={"releaseDate": "1994-01-01", "rating": "7", "genre": "Drama"}))
+        tag_genres_like_ingestion(s)
     got = []
     worker = _LoaderWorker(db, Config(config_dir=tmp_path), _ZoneSnapshot(first_launch=True))
     worker.shelfReady.connect(got.append)
@@ -282,8 +284,9 @@ def test_the_page_comes_first_and_recommended_fills_last(tmp_path):
         s.add(ProviderDB(id="p1", name="P", type="xtream", url="http://x.example.com", is_active=True))
         for i in range(12):
             s.add(ChannelDB(id=f"c{i}", source_id=f"c{i}", provider_id="p1", name=f"Film {i}",
-                            media_type="movie", detected_rating=7.0, detected_genres=["Drama"],
-                            raw_data={"releaseDate": "1994-01-01", "rating": "7"}))
+                            media_type="movie", detected_rating=7.0,
+                            raw_data={"releaseDate": "1994-01-01", "rating": "7", "genre": "Drama"}))
+        tag_genres_like_ingestion(s)
     events = []
     worker = _LoaderWorker(db, Config(config_dir=tmp_path), _ZoneSnapshot(
         expanded=frozenset({"recommended", "recently_added", "genre:Drama"})))
@@ -308,7 +311,7 @@ def test_a_loading_shelf_fills_and_an_empty_one_goes(page):
     assert _keys(page, APP) == ["top_series", "platform:Netflix", "top_movies"], (
         "placed by rank, open rows ahead of the collapsed tiles")
     card = ContentCard(channel_id="c1", title="T", media_type="movie", thumbnail_url=None,
-                       rating=7.0, year=2000, genre="x")
+                       rating=7.0, year=2000)
     page._on_loader_cards("top_series", [card])
     page._on_loader_cards("platform:Netflix", [])
     QApplication.processEvents()

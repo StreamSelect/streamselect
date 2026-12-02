@@ -24,6 +24,8 @@ from concurrent.futures import ThreadPoolExecutor
 from typing import TYPE_CHECKING
 
 from loguru import logger
+
+from streamselect.core.genres import genres_of
 from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtGui import QColor, QPainter, QPixmap
 from PyQt6.QtWidgets import QHBoxLayout, QPushButton, QVBoxLayout, QWidget
@@ -364,7 +366,8 @@ class SimilarTitleLightbox(QWidget):
                     "year": (meta.year if meta else None) or ch.detected_year,
                     "rating": meta.rating if meta else None,
                     "runtime": meta.runtime if meta else None,
-                    "genres": self._extract_genres(meta),
+                    # From the genre tags, the one home of genre (core.genres).
+                    "genres": list(genres_of(session, channel_id)),
                     "plot": meta.plot if meta else None,
                     "cast": self._extract_cast(meta),   # structured [{name, role}]
                     "similar": similar,
@@ -402,18 +405,6 @@ class SimilarTitleLightbox(QWidget):
         except Exception:
             logger.exception("Lightbox metadata fetch failed for %s", channel_id)
             return None
-
-    @staticmethod
-    def _extract_genres(meta) -> list[str]:
-        """Normalize MetadataDB.genres (JSON list, or a legacy comma string) → list."""
-        if not meta:
-            return []
-        raw = getattr(meta, "genres", None)
-        if isinstance(raw, list):
-            return [str(g).strip() for g in raw if str(g).strip()]
-        if isinstance(raw, str):
-            return [g.strip() for g in raw.split(",") if g.strip()]
-        return []
 
     @staticmethod
     def _extract_cast(meta) -> list[dict]:

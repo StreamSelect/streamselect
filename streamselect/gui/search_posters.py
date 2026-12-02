@@ -130,7 +130,6 @@ def card_from_list_row(row) -> ContentCard:
         thumbnail_url=row.poster_url or None,
         rating=rating if rating is not None and 0 < rating < 10 else None,
         year=int(year) if year.isdigit() else None,
-        genre=row.detected_genre,
         is_favorite=bool(row.is_favorite),
         already_watched=completed,
         is_liked=row.user_rating > 0,

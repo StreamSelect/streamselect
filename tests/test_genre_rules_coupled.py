@@ -1,16 +1,14 @@
-"""The two genre derivations move together (ledger F49).
+"""A change to the genre rules re-tags every library (ledger F49).
 
-Genre is derived twice from the same rule tables: the stored ``detected_genre(s)``
-(``detected_genre_backfill``) and the genre TAGS (``tag_backfill``). Each has
-its own version counter, so a change to the tables could bump one and leave the
-other's stored values on the old rules — the two would then disagree about a
-title's genre with nothing reporting it.
+Genre lives in one place, the genre TAGS, derived by ``tag_backfill`` from these
+rule tables. (It used to be derived twice, into the retired ``detected_genre(s)``
+columns as well, and the two could disagree.) A change to the tables that does
+not bump the re-tag would leave every existing library on the old rules.
 
-This fingerprints every table both read. If it fails: you changed the genre
-rules. Bump ``detected_genre_backfill.CURRENT_VERSION`` AND
-``tag_backfill.CURRENT_TAG_BACKFILL_VERSION`` (each re-derives its half for
-every user on next launch), then record the new fingerprint and both versions
-in ``RECORDED`` below.
+This fingerprints every table. If it fails: you changed the genre rules. Bump
+``tag_backfill.CURRENT_TAG_BACKFILL_VERSION`` (it re-derives the tags for every
+user on next launch), then record the new fingerprint and version in
+``RECORDED`` below.
 """
 
 from __future__ import annotations
@@ -18,7 +16,7 @@ from __future__ import annotations
 import hashlib
 import json
 
-RECORDED = {"fingerprint": "122364daa1283d6b", "detected_genre": 3, "tag_backfill": 15}
+RECORDED = {"fingerprint": "122364daa1283d6b", "tag_backfill": 15}
 
 
 def _fingerprint() -> str:
@@ -43,12 +41,11 @@ def _fingerprint() -> str:
 
 
 def test_genre_rules_and_both_versions_are_recorded_together():
-    from streamselect.core.migrations import detected_genre_backfill, tag_backfill
-    versions = {"detected_genre": detected_genre_backfill.CURRENT_VERSION,
-                "tag_backfill": tag_backfill.CURRENT_TAG_BACKFILL_VERSION}
+    from streamselect.core.migrations import tag_backfill
+    versions = {"tag_backfill": tag_backfill.CURRENT_TAG_BACKFILL_VERSION}
     assert _fingerprint() == RECORDED["fingerprint"], (
-        "The genre rule tables changed. Bump BOTH detected_genre_backfill.CURRENT_VERSION "
-        "and tag_backfill.CURRENT_TAG_BACKFILL_VERSION, then record the new fingerprint "
+        "The genre rule tables changed. Bump tag_backfill.CURRENT_TAG_BACKFILL_VERSION, "
+        "then record the new fingerprint "
         f"({_fingerprint()}) and versions in RECORDED (see this module's docstring).")
     for name, recorded in versions.items():
         assert recorded >= RECORDED[name], f"{name} went backwards"

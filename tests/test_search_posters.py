@@ -151,9 +151,9 @@ def _row(cid, **kw) -> ChannelListDTO:
 def test_a_list_row_becomes_the_card_it_describes():
     card = card_from_list_row(_row("Tron", poster_url="http://x/p.jpg", is_favorite=True,
                                    user_rating=1, detected_rating=7.5, watch_percent=40,
-                                   variant_count=3, detected_genre="Sci-Fi"))
+                                   variant_count=3))
     assert (card.channel_id, card.title, card.thumbnail_url) == ("Tron", "Tron", "http://x/p.jpg")
-    assert (card.year, card.rating, card.genre) == (1999, 7.5, "Sci-Fi")
+    assert (card.year, card.rating) == (1999, 7.5)
     assert card.is_favorite and card.is_liked and card.variant_count == 3
     assert card.progress_fraction == pytest.approx(0.4)
 
@@ -240,7 +240,7 @@ def test_a_collapsed_section_at_the_end_still_has_height(qapp):
 def test_a_grid_without_bands_is_the_plain_arithmetic(qapp):
     host = QWidget()
     try:
-        grid = _grid(host, [ContentCard(str(i), str(i), "movie", None, None, None, None) for i in range(10)])
+        grid = _grid(host, [ContentCard(str(i), str(i), "movie", None, None, None) for i in range(10)])
         assert grid.rect_for(4, 330).topLeft().x() == 110
         assert grid.rect_for(4, 330).y() == 160
         assert grid.visible_range(0, 150, 330)[0] == 0

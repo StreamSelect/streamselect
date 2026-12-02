@@ -29,7 +29,7 @@ def _cards(n: int) -> list:
     from streamselect.core.discovery_engine import ContentCard
     return [
         ContentCard(channel_id=f"ch-{i}", title=f"Title {i}", media_type="movie",
-                    thumbnail_url=None, rating=None, year=None, genre=None)
+                    thumbnail_url=None, rating=None, year=None)
         for i in range(n)
     ]
 

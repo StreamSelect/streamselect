@@ -190,21 +190,8 @@ class ChannelDB(Base):
     # NOT in _CATALOG_COLS / _CATALOG_UPDATE_COLS — the provider upsert never overwrites it.
     detected_audio = Column(JSONEncoded, nullable=True)
 
-    # Canonical genre(s) — derived once at ingestion from raw_data["genre"] via
-    # filter_utils.genres_from_raw() (segment-split on '/'/',' + normalize_genre()
-    # cross-language alias collapse + HTML-entity unescape), computed alongside the
-    # other detected_* fields in update_detected_prefixes() (core/repositories/channel.py).
-    # detected_genre: the FIRST segment's canonical label (e.g. "Drama") — cheap
-    #   indexed equality read for card display (ContentCard.genre).
-    # detected_genres: ALL segments' canonical labels as a JSON list (e.g.
-    #   ["Action & Adventure", "Science Fiction"]) — powers get_by_genre's
-    #   membership match via json_each so a multi-genre row still appears on
-    #   every shelf it belongs to (#genre-perf).  NULL when the channel carries
-    #   no provider genre.  Backfilled for pre-existing rows by
-    #   DetectedGenreBackfillTask (streamselect/core/migrations/detected_genre_backfill.py).
-    # NOT in _CATALOG_COLS / _CATALOG_UPDATE_COLS — the provider upsert never overwrites it.
-    detected_genre  = Column(String, nullable=True)  # partial index, see __table_args__
-    detected_genres = Column(JSONEncoded, nullable=True)
+    # Genre lives in ONE place, the genre tags (core/genres.py); the two
+    # name-derived columns that duplicated it are gone (genre_tags_backfill).
 
     # Restricted-content detection (user-reported gap): the provider's ``is_adult``
     # API flag is unreliable — some providers never set it even for content that is

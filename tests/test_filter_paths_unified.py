@@ -45,6 +45,7 @@ from streamselect.core.database import ChannelDB, MetadataDB, ProviderDB, UserRa
 from streamselect.core.discovery_engine import get_by_genre, get_recently_added, get_top_rated
 from streamselect.core.preference_engine import compute_weights, score_candidates
 from streamselect.core.repositories import RepositoryFactory
+from tests.conftest import tag_genres_like_ingestion
 
 
 # ---------------------------------------------------------------------------
@@ -66,16 +67,13 @@ def _add_channel(
     media_type: str = "movie",
     added: str = "1",
     detected_rating: float | None = None,
-    detected_genres: list | None = None,
 ) -> str:
     """Create a ChannelDB row + a matching MetadataDB row (genre=Action) so
     every seeded channel is a valid preference-engine candidate.
 
-    *detected_rating*/*detected_genres* are the ingestion-computed stored
-    fields ``get_top_rated``/``get_by_genre`` actually query — like every
-    other ``detected_*`` param here, set directly rather than derived via a
-    real ``update_detected_prefixes()`` pass, so existing callers (which
-    never touch these two shelves) are unaffected by the default ``None``.
+    *detected_rating* is the stored field ``get_top_rated`` queries, set
+    directly like every other ``detected_*`` param here. Genre comes from the
+    raw ``genre`` field via ``tag_genres_like_ingestion``.
     """
     cid = str(uuid.uuid4())
     mid = str(uuid.uuid4())
@@ -94,7 +92,6 @@ def _add_channel(
             user_category=user_category,
             detected_title=detected_title,
             detected_rating=detected_rating,
-            detected_genres=detected_genres,
             metadata_id=mid,
             raw_data={"added": added, "rating": "7.0", "genre": "Action"},
         )
@@ -249,12 +246,12 @@ def category_axis_seeded(file_db):
         ids["excluded_cat"] = _add_channel(
             session, "Excluded Category Recent Movie",
             user_category="Sports", added="1",
-            detected_rating=8.0, detected_genres=["Action"],
+            detected_rating=8.0,
         )
         ids["other_cat"] = _add_channel(
             session, "Other Category Recent Movie",
             user_category="Movies", added="2",
-            detected_rating=8.0, detected_genres=["Action"],
+            detected_rating=8.0,
         )
     return ids, file_db
 
@@ -291,9 +288,11 @@ def test_top_rated_drops_excluded_user_category_when_on(category_axis_seeded):
 def test_genre_shelf_drops_excluded_user_category_when_on(category_axis_seeded):
     ids, db = category_axis_seeded
     with db.session_scope(commit=False) as session:
+        tag_genres_like_ingestion(session)
         on = {c.channel_id for c in get_by_genre(
             session, "Action", limit=50, excluded_categories={"Sports"},
         )}
+        tag_genres_like_ingestion(session)
         off = {c.channel_id for c in get_by_genre(session, "Action", limit=50)}
 
     assert ids["excluded_cat"] not in on
@@ -309,6 +308,7 @@ def test_genre_shelf_drops_excluded_user_category_when_on(category_axis_seeded):
 def test_score_candidates_hidden_provider_never_shown(seeded):
     ids, db = seeded
     with db.session_scope(commit=False) as session:
+        tag_genres_like_ingestion(session)
         weights = compute_weights(session)
         recs = score_candidates(
             session, weights, limit=50, excluded_provider_ids=["prov_hidden"],
@@ -321,6 +321,7 @@ def test_score_candidates_hidden_provider_never_shown(seeded):
 def test_score_candidates_excludes_prefix_and_keyword(seeded):
     ids, db = seeded
     with db.session_scope(commit=False) as session:
+        tag_genres_like_ingestion(session)
         weights = compute_weights(session)
         recs = score_candidates(
             session, weights, limit=50,
@@ -353,6 +354,7 @@ def test_score_candidates_reconciles_prefix_region_divergence(seeded):
     directly)."""
     ids, db = seeded
     with db.session_scope(commit=False) as session:
+        tag_genres_like_ingestion(session)
         weights = compute_weights(session)
         recs = score_candidates(session, weights, limit=50, excluded_prefixes=["XX"])
     rec_ids = {r.channel_id for r in recs}

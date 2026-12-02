@@ -386,19 +386,13 @@ def metadata_to_detail(meta) -> dict:
     """Map a ``MetadataResult`` (or ``None``) → the detail-strip's on-demand fields.
 
     Only the "rich" fields the strip shows *only-if-available* (good-on-raw-data):
-    overview/cast/director/runtime + a ★rating fallback + genres.  Everything else
+    overview/cast/director/runtime + a ★rating fallback. Genres come from the
+    genre tags (``core.genres``), added by the caller. Everything else
     the strip needs (title/year/watch state/favorite) comes from the cached
     ``TrailRowDTO``, so this never has to be complete.
     """
     if not meta:
         return {}
-    raw_genres = getattr(meta, "genres", None)
-    if isinstance(raw_genres, list):
-        genres = [str(g).strip() for g in raw_genres if str(g).strip()]
-    elif isinstance(raw_genres, str):
-        genres = [g.strip() for g in raw_genres.split(",") if g.strip()]
-    else:
-        genres = []
     cast_names = [
         (p.get("name") or "")
         for p in (getattr(meta, "cast", None) or [])[:5]
@@ -410,5 +404,4 @@ def metadata_to_detail(meta) -> dict:
         "director": (getattr(meta, "director", None) or "").strip(),
         "runtime": getattr(meta, "runtime", None),
         "rating": getattr(meta, "rating", None),
-        "genres": genres,
     }

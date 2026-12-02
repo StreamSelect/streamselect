@@ -30,7 +30,6 @@ def _make_card(i: int):
         thumbnail_url=None,
         rating=7.5,
         year=2020,
-        genre="Test",
     )
 
 

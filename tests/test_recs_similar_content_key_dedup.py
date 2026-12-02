@@ -26,6 +26,7 @@ import uuid
 from datetime import datetime
 from pathlib import Path
 from types import SimpleNamespace
+from tests.conftest import tag_genres_like_ingestion
 
 
 
@@ -148,6 +149,7 @@ class TestRecommendationsContentKeyDedup:
             self._seed(session, with_content_key=True)
 
         with db.session_scope(commit=False) as session:
+            tag_genres_like_ingestion(session)
             weights = compute_weights(session)
             assert weights.genres.get("Action", 0.0) > 0.0
             results = score_candidates(session, weights, limit=30)
@@ -171,6 +173,7 @@ class TestRecommendationsContentKeyDedup:
             self._seed(session, with_content_key=False)
 
         with db.session_scope(commit=False) as session:
+            tag_genres_like_ingestion(session)
             weights = compute_weights(session)
             results = score_candidates(session, weights, limit=30)
 

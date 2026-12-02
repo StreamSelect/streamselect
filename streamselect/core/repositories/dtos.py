@@ -194,16 +194,11 @@ class ChannelListDTO:
     detected_collection_group: str | None = None     # its Discover shelf key (Plan 2)
     detected_collection_language: str | None = None
     detected_collection_subdub: str | None = None
-    # Canonical genre (ChannelDB.detected_genre — the first raw_data["genre"]
-    # segment, computed once at ingestion). Powers the comfy-row genre chip
-    # (channel_list_delegate.py, an earlier change Part C); read directly, never re-derived.
-    detected_genre: str | None = None
-    # EVERY canonical genre segment (ChannelDB.detected_genres), same ingestion
-    # pass as detected_genre above. The row shows up to _MAX_GENRES of them
-    # (an earlier change — a title that is both Drama and Thriller was claiming to be only
-    # Drama). A TUPLE, not the stored list: this DTO is frozen and crosses a
-    # thread boundary, so it must not hand out a mutable alias of ORM state.
-    detected_genres: tuple[str, ...] = ()
+    # Every genre of the title, first genre first, from the genre tags (the one
+    # home of genre, core.genres) via one batch query per page in rows_to_dtos.
+    # The comfy row shows up to _MAX_GENRES of them. A TUPLE: this DTO is frozen
+    # and crosses a thread boundary.
+    genres: tuple[str, ...] = ()
     # Ingestion-computed rating (DB-4), for the poster card's star.
     detected_rating: float | None = None
     # Sport/league, for the Sports view. They live HERE rather than on a
@@ -223,6 +218,11 @@ class ChannelListDTO:
     carried_game: "object | None" = None
 
     @property
+    def genre(self) -> str | None:
+        """The first genre: the one the title's source led with."""
+        return self.genres[0] if self.genres else None
+
+    @property
     def section(self) -> str:
         """Which list section this row belongs to — the ONE definition.
 
@@ -238,7 +238,8 @@ class ChannelListDTO:
                  section_key: str | None = None,
                  match_person: str | None = None,
                  match_tier: int = 0,
-                 carried_game: "object | None" = None) -> "ChannelListDTO":
+                 carried_game: "object | None" = None,
+                 genres: tuple[str, ...] = ()) -> "ChannelListDTO":
         """Build a ChannelListDTO from a ChannelDB row (call inside a session).
 
         Args:
@@ -280,10 +281,7 @@ class ChannelListDTO:
             detected_collection_group=getattr(ch, "detected_collection_group", None),
             detected_collection_language=ch.detected_collection_language,
             detected_collection_subdub=ch.detected_collection_subdub,
-            detected_genre=getattr(ch, "detected_genre", None),
-            detected_genres=tuple(
-                g for g in (getattr(ch, "detected_genres", None) or ()) if g
-            ),
+            genres=tuple(genres),
             sport_type=getattr(ch, "sport_type", None),
             league_name=getattr(ch, "league_name", None),
             event_start_time=getattr(ch, "event_start_time", None),
@@ -682,6 +680,7 @@ _SOURCE_GIVEN_FEEDERS: frozenset[str] = frozenset({
     "provider_category",   # ChannelDB.category — Xtream provider's own category string
     "genre",               # raw_data["genre"] — provider-supplied genre field
     "user",                # explicit user assertion (always source-given by definition)
+    "metadata",            # the title's detail record (metadata_genre_tags)
 })
 
 

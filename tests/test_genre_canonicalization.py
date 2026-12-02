@@ -17,6 +17,7 @@ from __future__ import annotations
 import uuid
 
 import pytest
+from tests.conftest import tag_genres_like_ingestion
 
 
 # ---------------------------------------------------------------------------
@@ -69,6 +70,7 @@ def genre_compound_db(tmp_path):
                     media_type="movie",
                     raw_data={"genre": label, "rating": "7.0"},
                 ))
+        tag_genres_like_ingestion(session)
         session.commit()
     finally:
         session.close()
@@ -301,6 +303,7 @@ class TestCompoundComponentSeparation:
                 name="Multi Genre Movie", media_type="movie",
                 raw_data={"genre": "Action & Adventure / Drama", "rating": "7.0"},
             ))
+            tag_genres_like_ingestion(session)
             session.commit()
             RepositoryFactory(session).channels.update_detected_prefixes(provider_id=None)
 

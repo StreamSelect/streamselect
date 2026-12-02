@@ -98,7 +98,7 @@ def test_kids_after_a_brand_is_refaceted_like_any_kids_label(tmp_path):
     """The whole tag pipeline: Kids lands as genre on a movie, never platform."""
     from streamselect.core.migrations.tag_backfill import _collect_tags
 
-    tags = {(t, v) for t, v, _f in _collect_tags(
+    tags = {(t, v) for t, v, _f, *_ in _collect_tags(
         config=Config(), category="|MULTI| NETFLIX KIDS", source_category=None,
         detected_prefix="MULTI", detected_quality=None, detected_region=None,
         detected_year=None, raw_data=None, media_type="movie")}

@@ -951,9 +951,7 @@ _GENRE_SEG_SEP_RE = re.compile(r"[/,]")
 
 # Bogus sentinel values some providers store literally in raw_data["genre"]
 # (e.g. a client-side "null"/"undefined" that leaked into the API response).
-# Filtered at ingestion so they never enter detected_genres — get_all_genres
-# used to filter these at query time; moved here per "compute once at
-# ingestion, read everywhere else".
+# Filtered when a raw genre is split, so they never become a genre.
 _BAD_GENRE_TOKENS = frozenset({"null", "undefined", "none"})
 
 
@@ -966,11 +964,8 @@ def genres_from_raw(genre_str: str | None) -> list[str]:
     ``"undefined"``, ``"none"``), and de-duplicates while preserving
     first-seen order.
 
-    This is the **ingestion-time** derivation — the single source of truth
-    ``ChannelDB.detected_genre``/``detected_genres`` are computed from (see
-    ``update_detected_prefixes()`` in ``core/repositories/channel.py``).  Query
-    and render code must read those stored fields, never call this at runtime
-    (the project rules "compute once at ingestion, read everywhere else").
+    A splitter, not a store: a title's genres are read from the genre tags
+    (``core/genres.py``), never re-derived from the raw field at runtime.
 
     Args:
         genre_str: The raw ``raw_data["genre"]`` string, or None/empty.

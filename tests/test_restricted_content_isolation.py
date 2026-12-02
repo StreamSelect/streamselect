@@ -23,6 +23,7 @@ from __future__ import annotations
 import uuid
 
 import pytest
+from tests.conftest import tag_genres_like_ingestion
 
 
 # ---------------------------------------------------------------------------
@@ -369,6 +370,7 @@ class TestAdultModeGateReadsDetectedRestricted:
 
         session = seeded.get_session()
         try:
+            tag_genres_like_ingestion(session)
             titles = {c.title for c in get_by_genre(session, "Drama", limit=50,
                                                       adult_mode="hide")}
         finally:
@@ -381,6 +383,7 @@ class TestAdultModeGateReadsDetectedRestricted:
 
         session = seeded.get_session()
         try:
+            tag_genres_like_ingestion(session)
             titles = {c.title for c in get_by_genre(session, "Drama", limit=50,
                                                       adult_mode="only")}
         finally:

@@ -34,8 +34,8 @@ Targeted vs. full scan
 Most version bumps re-run every channel because a feeder's algorithm changed
 and there is no way to tell which rows it affects without re-running it.
 Version 11 (TAG-1) was the first exception: its affected population is fully
-computable in SQL (``_collect_channel_ids_genre_gap``, gated on
-``_TARGETED_GENRE_GAP_FLOOR``). Version 12 (LANG-1) is the same shape one
+computable in SQL (a targeted collector, since retired with the
+``detected_genres`` column it read). Version 12 (LANG-1) is the same shape one
 version later: its population is also fully computable in SQL
 (``_collect_channel_ids_region_language``, gated on
 ``_TARGETED_REGION_LANGUAGE_FLOOR`` — the version in force immediately before
@@ -43,10 +43,8 @@ the LANG-1 bump), so ``run()`` now dispatches on THAT floor: a library already
 at version 11 gets only the narrow region-language re-tag; a library resuming
 from further behind falls back to the full-corpus scan (``_collect_channel_ids``),
 which also closes the version-11 genre gap as a side effect because it runs
-today's (already-fixed) ``_collect_tags`` — so the superseded
-``_collect_channel_ids_genre_gap``/``_TARGETED_GENRE_GAP_FLOOR`` pair is kept
-only as a directly-tested, standalone collector, not reachable from ``run()``
-any more. Either way, the actual re-decompose (``_process_batch``) is the same
+today's (already-fixed) ``_collect_tags``. (Version 11's own targeted genre-gap
+collector read the retired ``detected_genres`` column and is gone.) Either way, the actual re-decompose (``_process_batch``) is the same
 code — only the ``channel_ids`` it is given differs.
 
 Confidence
@@ -187,13 +185,14 @@ def _set_backfill_active(active: bool) -> None:
 #       an otherwise-populated genre list). Targeted, not full: a library
 #       already at version 10 (the version this gap shipped under) only needs
 #       those specific channels re-run through the existing decompose pipeline
-#       — see ``_collect_channel_ids_genre_gap``, a single indexed SQL anti-
+#       — a single indexed SQL anti-
 #       join (~1s on a user's 786k-row/338k-genre-tag library) versus the
 #       ~3m17s a full corpus pass costs. A library resuming from BELOW version
 #       10 still gets the unconditional full pass (``_collect_channel_ids``)
 #       so it also catches up on versions 4-10's other feeder fixes; that full
 #       pass runs today's (already-fixed) ``_collect_tags``, so it closes this
-#       same genre gap as a side effect — see ``_TARGETED_GENRE_GAP_FLOOR``.
+#       same genre gap as a side effect. (That collector and the
+#       detected_genres column it read are gone: genre lives only in the tags.)
 #       Relies on registration order (main_window.py registers
 #       DetectedGenreBackfillTask before TagBackfillTask, and MigrationManager
 #       runs one evaluate-then-run pass through ALL pending tasks in that
@@ -308,23 +307,15 @@ _TARGETED_PLATFORM_SC_FLOOR: int = 12
 # The tag_backfill_version a library must already be AT (not behind) for the
 # version-12 run to use the cheap targeted region-language query instead of
 # the full corpus scan. Set to the CURRENT_TAG_BACKFILL_VERSION that was in
-# force immediately before the LANG-1 bump (same convention as
-# ``_TARGETED_GENRE_GAP_FLOOR`` below): a library already there has a full-
+# force immediately before the LANG-1 bump: a library already there has a full-
 # corpus pass reflecting every feeder fix through version 11 on file, so only
 # the isolated region→language gap remains. A library behind this floor
 # (catching up across several versions at once) needs the general full-corpus
 # catch-up instead — using the targeted query there would silently skip
 # versions 4-11's other fixes for every channel outside the narrow
-# region-language set. ``run()`` now gates on THIS floor, not
-# ``_TARGETED_GENRE_GAP_FLOOR``: see "Targeted vs. full scan" above.
+# region-language set. ``run()`` gates on THIS floor: see "Targeted vs. full
+# scan" above.
 _TARGETED_REGION_LANGUAGE_FLOOR: int = 11
-
-# Superseded by ``_TARGETED_REGION_LANGUAGE_FLOOR`` above as of the LANG-1
-# (version 12) bump — ``run()`` no longer gates on this constant. Kept only
-# because ``_collect_channel_ids_genre_gap`` is still correct and still
-# directly unit-tested as a standalone collector (see "Targeted vs. full
-# scan" above for why it is no longer reachable from ``run()``).
-_TARGETED_GENRE_GAP_FLOOR: int = 10
 
 # Number of channel rows to stream per SQLAlchemy yield_per chunk.
 # Small enough to stay memory-safe on 1 M+ row tables; large enough for
@@ -545,40 +536,6 @@ class TagBackfillTask:
                 .all()
             )
         # rows is a list of 1-tuples; extract the id strings.
-        return [r[0] for r in rows]
-
-    def _collect_channel_ids_genre_gap(self) -> list[str]:
-        """Return channel IDs whose ``detected_genres`` disagrees with content_tags.
-
-        TAG-1 (version 11, see the module docstring): finds every channel
-        where at least one genre in the stored ``detected_genres`` JSON list
-        has no matching ``type='genre'`` row in ``content_tags`` — the gap
-        W-1 left when it re-derived ``detected_genres`` but not the tag
-        corpus. A single indexed SQLite anti-join (``json_each`` over the
-        JSON column, joined against the ``content_tags``/``tags`` composite
-        index) — no per-channel decomposition needed just to pick which rows
-        are affected; re-decomposition itself still goes through the normal
-        ``_process_batch`` pipeline once this returns.
-
-        Read-only — matches the column-only-projection contract of
-        ``_collect_channel_ids`` (no full ORM objects).
-
-        Returns:
-            List of ``ChannelDB.id`` strings needing re-decomposition.
-        """
-        with self._db.session_scope(commit=False) as session:
-            rows = session.execute(text(
-                "SELECT DISTINCT c.id "
-                "FROM channels c, json_each(c.detected_genres) je "
-                "WHERE c.detected_genres IS NOT NULL "
-                "  AND c.detected_genres NOT IN ('', '[]', 'null') "
-                "  AND NOT EXISTS ("
-                "    SELECT 1 FROM content_tags ct "
-                "    JOIN tags t ON t.id = ct.tag_id "
-                "    WHERE ct.channel_key = c.channel_key "
-                "      AND t.type = 'genre' AND t.value = je.value"
-                "  )"
-            )).all()
         return [r[0] for r in rows]
 
     def _collect_channel_ids_platform_sc(self) -> list[str]:
@@ -818,8 +775,10 @@ def _collect_tags(
     name: str | None = None,
     detected_name_cast: str | None = None,
     category_headings: frozenset[str] = frozenset(),
-) -> list[tuple[str, str, str]]:
+) -> list[tuple]:
     """Run all feeders and return a merged ``(type, value, feeder)`` list.
+
+    Genre items carry two more fields, ``(detail, ord)`` = ``(None, position)``.
 
     Each distinct ``(type, value)`` pair carries ALL feeder names that produced
     it, deduplicated.  The TagRepository's ``set_content_tags`` uses feeder
@@ -917,11 +876,14 @@ def _collect_tags(
 
     # Feeder 4: genre (raw_data["genre"])
     genre_raw = (raw_data or {}).get("genre")
+    field_genres: list[str] = []
     if genre_raw:
         for tag_type, tag_value, _conf in decompose(
             "genre", str(genre_raw), config=config
         ):
             feeder_map[(tag_type, tag_value)].add("genre")
+            if tag_type == "genre":
+                field_genres.append(tag_value)
 
     # Feeder 5: audio_annotation (detected_audio — sub/dub/multi language facets)
     # Emits language: (union), subtitle:, dub:, format: tags.
@@ -965,9 +927,17 @@ def _collect_tags(
     # TagRepository.set_content_tags will merge feeders on the link and compute
     # confidence as min(1.0, sum(weight(f) for f in distinct_feeders) / 3) —
     # 1.0 per feeder except the low weight on "region_inference" (LANG-1).
-    result: list[tuple[str, str, str]] = []
+    # A genre carries its position (``ord``): the source's genre field in its
+    # listed order, then the rest in the order the feeders found them. The
+    # first genre is the one a row leads with (core/genres.py reads it back).
+    genre_ord = {g: i for i, g in enumerate(dict.fromkeys(
+        field_genres + [v for (t, v) in feeder_map if t == "genre"]))}
+    result: list[tuple] = []
     for (tag_type, tag_value), feeders in feeder_map.items():
         for feeder in sorted(feeders):  # sorted for deterministic ordering
-            result.append((tag_type, tag_value, feeder))
+            if tag_type == "genre" and tag_value in genre_ord:
+                result.append((tag_type, tag_value, feeder, None, genre_ord[tag_value]))
+            else:
+                result.append((tag_type, tag_value, feeder))
 
     return result

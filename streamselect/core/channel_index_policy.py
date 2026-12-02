@@ -87,7 +87,6 @@ CHANNEL_PARTIAL_INDEX_SPECS: tuple[tuple[str, str], ...] = (
     ("tmdb_enrich_state", "tmdb_enrich_state IS NOT NULL"),
     ("genre_enrich_state", "genre_enrich_state IS NOT NULL"),
     ("metadata_enrich_state", "metadata_enrich_state IS NOT NULL"),
-    ("detected_genre", "detected_genre IS NOT NULL"),
     ("detected_restricted", "detected_restricted = 1"),
     ("detected_name_collection", "detected_name_collection IS NOT NULL"),
     ("detected_episode", "detected_episode IS NOT NULL"),
@@ -144,6 +143,9 @@ CHANNEL_DEAD_INDEX_NAMES: tuple[str, ...] = (
     "ix_channels_is_hidden",
     "ix_channels_language",
     "ix_channels_is_favorite",
+    # Its column went with genre's move to ONE store (the tags); the index has
+    # to go first, or SQLite refuses to drop the column (genre_tags_backfill).
+    "ix_channels_detected_genre",
 )
 
 #: The 24 partial ``Index`` objects themselves, ready to splice straight into

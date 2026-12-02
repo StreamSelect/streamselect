@@ -455,6 +455,5 @@ def test_content_card_variant_count_defaults_to_one():
         thumbnail_url=None,
         rating=None,
         year=None,
-        genre=None,
     )
     assert card.variant_count == 1

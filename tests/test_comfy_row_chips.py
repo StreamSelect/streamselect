@@ -17,7 +17,7 @@ Covers:
    language / green region / teal genre) vs the two deliberately different
    treatments (solid purple platform, outline quality) vs the unchanged
    muted-grey collection chip.
-4. Genre chip wiring end-to-end: ``ChannelListDTO.detected_genre`` ->
+4. Genre chip wiring end-to-end: ``ChannelListDTO.genres`` (from the genre tags) ->
    ``GENRE_ROLE`` -> painted on comfy line 2, positioned before (left of) the
    collection chip, both flush right.
 5. Settings round-trip for ``platform_name_style`` ("auto"/"full"/"short")
@@ -344,7 +344,7 @@ def _dto(**overrides) -> ChannelListDTO:
         "detected_title": "Some Show",
         "user_rating": 0,
         "detected_collection": "APPLE+ KIDS",
-        "detected_genre": "Comedy",
+        "genres": ("Comedy",),
     }
     base.update(overrides)
     return ChannelListDTO(**base)
@@ -365,25 +365,25 @@ def _model(dtos) -> ChannelListModel:
 
 class TestGenreRoleWiring:
 
-    def test_dto_from_orm_carries_detected_genre(self):
+    def test_dto_from_orm_carries_the_page_s_genres(self):
         fake_channel = SimpleNamespace(
             id="c1", name="Show", media_type="movie", provider_id="p1",
             is_favorite=False, category=None, quality=None,
             detected_prefix=None, detected_region=None, detected_quality=None,
             detected_year=None, detected_title=None,
             detected_collection=None, detected_collection_language=None,
-            detected_collection_subdub=None, detected_genre="Drama",
+            detected_collection_subdub=None,
         )
-        dto = ChannelListDTO.from_orm(fake_channel)
-        assert dto.detected_genre == "Drama"
+        dto = ChannelListDTO.from_orm(fake_channel, genres=("Drama", "Thriller"))
+        assert dto.genre == "Drama" and dto.genres == ("Drama", "Thriller")
 
-    def test_model_returns_detected_genre_for_genre_role(self, qapp):
-        model = _model([_dto(detected_genre="Documentary")])
+    def test_model_returns_the_first_genre_for_genre_role(self, qapp):
+        model = _model([_dto(genres=("Documentary",))])
         idx = model.index(0)
         assert model.data(idx, GENRE_ROLE) == "Documentary"
 
     def test_model_returns_empty_string_for_missing_genre(self, qapp):
-        model = _model([_dto(detected_genre=None)])
+        model = _model([_dto(genres=())])
         idx = model.index(0)
         assert model.data(idx, GENRE_ROLE) == ""
 

@@ -608,18 +608,18 @@ class TestPropagationLockRetry:
 
 
 class TestBackfillTaskSurvivesPropagationLock:
-    """Coordinator follow-up (trace): detected_genre_backfill
-    crashed at the identical propagation site as detected_title_reparse — both
-    tasks call the SAME ``update_detected_prefixes``, so one shared retry
-    helper must demonstrably cover BOTH tasks' full run, not just the batch
-    phase. Runs the REAL ``DetectedGenreBackfillTask.run()`` end-to-end
+    """Coordinator follow-up (trace): a ``update_detected_prefixes`` task
+    crashed at the propagation site, so the shared retry helper must
+    demonstrably cover a task's full run, not just the batch phase. (It was
+    shown on the since-retired genre backfill; every remaining reparse task
+    shares that ``run()``.) Runs the REAL ``DetectedTitleReparseTask.run()`` end-to-end
     (through its own ``session_scope``) with a flaky commit spanning past the
     batch phase into a propagation phase, and asserts the task completes
     without raising.
     """
 
-    def test_genre_backfill_task_survives_lock_in_propagation_phase(self, db, monkeypatch):
-        from streamselect.core.migrations.detected_genre_backfill import DetectedGenreBackfillTask
+    def test_a_reparse_task_survives_lock_in_propagation_phase(self, db, monkeypatch):
+        from streamselect.core.migrations.detected_title_reparse import DetectedTitleReparseTask
         # The retry loop lives in core/db_lock.py, so `time` is imported THERE.
         # the project rules: patch the module that DEFINES a name, never one that merely
         # imported it. This read `channel_mod.time` for months; the day the loop
@@ -648,7 +648,7 @@ class TestBackfillTaskSurvivesPropagationLock:
         sleeps: list[float] = []
         monkeypatch.setattr(lock_mod.time, "sleep", lambda s: sleeps.append(s))
 
-        task = DetectedGenreBackfillTask(db)
+        task = DetectedTitleReparseTask(db)
 
         # Commit-call sequence for this single-row fixture is deterministic:
         # #1 batch commit, #2 region-propagation's unconditional final commit,

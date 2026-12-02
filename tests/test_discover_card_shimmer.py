@@ -112,7 +112,6 @@ def _make_card(
         thumbnail_url=thumbnail_url,
         rating=7.5,
         year=2023,
-        genre="Action",
     )
 
     widget = _ContentCard(card_data, cache, config)

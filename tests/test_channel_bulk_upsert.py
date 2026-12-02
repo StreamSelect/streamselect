@@ -534,7 +534,6 @@ def _read_detected(db: Database, ch_id: str) -> dict:
         return {
             "detected_title": row.detected_title,
             "detected_collection": row.detected_collection,
-            "detected_genre": row.detected_genre,
         }
     finally:
         session.close()
@@ -574,7 +573,8 @@ def test_unchanged_refresh_reports_zero_changed_ids(store_thread, tmp_db):
 
 def test_category_change_forces_detected_recompute(store_thread, tmp_db):
     """DERIVE-1: a provider re-listing a channel under a new category recomputes
-    detected_collection/detected_genre WITHOUT waiting for a later whole-provider sweep.
+    detected_collection WITHOUT waiting for a later whole-provider sweep. (Genre is
+    a tag now, re-tagged by the refresh itself: test_per_refresh_tagging.)
 
     Mirrors a large library gap (provider 'Cedar', id ..._12405: category
     flipped 'NETFLIX DOC'->'AR| NEWS', genre 'Reality'->empty, and
@@ -588,7 +588,6 @@ def test_category_change_forces_detected_recompute(store_thread, tmp_db):
 
     before = _read_detected(tmp_db, "ch1")
     assert before["detected_collection"] == "NETFLIX DOC"
-    assert before["detected_genre"] == "Reality"
 
     # Refresh #2: same id, provider now lists it under a different category/genre.
     changed = _store(store_thread, tmp_db, [
@@ -604,8 +603,6 @@ def test_category_change_forces_detected_recompute(store_thread, tmp_db):
     after = _read_detected(tmp_db, "ch1")
     assert after["detected_collection"] == "News", (
         "detected_collection must follow the new category, not the stale 'NETFLIX DOC'")
-    assert after["detected_genre"] is None, (
-        "detected_genre must follow the cleared raw_data genre, not the stale 'Reality'")
 
 
 def test_raw_data_genre_change_alone_forces_recompute(store_thread, tmp_db):
@@ -615,16 +612,12 @@ def test_raw_data_genre_change_alone_forces_recompute(store_thread, tmp_db):
                       raw_data={"genre": "Reality"})
     ])
     _full_derive(tmp_db)
-    assert _read_detected(tmp_db, "ch1")["detected_genre"] == "Reality"
 
     changed = _store(store_thread, tmp_db, [
         _make_channel("ch1", name="Test Channel", category="News",
                       raw_data={"genre": "Sports"})
     ])
-    assert changed == {"ch1"}
-
-    _forced_recompute(tmp_db, changed)
-    assert _read_detected(tmp_db, "ch1")["detected_genre"] == "Sports"
+    assert changed == {"ch1"}, "so the refresh re-tags it (its genre is a tag)"
 
 
 def test_name_change_is_reported_as_changed_and_recomputes_title(store_thread, tmp_db):

@@ -13,6 +13,7 @@ import uuid
 from unittest.mock import MagicMock
 
 import pytest
+from tests.conftest import tag_genres_like_ingestion
 
 
 # ---------------------------------------------------------------------------
@@ -84,6 +85,7 @@ def seeded_db(tmp_path):
                       "stream_icon": "", "releaseDate": "2005-01-01"},
         ))
 
+        tag_genres_like_ingestion(session)
         session.commit()
     finally:
         session.close()
@@ -228,7 +230,6 @@ class TestSetCardsResizesInnerWidget:
                 thumbnail_url=None,
                 rating=7.5,
                 year=2020,
-                genre="Test",
             )
             for i in range(3)
         ]
@@ -265,7 +266,7 @@ class TestSetCardsResizesInnerWidget:
             return ContentCard(
                 channel_id=f"cg-{i}", title=f"Movie {i}",
                 media_type="movie", thumbnail_url=None,
-                rating=7.0, year=2000, genre="G",
+                rating=7.0, year=2000,
             )
 
         shelf_3 = _Shelf("G3", "genre:G3", [], image_cache, cfg, collapsed=False)
@@ -306,7 +307,6 @@ class TestDoubleClickEmitsBehavior:
             thumbnail_url=None,
             rating=8.0,
             year=2022,
-            genre="Action",
         )
 
         widget = _ContentCard(card_data, image_cache, cfg)
@@ -348,7 +348,6 @@ class TestDoubleClickEmitsBehavior:
             thumbnail_url=None,
             rating=7.0,
             year=2021,
-            genre="Drama",
         )
 
         # Eager shelf (card at construction time).
@@ -400,7 +399,6 @@ class TestDoubleClickEmitsBehavior:
             thumbnail_url=None,
             rating=8.5,
             year=2023,
-            genre="Lazy",
         )
 
         # Simulate the lazy-expand fill path.

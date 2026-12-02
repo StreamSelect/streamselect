@@ -27,6 +27,7 @@ from types import SimpleNamespace
 import pytest
 
 from streamselect.core.database import ChannelDB, MetadataDB, UserRatingDB, WatchQueueDB
+from tests.conftest import tag_genres_like_ingestion
 
 
 @pytest.fixture(scope="module")
@@ -291,6 +292,7 @@ def test_automatic_mix_reflects_engagement_without_starving_series(tmp_path):
     try:
         # _mix_fixture watches 2 liked movies (2 like + 2 play = 4 movie signals).
         _mix_fixture(session, series_signals=1)
+        tag_genres_like_ingestion(session)
         weights = compute_weights(session)
         recs = score_candidates(session, weights, limit=9,
                                 media_mix=MEDIA_MIX_AUTOMATIC)
@@ -311,6 +313,7 @@ def test_explicit_mix_overrides_the_automatic_share(tmp_path):
     session = db.get_session()
     try:
         _mix_fixture(session)                      # engagement is all-movies
+        tag_genres_like_ingestion(session)
         weights = compute_weights(session)
         recs = score_candidates(session, weights, limit=10, media_mix=0.2)
         kinds = [r.media_type for r in recs]
@@ -330,6 +333,7 @@ def test_bare_engine_call_is_unchanged_by_the_new_parameters(tmp_path):
     session = db.get_session()
     try:
         _mix_fixture(session)
+        tag_genres_like_ingestion(session)
         weights = compute_weights(session)
         bare = score_candidates(session, weights, limit=6)
         assert [r.media_type for r in bare] == ["movie"] * 6    # movies out-score series
@@ -353,6 +357,7 @@ def test_settings_media_mix_applies_without_an_explicit_parameter(tmp_path):
     session = db.get_session()
     try:
         _mix_fixture(session)
+        tag_genres_like_ingestion(session)
         weights = compute_weights(session)
         settings = RecScoringSettings(media_mix=0.5)
         recs = score_candidates(session, weights, limit=8, settings=settings)
@@ -378,6 +383,7 @@ def test_dial_actor_min_support_lets_a_single_title_actor_count(tmp_path):
         _rate(session, ch.id, 1)
         session.commit()
 
+        tag_genres_like_ingestion(session)
         assert "One Off" not in compute_weights(session).actors          # gate at 2
         loosened = compute_weights(session, settings=RecScoringSettings(actor_min_support=1))
         assert loosened.actors["One Off"] > 0                            # gate at 1
@@ -399,6 +405,7 @@ def test_dial_cast_weight_zero_removes_cast_affinity(tmp_path):
             _rate(session, ch.id, 1)
         session.commit()
 
+        tag_genres_like_ingestion(session)
         assert compute_weights(session).actors["Star"] > 0
         muted = compute_weights(session, settings=RecScoringSettings(actor_weight=0.0))
         assert muted.actors["Star"] == 0.0
@@ -424,6 +431,7 @@ def test_dial_impression_decay_changes_the_score(tmp_path):
         _channel(session, "EN - Cand", metadata_id=cm.id, rec_shown_count=5)
         session.commit()
 
+        tag_genres_like_ingestion(session)
         weights = compute_weights(session)
         default = score_candidates(session, weights, limit=5)[0].score
         undecayed = score_candidates(
@@ -462,6 +470,7 @@ def test_dial_liked_cap_limits_already_liked_slots(tmp_path):
             _channel(session, f"EN - Fresh {i}", metadata_id=m.id)
         session.commit()
 
+        tag_genres_like_ingestion(session)
         weights = compute_weights(session)
         overrides = set(liked_ids)
         default = score_candidates(session, weights, limit=6, dedupe_overrides=overrides)

@@ -167,7 +167,7 @@ class TestCollectTags:
             detected_year=None,
             raw_data=None,
         )
-        feeder_map = {(t, v): feeders for t, v, feeders in tags}
+        feeder_map = {(t, v): feeders for t, v, feeders, *_ in tags}
         # "USA" should produce a region:US tag from the compound decomposer
         assert ("region", "US") in feeder_map
         assert "provider_category" in feeder_map[("region", "US")]
@@ -184,7 +184,7 @@ class TestCollectTags:
             detected_year=None,
             raw_data=None,
         )
-        feeder_map = {(t, v): feeders for t, v, feeders in tags}
+        feeder_map = {(t, v): feeders for t, v, feeders, *_ in tags}
         # "Drama" as a raw category string → collection (not genre, since no genre feeder)
         assert ("collection", "Drama") in feeder_map
         assert "provider_category" in feeder_map[("collection", "Drama")]
@@ -201,7 +201,7 @@ class TestCollectTags:
             detected_year=None,
             raw_data={"genre": "Action"},
         )
-        feeder_map = {(t, v): feeders for t, v, feeders in tags}
+        feeder_map = {(t, v): feeders for t, v, feeders, *_ in tags}
         assert ("genre", "Action") in feeder_map
         assert "genre" in feeder_map[("genre", "Action")]
 
@@ -217,7 +217,7 @@ class TestCollectTags:
             detected_year="1994",
             raw_data=None,
         )
-        feeder_map = {(t, v): feeders for t, v, feeders in tags}
+        feeder_map = {(t, v): feeders for t, v, feeders, *_ in tags}
         assert ("decade", "1990s") in feeder_map
         assert "name_parse" in feeder_map[("decade", "1990s")]
 
@@ -243,7 +243,7 @@ class TestCollectTags:
             detected_year=None,
             raw_data=None,
         )
-        us_feeders = [feeder for t, v, feeder in tags if t == "region" and v == "US"]
+        us_feeders = [feeder for t, v, feeder, *_ in tags if t == "region" and v == "US"]
         assert len(us_feeders) == 2
         assert set(us_feeders) == {"provider_category", "header"}
 
@@ -698,7 +698,7 @@ class TestBatchPathBehavior:
                 detected_year=kwargs.get("detected_year"),
                 raw_data=kwargs.get("raw_data"),
             )
-            expected_set = {(t, v) for t, v, _feeder in expected_tuples}
+            expected_set = {(t, v) for t, v, _feeder, *_ in expected_tuples}
 
             actual_tags = _tags_for(file_db, cid)
             actual_set = {(t, v) for t, v, _src, _f in actual_tags}
@@ -764,116 +764,8 @@ class TestBatchPathBehavior:
 
 
 # ---------------------------------------------------------------------------
-# TAG-1 (version 11): content_tags catches up with detected_genres
-#
-# W-1 fixed filter_utils.recognized_genre()'s case-sensitivity and
-# added its category->genre cross-walk, then re-derived ChannelDB.
-# detected_genres for the whole library via DetectedGenreBackfillTask v3 --
-# but recognized_genre() is also the provider_category feeder's genre pass
-# here, and content_tags was never re-decomposed. A library already at
-# tag_backfill_version == _TARGETED_GENRE_GAP_FLOOR (10, the version this gap
-# shipped under) only needed THOSE channels re-run.
-#
-# LANG-1 (version 12) superseded this at the run()-dispatch level: run() now
-# gates on _TARGETED_REGION_LANGUAGE_FLOOR (11) instead, so a library sitting
-# at the OLD floor (10) now takes the full-corpus pass, which also closes
-# this gap as a side effect because _collect_tags always runs today's feeder
-# code (see "Targeted vs. full scan" in tag_backfill.py's module docstring).
-# The genre-gap collector itself is unchanged and still correct, so the first
-# test below now calls it directly instead of going through run()'s version
-# dispatch; the dispatch-level tests (targeted vs. full scan) moved to
-# TestRegionLanguageTargetedDispatch below, which exercises the CURRENT
-# (version-12) floor.
-# ---------------------------------------------------------------------------
-
-class TestGenreGapTargetedRerun:
-    def test_channel_missing_genre_tag_gets_one_agreeing_sibling_untouched(
-        self, file_db, cfg
-    ):
-        """_collect_channel_ids_genre_gap + _process_batch -- the same two
-        calls run() used to make when _TARGETED_GENRE_GAP_FLOOR was the
-        current dispatch floor -- still re-decompose exactly the mismatched
-        channel and leave an agreeing sibling alone. Exercised directly
-        (not via run()) because run()'s own floor check has since moved to
-        _TARGETED_REGION_LANGUAGE_FLOOR (LANG-1); the collector itself is
-        unchanged.
-        """
-        # Affected: detected_genres already reflects the post-W-1 recognized_genre()
-        # cross-walk (as if DetectedGenreBackfillTask v3 already ran), but
-        # content_tags predates the fix -- exactly the TAG-1 gap.
-        affected = _add_channel(file_db, name="Affected Movie", category="Documentaire")
-        with file_db.session_scope() as session:
-            ch = session.query(ChannelDB).filter_by(id=affected).one()
-            ch.detected_genres = ["Documentary"]
-            ch.media_type = "movie"
-
-        # Agreeing sibling: same category, but its content_tags already carry
-        # the matching genre tag -- a real post-fix corpus row. Must not be
-        # touched by the targeted pass.
-        agreeing = _add_channel(file_db, name="Agreeing Movie", category="Documentaire")
-        with file_db.session_scope() as session:
-            ch = session.query(ChannelDB).filter_by(id=agreeing).one()
-            ch.detected_genres = ["Documentary"]
-            ch.media_type = "movie"
-        with file_db.session_scope() as session:
-            repos = RepositoryFactory(session)
-            repos.tags.set_content_tags(
-                agreeing, [("genre", "Documentary", "provider_category")], source="generated"
-            )
-
-        # Sanity on the seeded starting state.
-        assert _content_tag_count(file_db, affected, source="generated") == 0
-        assert ("genre", "Documentary") in {
-            (t, v) for t, v, _s, _f in _tags_for(file_db, agreeing)
-        }
-
-        task = TagBackfillTask(file_db, config=cfg)
-        channel_ids = task._collect_channel_ids_genre_gap()
-        assert affected in channel_ids, "the affected channel must be selected"
-        assert agreeing not in channel_ids, "an already-agreeing channel must be left alone"
-
-        task._process_batch(channel_ids, cfg)
-
-        affected_tags = {(t, v) for t, v, _s, _f in _tags_for(file_db, affected)}
-        assert ("genre", "Documentary") in affected_tags, (
-            "the missing genre tag must exist after the targeted pass"
-        )
-
-        agreeing_tags_after = _tags_for(file_db, agreeing)
-        assert len(agreeing_tags_after) == 1, "the agreeing channel's tags must be unchanged"
-
-    def test_collector_finds_only_channels_with_a_genre_mismatch(self, file_db, cfg):
-        """_collect_channel_ids_genre_gap returns exactly the channels whose
-        detected_genres disagrees with their genre content_tags -- not channels
-        with no detected_genres, and not channels that already agree."""
-        no_genre = _add_channel(file_db, name="No Genre Set")
-
-        agreeing = _add_channel(file_db, name="Agreeing")
-        with file_db.session_scope() as session:
-            ch = session.query(ChannelDB).filter_by(id=agreeing).one()
-            ch.detected_genres = ["Comedy"]
-        with file_db.session_scope() as session:
-            repos = RepositoryFactory(session)
-            repos.tags.set_content_tags(
-                agreeing, [("genre", "Comedy", "provider_category")], source="generated"
-            )
-
-        mismatched = _add_channel(file_db, name="Mismatched")
-        with file_db.session_scope() as session:
-            ch = session.query(ChannelDB).filter_by(id=mismatched).one()
-            ch.detected_genres = ["Horror"]
-
-        task = TagBackfillTask(file_db, config=cfg)
-        found = set(task._collect_channel_ids_genre_gap())
-
-        assert found == {mismatched}
-        assert no_genre not in found
-        assert agreeing not in found
-
-
-# ---------------------------------------------------------------------------
-# LANG-1 (version 12): run()'s own targeted-vs-full dispatch, now gated on
-# _TARGETED_REGION_LANGUAGE_FLOOR instead of _TARGETED_GENRE_GAP_FLOOR.
+# LANG-1 (version 12): run()'s own targeted-vs-full dispatch, gated on
+# _TARGETED_REGION_LANGUAGE_FLOOR.
 # ---------------------------------------------------------------------------
 
 class TestRegionLanguageTargetedDispatch:
