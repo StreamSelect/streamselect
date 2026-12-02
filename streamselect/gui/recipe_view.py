@@ -259,7 +259,7 @@ class RecipeView(_RecipeClusterMixin, _RecipeBrowseMixin, _RecipeSavedMixin, QWi
 
         Content-first: lands on the full-results browse page (stack page 1) showing
         what matches the tag; the builder is one click away via the browse page's
-        "Build recipe" affordance.
+        Back button.
 
         Must be called after the view is activated so the async slots render.
         """
@@ -412,11 +412,14 @@ class RecipeView(_RecipeClusterMixin, _RecipeBrowseMixin, _RecipeSavedMixin, QWi
         from streamselect.gui.discover_browse import _BrowseView
 
         self._browse = _BrowseView(self._image_cache, self._config)
-        self._browse.set_back_label(
-            "Build recipe",
-            "Return to the recipe builder to refine ingredients",
-            icon_role="recipe",
-        )
+        self._browse.set_back_tooltip("Back to the recipe builder")
+        # Save from the full results too, without going back first (owner, 2026-12-01).
+        self._browse_save_btn = QPushButton("Save")
+        _icon_utils.set_button_icon(self._browse_save_btn, "recipe")
+        _theme.style(self._browse_save_btn, "RECIPE_BAR_SAVE_BTN")
+        self._browse_save_btn.setToolTip("Save this recipe to the Saved tab")
+        self._browse_save_btn.clicked.connect(self._on_save_recipe)
+        self._browse.add_action(self._browse_save_btn)
         self._browse.backRequested.connect(self._on_browse_back)
         self._browse.cardClicked.connect(self.channelSelected)
         self._browse.cardDoubleClicked.connect(self.playRequested)

@@ -702,7 +702,6 @@
   "tests/test_recipe_discover_shelf.py::TestPinDefaultAndCleanup::test_save_fires_saved_recipes_changed",
   "tests/test_recipe_discover_shelf.py::TestPinDefaultAndCleanup::test_save_pins_the_new_recipe_shelf",
   "tests/test_recipe_discover_shelf.py::TestShowInDiscoverToggle::test_toggle_persists_and_notifies_host",
-  "tests/test_recipe_layout.py::test_content_first_affordance_returns_to_builder",
   "tests/test_recipe_layout.py::test_masonry_shows_all_browse_facets_no_format",
   "tests/test_recipe_layout.py::test_nav_chip_entry_lands_on_builder",
   "tests/test_recipe_layout.py::test_saved_tab_switch_renders_panel",

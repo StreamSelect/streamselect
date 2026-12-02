@@ -91,11 +91,10 @@ class _BrowseView(QWidget):
         vl.setSpacing(6)
 
         top = QHBoxLayout()
+        # The app's one Back: an outlined button with an arrow, as on every tool page
+        # (owner, 2026-12-01: the recipe page's "Build recipe" was really Back).
         self._back_btn = QPushButton("Back")
-        self._back_btn.setFlat(True)
         self._back_btn.setToolTip("Back to the shelves")
-        _theme.style_fn(self._back_btn, lambda: f"QPushButton {{ color: {_theme.COLOR_ACCENT_BLUE}; border: none; font-size: {_theme.FONT_LG}; }}"
-            f"QPushButton:hover {{ color: {_theme.COLOR_ACCENT_HOVER}; }}")
         self._back_btn.clicked.connect(self.backRequested)
         _icon_utils.set_button_icon(self._back_btn, "back")
         top.addWidget(self._back_btn)
@@ -104,6 +103,7 @@ class _BrowseView(QWidget):
         _theme.style_fn(self._title_lbl, lambda: f"font-size: {_theme.FONT_2XL}; font-weight: bold;")
         top.addWidget(self._title_lbl)
         top.addStretch()
+        self._top = top                    # add_action() puts a host's button here
 
         # Debounced: each change rebuilds the whole grid, and Recipe's "Show all" re-queries.
         self._search_box = ScopedFilterBox("Filter…", debounce_ms=300)
@@ -196,25 +196,14 @@ class _BrowseView(QWidget):
         self._grid.set_item_size(m.card_w, m.card_h)
         self._rebuild(self._all_pending_cards, keep_scroll=True)
 
-    def set_back_label(self, text: str, tooltip: str | None = None,
-                       icon_role: str | None = None) -> None:
-        """Override the Back link's label + tooltip.
+    def set_back_tooltip(self, text: str) -> None:
+        """Say where Back goes, for a host that is not Discover's shelves."""
+        self._back_btn.setToolTip(text)
 
-        Discover keeps the default "Back" with a back arrow (returns to the shelf
-        list); the recipe view relabels it ("Build recipe" with the recipe icon) because the same link
-        returns to the recipe *builder* there. Only the label/tooltip change — the
-        emitted :attr:`backRequested` signal and its wiring are untouched.
-
-        Args:
-            text: New button label.
-            tooltip: Optional tooltip; unchanged when ``None``.
-            icon_role: Optional icon role replacing the Back arrow.
-        """
-        self._back_btn.setText(text)
-        if icon_role is not None:
-            _icon_utils.set_button_icon(self._back_btn, icon_role)
-        if tooltip is not None:
-            self._back_btn.setToolTip(tooltip)
+    def add_action(self, button: QPushButton) -> None:
+        """Put a host's own button in the top bar, left of the filter box (the
+        recipe page's Save)."""
+        self._top.insertWidget(self._top.indexOf(self._search_box), button)
 
     def load(self, title: str, cards: list[ContentCard], *, preserve_filter: bool = False) -> None:
         """Replace the browse contents with *cards* (the fresh page-1 / replace path).

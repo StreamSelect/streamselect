@@ -6,8 +6,7 @@ Covers the layout the redesign locked in (porting the HTML mockup):
       builder (masonry grid + one-line recipe bar + Matching Content shelf) over
       the "Show all" browse takeover — and the old two-column splitters are gone.
   (b) A preset-tag entry (``seed_facet`` — the details-pane tag right-click seam)
-      lands on the *content-first* browse page, and the "Build recipe" affordance
-      returns to the builder.
+      lands on the *content-first* browse page, and its Back returns to the builder.
   (c) A nav-chip entry (``on_activate`` with no preset tag) lands on the builder.
   (d) Switching to the Saved tab renders the saved-recipes panel.
 
@@ -186,18 +185,34 @@ def test_seed_facet_lands_content_first(qapp):
     assert [c.channel_id for c in view._browse._all_cards] == ["c1", "c2"]
 
 
-def test_content_first_affordance_returns_to_builder(qapp):
-    """The browse page carries a 'Build recipe' affordance that returns to the
-    builder (stack page 0) with the seeded ingredient intact."""
+def test_content_first_back_returns_to_builder_and_save_works_from_there(qapp):
+    """The browse page's Back (owner, 2026-12-01: "Build recipe" was really Back) is the
+    app's standard outlined Back and returns to the builder with the ingredient intact;
+    its Save saves the recipe without going back first."""
+    from PyQt6.QtWidgets import QPushButton
+
     view, _seam = _make_view(qapp)
     view._active = True
     view.seed_facet("genre", "Drama")
     assert view._stack.currentIndex() == 1
 
-    assert "Build recipe" in view._browse._back_btn.text()
+    back = view._browse._back_btn
+    assert back.text() == "Back" and not back.isFlat(), "the standard outlined Back"
+    saves = [b for b in view._browse.findChildren(QPushButton) if b.text() == "Save"]
+    assert len(saves) == 1, "the full results have their own Save"
+    saved = []
+    view._saved_recipes = lambda: []                                     # noqa: E731
+    view._persist_saved_recipes = saved.extend                           # the real save path
+    view._load_saved_recipes = lambda: None                              # noqa: E731
+    saves[0].click()
+    assert len(saved) == 1, "Save stored the recipe"
+    view._tab_bar.set_index(0)
+    view._show_tab(0)
     view._browse.backRequested.emit()
     assert view._stack.currentIndex() == 0
     assert view.recipe_includes == {"genre": {"Drama"}}
+    from tests.conftest import destroy_widget
+    destroy_widget(view)
 
 
 # ── (c) Nav-chip entry lands on the builder ─────────────────────────────────
