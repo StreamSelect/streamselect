@@ -50,7 +50,7 @@ def test_an_upgraded_library_has_the_retired_columns_emptied(db):
     with db.engine.connect() as conn:
         row = conn.execute(text("SELECT quality, source_quality_flags FROM channels")).one()
     assert row == (None, None)
-    assert not task.needs_run(SimpleNamespace(retired_columns_version=1))
+    assert not task.needs_run(SimpleNamespace(retired_columns_version=2))
 
 
 def test_a_fresh_database_has_nothing_to_tidy(db):

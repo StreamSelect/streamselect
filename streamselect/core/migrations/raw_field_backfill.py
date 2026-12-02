@@ -62,7 +62,7 @@ from loguru import logger
 
 from streamselect.core.content_identity import added_from_raw, rating_from_raw
 from streamselect.metadata_providers.provider_metadata import (
-    runtime_from_raw, tmdb_id_from_raw, trailer_from_raw,
+    runtime_from_raw, trailer_from_raw,
 )
 
 if TYPE_CHECKING:                                    # pragma: no cover
@@ -109,7 +109,6 @@ FIELDS: "dict[str, tuple[str, object]]" = {
     "trailer_url": ("MetadataDB", trailer_from_raw),
     "detected_rating": ("ChannelDB", _detected_rating_from_raw),
     "detected_added": ("ChannelDB", _detected_added_from_raw),
-    "tmdb_id": ("MetadataDB", tmdb_id_from_raw),
 }
 
 

@@ -449,13 +449,14 @@ class MetadataManager:
         return None
 
     @staticmethod
-    def _channel_year(session, channel_id) -> int | None:
-        """The title's one year (``ChannelDB.detected_release_year``), if known."""
+    def _channel_facts(session, channel_id):
+        """The title's first year, rating and TMDb id, stored on the channel (their one home)."""
         if session is None or not channel_id:
-            return None
+            return (None, None, None)
         from streamselect.core.database import ChannelDB
-        return session.query(ChannelDB.detected_release_year).filter(
-            ChannelDB.id == channel_id).scalar()
+        return session.query(ChannelDB.detected_release_year, ChannelDB.detected_rating,
+                             ChannelDB.detected_tmdb_id).filter(
+            ChannelDB.id == channel_id).first() or (None, None, None)
 
     def _metadata_db_to_result(self, metadata: MetadataDB, session=None,
                                channel_id: "str | None" = None) -> MetadataResult:
@@ -463,6 +464,7 @@ class MetadataManager:
         ``core.credits`` (the one reader of credits) and genres from
         ``core.genres`` (the one reader of genre) when the channel is known."""
         from streamselect.core.genres import genres_of
+        facts = self._channel_facts(session, channel_id)
         cast, director = metadata.cast or [], metadata.director
         if session is not None and channel_id:
             from streamselect.core.credits import credits_for
@@ -472,8 +474,7 @@ class MetadataManager:
                 director = ", ".join(found.directors) or None
         return MetadataResult(
             title=metadata.title,
-            year=(self._channel_year(session, channel_id)
-                  or self._derive_year(metadata.year, metadata.release_date)),   # its FIRST year
+            year=(facts[0] or self._derive_year(metadata.year, metadata.release_date)),   # its FIRST year
             plot=metadata.plot,
             tagline=metadata.tagline,
             original_language=metadata.original_language,
@@ -489,7 +490,7 @@ class MetadataManager:
             genres=list(genres_of(session, channel_id)) if session is not None and channel_id else [],
             content_rating=metadata.content_rating,
 
-            rating=metadata.rating,
+            rating=facts[1],
             rating_count=metadata.rating_count,
 
             runtime=metadata.runtime,
@@ -497,7 +498,7 @@ class MetadataManager:
 
             trailer_url=metadata.trailer_url,
             imdb_id=metadata.imdb_id,
-            tmdb_id=metadata.tmdb_id,
+            tmdb_id=facts[2],
 
             provider_name=metadata.source,
             confidence=1.0
@@ -574,7 +575,6 @@ class MetadataManager:
 
             _keep(metadata, "content_rating", result.content_rating)
 
-            _keep(metadata, "rating", result.rating)
             _keep(metadata, "rating_count", result.rating_count)
 
             _keep(metadata, "runtime", result.runtime)
@@ -582,7 +582,6 @@ class MetadataManager:
 
             _keep(metadata, "trailer_url", result.trailer_url)
             _keep(metadata, "imdb_id", result.imdb_id)
-            _keep(metadata, "tmdb_id", result.tmdb_id)
 
             # Provenance and freshness are always overwritten: they describe THIS
             # fetch, not the content. Stamping fetched_at is what stops the row
@@ -594,6 +593,14 @@ class MetadataManager:
             # a replace, so a thinner fetch never erases a known credit.
             from streamselect.core.repositories.tag import TagRepository
             from streamselect.core.tag_decomposer import credit_tags, metadata_genre_tags
+            # The channel holds the title's one rating and TMDb id; the details'
+            # values fill them only when the list gave none.
+            from streamselect.core.content_identity import content_key_for, valid_tmdb_id
+            if channel.detected_rating is None and result.rating:
+                channel.detected_rating = result.rating
+            if not channel.detected_tmdb_id and valid_tmdb_id(result.tmdb_id):
+                channel.detected_tmdb_id = valid_tmdb_id(result.tmdb_id)
+                channel.content_key = content_key_for(channel)   # the id changes the title's key
             # The title's one year can now use the details' year (content_identity.title_year).
             from streamselect.core.content_identity import title_year
             channel.detected_release_year = title_year(

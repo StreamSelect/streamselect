@@ -99,12 +99,12 @@ def _history_seed_db(path: Path):
                                username="u", password="p", is_active=False))
         session.flush()
         session.add(MetadataDB(id="m-o", title="The Sea Beast", year=2022,
-                               rating=7.0, poster_url="http://p/o.jpg"))
+                               poster_url="http://p/o.jpg"))
         session.flush()
         o = ChannelDB(id="o", source_id=str(uuid.uuid4()), provider_id="pa",
                       name="The Sea Beast", media_type="movie",
                       content_key="tmdb:1|movie", detected_region="EN",
-                      watch_progress=1800, last_played=now, play_count=3)
+                      watch_progress=1800, last_played=now, play_count=3, detected_rating=7.0)
         o.metadata_id = "m-o"
         session.add(o)
         session.add(ChannelDB(id="s1", source_id=str(uuid.uuid4()), provider_id="pa",

@@ -290,7 +290,7 @@ def test_refresh_preserves_enriched_id_via_coalesce(db):
     batch = [{
         "id": cid, "source_id": "s1", "provider_id": "p1", "name": "Movie",
         "stream_url": None, "category": None, "category_id": None, "logo_url": None,
-        "media_type": "movie", "is_adult": False, "raw_data": {},
+        "media_type": "movie", "raw_data": {},
         "detected_tmdb_id": None, "tmdb_enrich_state": None, "source_num": None,
         "source_category": None,
     }]
@@ -317,7 +317,7 @@ def test_ingestion_marks_list_when_id_present(db):
         return {
             "id": cid, "source_id": cid, "provider_id": "p1", "name": "M",
             "stream_url": None, "category": None, "category_id": None, "logo_url": None,
-            "media_type": "movie", "is_adult": False, "raw_data": {},
+            "media_type": "movie", "raw_data": {},
             "detected_tmdb_id": tmdb,
             "tmdb_enrich_state": "list" if tmdb else None,
             "source_num": None, "source_category": None,

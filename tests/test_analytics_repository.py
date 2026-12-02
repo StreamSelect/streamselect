@@ -75,7 +75,7 @@ def _make_channel(
         detected_prefix=detected_prefix,
         media_type=media_type,
         is_hidden=is_hidden,
-        is_adult=is_adult,
+        detected_restricted=is_adult,
         stream_url="http://example.com/stream",
     )
     session.add(ch)

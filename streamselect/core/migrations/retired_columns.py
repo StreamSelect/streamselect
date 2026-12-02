@@ -25,11 +25,33 @@ if TYPE_CHECKING:
 #: (table, column) pairs no code reads or writes any more.
 #: 1: quality — the substring-guess ``quality`` column and the never-read
 #:    ``source_quality_flags`` (detected_quality is quality's one home).
+#: 2: the title-details copies of rating and TMDb id (the channel's
+#:    detected_rating / detected_tmdb_id are their one home) and the provider's
+#:    is_adult flag (folded into detected_restricted, the one "restricted" value).
 RETIRED: tuple[tuple[str, str], ...] = (
     ("channels", "quality"),
     ("channels", "source_quality_flags"),
+    ("metadata", "rating"),
+    ("metadata", "tmdb_id"),
+    ("channels", "is_adult"),
 )
-CURRENT_VERSION: int = 1
+CURRENT_VERSION: int = 2
+
+#: Run before emptying, each only when the column it reads still exists: carry
+#: what only the retired copy knew into the one home.
+CARRY: tuple[tuple[str, str, str], ...] = (
+    ("metadata", "rating",
+     "UPDATE channels SET detected_rating = (SELECT m.rating FROM metadata m "
+     "WHERE m.id = channels.metadata_id AND m.rating > 0) "
+     "WHERE detected_rating IS NULL AND metadata_id IN (SELECT id FROM metadata WHERE rating > 0)"),
+    ("metadata", "tmdb_id",
+     "UPDATE channels SET detected_tmdb_id = (SELECT m.tmdb_id FROM metadata m "
+     "WHERE m.id = channels.metadata_id AND m.tmdb_id <> '') "
+     "WHERE (detected_tmdb_id IS NULL OR detected_tmdb_id = '') "
+     "AND metadata_id IN (SELECT id FROM metadata WHERE tmdb_id <> '')"),
+    ("channels", "is_adult",
+     "UPDATE channels SET detected_restricted = 1 WHERE is_adult = 1"),
+)
 
 
 class RetiredColumnsTask:
@@ -64,6 +86,11 @@ class RetiredColumnsTask:
             is_cancelled: Callable[[], bool], config: "Config | None" = None) -> None:
         """Empty each retired column present, one statement per column."""
         present = self._present()
+        for table, column, sql in CARRY:
+            if (table, column) in present and not is_cancelled():
+                with self._db.engine.begin() as conn:
+                    n = conn.execute(text(sql)).rowcount or 0
+                logger.info("retired_columns: carried {:,} value(s) out of {}.{}", n, table, column)
         progress_cb(0, len(present))
         for i, (table, column) in enumerate(present, 1):
             if is_cancelled():

@@ -71,7 +71,6 @@ if TYPE_CHECKING:
 #: full safety argument and the naming trap.
 CHANNEL_PARTIAL_INDEX_SPECS: tuple[tuple[str, str], ...] = (
     ("detected_quality", "detected_quality IS NOT NULL"),
-    ("is_adult", "is_adult = 1"),
     ("is_rec_suppressed", "is_rec_suppressed = 1"),
     ("last_played", "last_played IS NOT NULL"),
     ("watch_completed", "watch_completed = 1"),
@@ -148,6 +147,8 @@ CHANNEL_DEAD_INDEX_NAMES: tuple[str, ...] = (
     "ix_channels_detected_genre",
     # The retired substring-guess quality column (detected_quality is quality's one home).
     "ix_channels_quality",
+    # The provider's adult flag, folded into detected_restricted.
+    "ix_channels_is_adult",
 )
 
 #: The 24 partial ``Index`` objects themselves, ready to splice straight into

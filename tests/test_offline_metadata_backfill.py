@@ -79,7 +79,7 @@ def test_a_series_gets_its_plot_cast_and_genre_from_raw_data(db):
         assert set(genres_of(session, "c1")) == {"Drama", "Crime"}, "genres land as tags"
         from streamselect.core.credits import credits_for
         assert [n for n, _c in credits_for(session, ["c1"])["c1"].cast] == ["Hugo Speer", "Sharon Small"]
-        assert meta.rating == 7.0
+        assert ch.detected_rating == 7.0, "the rating lives on the channel"
         assert meta.release_date == "2019-02-25"
         assert meta.poster_url == "http://cdn/rock.jpg"
         assert meta.title == "London Kills", "the ingestion-cleaned title should win"
@@ -210,32 +210,6 @@ def test_a_series_sending_zero_runtime_stays_none(db):
     with db.session_scope() as session:
         ch = session.get(ChannelDB, "c1")
         meta = session.get(MetadataDB, ch.metadata_id)
-        assert meta.runtime is None
-
-
-def test_a_series_gets_its_tmdb_id_from_the_real_key(db):
-    """Every real payload ships the id under ``tmdb``, never ``tmdb_id`` — the
-    key-name bug this task's fill list also needed a line for."""
-    _add(db, "c1", SERIES_RAW_WITH_IDS, detected_title="Breaking Bad")
-    _run(db)
-
-    with db.session_scope() as session:
-        ch = session.get(ChannelDB, "c1")
-        meta = session.get(MetadataDB, ch.metadata_id)
-        assert meta.tmdb_id == "1396"
-
-
-def test_a_movie_gets_its_tmdb_id_from_the_real_key(db):
-    _add(db, "c1", {
-        "name": "Inception", "tmdb": "27205", "rating": "7.8",
-    }, media_type="movie", detected_title="Inception")
-    _run(db)
-
-    with db.session_scope() as session:
-        ch = session.get(ChannelDB, "c1")
-        meta = session.get(MetadataDB, ch.metadata_id)
-        assert meta.tmdb_id == "27205"
-        # No source for a movie runtime in the LIST payload — stays None.
         assert meta.runtime is None
 
 

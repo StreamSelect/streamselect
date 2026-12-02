@@ -33,7 +33,6 @@ class Channel:
     category_id: Optional[str] = None
     
     # Metadata
-    language: Optional[str] = None
     logo_url: Optional[str] = None
     epg_channel_id: Optional[str] = None
     

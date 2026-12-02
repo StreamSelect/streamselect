@@ -49,7 +49,6 @@ _CATALOG_COLS: tuple[str, ...] = (
     # checked against the Channel model (test_catalog_columns_cover_the_channel.py).
     "epg_channel_id",
     "media_type",
-    "is_adult",
     "raw_data",
     "detected_tmdb_id",
     "detected_rating",
@@ -356,7 +355,6 @@ class ProviderLoadThread(QThread):
         with session.no_autoflush:
             for channel in channels:
                 raw = channel.raw_data or {}
-                is_adult = bool(raw.get("is_adult") in (1, "1", True))
                 source_num = raw.get("num")
                 if source_num is not None:
                     try:
@@ -399,7 +397,6 @@ class ProviderLoadThread(QThread):
                     "logo_url": channel.logo_url,
                     "epg_channel_id": channel.epg_channel_id,
                     "media_type": channel.media_type,
-                    "is_adult": is_adult,
                     "raw_data": channel.raw_data,
                     "detected_tmdb_id": channel.detected_tmdb_id,
                     "detected_rating": channel.detected_rating,

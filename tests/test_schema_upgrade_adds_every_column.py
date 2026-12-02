@@ -129,9 +129,9 @@ ORIGINAL_COLUMNS: dict[str, frozenset[str]] = {
         "updated_at",
     }),
     "channels": frozenset({
-        "added_at", "category", "category_id", "cover_url",
+        "added_at", "category", "category_id",
         "detected_prefix", "epg_channel_id", "id", "is_favorite",
-        "is_hidden", "language", "last_played", "logo_url", "media_type",
+        "is_hidden", "last_played", "logo_url", "media_type",
         "metadata_id", "name", "play_count", "provider_id",
         "raw_data", "source_id", "stream_url", "updated_at",
     }),
@@ -167,8 +167,8 @@ ORIGINAL_COLUMNS: dict[str, frozenset[str]] = {
     }),
     "metadata": frozenset({
         "actors", "backdrop_url", "director", "fetched_at", "id",
-        "imdb_id", "media_type", "plot", "poster_url", "rating",
-        "rating_count", "runtime", "source", "tagline", "title", "tmdb_id",
+        "imdb_id", "media_type", "plot", "poster_url", 
+        "rating_count", "runtime", "source", "tagline", "title", 
         "year",
     }),
     "profile": frozenset({

@@ -238,7 +238,7 @@ class ChannelRepository(ChannelIngestionMixin, ChannelEnrichmentMixin,
             media_type=ch.media_type,
             is_favorite=bool(ch.is_favorite),
             is_hidden=bool(ch.is_hidden),
-            is_adult=bool(ch.is_adult),
+            is_adult=bool(ch.detected_restricted),   # the one "restricted" value
             logo_url=ch.logo_url,
             detected_prefix=ch.detected_prefix,
             detected_quality=ch.detected_quality,
@@ -1011,9 +1011,11 @@ class ChannelRepository(ChannelIngestionMixin, ChannelEnrichmentMixin,
         if adult_mode == "all":
             return q
         force_ids = force_adult_provider_ids or []
+        # The one "restricted" value (the source's flag is folded in at ingestion);
+        # this read the source's flag alone, so name-detected titles leaked here.
         is_adult_expr = (
-            or_(ChannelDB.is_adult == True, ChannelDB.provider_id.in_(force_ids))  # noqa: E712
-            if force_ids else (ChannelDB.is_adult == True)  # noqa: E712
+            or_(ChannelDB.detected_restricted == True, ChannelDB.provider_id.in_(force_ids))  # noqa: E712
+            if force_ids else (ChannelDB.detected_restricted == True)  # noqa: E712
         )
         return q.filter(~is_adult_expr) if adult_mode == "hide" else q.filter(is_adult_expr)
 

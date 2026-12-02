@@ -17,7 +17,6 @@ COLUMN_MIGRATIONS: list[tuple[str, str, str]] = [
     ("providers", "color",               "TEXT DEFAULT ''"),
     ("providers", "epg_url",             "TEXT DEFAULT ''"),
     ("providers", "force_adult",          "INTEGER DEFAULT 0"),
-    ("channels",  "is_adult",             "INTEGER DEFAULT 0"),
     ("providers",    "epg_last_fetched",         "DATETIME"),
     ("providers",    "epg_data_start",           "DATETIME"),
     ("providers",    "epg_data_end",             "DATETIME"),

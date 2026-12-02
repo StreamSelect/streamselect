@@ -382,6 +382,7 @@ def test_the_four_free_drops_are_removed_and_never_rebuilt(tmp_path):
             "CREATE INDEX idx_channels_detected_prefix ON channels (detected_prefix)"
         ))
         conn.execute(text("CREATE INDEX ix_channels_is_hidden ON channels (is_hidden)"))
+        conn.execute(text("ALTER TABLE channels ADD COLUMN language TEXT"))   # retired; legacy only
         conn.execute(text("CREATE INDEX ix_channels_language ON channels (language)"))
         conn.execute(text("CREATE INDEX ix_channels_is_favorite ON channels (is_favorite)"))
         conn.commit()

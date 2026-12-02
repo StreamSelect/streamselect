@@ -136,8 +136,7 @@ class TestBgLoadThreadsBadgeFields:
             ))
             session.flush()
             # A metadata row so the ★ rating badge has a value to carry.
-            session.add(MetadataDB(id="m-sim", title="Interstellar Voyage",
-                                   year=2019, rating=8.3))
+            session.add(MetadataDB(id="m-sim", title="Interstellar Voyage", year=2019))
             session.flush()
             # Origin + a genuine SIMILAR neighbour (shares the ≥4-char word
             # "interstellar", different content_key so it isn't a mere version).
@@ -151,6 +150,7 @@ class TestBgLoadThreadsBadgeFields:
                 name="Interstellar Voyage", media_type="movie",
                 content_key="tmdb:200|movie",
                 is_favorite=True, watch_completed=True, detected_region="LAT",
+                detected_rating=8.3,   # the ★ badge's value: the title's one rating
             )
             sim.metadata_id = "m-sim"
             session.add(sim)

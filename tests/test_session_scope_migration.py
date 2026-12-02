@@ -395,7 +395,7 @@ def _seed_movie(db, name="Blade Runner") -> str:
             stream_url="http://example.com/stream",
             is_favorite=False,
             is_hidden=False,
-            is_adult=False,
+            detected_restricted=False,
         ))
     return cid
 

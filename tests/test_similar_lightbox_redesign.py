@@ -324,13 +324,13 @@ class TestOverlayEndToEnd:
             _make_provider(session, "pb", is_active=True, exp=now + timedelta(days=9))
             _make_provider(session, "pdis", is_active=False, exp=now + timedelta(days=9))
             session.add(with_genres(MetadataDB(id="m1", title="12 Monkeys", year=1995, runtime=129,
-                                   rating=8.0, 
                                    cast=[{"name": "Bruce Willis"}], director="Terry Gilliam",
                                    plot="A convict is sent back in time."), ["Sci-Fi", "Thriller"]))
             session.flush()
             o = _make_channel(session, cid="ch-o", name="12 Monkeys Origin",
                               provider_id="pa", content_key="tmdb:63|movie")
             o.metadata_id = "m1"
+            o.detected_rating = 8.0   # the title's one rating lives on the channel
             _make_channel(session, cid="ch-sib", name="12 Monos LATINO",
                           provider_id="pb", content_key="tmdb:63|movie", detected_region="LAT")
             _make_channel(session, cid="ch-sib-dis", name="12 Monkeys 4K",

@@ -202,7 +202,8 @@ class OfflineMetadataBackfillTask:
                     TagRepository(session).set_content_tags(
                         channel.id, credit_tags(result.cast, result.director)
                         + metadata_genre_tags(result.genres))
-                    _fill("rating", result.rating)
+                    if channel.detected_rating is None and result.rating:   # its one home
+                        channel.detected_rating = result.rating
                     _fill("release_date", result.release_date)
                     _fill("poster_url", result.poster_url)
                     _fill("backdrop_url", result.backdrop_url)
@@ -222,7 +223,6 @@ class OfflineMetadataBackfillTask:
                     # fill), and inventing one would violate the project rules's "do
                     # not invent a source".
                     _fill("runtime", result.runtime)
-                    _fill("tmdb_id", result.tmdb_id)
                     if existing is None:
                         meta.source = "provider-raw"
                     session.add(meta)

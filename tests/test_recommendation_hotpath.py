@@ -77,7 +77,6 @@ def _make_metadata(session, title: str, genres=None, director: str | None = None
         director=director,
         year=year,
         plot=plot,
-        rating=rating,
         cast=cast or [],
     ), genres or [])
     session.add(meta)

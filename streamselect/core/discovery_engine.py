@@ -250,10 +250,9 @@ def _apply_provider_exclusion(query, excluded_provider_ids: list[str] | None,
 def _apply_adult_filter(query, adult_mode: str, force_adult_provider_ids: list[str] | None):
     """Apply adult content filter to a SQLAlchemy query on ChannelDB.
 
-    A channel is restricted if ``is_adult`` (provider-supplied flag) OR
-    ``detected_restricted`` (ingestion-computed XXX/ADULT/X-prefix naming
-    detection — catches channels the provider flag misses, user-reported gap;
-    see ``channel_name_utils.is_restricted_name``) OR its provider is force_adult.
+    A channel is restricted if ``detected_restricted`` (the one value: the
+    provider's is_adult flag OR the XXX/ADULT/X-prefix naming detection, folded
+    at ingestion) OR its provider is force_adult.
     """
     from streamselect.core.database import ChannelDB
     scope = channel_visibility.VisibilityScope(

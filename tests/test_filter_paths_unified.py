@@ -86,7 +86,7 @@ def _add_channel(
             name=name,
             media_type=media_type,
             is_hidden=is_hidden,
-            is_adult=is_adult,
+            detected_restricted=is_adult,
             detected_prefix=detected_prefix,
             detected_region=detected_region,
             user_category=user_category,

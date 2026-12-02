@@ -38,14 +38,12 @@ class ChannelDB(Base):
     category = Column(String, default="", index=True)
     category_id = Column(String)
     
-    language = Column(String)  # STORAGE-1a: dead column (100% NULL, no readers) — index dropped, not recreated
     detected_prefix = Column(String, index=True)   # Separator-delimited prefix token (e.g. "EN", "NF", "4K")
     detected_quality = Column(String)  # Quality token found anywhere in name (e.g. "HD", "4K", "UHD") — partial index, see __table_args__
     detected_region = Column(String, index=True)   # Parenthetical lang/region suffix (e.g. "(US)"→"US", "(JP)"→"JP")
     detected_title = Column(String)                # Bare channel name with all prefixes/suffixes stripped
     detected_year = Column(String)                 # Year or range extracted from name (e.g. "2025", "1993-2002")
     logo_url = Column(Text)  # Channel logo/icon
-    cover_url = Column(Text)  # Series/Movie cover art (for future use)
     epg_channel_id = Column(String)
     
     media_type = Column(String, default="unknown", index=True)
@@ -66,7 +64,6 @@ class ChannelDB(Base):
     #: NULL ("never observed under this scheme") is NEVER pruned: after the one backfill it
     #: is a row that bypassed the upsert; deleting on absent evidence is the empty-lists mistake.
     last_seen_at = Column(DateTime, index=True)
-    is_adult = Column(Boolean, default=False)  # partial index, see __table_args__
     is_rec_suppressed = Column(Boolean, default=False)  # hidden from recommendations only — partial index, see __table_args__
     last_played = Column(DateTime)  # partial index, see __table_args__
     play_count = Column(Integer, default=0)
@@ -193,15 +190,11 @@ class ChannelDB(Base):
 
     # Genre lives only in the genre tags (core/genres.py).
 
-    # Restricted-content detection (user-reported gap): the provider's ``is_adult``
-    # API flag is unreliable — some providers never set it even for content that is
-    # unambiguously marked by naming convention (XXX/ADULT/X-prefix). Computed once
-    # at ingestion via channel_name_utils.is_restricted_name() in the same
-    # update_detected_prefixes() pass that computes the other detected_* fields;
-    # NEVER re-derived at query/render time. Separate provenance from ``is_adult`` (a
-    # provider-supplied fact) — neither column overwrites the other. Read alongside
-    # ``is_adult`` by the adult-mode gate (ChannelRepository._apply_channel_filters /
-    # discovery_engine._apply_adult_filter).
+    # Restricted content, the ONE value every adult gate reads: the provider's own
+    # is_adult flag (kept in raw_data) OR the naming detection (XXX/ADULT/X-prefix,
+    # channel_name_utils.is_restricted_name), computed once at ingestion. The
+    # flag's own column, and the language/cover columns nothing wrote, are retired
+    # (emptied in place for older builds: migrations/retired_columns.py).
     # "restricted" is a deliberately neutral internal name — user-facing surfaces keep
     # the "Adult" label. Pre-existing rows: RestrictedBackfillTask.
     detected_restricted = Column(Boolean, default=False)  # partial index, see __table_args__
@@ -310,8 +303,7 @@ class MetadataDB(Base):
     alt_titles = Column(JSONEncoded)  # other names it is filed under (the provider's o_name, e.g. 'Oskyldigt blod')
     
     # Ratings
-    rating = Column(Float)
-    rating_count = Column(Integer)
+    rating_count = Column(Integer)   # the rating itself is the channel's (detected_rating)
     
     # Images
     poster_url = Column(Text)
@@ -319,7 +311,7 @@ class MetadataDB(Base):
     
     # Links
     imdb_id = Column(String, index=True)
-    tmdb_id = Column(String, index=True)
+    # (tmdb_id is the channel's: detected_tmdb_id)
     trailer_url = Column(Text)
     
     # Technical

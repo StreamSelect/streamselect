@@ -170,7 +170,7 @@ def _build_candidates_query(session, scope: "VisibilityScope"):
             MetadataDB.plot,
             director_column(ChannelDB, MetadataDB),
             MetadataDB.poster_url,
-            MetadataDB.rating,
+            ChannelDB.detected_rating,               # the title's one rating
             MetadataDB.year,
         )
         .join(MetadataDB, ChannelDB.metadata_id == MetadataDB.id)

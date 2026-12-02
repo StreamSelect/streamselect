@@ -202,8 +202,8 @@ def test_limit_parameter(repo, db_session):
 
 
 def test_adult_mode_hide(repo, db_session):
-    make_channel(db_session, "Safe Channel",  detected_prefix="EN", is_adult=False)
-    make_channel(db_session, "Adult Channel", detected_prefix="EN", is_adult=True)
+    make_channel(db_session, "Safe Channel",  detected_prefix="EN", detected_restricted=False)
+    make_channel(db_session, "Adult Channel", detected_prefix="EN", detected_restricted=True)
     db_session.commit()
 
     result = repo.get_all(adult_mode="hide")
@@ -213,8 +213,8 @@ def test_adult_mode_hide(repo, db_session):
 
 
 def test_adult_mode_only(repo, db_session):
-    make_channel(db_session, "Safe Channel",  detected_prefix="EN", is_adult=False)
-    make_channel(db_session, "Adult Channel", detected_prefix="EN", is_adult=True)
+    make_channel(db_session, "Safe Channel",  detected_prefix="EN", detected_restricted=False)
+    make_channel(db_session, "Adult Channel", detected_prefix="EN", detected_restricted=True)
     db_session.commit()
 
     result = repo.get_all(adult_mode="only")

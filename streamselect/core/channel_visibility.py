@@ -234,10 +234,8 @@ def apply(query: Any, scope: VisibilityScope, *, channel_cls: type = ChannelDB) 
     # shape to discovery_engine._apply_adult_filter). ───────────────────
     if scope.adult_mode != "all":
         force_ids = scope.force_adult_provider_ids or []
-        restricted_expr = or_(
-            channel_cls.is_adult == True,  # noqa: E712
-            channel_cls.detected_restricted == True,  # noqa: E712
-        )
+        # ONE "restricted" value: the source's is_adult flag is folded in at ingestion.
+        restricted_expr = channel_cls.detected_restricted == True  # noqa: E712
         if force_ids:
             restricted_expr = or_(restricted_expr, channel_cls.provider_id.in_(force_ids))
         if scope.adult_mode == "hide":

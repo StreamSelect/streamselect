@@ -36,7 +36,6 @@ METADATA_FIELDS: tuple[str, ...] = (
     "plot",
     "cast",
     "director",
-    "rating",
     "release_date",
     "poster_url",
     "backdrop_url",
@@ -44,7 +43,6 @@ METADATA_FIELDS: tuple[str, ...] = (
     "runtime",
     "tagline",
     "content_rating",
-    "tmdb_id",
 )
 
 #: Populations MetadataDB is censused for. ChannelDB is censused for all

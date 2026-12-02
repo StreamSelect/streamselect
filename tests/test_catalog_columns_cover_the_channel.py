@@ -40,7 +40,6 @@ _NOT_CATALOGUE = {
     "added_at":     "row bookkeeping, set once on insert",
     "updated_at":   "row bookkeeping, set by the write itself",
     "metadata_id":  "link owned by the metadata layer, not the provider",
-    "language":     "not populated by the Xtream provider",
 }
 
 

@@ -31,7 +31,7 @@ def _row(num, name="NHL | 01 - 7pm Golden Knights @ Bruins"):
         "stream_url": "http://example.com/live/u/p/1001.ts",
         "category": "US| HOCKEY PACKAGE", "category_id": "10", "logo_url": None,
         "epg_channel_id": None, "media_type": "live",
-        "is_adult": False, "raw_data": raw, "detected_tmdb_id": None,
+        "raw_data": raw, "detected_tmdb_id": None,
         "detected_rating": None, "detected_added": None, "detected_release_year": None, "source_num": None,
         "source_category": None,
     }

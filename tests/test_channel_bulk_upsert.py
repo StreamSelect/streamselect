@@ -95,8 +95,8 @@ def _read_channel(db: Database, ch_id: str) -> dict:
             "stream_url": row.stream_url,
             "category": row.category,
             "media_type": row.media_type,
-            "is_adult": row.is_adult,
-            "source_category": row.source_category,
+                        "source_category": row.source_category,
+            "detected_restricted": bool(row.detected_restricted),
             "is_favorite": row.is_favorite,
             "play_count": row.play_count,
             "detected_prefix": row.detected_prefix,
@@ -328,7 +328,8 @@ def test_parse_hash_header_matches_trailing_token_form():
 # ---------------------------------------------------------------------------
 
 def test_is_adult_extracted_from_raw_data(store_thread, tmp_db):
-    """is_adult must be derived from raw_data['is_adult'] (int 1 / string '1' / bool True)."""
+    """The source's raw_data['is_adult'] (int 1 / string '1' / bool True) makes a
+    channel restricted at ingestion — the one "restricted" value."""
     channels = [
         _make_channel("adult_int",  raw_data={"is_adult": 1}),
         _make_channel("adult_str",  raw_data={"is_adult": "1"}),
@@ -338,12 +339,13 @@ def test_is_adult_extracted_from_raw_data(store_thread, tmp_db):
     ]
 
     _store(store_thread, tmp_db, channels)
+    _full_derive(tmp_db)
 
-    assert _read_channel(tmp_db, "adult_int")["is_adult"] is True
-    assert _read_channel(tmp_db, "adult_str")["is_adult"] is True
-    assert _read_channel(tmp_db, "adult_bool")["is_adult"] is True
-    assert _read_channel(tmp_db, "not_adult")["is_adult"] is False
-    assert _read_channel(tmp_db, "no_field")["is_adult"] is False
+    assert _read_channel(tmp_db, "adult_int")["detected_restricted"] is True
+    assert _read_channel(tmp_db, "adult_str")["detected_restricted"] is True
+    assert _read_channel(tmp_db, "adult_bool")["detected_restricted"] is True
+    assert _read_channel(tmp_db, "not_adult")["detected_restricted"] is False
+    assert _read_channel(tmp_db, "no_field")["detected_restricted"] is False
 
 
 # ---------------------------------------------------------------------------

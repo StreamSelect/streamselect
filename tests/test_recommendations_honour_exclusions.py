@@ -70,7 +70,7 @@ def _ids(session, **kwargs) -> set[str]:
 def test_adult_mode_reaches_recommendations(file_db):
     """The leak that mattered: adult content in the rail with the filter on."""
     with file_db.session_scope() as session:
-        adult_id = _seed(session, is_adult=True)
+        adult_id = _seed(session, detected_restricted=True)
 
     with file_db.session_scope(commit=False) as session:
         permissive = _ids(session, adult_mode="all")

@@ -135,7 +135,7 @@ def _row_from_channel(
         media_type=ch.media_type or "",
         provider_id=ch.provider_id,
         lang=(ch.detected_region or "").strip(),
-        rating=(c_meta.rating if c_meta else None),
+        rating=ch.detected_rating,   # the title's one rating
         user_rating=int(ratings_map.get(ch.id, 0) or 0),
         in_queue=ch.id in queue_ids,
         is_favorite=bool(ch.is_favorite),

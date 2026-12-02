@@ -390,7 +390,7 @@ def _seed_axes(session):
 
     _ch("o", "Twelve Monkeys Origin", "origin|movie")
     _ch("plain-sim", "Twelve Monkeys Plain", "plain|movie")
-    _ch("adult-sim", "Twelve Monkeys Adult", "adult|movie", is_adult=True)
+    _ch("adult-sim", "Twelve Monkeys Adult", "adult|movie", detected_restricted=True)
     _ch("ai-sim", "Twelve Monkeys Remastered", "ai|movie")
     _ch("kw-sim", "Twelve Monkeys Trailer", "kw|movie")
 

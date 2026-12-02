@@ -653,7 +653,7 @@ class _ChannelListMixin:
         params['raw_fetched'] = len(channels)
         total = repos.channels.count(provider_id=params['provider_id'])
         has_adult = bool(force_adult_ids) or repos.session.query(ChannelDB).filter(
-            ChannelDB.is_adult == True
+            ChannelDB.detected_restricted == True
         ).limit(1).count() > 0
         # ── Filter layer 1 — Global Exclusions (Python-side) ───────────────────────
         # Capture a before/after count so the gold bar can report exactly how many

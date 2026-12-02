@@ -78,8 +78,8 @@ def _add_channel(
             name=name,
             media_type=media_type,
             is_hidden=is_hidden,
-            is_adult=is_adult,
-            detected_restricted=detected_restricted,
+            # The source's adult flag and the naming detection are one value now.
+            detected_restricted=bool(is_adult or detected_restricted),
             detected_prefix=detected_prefix,
             detected_region=detected_region,
             user_category=user_category,
@@ -163,10 +163,7 @@ def _reference_pre_refactor_filters(
 
     if adult_mode != "all":
         force_ids = force_adult_provider_ids or []
-        restricted_expr = or_(
-            ChannelDB.is_adult == True,  # noqa: E712
-            ChannelDB.detected_restricted == True,  # noqa: E712
-        )
+        restricted_expr = ChannelDB.detected_restricted == True  # noqa: E712  (the one value)
         if force_ids:
             restricted_expr = or_(restricted_expr, ChannelDB.provider_id.in_(force_ids))
         if adult_mode == "hide":

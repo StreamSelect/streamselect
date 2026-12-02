@@ -389,11 +389,10 @@ def test_every_resolver_is_the_one_ingestion_uses():
     """
     from streamselect.core.content_identity import added_from_raw, rating_from_raw
     from streamselect.metadata_providers.provider_metadata import (
-        runtime_from_raw, tmdb_id_from_raw, trailer_from_raw,
+        runtime_from_raw, trailer_from_raw,
     )
     assert FIELDS["runtime"] == ("MetadataDB", runtime_from_raw)
     assert FIELDS["trailer_url"] == ("MetadataDB", trailer_from_raw)
-    assert FIELDS["tmdb_id"] == ("MetadataDB", tmdb_id_from_raw)
 
     _, rating_resolver = FIELDS["detected_rating"]
     _, added_resolver = FIELDS["detected_added"]
@@ -411,8 +410,8 @@ def test_the_version_is_ahead_of_the_field_count():
     it", not one version number per field."""
     assert CURRENT_VERSION == 5
     assert set(FIELDS) == {
-        "runtime", "trailer_url", "detected_rating", "detected_added", "tmdb_id",
-    }   # version 5's detected_release_year is now title_year_backfill's (core/title_years.py)
+        "runtime", "trailer_url", "detected_rating", "detected_added",
+    }   # detected_release_year is title_year_backfill's; tmdb_id is the channel's (detected_tmdb_id)
 
 
 # --------------------------------------------------------------------------
@@ -469,27 +468,3 @@ def test_tmdb_id_absent_yields_none_for_series():
     result = metadata_from_raw(
         {"name": "No Id Series", "episode_run_time": "47"}, name="No Id Series")
     assert result.tmdb_id is None
-
-
-def test_backfill_writes_tmdb_id_from_the_real_key(db):
-    """The migration end-to-end: a real DB, a payload shaped like a user's."""
-    _seed(db, [
-        {"tmdb": "27205"},          # m00000
-        {"tmdb": "0"},              # m00001 — sentinel, stays NULL
-        {"name": "no tmdb here"},   # m00002 — stays NULL
-    ])
-    _run(db)
-    with db.session_scope() as session:
-        rows = {r[0]: r[1] for r in
-                session.execute(text("SELECT id, tmdb_id FROM metadata")).all()}
-    assert rows == {"m00000": "27205", "m00001": None, "m00002": None}
-
-
-def test_backfill_leaves_an_existing_tmdb_id_alone(db):
-    """Enrichment may already have a verified id; the filter is IS NULL."""
-    _seed(db, [{"tmdb": "27205"}])
-    with db.session_scope() as session:
-        session.query(MetadataDB).first().tmdb_id = "999999"
-    _run(db)
-    with db.session_scope() as session:
-        assert session.query(MetadataDB).first().tmdb_id == "999999"

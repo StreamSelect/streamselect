@@ -73,11 +73,13 @@ def _add_channel(db, *, name: str, provider_id: str = "p1",
     session = db.get_session()
     try:
         raw_data = {"rating": "7.0"}
+        if is_adult:
+            raw_data["is_adult"] = 1          # the source's own flag (raw record)
         if raw_genre is not None:
             raw_data["genre"] = raw_genre
         session.add(ChannelDB(
             id=channel_id, source_id=channel_id, provider_id=provider_id,
-            name=name, media_type=media_type, is_adult=is_adult, raw_data=raw_data,
+            name=name, media_type=media_type, detected_restricted=is_adult, raw_data=raw_data,
         ))
         session.commit()
     finally:
@@ -180,22 +182,20 @@ class TestIngestionWritesRestricted:
         finally:
             session.close()
 
-    def test_provider_is_adult_flag_not_overwritten(self, file_db):
-        """detected_restricted has separate provenance from is_adult — ingestion
-        must not touch is_adult, and a name-unflagged/provider-flagged channel
-        keeps is_adult=True with detected_restricted=False."""
+    def test_the_providers_adult_flag_makes_a_channel_restricted(self, file_db):
+        """One "restricted" value: the source's is_adult flag (raw record) and the
+        naming detection both set detected_restricted at ingestion. Starting from
+        a row whose stored value says otherwise proves ingestion computed it."""
         _add_provider(file_db)
         cid = _add_channel(file_db, name="Provider Flagged Channel", is_adult=True)
+        from streamselect.core.database import ChannelDB
+        with file_db.session_scope() as s:
+            s.get(ChannelDB, cid).detected_restricted = False
+            s.get(ChannelDB, cid).detected_title = None      # due for re-derivation
         _run_ingestion(file_db)
 
-        session = file_db.get_session()
-        try:
-            from streamselect.core.database import ChannelDB
-            ch = session.query(ChannelDB).get(cid)
-            assert ch.is_adult is True
-            assert ch.detected_restricted is False
-        finally:
-            session.close()
+        with file_db.session_scope(commit=False) as s:
+            assert s.get(ChannelDB, cid).detected_restricted is True
 
 
 # ---------------------------------------------------------------------------

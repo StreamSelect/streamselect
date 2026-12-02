@@ -318,7 +318,7 @@ class SimilarTitleLightbox(QWidget):
                         "in_queue": c.id in queue_ids,
                         "is_favorite": bool(c.is_favorite),
                         "watched": bool(c.watch_completed),
-                        "rating": (c_meta.rating if c_meta else None),
+                        "rating": c.detected_rating,   # the title's one rating
                         "lang": (c.detected_region or "").strip(),
                     })
 
