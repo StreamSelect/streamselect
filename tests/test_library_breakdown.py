@@ -168,3 +168,17 @@ def test_an_unidentified_listing_is_a_link_that_shows_its_channel_in_the_details
         link = next(w for w in view.findChildren(LinkLabel) if w.text() == text and w.isVisible())
         _click(link)
         assert chosen[-1] == cid
+
+
+def test_a_narrow_sports_card_wraps_the_explanation_and_keeps_every_name_whole(view, qapp):
+    """Owner, 2026-12-01: names read "Ba...ll" and "Wr...ng" beside one long line."""
+    view.resize(560, 1000)
+    for _ in range(3):
+        qapp.processEvents()
+    soccer = _labels(view, "Soccer")[0]
+    assert soccer.width() >= soccer.fontMetrics().horizontalAdvance("Soccer"), "the name is drawn whole"
+    how = next(w for w in view.findChildren(QLabel) if w.isVisible() and "%" in w.text() and "·" in w.text())
+    line = how.fontMetrics().lineSpacing()
+    assert how.wordWrap() and how.height() >= 2 * line - 2, "the explanation took a second line"
+    y = lambda w: w.mapTo(view, w.rect().topLeft()).y()      # noqa: E731
+    assert abs(y(soccer) - y(how)) <= 4, "the name lines up with the explanation's first line"

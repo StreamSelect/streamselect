@@ -202,12 +202,13 @@ class LibraryBreakdownView(ToolView):
             else:
                 name = LinkLabel(s.name, f"Show {s.name}'s leagues and teams")
                 name.clicked.connect(lambda key=s.key: self._select(sport=key))
-            how = " · ".join(f"{sc.FROM_WORDS.get(f, f or 'not recorded')} {n / s.channels:.0%}"
-                             for f, n in s.decided_by)
-            cells = (name, self._count(s.channels, s.name, sport=s.key), short_bar(s.channels / named),
-                     text_label(how, "META_HINT"))
+            name.setMinimumWidth(name.sizeHint().width())   # a sport's name is never cut short
+            parts = (f"{sc.FROM_WORDS.get(f, f or 'not recorded')} {n / s.channels:.0%}" for f, n in s.decided_by)
+            how = text_label(" · ".join(p.replace(" ", "\u00a0") for p in parts), "META_HINT")
+            how.setWordWrap(True)          # a second line rather than cut names; breaks only between parts
+            cells = (name, self._count(s.channels, s.name, sport=s.key), short_bar(s.channels / named), how)
             for col, widget in enumerate(cells):
-                grid.addWidget(widget, row, col)
+                grid.addWidget(widget, row, col, Qt.AlignmentFlag.AlignTop)
             if row > SPORT_ROWS:
                 hidden.extend(cells)
         card.show_all(hidden, len(data.sports))
