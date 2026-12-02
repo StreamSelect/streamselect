@@ -72,6 +72,8 @@ HANDLERS: tuple[str, ...] = (
     # Settings ▸ Sports: game lengths decide what is on now, listing windows what is
     # found — the Sports view and Watch Alerts re-read, and the finder runs again.
     "_apply_sports_settings",
+    # Settings ▸ Interface ▸ Posters: a smaller disk limit trims the folder now.
+    "_apply_image_cache_setting",
 )
 
 _ACTIVE = "_settings_apply_active"

@@ -578,7 +578,7 @@ def test_category_change_forces_detected_recompute(store_thread, tmp_db):
 
     Mirrors a large library gap (provider 'Cedar', id ..._12405: category
     flipped 'NETFLIX DOC'->'AR| NEWS', genre 'Reality'->empty, and
-    detected_collection/detected_genre never followed).
+    detected_collection never followed).
     """
     _store(store_thread, tmp_db, [
         _make_channel("ch1", name="AR| CNN ENGLISH", category="NETFLIX DOC",

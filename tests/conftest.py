@@ -1369,6 +1369,8 @@ def mock_settings_density_widget(dlg) -> None:
     dlg._platform_name_style_combo.currentData.return_value = "auto"
     dlg._channel_thumbnails_check = MagicMock()
     dlg._channel_thumbnails_check.isChecked.return_value = True
+    dlg._poster_cache_spin = MagicMock()
+    dlg._poster_cache_spin.value.return_value = 1024
     dlg._collapse_variants_check = MagicMock()
     dlg._collapse_variants_check.isChecked.return_value = False
     dlg._theme_combo = MagicMock()
@@ -1557,6 +1559,9 @@ def wire_settings_density_widget(dlg) -> None:
         dlg._platform_name_style_combo.addItem(label, value)
     dlg._channel_thumbnails_check = QCheckBox()
     dlg._channel_thumbnails_check.setChecked(True)
+    dlg._poster_cache_spin = QSpinBox()
+    dlg._poster_cache_spin.setRange(0, 1_000_000)
+    dlg._poster_cache_spin.setValue(1024)
     # Collapse-variants opt-in and the theme combo — same group,
     # so they live in this factory rather than eight duplicated stubs.
     dlg._collapse_variants_check = QCheckBox()
@@ -3673,7 +3678,7 @@ def content_card(channel_id: str, title: str, media_type: str = "movie", **field
     (Discover judgments) and every Recipe strip test errored building a card.
     """
     from streamselect.core.discovery_engine import ContentCard
-    base = {"thumbnail_url": None, "rating": None, "year": None, "genre": None}
+    base = {"thumbnail_url": None, "rating": None, "year": None}
     return ContentCard(channel_id=channel_id, title=title, media_type=media_type, **{**base, **fields})
 
 
@@ -3723,3 +3728,12 @@ def tag_genres_like_ingestion(session) -> None:
         if items:
             tags.set_content_tags(cid, items)
     session.flush()
+
+
+def show_genre_tags(section, genres) -> None:
+    """Give a details ``_MetadataSection`` the genre tags a metadata save writes
+    for the title-detail *genres* (the pane shows the tags, ``core.genres``)."""
+    from streamselect.core.repositories.dtos import ChannelTagDTO
+    from streamselect.core.tag_decomposer import metadata_genre_tags
+    values = list(dict.fromkeys(v for _t, v, _f in metadata_genre_tags(genres)))
+    section.set_genre_tags([ChannelTagDTO("genre", v, True, 1 / 3, ("metadata",)) for v in values])

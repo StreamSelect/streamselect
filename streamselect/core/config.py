@@ -1025,7 +1025,12 @@ class Config(_WatchStateMixin, _ConfigMigrationsMixin, BaseModel):
     # Image caching settings
     image_cache_enabled: bool = True  # Enable image caching
     image_cache_dir: str = Field(default_factory=lambda: str(app_paths.image_cache_dir()))
-    image_cache_max_size_mb: int = 500  # Maximum cache size in MB
+    #: Disk space for downloaded posters (Settings ▸ Interface). 0 keeps none:
+    #: each poster is fetched, shown and dropped. Was 500, which held only
+    #: ~2,000 posters, so a large library kept evicting them.
+    image_cache_max_size_mb: int = 1024
+    #: See ``_migrate_image_cache_default``. 0 = not yet applied.
+    image_cache_default_version: int = 0
 
     # Provider-native TMDb enrichment (Phase 2 — tmdb_enrichment_manager.py).
     # Backfills detected_tmdb_id for idless VOD rows by calling the provider's own

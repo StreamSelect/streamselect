@@ -686,6 +686,12 @@ class _MenuActionsMixin:
             on_error=lambda e: logger.warning("Player settings not applied: {}", e),
         )
 
+    def _apply_image_cache_setting(self) -> None:
+        """Give the poster cache its new disk limit; trimming runs on its own workers."""
+        cache = self.__dict__.get("image_cache")
+        if cache is not None and cache.max_size_mb != self.config.image_cache_max_size_mb:
+            cache.executor.submit(cache.set_max_size_mb, self.config.image_cache_max_size_mb)
+
     def _send_player_command(self, command: list, key: str | None, message: str) -> None:
         """Send one mpv command off the UI thread and say whether it landed."""
         player_manager = self.player_manager

@@ -152,6 +152,8 @@ def _seed_genre_channel(db, genre: str = "Test") -> None:
             name=f"{genre} Movie", media_type="movie",
             raw_data={"genre": genre, "rating": "7.0"},
         ))
+        from tests.conftest import tag_genres_like_ingestion
+        tag_genres_like_ingestion(session)
         session.commit()
     finally:
         session.close()

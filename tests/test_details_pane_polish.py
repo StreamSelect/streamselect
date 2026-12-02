@@ -9,6 +9,7 @@ backlog — empty Overview / Cast & Crew sections hide themselves (no empty boxe
 from __future__ import annotations
 
 import pytest
+from tests.conftest import show_genre_tags
 
 
 @pytest.fixture(scope="module")
@@ -104,10 +105,9 @@ def test_genre_load_populates_flow_container(qapp, owned_widgets):
     from PyQt6.QtWidgets import QPushButton
     from streamselect.gui.details_title import _MetadataSection
     from streamselect.gui.flow_layout import FlowLayout as _FlowLayout
-    from streamselect.metadata_providers.base import MetadataResult
 
     section = owned_widgets.own(_MetadataSection(_make_config()))
-    section.load_metadata(MetadataResult(genres=["Action", "Drama", "Science Fiction"]))
+    show_genre_tags(section, ["Action", "Drama", "Science Fiction"])
 
     assert not section._genres_container.isHidden(), (
         "_genres_container should not be hidden after genres are loaded"
@@ -125,10 +125,9 @@ def test_genre_chip_click_emits_genre_clicked(qapp, owned_widgets):
     """Clicking a genre chip emits genre_clicked with the raw (unescaped) genre name."""
     from PyQt6.QtWidgets import QPushButton
     from streamselect.gui.details_title import _MetadataSection
-    from streamselect.metadata_providers.base import MetadataResult
 
     section = owned_widgets.own(_MetadataSection(_make_config()))
-    section.load_metadata(MetadataResult(genres=["Science Fiction", "Drama"]))
+    show_genre_tags(section, ["Science Fiction", "Drama"])
 
     emitted: list[str] = []
     section.genre_clicked.connect(lambda g: emitted.append(g))
@@ -193,10 +192,9 @@ def test_genre_loading_label_shown_while_metadata_pending(qapp, owned_widgets):
 def test_genre_clear_hides_container(qapp, owned_widgets):
     """After clear(), the genre container and loading label are hidden."""
     from streamselect.gui.details_title import _MetadataSection
-    from streamselect.metadata_providers.base import MetadataResult
 
     section = owned_widgets.own(_MetadataSection(_make_config()))
-    section.load_metadata(MetadataResult(genres=["Action"]))
+    show_genre_tags(section, ["Action"])
     assert not section._genres_container.isHidden(), (
         "_genres_container should not be hidden after genres loaded"
     )
@@ -220,12 +218,9 @@ def test_comma_joined_genres_split_into_separate_chips(qapp, owned_widgets):
     """
     from PyQt6.QtWidgets import QPushButton
     from streamselect.gui.details_title import _MetadataSection
-    from streamselect.metadata_providers.base import MetadataResult
 
     section = owned_widgets.own(_MetadataSection(_make_config()))
-    section.load_metadata(MetadataResult(
-        genres=["Animation, Action, Adventure, Comedy, Drama, Science Fiction"]
-    ))
+    show_genre_tags(section, ["Animation, Action, Adventure, Comedy, Drama, Science Fiction"])
     chip_texts = {c.text() for c in [c for c in section._genres_container.findChildren(QPushButton) if c.property("genre")]}
     assert chip_texts == {
         "Animation", "Action", "Adventure", "Comedy", "Drama", "Science Fiction"
@@ -237,7 +232,6 @@ def test_comma_joined_genres_do_not_force_wide_minimum(qapp, owned_widgets):
     layout's minimum width is just the widest single genre, never the whole joined
     string — so it can never push the details panel (min 300px) wider."""
     from streamselect.gui.details_title import _MetadataSection
-    from streamselect.metadata_providers.base import MetadataResult
 
     joined = "Animation, Action, Adventure, Comedy, Drama, Science Fiction"
 
@@ -250,7 +244,7 @@ def test_comma_joined_genres_do_not_force_wide_minimum(qapp, owned_widgets):
     )
 
     section = owned_widgets.own(_MetadataSection(_make_config()))
-    section.load_metadata(MetadataResult(genres=[joined]))
+    show_genre_tags(section, [joined])
     split_w = section._genres_layout.minimumSize().width()
     assert split_w < 200, (
         f"genre flow min width {split_w} too wide — chips not wrapping; "
@@ -267,10 +261,9 @@ def test_ampersand_genre_not_split(qapp, owned_widgets):
     stays about the *split* behaviour, not the display escaping."""
     from PyQt6.QtWidgets import QPushButton
     from streamselect.gui.details_title import _MetadataSection
-    from streamselect.metadata_providers.base import MetadataResult
 
     section = owned_widgets.own(_MetadataSection(_make_config()))
-    section.load_metadata(MetadataResult(genres=["Sci-Fi & Fantasy, Action"]))
+    show_genre_tags(section, ["Sci-Fi & Fantasy, Action"])
     chip_texts = {
         c.text().replace("&&", "&")
         for c in [c for c in section._genres_container.findChildren(QPushButton) if c.property("genre")]
@@ -284,10 +277,9 @@ def test_duplicate_genres_deduped(qapp, owned_widgets):
     """Merged multi-provider metadata can repeat a genre — render it once."""
     from PyQt6.QtWidgets import QPushButton
     from streamselect.gui.details_title import _MetadataSection
-    from streamselect.metadata_providers.base import MetadataResult
 
     section = owned_widgets.own(_MetadataSection(_make_config()))
-    section.load_metadata(MetadataResult(genres=["Action, Drama", "drama / Action"]))
+    show_genre_tags(section, ["Action, Drama", "drama / Action"])
     chips = [c.text() for c in [c for c in section._genres_container.findChildren(QPushButton) if c.property("genre")]]
     assert sorted(chips) == ["Action", "Drama"], (
         f"duplicate genres (case-insensitive) must collapse to one chip; got {chips}"

@@ -83,9 +83,8 @@ def seeded_db(tmp_path):
     finally:
         session.close()
 
-    # Genre shelf queries now read the ingestion-computed detected_genres
-    # field (#genre-perf) instead of parsing raw_data live — run the real
-    # ingestion pass so the fixture mirrors what a provider refresh does.
+    # Genre shelves read the genre tags (core.genres), never raw_data — run the
+    # real ingestion pass so the fixture mirrors what a provider refresh does.
     from streamselect.core.repositories import RepositoryFactory
     with db.session_scope() as session:
         RepositoryFactory(session).channels.update_detected_prefixes(provider_id=None)

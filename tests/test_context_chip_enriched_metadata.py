@@ -1,5 +1,5 @@
 """Behavioral tests: details-pane Cast/Crew and Genre context chips must match
-what the details pane actually displays (enriched ``MetadataDB``/``detected_genres``),
+what the details pane actually displays (enriched credits, the genre tags),
 not just the raw provider blob.
 
 Bug: the strict ``person_filter`` (Cast/Crew chip) matched only
@@ -17,10 +17,8 @@ predicate via ``_metadata_person_exists``), OR the existing raw_data conditions
 (kept for un-enriched rows, which are still the majority).
 
 Sibling audit: ``strict_genre_filter`` (details-pane Genre chip) had the same
-raw_data-only disease. It's now aligned with ``ChannelDB.detected_genres`` — the
-ingestion-computed canonical genre list — via the same exact-match ``json_each``
-pattern ``discovery_engine.get_by_genre`` already uses, with a raw_data.genre LIKE
-fallback for rows ingested before ``detected_genres`` existed.
+raw_data-only disease. It now reads the genre tags (``core.genres``, the one
+home of genre), the same match ``discovery_engine.get_by_genre`` uses.
 
 All DB tests use file-backed (tmp_path) SQLite — not :memory: — per the project rules rule.
 """

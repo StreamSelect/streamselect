@@ -744,6 +744,9 @@ class SettingsDialog(SettingsTabsMixin, SettingsMetadataTabMixin, SettingsDownlo
         self._platform_name_style_combo.blockSignals(True)
         _load_platform_name_style(self._platform_name_style_combo, c)
         self._platform_name_style_combo.blockSignals(False)
+        self._poster_cache_spin.blockSignals(True)
+        self._poster_cache_spin.setValue(int(getattr(c, "image_cache_max_size_mb", 1024) or 0))
+        self._poster_cache_spin.blockSignals(False)
         self._channel_thumbnails_check.blockSignals(True)
         self._channel_thumbnails_check.setChecked(
             getattr(c, "channel_list_thumbnails", True)
@@ -923,6 +926,8 @@ class SettingsDialog(SettingsTabsMixin, SettingsMetadataTabMixin, SettingsDownlo
         c.series_monitor_interval_minutes = self._series_interval_spin.value()
         _save_platform_name_style(self._platform_name_style_combo, c)
         c.channel_list_thumbnails = self._channel_thumbnails_check.isChecked()
+        # APPLIED by the host on settings_applied (_apply_image_cache_setting).
+        c.image_cache_max_size_mb = self._poster_cache_spin.value()
         # Written like every other setting; APPLIED by the host on
         # settings_applied (MainWindow connects apply_menu_bar_auto_hide).
         # Reaching for self.parent() here instead would both bypass that

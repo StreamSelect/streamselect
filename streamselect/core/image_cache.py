@@ -66,7 +66,12 @@ _HOST_COOLDOWN_PROFILE_KEY_V1 = "image_host_cooldowns"
 # plus recent scroll history.
 _RESIDENT_CAP = 512
 #: Decoded bytes the resident LRU may hold before evicting its oldest entries.
-_RESIDENT_BUDGET_BYTES = 64 * 2**20
+#: 64 MB held ~32 full-size posters, so every return to Discover re-read nearly
+#: all of its posters from disk (owner: "the posters trickle in" every time).
+_RESIDENT_BUDGET_BYTES = 192 * 2**20
+#: Tallest a poster is decoded. 28% of cached posters were over 1000 px tall (up
+#: to 2000, 8 MB decoded each) while nothing in the app draws one that large.
+_DECODE_MAX_HEIGHT = 1000
 
 
 def _decoded_bytes(pixmap: QPixmap) -> int:
@@ -89,11 +94,13 @@ class ImageCache(QObject):
     image_loaded = pyqtSignal(str, QPixmap)  # url, pixmap
     image_failed = pyqtSignal(str, str)       # url, error_message
 
-    # Private signal: worker emits (url, cache_path_str); main thread creates QPixmap
-    _image_ready = pyqtSignal(str, str)
+    # Private signal: worker emits (url, cache_path_str, decoded QImage or None);
+    # the main thread turns the QImage into a QPixmap (cheap) — decoding the
+    # file was ~9 ms a poster ON the main thread, one after another.
+    _image_ready = pyqtSignal(str, str, object)
     
     def __init__(self, cache_dir: "str | Path | None" = None,
-                 max_size_mb: int = 500):
+                 max_size_mb: int = 1024):
         super().__init__()
         self.cache_dir = app_paths.expand_user(cache_dir or app_paths.image_cache_dir())
         self.cache_dir.mkdir(parents=True, exist_ok=True)
@@ -401,7 +408,9 @@ class ImageCache(QObject):
             # same url to have already landed the file on disk.
             if cache_path.exists() and self._verify_image(cache_path):
                 self.cache_index[url] = cache_path
-                self._image_ready.emit(url, str(cache_path))
+                cache_path.touch()              # recency for the disk LRU (_cleanup_if_needed)
+                self._image_ready.emit(url, str(cache_path), self._decode(cache_path))
+                self._forget_if_not_keeping(url, cache_path)
                 return
 
             urls_to_try = [url]
@@ -470,7 +479,9 @@ class ImageCache(QObject):
 
                     # Marshal pixmap creation to the main thread via _image_ready signal
                     logger.info(f"Cached image from {attempt_url} (key: {cache_key})")
-                    self._image_ready.emit(url, str(cache_path))
+                    self._image_ready.emit(url, str(cache_path), self._decode(cache_path))
+                    if self._forget_if_not_keeping(url, cache_path):
+                        return
 
                     # Check cache size and cleanup if needed, passing the size of
                     # the file just written to update the running total
@@ -619,7 +630,35 @@ class ImageCache(QObject):
         """Main-thread slot: hand a failure to this url's subscribers."""
         self._dispatch(url, 1, url, error)
 
-    def _on_image_ready(self, url: str, cache_path_str: str) -> None:
+    @staticmethod
+    def _decode(path: Path):
+        """Decode a cached file into a QImage, no taller than _DECODE_MAX_HEIGHT.
+
+        Runs on a worker: a QImage is not a GUI object (a QPixmap is, and is
+        only ever made on the main thread, in ``_on_image_ready``). None when
+        the file cannot be decoded; the main thread then tries the path itself.
+        """
+        from PyQt6.QtCore import QSize, Qt
+        from PyQt6.QtGui import QImageReader
+        reader = QImageReader(str(path))
+        reader.setAutoTransform(True)
+        size = reader.size()
+        if size.isValid() and size.height() > _DECODE_MAX_HEIGHT:
+            reader.setScaledSize(size.scaled(QSize(size.width(), _DECODE_MAX_HEIGHT),
+                                             Qt.AspectRatioMode.KeepAspectRatio))
+        image = reader.read()
+        return None if image.isNull() else image
+
+    def _forget_if_not_keeping(self, url: str, cache_path: Path) -> bool:
+        """With a 0 MB disk cache (Settings: keep no posters), drop the file
+        once it is decoded. Returns whether it was dropped."""
+        if self.max_size_mb > 0:
+            return False
+        self.cache_index.pop(url, None)
+        cache_path.unlink(missing_ok=True)
+        return True
+
+    def _on_image_ready(self, url: str, cache_path_str: str, image=None) -> None:
         """Main-thread slot: create QPixmap, make it resident, then notify.
 
         The only worker-fed writer of ``_resident`` — safe because this slot
@@ -627,7 +666,7 @@ class ImageCache(QObject):
         Subscribers first, then the broadcast — the broadcast still fires for
         the one-per-view listeners that use it.
         """
-        pixmap = QPixmap(cache_path_str)
+        pixmap = QPixmap.fromImage(image) if image is not None else QPixmap(cache_path_str)
         self._store_resident(url, pixmap)
         self._dispatch(url, 0, url, pixmap)
         self.image_loaded.emit(url, pixmap)
@@ -657,8 +696,9 @@ class ImageCache(QObject):
             if path.stat().st_size < 100:  # Too small
                 return False
             
-            # Check magic bytes for common image formats
-            magic = path.read_bytes()[:12]
+            # Check magic bytes for common image formats (12 bytes, not the file)
+            with path.open("rb") as fh:
+                magic = fh.read(12)
             
             # JPEG: FF D8 FF
             if magic[:3] == b'\xff\xd8\xff':
@@ -680,6 +720,39 @@ class ImageCache(QObject):
         except OSError:
             return False  # silent: unreadable or truncated file is not a valid image
     
+    def _evict_down_to(self, target_bytes: float) -> None:
+        """Delete the least recently USED posters until the folder fits *target_bytes*.
+
+        Recency is the file's mtime, which every disk read refreshes
+        (``touch()``). It used to be st_atime, which Linux updates at most once
+        a day and a poster served from memory never touches, so eviction ran in
+        download order and threw out the posters seen most.
+        """
+        files = [(f, st.st_mtime, st.st_size) for f in self.cache_dir.glob("*")
+                 if f.is_file() and (st := f.stat())]
+        files.sort(key=lambda x: x[1])
+        total = sum(size for _f, _m, size in files)
+        gone: set[Path] = set()
+        for file_path, _mtime, size in files:
+            if total <= target_bytes:
+                break
+            try:
+                file_path.unlink()
+                gone.add(file_path)
+                total -= size
+            except OSError as e:
+                logger.warning(f"Failed to delete cache file {file_path}: {e}")
+        if gone:
+            self.cache_index = {u: p for u, p in self.cache_index.items() if p not in gone}
+        logger.info(f"Deleted {len(gone)} least recently used cache files")
+
+    def set_max_size_mb(self, max_size_mb: int) -> None:
+        """Apply a new disk limit now (Settings): shrink the folder if it is over."""
+        self.max_size_mb = max(0, int(max_size_mb))
+        with self._inflight_lock:
+            self._cached_bytes = None
+        self._cleanup_if_needed()
+
     def _cleanup_if_needed(self, added_bytes: int = 0) -> None:
         """LRU cleanup if cache exceeds max size.
 
@@ -715,25 +788,7 @@ class ImageCache(QObject):
             logger.info(f"Cache size {cached_mb:.1f}MB exceeds limit "
                        f"{self.max_size_mb}MB, cleaning up...")
 
-            # Get all files with access times
-            files = list(self.cache_dir.glob("*"))
-            files_with_atime = [(f, f.stat().st_atime) for f in files if f.is_file()]
-
-            # Sort by access time (oldest first)
-            files_with_atime.sort(key=lambda x: x[1])
-
-            # Delete oldest 20% of files
-            num_to_delete = len(files_with_atime) // 5
-            for file_path, _ in files_with_atime[:num_to_delete]:
-                try:
-                    file_path.unlink()
-                    # Remove from in-memory index
-                    self.cache_index = {url: path for url, path in self.cache_index.items()
-                                       if path != file_path}
-                except Exception as e:
-                    logger.warning(f"Failed to delete cache file {file_path}: {e}")
-
-            logger.info(f"Deleted {num_to_delete} oldest cache files")
+            self._evict_down_to(self.max_size_mb * 0.8 * 2**20)
 
             # Re-seed the counter from a fresh scan after deletion
             with self._inflight_lock:

@@ -27,6 +27,7 @@ Quality axis (restrictive):
 """
 
 import pytest
+from streamselect.core.repositories.channel import ChannelRepository
 from tests.conftest import make_channel
 
 
@@ -325,8 +326,12 @@ def test_search_with_active_filter_returns_filtered_subset(repo, channels):
 # They use strict SQL (no passthrough for missing data) unlike the filter panel.
 
 @pytest.fixture
-def genre_channels(db_session):
-    """Seed channels with various raw_data genre tags for context filter tests."""
+def genre_repo(db):
+    """A repository over channels with various raw genres, tagged as ingestion
+    would tag them. A real Database: genre lives in the tags, and a tag links
+    on channel_key, which the database's own trigger assigns (the bare
+    in-memory ``db_session`` has no trigger)."""
+    db_session = db.get_session()
     rows = {
         "drama_movie": make_channel(
             db_session, "EN - The Crown", media_type="movie",
@@ -349,12 +354,16 @@ def genre_channels(db_session):
             raw_data={"genre": "Drama"},
         ),
     }
+    from tests.conftest import tag_genres_like_ingestion
+    tag_genres_like_ingestion(db_session)      # genre lives in the tags (core.genres)
     db_session.commit()
-    return rows
+    del rows
+    yield ChannelRepository(db_session)
+    db_session.close()
 
 
-def test_strict_genre_filter_returns_only_matching_movies_series(repo, genre_channels):
-    result = repo.get_all(strict_genre_filter="Drama")
+def test_strict_genre_filter_returns_only_matching_movies_series(genre_repo):
+    result = genre_repo.get_all(strict_genre_filter="Drama")
     result_names = names(result)
     assert "EN - The Crown"  in result_names, "Drama movie must match"
     assert "EN - Suits"      in result_names, "Drama series must match"
@@ -362,23 +371,23 @@ def test_strict_genre_filter_returns_only_matching_movies_series(repo, genre_cha
     assert "EN - Unknown Film" not in result_names, "No-genre channel must not pass through"
 
 
-def test_strict_genre_filter_excludes_live_channels(repo, genre_channels):
-    result = repo.get_all(strict_genre_filter="Drama")
+def test_strict_genre_filter_excludes_live_channels(genre_repo):
+    result = genre_repo.get_all(strict_genre_filter="Drama")
     assert "EN - Drama Live" not in names(result), "Live channels excluded even with matching genre"
 
 
-def test_strict_genre_filter_no_passthrough_for_missing_genre(repo, genre_channels):
-    result = repo.get_all(strict_genre_filter="Drama")
+def test_strict_genre_filter_no_passthrough_for_missing_genre(genre_repo):
+    result = genre_repo.get_all(strict_genre_filter="Drama")
     assert "EN - Unknown Film" not in names(result), "Missing genre must not pass through (strict)"
 
 
-def test_strict_genre_filter_returns_empty_when_no_match(repo, genre_channels):
-    result = repo.get_all(strict_genre_filter="Horror")
+def test_strict_genre_filter_returns_empty_when_no_match(genre_repo):
+    result = genre_repo.get_all(strict_genre_filter="Horror")
     assert result == [], "No Horror-tagged channels should return empty list"
 
 
-def test_strict_genre_filter_combined_with_search_query(repo, genre_channels):
-    result = repo.get_all(strict_genre_filter="Drama", search_query="Crown")
+def test_strict_genre_filter_combined_with_search_query(genre_repo):
+    result = genre_repo.get_all(strict_genre_filter="Drama", search_query="Crown")
     result_names = names(result)
     assert "EN - The Crown" in result_names
     assert "EN - Suits"    not in result_names, "Search narrows within genre"

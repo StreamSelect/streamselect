@@ -4,11 +4,11 @@
 (``core/migrations/detected_fields_reparse.py``) replace what used to be a
 byte-identical ``__init__``/``needs_run``/``on_completed``/``run`` in each of
 ``category_marker_backfill.py``, ``collection_token_cleanup_backfill.py``,
-``detected_genre_backfill.py``, ``detected_title_reparse.py`` and
+``detected_title_reparse.py`` and the since-retired genre backfill, and
 ``restricted_backfill.py``. Per-task behaviour (real DB, real
 ``update_detected_prefixes`` rewrite) is already covered where each task
 lives (``tests/test_category_marker_row_layout.py``,
-``tests/test_detected_genre_backfill.py``, etc., all still green against the
+etc., all still green against the
 shared base). This file covers the SHARED classes themselves:
 
 1. ``VersionGatedTask`` in isolation (no channels/DB involved at all) — the

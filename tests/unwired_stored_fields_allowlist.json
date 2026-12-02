@@ -11,6 +11,7 @@
     "Config.unknown_region_cleanup_version",
     "Config.exclusion_code_backfill_version",
     "Config.background_polling_off_version",
+    "Config.image_cache_default_version",
     "Config.bad_region_cleanup_version",
     "Config.category_facet_version",
     "Config.category_marker_backfill_version",

@@ -30,19 +30,12 @@ import pytest
 from PyQt6.QtWidgets import QApplication, QPushButton
 
 from streamselect.core.config import Config
-from streamselect.core.repositories.dtos import ChannelTagDTO
-from streamselect.core.tag_decomposer import metadata_genre_tags
+from tests.conftest import show_genre_tags
 
 
 @pytest.fixture(scope="module")
 def qapp():
     return QApplication.instance() or QApplication([])
-
-
-def _show(section, genres):
-    """Give the pane the genre tags a metadata save writes for *genres*."""
-    values = list(dict.fromkeys(v for _t, v, _f in metadata_genre_tags(genres)))
-    section.set_genre_tags([ChannelTagDTO("genre", v, True, 1 / 3, ("metadata",)) for v in values])
 
 
 @pytest.fixture()
@@ -81,7 +74,7 @@ def _chip_texts(section) -> list[str]:
 )
 def test_localised_provider_genres_render_canonically(section, raw, expected):
     """The pane must not show the provider's own wording."""
-    _show(section, raw)
+    show_genre_tags(section, raw)
     QApplication.processEvents()
 
     texts = _chip_texts(section)
@@ -100,7 +93,7 @@ def test_it_agrees_with_what_the_list_row_shows(section):
     Both now read the genre tags; given the same title they must agree.
     """
     list_row_value = "Drama"                       # the row's first genre
-    _show(section, ["Drame"])
+    show_genre_tags(section, ["Drame"])
     QApplication.processEvents()
 
     assert list_row_value in _chip_texts(section)
@@ -108,7 +101,7 @@ def test_it_agrees_with_what_the_list_row_shows(section):
 
 def test_already_canonical_genres_are_untouched(section):
     """No over-correction: an English payload passes straight through."""
-    _show(section, ["Action & Adventure", "Sci-Fi & Fantasy"])
+    show_genre_tags(section, ["Action & Adventure", "Sci-Fi & Fantasy"])
     QApplication.processEvents()
 
     assert _chip_texts(section) == ["Action & Adventure", "Sci-Fi & Fantasy"]
@@ -116,7 +109,7 @@ def test_already_canonical_genres_are_untouched(section):
 
 def test_variants_that_fold_together_produce_one_chip(section):
     """"Drame" and "Drama" from two merged providers are the same genre."""
-    _show(section, ["Drame", "Drama", "Dramma"])
+    show_genre_tags(section, ["Drame", "Drama", "Dramma"])
     QApplication.processEvents()
 
     assert _chip_texts(section).count("Drama") == 1
@@ -131,7 +124,7 @@ def test_the_click_emits_the_canonical_key(section):
     seen: list[str] = []
     section.genre_clicked.connect(seen.append)
 
-    _show(section, ["Drame"])
+    show_genre_tags(section, ["Drame"])
     QApplication.processEvents()
     next(
         w for i in range(section._genres_layout.count())
@@ -147,7 +140,7 @@ def test_an_unknown_genre_is_passed_through_not_dropped(section):
     A genre nobody has mapped yet must still show — dropping it would be
     censorial about the one thing the provider actually told us.
     """
-    _show(section, ["Tokusatsu"])
+    show_genre_tags(section, ["Tokusatsu"])
     QApplication.processEvents()
 
     assert "Tokusatsu" in _chip_texts(section)

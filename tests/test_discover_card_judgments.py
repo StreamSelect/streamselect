@@ -18,7 +18,7 @@ from streamselect.core.discovery_engine import ContentCard
 
 def _card(**kw):
     base = {"channel_id": "c1", "title": "Heat", "media_type": "movie", "thumbnail_url": None, "rating": 7.0,
-                "year": 1995, "genre": "Crime"}
+                "year": 1995}
     return ContentCard(**{**base, **kw})
 
 

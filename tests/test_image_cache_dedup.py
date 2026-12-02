@@ -96,7 +96,7 @@ def test_queued_job_skips_download_when_file_already_cached(cache, monkeypatch) 
     monkeypatch.setattr("streamselect.core.image_cache.requests.get", fake_get)
 
     received = []
-    cache._image_ready.connect(lambda u, p: received.append((u, p)))
+    cache._image_ready.connect(lambda u, p, *_img: received.append((u, p)))
 
     cache._download_and_cache(url)
 
@@ -256,7 +256,7 @@ def test_resident_lru_stays_inside_its_memory_budget(cache) -> None:
     assert cache.get_image_resident("http://example.com/0.jpg") is None
     cache._store_resident(newest, poster)              # refreshing one does not double-count
     assert cache._resident_bytes == len(cache._resident) * 600 * 900 * 4
-    huge = QPixmap(5000, 5000)                         # alone over budget: still kept
+    huge = QPixmap(8000, 8000)                         # alone over budget: still kept
     cache._store_resident("http://example.com/huge.png", huge)
     assert list(cache._resident) == ["http://example.com/huge.png"]
 

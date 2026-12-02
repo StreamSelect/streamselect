@@ -136,6 +136,7 @@ class _ConfigMigrationsMixin:
         # docstring for why rewriting that particular one is legitimate.
         self._migrate_metadata_enabled_providers()
         self._migrate_background_polling_defaults()
+        self._migrate_image_cache_default()
         self._migrate_live_refresh_mode()
         self._migrate_content_types_to_categories()
 
@@ -206,6 +207,21 @@ class _ConfigMigrationsMixin:
                     "Config migration: {} was {} (the old default, not a choice) "
                     "— turned off", field, old_default)
         self.background_polling_off_version = 1
+
+    def _migrate_image_cache_default(self) -> None:
+        """Move a stored poster-cache limit of 500 MB (the old default) to 1 GB — ONCE.
+
+        Same reasoning as ``_migrate_background_polling_defaults``: ``save()``
+        writes every field, so a stored 500 is the old default, not a choice.
+        Any other number was set by a person and is kept. Version-gated, so
+        choosing 500 later sticks.
+        """
+        if self.image_cache_default_version >= 1:
+            return
+        if self.image_cache_max_size_mb == 500:
+            self.image_cache_max_size_mb = 1024
+            logger.info("Config migration: image_cache_max_size_mb 500 (the old default) -> 1024")
+        self.image_cache_default_version = 1
 
     def _migrate_live_refresh_mode(self) -> None:
         """Rewrite a stored ``live_refresh_mode`` naming a retired option — ONCE.

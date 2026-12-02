@@ -15,6 +15,7 @@ from __future__ import annotations
 from unittest.mock import MagicMock
 
 import pytest
+from tests.conftest import show_genre_tags
 
 
 _PANE_MAX_WIDTH = 500  # DetailsPaneWidget.setMaximumWidth(500)
@@ -58,8 +59,10 @@ def _rich_metadata():
         runtime=150,
         imdb_id="tt0213338",
         tmdb_id="30991",
-        genres=["Action, Adventure, Science Fiction, Drama, Thriller, Mystery, Crime"],
     )
+
+
+_RICH_GENRES = ["Action, Adventure, Science Fiction, Drama, Thriller, Mystery, Crime"]
 
 
 def test_rating_row_uses_wrapping_flow_layout(qapp):
@@ -105,6 +108,7 @@ def test_genres_flow_actually_wraps_when_narrow(qapp):
     section.set_mode(is_live=False)
     section.load_basic(_stub_movie())
     section.load_metadata(_rich_metadata())
+    show_genre_tags(section, _RICH_GENRES)      # the pane shows the genre tags
 
     layout = section._genres_layout
     assert layout.count() >= 4, "expected several genre chips for a meaningful wrap test"

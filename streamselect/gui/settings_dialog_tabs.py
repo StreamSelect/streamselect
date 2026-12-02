@@ -692,6 +692,23 @@ class SettingsTabsMixin:
 
         layout.addWidget(channel_list_group)
 
+        posters_group = QGroupBox("Posters")
+        posters_form = QFormLayout(posters_group)
+        posters_form.setSpacing(8)
+        self._poster_cache_spin = QSpinBox()
+        self._poster_cache_spin.setRange(0, 1_000_000)
+        self._poster_cache_spin.setSingleStep(256)
+        self._poster_cache_spin.setSuffix(" MB")
+        self._poster_cache_spin.setSpecialValueText("None")
+        self._poster_cache_spin.setToolTip(
+            "Disk space for downloaded posters, so they show at once next time\n"
+            "instead of downloading again. When it is full, the posters you have\n"
+            "not seen for longest make room. None keeps no posters: each one is\n"
+            "downloaded whenever it is shown. Applies when you click OK or Apply."
+        )
+        posters_form.addRow("Keep posters on disk:", self._poster_cache_spin)
+        layout.addWidget(posters_group)
+
         sources_group = QGroupBox("Sources")
         sources_form = QFormLayout(sources_group)
         sources_form.setSpacing(8)
