@@ -582,9 +582,11 @@ class MetadataManager:
             # Credits live ONLY as tags (core.credits reads them). A merge, never
             # a replace, so a thinner fetch never erases a known credit.
             from streamselect.core.repositories.tag import TagRepository
-            from streamselect.core.tag_decomposer import credit_tags
+            from streamselect.core.tag_decomposer import credit_tags, metadata_genre_tags
+            # Genres too: the tags are the one place genre is read from.
             TagRepository(session).set_content_tags(
-                channel.id, credit_tags(result.cast, result.director))
+                channel.id, credit_tags(result.cast, result.director)
+                + metadata_genre_tags(result.genres))
 
             logger.debug(f"Committing metadata for {channel.name}")
             session.commit()

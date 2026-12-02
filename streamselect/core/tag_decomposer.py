@@ -967,3 +967,18 @@ def credit_tags(cast, director) -> list[tuple]:
 def title_tags(titles, feeder: str = "provider_detail") -> list[tuple]:
     """Alternate titles as ``title`` tag items (searchable, never listed)."""
     return [("title", t, feeder) for t in (_clean_name(x) for x in titles or []) if t]
+
+
+def metadata_genre_tags(genres) -> list[tuple]:
+    """A title's metadata genres as tag items, in the order the source listed them.
+
+    The same leaf normalization as a ``genre`` field (``"Drame"`` -> Drama, junk
+    dropped), with the persistent ``metadata`` feeder: these come from a detail
+    fetch a catalog re-tag cannot repeat, so a re-tag must never delete them.
+    """
+    items: list[tuple] = []
+    for i, raw in enumerate(genres or []):
+        for facet, value, _conf in _decompose_genre(str(raw or "")):
+            items.append((facet, value, "metadata", None, i))
+    return items
+

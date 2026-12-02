@@ -75,6 +75,7 @@ _PROVIDER_FIELD_FEEDERS = frozenset({"provider_category", "header", "genre", "me
 #: added here and nowhere else.
 PERSISTENT_FEEDERS: frozenset[str] = frozenset({
     "played_tracks", "provider_probe", "provider_detail", "metadata_credits",
+    "metadata",     # genres from a title's detail fetch (metadata_genre_tags)
 })
 
 

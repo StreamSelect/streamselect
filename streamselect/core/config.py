@@ -1269,6 +1269,7 @@ class Config(_WatchStateMixin, _ConfigMigrationsMixin, BaseModel):
     #: Version of the metadata.year derivation that has been applied.
     metadata_year_backfill_version: int = 0
     credit_tags_backfill_version: int = 0
+    metadata_genre_tags_backfill_version: int = 0
     feeder_codes_compact_version: int = 0
     person_aliases_version: int = 0
     # ── Signal checking ─────────────────────────────────────────────────
