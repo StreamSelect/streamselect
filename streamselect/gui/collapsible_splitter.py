@@ -291,8 +291,17 @@ class CollapsibleSplitter(QSplitter):
         sizes = self.sizes()
         return sizes[index] == 0
     
-    def collapse_panel(self, index: int):
-        """Collapse a panel and remember its size"""
+    def collapse_panel(self, index: int, *, reopen_at: int | None = None):
+        """Collapse a panel and remember its size.
+
+        Args:
+            index: Panel index.
+            reopen_at: The width to reopen at, instead of the current one. A
+                caller collapsing before the window is shown passes the saved
+                width: until then the splitter has squeezed every panel to fit
+                the default 640 px window, and that squeezed width is what
+                reopened (452 came back as 206 on a fresh install).
+        """
         if index < 0 or index >= self.count():
             return
 
@@ -302,7 +311,7 @@ class CollapsibleSplitter(QSplitter):
 
         if current_size > 0:
             # Remember current size
-            self.collapsed_panels[index] = current_size
+            self.collapsed_panels[index] = reopen_at or current_size
 
             sizes[index] = 0
             self._apply_sizes(sizes)

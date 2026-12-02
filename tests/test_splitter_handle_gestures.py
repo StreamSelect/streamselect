@@ -236,3 +236,24 @@ def test_a_handle_gesture_announces_itself_for_saving(window):
 def test_the_handle_is_wide_enough_to_grab(window):
     """User report: used often, so doubled from 7px (12px on macOS)."""
     assert window.handle(SIDEBAR_HANDLE).geometry().width() >= 14
+
+
+def test_a_panel_collapsed_before_the_window_shows_reopens_at_its_saved_width(qapp):
+    """Fresh install (owner's tester, 2026-12-01): details starts collapsed, and a click
+    reopened it at the width squeezed into the unshown 640 px window, not the saved 452."""
+    splitter = CollapsibleSplitter(Qt.Orientation.Horizontal)
+    for minimum in (200, 400, 300):
+        panel = QWidget()
+        panel.setMinimumWidth(minimum)
+        splitter.addWidget(panel)
+    splitter.setStretchFactor(1, 1)
+    splitter.setSizes([340, 400, 452])                  # before show, as setup_ui does
+    splitter.collapse_panel(DETAILS, reopen_at=452)
+    splitter.resize(1600, 600)
+    splitter.show()
+    try:
+        assert _widths(splitter)[DETAILS] == 0, "starts collapsed"
+        _left_click(splitter, DETAILS_HANDLE)
+        assert _widths(splitter)[DETAILS] == 452, "a left-click opens it at the saved width"
+    finally:
+        destroy_widget(splitter)

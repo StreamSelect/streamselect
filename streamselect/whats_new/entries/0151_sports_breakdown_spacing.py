@@ -2,7 +2,7 @@ from streamselect.whats_new import WhatsNewEntry
 
 ENTRY = WhatsNewEntry(
     id=151,
-    version="1.6.2",
+    version="1.7.0",
     date="2026-12-01",
     title="Library breakdown: sport names are never cut short",
     items=(

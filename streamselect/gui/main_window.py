@@ -850,9 +850,9 @@ class MainWindow(_HistoryMixin, _ProviderMixin, _SourceAddMixin, _EmptyStateMixi
         
         # Initially collapse details pane if not visible in config
         if not getattr(self.config, 'details_pane_visible', False):
-            self.main_splitter.collapse_panel(2)  # Collapse right panel
+            self.main_splitter.collapse_panel(2, reopen_at=details_width)
         if not getattr(self.config, 'sidebar_pane_visible', True):
-            self.main_splitter.collapse_panel(0)
+            self.main_splitter.collapse_panel(0, reopen_at=sidebar_width)
         
         # Connect splitter moved signal to save widths (debounced — see
         # _schedule_layout_save; the raw splitterMoved fires per drag pixel).
