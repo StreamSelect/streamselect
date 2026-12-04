@@ -29,6 +29,7 @@ from streamselect.core.repositories.provider import ProviderRepository
 from streamselect.gui.relative_time import humanize_remaining, humanize_until
 from streamselect.gui.sidebar.alerts_rows import _AlertRow
 from streamselect.gui.sidebar.base import GroupHeading
+from streamselect.gui.sports_game_record import record_window
 
 #: How often the group re-reads its events: a start, an end or a watch changes membership.
 SPORTS_POLL_MS = 60_000
@@ -68,6 +69,8 @@ class SportsGroupMixin:
 
         self._sports_list = self._make_group_list()
         self._sports_list.itemDoubleClicked.connect(self._on_sports_double_clicked)
+        self._sports_list.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self._sports_list.customContextMenuRequested.connect(self._on_sports_context_menu)
         self.content_layout.addWidget(self._sports_list)
 
         self._sports_timer = QTimer(self)
@@ -167,6 +170,21 @@ class SportsGroupMixin:
         cid = item.data(Qt.ItemDataRole.UserRole)
         if cid:
             self.alertClicked.emit(cid)
+
+    def _on_sports_context_menu(self, pos) -> None:
+        """The standard Watch Alerts menu for the event's channel, carrying the
+        event's own window (``record_window``), so "Record this programme" and
+        the recording's Watch / Stop / Extend work as on a guide row (owner,
+        2026-12-03: "it should be a standard menu")."""
+        item = self._sports_list.itemAt(pos)
+        cid = item.data(Qt.ItemDataRole.UserRole) if item else ""
+        if not cid:
+            return
+        game = self._sports_rows[self._sports_list.row(item)][1]
+        settings = sport_settings(getattr(self.config, "sport_settings_overrides", None))
+        start, end = record_window(game, settings.get(game.sport))
+        gp = self._sports_list.viewport().mapToGlobal(pos)
+        self.programmeContextMenuRequested.emit(cid, start, end, game.matchup, gp.x(), gp.y())
 
     # ── the section's shared tick and play marker ─────────────────────────
     def _tick_other_groups(self, now) -> None:

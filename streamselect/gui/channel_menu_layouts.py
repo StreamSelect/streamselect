@@ -33,6 +33,7 @@ SURFACE_LAYOUTS: dict[str, list[str]] = {
         "sep",
         "download",
         "record", "record_window",
+        "watch_recording", "stop_recording", "extend_recording",
         "sep",
         "favorite", "queue",
         "sep",
@@ -156,6 +157,7 @@ SURFACE_LAYOUTS: dict[str, list[str]] = {
     "alerts": [
         "download",
         "record_programme",
+        "watch_recording", "stop_recording", "extend_recording",
         "sep",
         "play", "play_new_window",
         "sep",
@@ -207,6 +209,7 @@ SURFACE_LAYOUTS: dict[str, list[str]] = {
     ],
     "epg_on_now": [
         "record", "record_window", "record_programme",
+        "watch_recording", "stop_recording", "extend_recording",
         "sep",
         "play", "play_new_window",
         "sep",
@@ -224,6 +227,7 @@ SURFACE_LAYOUTS: dict[str, list[str]] = {
     ],
     "epg_browse": [
         "record_programme",
+        "watch_recording", "stop_recording", "extend_recording",
         "sep",
         "play", "play_new_window",
         "sep",

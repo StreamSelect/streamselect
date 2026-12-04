@@ -38,6 +38,7 @@ resume: a live stream has no meaningful byte offset.
 from __future__ import annotations
 
 import threading
+import time
 import uuid
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
@@ -77,6 +78,12 @@ POLL_SECONDS = 2.0
 #: Short, because the whole point is to catch the moment playback ends.
 RETRY_SECONDS = 5.0
 
+#: The longest wait between reconnects that brought nothing. Each empty or
+#: failed connection doubles the wait from ``RETRY_SECONDS`` up to this, so a
+#: source refusing a second connection is not asked again every poll (owner,
+#: 2026-12-03: 25 minutes of a reconnect every 2 s wrote 0 bytes and logged none).
+EMPTY_RETRY_CAP_SECONDS = 60.0
+
 #: Kinds a recording may evict. It takes playback's slot too — that is the
 #: settled rule, softened by the countdown rather than by yielding. A recording
 #: with ``preempt_playback`` cleared falls back to ``_POLITE_PREEMPTS``.
@@ -92,6 +99,15 @@ COUNTDOWN_STEPS: tuple[int, ...] = (600, 300, 60, 30)
 
 #: Terminal states — a row in one of these is never picked up again.
 TERMINAL_STATES = ("completed", "failed", "cancelled")
+
+
+def _answer_text(response) -> str:
+    """What the source answered, for the log: status, type and stated length."""
+    if response is None:
+        return "no answer"
+    headers = response.headers
+    return (f"HTTP {response.status_code}, {headers.get('Content-Type', 'no type')}, "
+            f"length {headers.get('Content-Length', 'unstated')}")
 
 
 @dataclass(frozen=True)
@@ -192,6 +208,9 @@ class RecordingManager:
         #: recording_id -> True once the user has been told about a conflict,
         #: so a recording that retries for forty minutes notifies once.
         self._conflict_announced: set[str] = set()
+        #: recording id -> (connections in a row that brought nothing, monotonic
+        #: time before which it is not retried).
+        self._empty: dict[str, tuple[int, float]] = {}
 
     # ── lifecycle ────────────────────────────────────────────────────────────
 
@@ -592,7 +611,8 @@ class RecordingManager:
             due = [r for r in session.query(RecordingDB).filter(
                 RecordingDB.state.in_(("scheduled", "recording"))
             ).order_by(RecordingDB.programme_start).all()
-                if r.effective_start <= now < r.effective_end]
+                if r.effective_start <= now < r.effective_end
+                and self._empty.get(r.id, (0, 0.0))[1] <= time.monotonic()]
             if not due:
                 return None
             row = due[0]
@@ -633,8 +653,9 @@ class RecordingManager:
 
         self._conflict_announced.discard(recording_id)
         self._set_state(recording_id, "recording")
-        written = row["recorded_bytes"]
+        written = before = row["recorded_bytes"]
         dest = Path(row["dest_path"])
+        response = None
         try:
             dest.parent.mkdir(parents=True, exist_ok=True)
             response = requests.get(row["source_url"], stream=True, timeout=30,
@@ -657,20 +678,33 @@ class RecordingManager:
                     if self._state_of(recording_id) == "cancelled":
                         break
         except Exception as exc:
-            logger.warning("Recording {} interrupted: {}", recording_id, exc)
             # NOT a failure: the window may still have time left, and the next
             # poll reconnects and appends. Only _retire_missed decides failure.
             self._flush(recording_id, written)
+            self._note_empty(recording_id, f"interrupted: {exc}", written > before)
             return
         finally:
             self.accountant.release(row["provider_id"], holder)
 
         self._flush(recording_id, written)
+        self._note_empty(recording_id, _answer_text(response), written > before)
         final_end = self._ends_at(recording_id)
         if final_end is not None and now_utc() >= final_end:
             self._set_state(recording_id, "completed")
             logger.info("Recording finished: {} ({} bytes)",
                         row["programme_title"] or row["channel_name"], written)
+
+    def _note_empty(self, recording_id: str, answer: str, got_bytes: bool) -> None:
+        """After a connection ends: clear the retry wait when it brought bytes, else
+        log what the source answered and double the wait before the next try."""
+        if got_bytes:
+            self._empty.pop(recording_id, None)
+            return
+        streak = self._empty.get(recording_id, (0, 0.0))[0] + 1
+        wait = min(RETRY_SECONDS * 2 ** (streak - 1), EMPTY_RETRY_CAP_SECONDS)
+        self._empty[recording_id] = (streak, time.monotonic() + wait)
+        logger.warning("Recording {} got nothing from the source ({}); try {}, next in {:.0f} s",
+                       recording_id, answer, streak, wait)
 
     def _announce_conflict(self, recording_id: str, channel_name: str) -> None:
         """Tell the user once that a recording is waiting, not silently lost."""

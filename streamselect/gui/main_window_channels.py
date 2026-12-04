@@ -1509,6 +1509,7 @@ class _ChannelListMixin:
     ) -> None:
         """Worker: gather DB fields for context menu (runs off-thread)."""
         from streamselect.gui.channel_menu import ChannelMenuContext
+        from streamselect.gui.recording_playback import recording_fields
 
         if len(channel_ids) == 1:
             cid = channel_ids[0]
@@ -1535,21 +1536,15 @@ class _ChannelListMixin:
                         in_queue=repos.queue.is_queued(cid),
                         rating=repos.ratings.get(cid) or 0,
                         is_hidden=bool(channel.is_hidden),
-                        is_vod_watched=bool(
-                            getattr(channel, "watch_completed", False)
-                        ),
+                        is_vod_watched=bool(getattr(channel, "watch_completed", False)),
                         channel_name=channel.name or "",
                         # Stored field, computed at ingestion — never parsed here.
                         detected_title=getattr(channel, "detected_title", "") or "",
                         user_category=channel.user_category,
                         entry_id=entry_id,
                         channel_found=True,
-                        watch_progress=int(
-                            getattr(channel, "watch_progress", 0) or 0
-                        ),
-                        watch_completed=bool(
-                            getattr(channel, "watch_completed", False)
-                        ),
+                        watch_progress=int(getattr(channel, "watch_progress", 0) or 0),
+                        watch_completed=bool(getattr(channel, "watch_completed", False)),
                         content_key=content_key,
                         variant_count=len(variant_options) + 1,
                         variant_options=variant_options,
@@ -1557,6 +1552,7 @@ class _ChannelListMixin:
                         programme_start=programme[0] if programme else None,
                         programme_end=programme[1] if programme else None,
                         programme_title=programme[2] if programme else "",
+                        **recording_fields(self, cid, programme),
                     )
                 else:
                     # retry surface with no matching channel row
@@ -1707,6 +1703,9 @@ class _ChannelListMixin:
             "record_window": lambda: self.record_channel_window(cid),
             "record_programme": lambda: self.schedule_recording_from_programme(
                 cid, ctx.programme_start, ctx.programme_end, ctx.programme_title),
+            "watch_recording": lambda: self._watch_recording(ctx.recording_id),
+            "stop_recording": lambda: self._cancel_recording(ctx.recording_id),
+            "extend_recording": lambda: self._extend_recording(ctx.recording_id),
             "play_from_beginning": lambda: self.play_channel_from_beginning_by_id(cid),
             "resume_from": lambda: self.play_channel_resume_by_id(cid),
             "favorite": lambda: self._toggle_favorite_by_id(

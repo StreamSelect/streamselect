@@ -96,6 +96,10 @@ class ChannelMenuContext:
     programme_start: "datetime | None" = None
     programme_end: "datetime | None" = None
     programme_title: str = ""
+    # The channel's recording this row stands for (the programme's window, else
+    # the one running now): its id and state ("recording" / "scheduled"), else "".
+    recording_id: str = ""
+    recording_state: str = ""
     # "versions" surface (details-pane per-version chip menu): the variant's own
     # region/prefix code, read by the play/show_details label hooks, and whether
     # ITS source is inactive (gates reactivate_play / disables play).
@@ -349,7 +353,7 @@ ACTIONS: dict[str, ChannelAction] = {
         # that carries its programme window offers record_programme instead.
         applies=lambda c: (
             c.is_single and c.channel_found and c.media_type == "live"
-            and c.programme_start is None
+            and c.programme_start is None and not c.recording_id
         ),
     ),
     # Option B: a picked window, no guide data — "record" minus its gate clause.
@@ -372,7 +376,31 @@ ACTIONS: dict[str, ChannelAction] = {
         applies=lambda c: (
             c.is_single and c.channel_found and c.media_type == "live"
             and c.programme_start is not None and c.programme_end is not None
+            and not c.recording_id
         ),
+    ),
+    # The Recordings panel's own verbs, on any row whose recording is known
+    # (owner, 2026-12-03: "it should be a standard menu").
+    "watch_recording": ChannelAction(
+        id="watch_recording",
+        label=lambda c: "Watch the recording",
+        icon="play",
+        tooltip="Play what has been recorded so far, a few seconds behind live, without a second connection.",
+        applies=lambda c: c.recording_state == "recording",
+    ),
+    "stop_recording": ChannelAction(
+        id="stop_recording",
+        label=lambda c: "Stop recording" if c.recording_state == "recording" else "Cancel recording",
+        icon="enrich_cancel",
+        tooltip="Stop this recording now (a scheduled one does not start). What is already recorded is kept.",
+        applies=lambda c: bool(c.recording_id),
+    ),
+    "extend_recording": ChannelAction(
+        id="extend_recording",
+        label=lambda c: "Extend the recording",
+        icon="record_window",
+        tooltip="Push this recording's end out by the step set in Settings \u25b8 Recording.",
+        applies=lambda c: c.recording_state == "recording",
     ),
     # ── Resume-position overrides ────────────────────────────────────────────
     "play_from_beginning": ChannelAction(

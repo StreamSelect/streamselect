@@ -20,6 +20,24 @@ def play_recording_instead(host, channel) -> bool:
             and r.dest_path and Path(r.dest_path).exists()]
     if not rows:
         return False
-    host._watch_recording(rows[0].recording_id)
-    host.status(f"Playing the recording of {rows[0].programme_title or rows[0].channel_name}", ms=5000)
+    if host._watch_recording(rows[0].recording_id):     # an empty file says so itself
+        host.status(f"Playing the recording of {rows[0].programme_title or rows[0].channel_name}", ms=5000)
     return True
+
+
+def recording_fields(host, channel_id: str, programme=None) -> dict:
+    """The ``ChannelMenuContext`` recording fields for one channel's menu.
+
+    With a *programme* (start, stop, …) the recording whose window overlaps it;
+    without, the one running now. Any thread: ``progress()`` opens its own session.
+    """
+    manager = host.__dict__.get("recording_manager") if hasattr(host, "__dict__") else None
+    if manager is None or not channel_id:
+        return {}
+    rows = [r for r in manager.progress() if r.channel_id == channel_id]
+    if programme:
+        rows = [r for r in rows if r.starts_at < programme[1] and r.ends_at > programme[0]]
+    else:
+        rows = [r for r in rows if r.state == "recording"]
+    rows.sort(key=lambda r: r.state != "recording")       # a running one first
+    return {"recording_id": rows[0].recording_id, "recording_state": rows[0].state} if rows else {}

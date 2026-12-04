@@ -553,25 +553,28 @@ class _DownloadsMixin:
             self.status(f"Recording extended to {clock_text(to_local(new_end))}.", ms=4000)
         self._refresh_transfer_sections()
 
-    def _watch_recording(self, recording_id: str) -> None:
-        """Play the file a recording is still writing.
+    def _watch_recording(self, recording_id: str) -> bool:
+        """Play the file a recording is still writing; True when the player opened it.
 
         Costs no second connection, which is the whole point on a
         one-connection account: the recorder already has the stream open and
         is appending to disk, so the player opens THAT file. A few seconds
-        behind live is the correct trade.
+        behind live is the correct trade. An EMPTY file is said, not played:
+        the player opened it and quit at once (owner, 2026-12-03).
         """
         rows = [r for r in self.recording_manager.progress() + self.recording_manager.finished()
                 if r.recording_id == recording_id]          # a finished one plays its file too
-        if not rows or not rows[0].dest_path:
+        path = Path(rows[0].dest_path) if rows and rows[0].dest_path else None
+        name = (rows[0].programme_title or rows[0].channel_name) if rows else ""
+        if path is None or not path.exists():
             self.status("That recording has no file yet.", ms=4000, level="warn")
-            return
-        path = Path(rows[0].dest_path)
-        if not path.exists():
-            self.status("That recording has no file yet.", ms=4000, level="warn")
-            return
-        self.player_manager.play(str(path), rows[0].programme_title
-                                 or rows[0].channel_name)
+            return False
+        if path.stat().st_size == 0:
+            self.status(f"Nothing recorded yet: the source hasn't sent any video for {name}. "
+                        "Stop the recording to watch it live.", ms=8000, level="warn")
+            return False
+        self.player_manager.play(str(path), name)
+        return True
 
     def _resolve_playable_channel(
             self, channel_id: str) -> "PlayableChannelDTO | None":

@@ -206,3 +206,20 @@ def test_a_badge_scrolls_its_group_heading_to_the_top(section, games_db, qapp):
     heading = section._vod_headings["series"]
     top = heading.mapTo(section.content_scroll.viewport(), QPoint(0, 0)).y()
     assert abs(top) <= 2, f"the Series heading sits {top}px down the view, not at its top"
+
+
+def test_right_clicking_an_event_opens_the_standard_menu_with_its_window(section, games_db, qapp):
+    """Owner, 2026-12-03: a live alert's right-click should offer recording like
+    any channel. The row asks for the "alerts" menu with the event's own window,
+    so Record / Watch / Stop act on THIS game."""
+    from streamselect.gui.sports_game_record import record_window
+    game = _alert_sabres(games_db)
+    section.load()
+    got = []
+    section.programmeContextMenuRequested.connect(lambda *a: got.append(a))
+    lst = section._sports_list
+    lst.customContextMenuRequested.emit(lst.visualItemRect(lst.item(0)).center())
+    assert len(got) == 1, "no menu was asked for"
+    cid, start, end, title, _x, _y = got[0]
+    expect = record_window(game, sport_settings()[game.sport])
+    assert cid == lst.item(0).data(256) and (start, end) == expect and title == game.matchup
