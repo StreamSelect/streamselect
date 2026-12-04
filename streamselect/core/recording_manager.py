@@ -183,7 +183,8 @@ class RecordingManager:
     def __init__(self, db: "Database", config,
                  accountant: "ConnectionAccountant",
                  *, on_conflict: Optional[Callable[[str, str], None]] = None,
-                 on_countdown: Optional[Callable[[str, str, int], None]] = None):
+                 on_countdown: Optional[Callable[[str, str, int], None]] = None,
+                 on_switch: Optional[Callable[[str, str, str], None]] = None):
         """
         Args:
             db: Database handle; every read/write goes through ``session_scope``.
@@ -193,12 +194,15 @@ class RecordingManager:
             on_conflict: Called with ``(recording_id, channel_name)`` the FIRST
                 time a recording cannot get a slot, so the UI can say so once.
                 Called from the worker thread; the GUI side must marshal.
+            on_switch: Called with ``(recording_id, old channel name, new channel
+                name)`` when a silent channel is swapped for a backup. Worker thread.
         """
         self.db = db
         self.config = config
         self.accountant = accountant
         self._on_conflict = on_conflict
         self._on_countdown = on_countdown
+        self._on_switch = on_switch
         #: recording_id -> the COUNTDOWN_STEPS already announced for it, so a
         #: ten-minute warning is given once rather than every two seconds.
         self._counted_down: dict[str, set[int]] = {}
@@ -211,6 +215,10 @@ class RecordingManager:
         #: recording id -> (connections in a row that brought nothing, monotonic
         #: time before which it is not retried).
         self._empty: dict[str, tuple[int, float]] = {}
+        #: recording id -> monotonic time the source last sent nothing since, and
+        #: the channels already tried (``recording_fallback``).
+        self._silent_since: dict[str, float] = {}
+        self._tried: dict[str, set[str]] = {}
 
     # ── lifecycle ────────────────────────────────────────────────────────────
 
@@ -622,6 +630,7 @@ class RecordingManager:
                     "programme_title": row.programme_title or "",
                     "source_url": row.source_url, "dest_path": row.dest_path,
                     "preempt_playback": bool(row.preempt_playback),
+                    "programme_start": row.programme_start,
                     "recorded_bytes": row.recorded_bytes}
 
     def _record(self, row: dict) -> None:
@@ -654,6 +663,7 @@ class RecordingManager:
         self._conflict_announced.discard(recording_id)
         self._set_state(recording_id, "recording")
         written = before = row["recorded_bytes"]
+        began = time.monotonic()
         dest = Path(row["dest_path"])
         response = None
         try:
@@ -681,30 +691,72 @@ class RecordingManager:
             # NOT a failure: the window may still have time left, and the next
             # poll reconnects and appends. Only _retire_missed decides failure.
             self._flush(recording_id, written)
-            self._note_empty(recording_id, f"interrupted: {exc}", written > before)
+            self._note_empty(row, f"interrupted: {exc}", written > before, began)
             return
         finally:
             self.accountant.release(row["provider_id"], holder)
 
         self._flush(recording_id, written)
-        self._note_empty(recording_id, _answer_text(response), written > before)
+        self._note_empty(row, _answer_text(response), written > before, began)
         final_end = self._ends_at(recording_id)
         if final_end is not None and now_utc() >= final_end:
             self._set_state(recording_id, "completed")
             logger.info("Recording finished: {} ({} bytes)",
                         row["programme_title"] or row["channel_name"], written)
 
-    def _note_empty(self, recording_id: str, answer: str, got_bytes: bool) -> None:
+    def _note_empty(self, row: dict, answer: str, got_bytes: bool, began: float) -> None:
         """After a connection ends: clear the retry wait when it brought bytes, else
-        log what the source answered and double the wait before the next try."""
+        log what the source answered and double the wait before the next try. Once
+        nothing has come for ``recording_failover_seconds`` (0 = never), move to the
+        next channel (``recording_fallback``)."""
+        recording_id = row["id"]
         if got_bytes:
             self._empty.pop(recording_id, None)
+            self._silent_since.pop(recording_id, None)
+            return
+        now = time.monotonic()
+        since = self._silent_since.setdefault(recording_id, began)
+        limit = float(self.config.recording_failover_seconds or 0)
+        if limit and now - since >= limit and self._switch_channel(row):
             return
         streak = self._empty.get(recording_id, (0, 0.0))[0] + 1
         wait = min(RETRY_SECONDS * 2 ** (streak - 1), EMPTY_RETRY_CAP_SECONDS)
-        self._empty[recording_id] = (streak, time.monotonic() + wait)
+        if limit and now - since < limit:          # the next try lands on the limit, not past it
+            wait = min(wait, since + limit - now)
+        self._empty[recording_id] = (streak, now + wait)
         logger.warning("Recording {} got nothing from the source ({}); try {}, next in {:.0f} s",
                        recording_id, answer, streak, wait)
+
+    def _switch_channel(self, row: dict) -> bool:
+        """Move a silent recording to its next backup channel; False when there is none.
+
+        The file is kept and appended to, so the recording has a gap, not a second file.
+        """
+        from streamselect.core.database import RecordingDB
+        from streamselect.core.recording_fallback import next_channel
+
+        recording_id = row["id"]
+        tried = self._tried.setdefault(recording_id, {row["channel_id"]})
+        with self.db.session_scope(background=True) as session:
+            backup = next_channel(session, self.config, row["channel_id"],
+                                  row["programme_start"], tried)
+            stored = session.get(RecordingDB, recording_id)
+            if backup is None or stored is None:
+                return False
+            stored.channel_id, stored.provider_id = backup.id, backup.provider_id
+            stored.channel_name, stored.source_url = backup.name, backup.stream_url
+        tried.add(backup.id)
+        self._empty.pop(recording_id, None)
+        self._silent_since.pop(recording_id, None)
+        logger.warning("Recording {}: {} sent nothing for {} s; switching to {}",
+                       recording_id, row["channel_name"], self.config.recording_failover_seconds,
+                       backup.name)
+        if self._on_switch is not None:
+            try:
+                self._on_switch(recording_id, row["channel_name"], backup.name)
+            except Exception:                        # pragma: no cover - guard
+                logger.exception("Recording switch callback failed")
+        return True
 
     def _announce_conflict(self, recording_id: str, channel_name: str) -> None:
         """Tell the user once that a recording is waiting, not silently lost."""

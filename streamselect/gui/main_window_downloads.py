@@ -33,6 +33,7 @@ from streamselect.gui import icons as _icons
 from streamselect.gui import theme as _theme
 from streamselect.core.repositories import RepositoryFactory
 from streamselect.gui.file_reveal import open_folder, reveal_file
+from streamselect.gui.main_thread_call import MainThreadCall
 from streamselect.gui.sidebar.transfer_rows import ROLE_ITEM_ID
 from streamselect.gui.source_label import source_label
 
@@ -105,8 +106,9 @@ class _DownloadsMixin:
         # downloads and are evicted by nothing. See core/recording_manager.py.
         self.recording_manager = RecordingManager(
             self.db, self.config, accountant,
-            on_conflict=self._on_recording_blocked,
-            on_countdown=self._on_recording_countdown)
+            on_conflict=self._on_recording_blocked, on_countdown=self._on_recording_countdown,
+            on_switch=self._on_recording_switched)
+        self._main_thread = MainThreadCall(self)      # the recorder's notices hop through it
         self.recording_manager.start()
         self._register_cleanable("recordings", self.recording_manager.shutdown)
         #: recording_id -> the persistent "recording in progress" notification
@@ -964,7 +966,7 @@ class _DownloadsMixin:
         """
         when = (f"{seconds // 60} minutes" if seconds >= 60
                 else f"{seconds} seconds")
-        QTimer.singleShot(0, lambda: self.notification_manager.show(
+        self._main_thread.hop(lambda: self.notification_manager.show(
             title=f"Recording {title} in {when}",
             message=("It needs this source's only connection, so your stream "
                      "will stop. Cancel the recording if you would rather keep "
@@ -981,9 +983,15 @@ class _DownloadsMixin:
         A warning rather than an error: the recording has not failed, it is
         retrying for its whole window, and stopping playback rescues it.
         """
-        QTimer.singleShot(0, lambda: self.notification_manager.show(
+        self._main_thread.hop(lambda: self.notification_manager.show(
             title=f"Waiting to record {channel_name}",
             message=("This source allows one connection and it is in use. The "
                      "recording starts by itself as soon as you stop watching "
                      "this source — whatever is left of the programme."),
             type="warning", dismissible=True))
+
+    def _on_recording_switched(self, recording_id: str, old: str, new: str) -> None:
+        """Say that a recording moved off a channel that sent nothing. Worker thread."""
+        self._main_thread.hop(lambda: self.notification_manager.show(
+            title=f"Recording moved to {new}", type="warning", dismissible=True,
+            message=f"{old} sent nothing, so the recording continues on {new} in the same file."))

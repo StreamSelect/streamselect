@@ -775,6 +775,10 @@ class Config(_WatchStateMixin, _ConfigMigrationsMixin, BaseModel):
     #: A third of this catalogue has no guide data, and a recording that
     #: silently does not happen is worse than one the user can see and cancel.
     recording_default_minutes: int = 120
+    #: Seconds a recording's channel may send nothing before the recording moves
+    #: to the next channel carrying the same game or guide channel
+    #: (core/recording_fallback.py; owner, 2026-12-03). 0 = never switch.
+    recording_failover_seconds: int = Field(default=30, json_schema_extra=PROFILE)
     deep_cache_max_gb: int = 20  # soft cap; oldest files purged before it's exceeded
     network_timeout: int = 30  # seconds
     reconnect_attempts: int = 3

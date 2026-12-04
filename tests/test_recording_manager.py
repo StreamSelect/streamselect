@@ -38,6 +38,7 @@ def config(tmp_path):
         download_dir = str(tmp_path / "library")
         recording_pad_start_seconds = -120
         recording_pad_end_seconds = 900
+        recording_failover_seconds = 30
     return _Config()
 
 

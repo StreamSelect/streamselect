@@ -3406,6 +3406,8 @@ def wire_settings_recording_widgets(dlg) -> None:
     dlg._rec_pad_start_spin.setRange(-120, 120)
     dlg._rec_pad_end_spin = QSpinBox()
     dlg._rec_pad_end_spin.setRange(-120, 120)
+    dlg._rec_failover_spin = QSpinBox()
+    dlg._rec_failover_spin.setRange(0, 600)
 
 
 def mock_settings_recording_widgets(dlg) -> None:
@@ -3424,6 +3426,8 @@ def mock_settings_recording_widgets(dlg) -> None:
     dlg._rec_pad_start_spin.value.return_value = -2
     dlg._rec_pad_end_spin = MagicMock()
     dlg._rec_pad_end_spin.value.return_value = 15
+    dlg._rec_failover_spin = MagicMock()
+    dlg._rec_failover_spin.value.return_value = 30
 
 
 def wire_settings_sports_widgets(dlg) -> None:

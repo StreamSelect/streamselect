@@ -70,9 +70,27 @@ class SettingsRecordingTabMixin:
         pad_form.addRow("End padding:", self._rec_pad_end_spin)
 
         layout.addWidget(pad_group)
+        layout.addWidget(self._recording_switch_group())
         layout.addWidget(self._recordings_folder_group())
         layout.addStretch()
         return tab
+
+    def _recording_switch_group(self) -> QGroupBox:
+        """When a recording gives up on a channel that sends nothing (owner, 2026-12-03)."""
+        group = QGroupBox("When a channel sends nothing")
+        form = QFormLayout(group)
+        self._rec_failover_spin = QSpinBox()
+        self._rec_failover_spin.setRange(0, 600)
+        self._rec_failover_spin.setSuffix(" s")
+        self._rec_failover_spin.setSpecialValueText("Never")
+        self._rec_failover_spin.setToolTip(
+            "If a recording's channel sends no video for this long, the recording moves to "
+            "another channel with the same game or programme and keeps the same file. "
+            "A game tries its channels in the order its card lists them; anything else tries "
+            "the same channel on your other sources. Never keeps waiting on the first channel."
+        )
+        form.addRow("Try another channel after:", self._rec_failover_spin)
+        return group
 
     def _recordings_folder_group(self) -> QGroupBox:
         """Where recordings are saved, and a button to open it (owner: the page didn't say).

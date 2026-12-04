@@ -50,7 +50,8 @@ def manager(tmp_path):
     db = Database(f"sqlite:///{tmp_path / 'rec.db'}")
     db.create_tables()
     config = SimpleNamespace(download_dir=str(tmp_path / "library"),
-                             recording_pad_start_seconds=0, recording_pad_end_seconds=0)
+                             recording_pad_start_seconds=0, recording_pad_end_seconds=0,
+                             recording_failover_seconds=30)
     return RecordingManager(db, config, ConnectionAccountant(capacity_resolver=lambda _pid: 1))
 
 
@@ -74,10 +75,12 @@ def test_an_empty_answer_is_logged_and_not_asked_again_every_poll(manager, silen
     said = " ".join(lines)
     assert "got nothing from the source" in said and "HTTP 200" in said and "video/mp2t" in said, said
 
+    row = {"id": rid, "channel_id": "c1", "channel_name": "Ch", "programme_start": start}
+    manager.config.recording_failover_seconds = 0
     manager._empty[rid] = (30, 0.0)
-    manager._note_empty(rid, "x", got_bytes=False)
+    manager._note_empty(row, "x", False, time.monotonic())
     assert manager._empty[rid][1] - time.monotonic() <= EMPTY_RETRY_CAP_SECONDS
-    manager._note_empty(rid, "x", got_bytes=True)
+    manager._note_empty(row, "x", True, time.monotonic())
     assert rid not in manager._empty, "bytes arriving did not clear the wait"
 
 
@@ -153,3 +156,130 @@ def test_a_scheduled_recording_is_cancelled_not_watched(qapp):
     labels = _labels(ctx)
     assert "Cancel recording" in labels and "Watch the recording" not in labels, labels
 
+
+
+# ── moving a silent recording to another channel ─────────────────────────────
+
+class _StreamHandler(BaseHTTPRequestHandler):
+    """A channel that plays: a few hundred KB of TS packets, then it ends."""
+
+    def do_GET(self):                                # noqa: N802 - BaseHTTPRequestHandler API
+        self.send_response(200)
+        self.send_header("Content-Type", "video/mp2t")
+        self.end_headers()
+        try:
+            for _ in range(8):
+                self.wfile.write(b"\x47" + b"\x00" * (64 * 1024 - 1))
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+
+    def log_message(self, *args):                    # noqa: D102 - silence the server
+        pass
+
+
+@pytest.fixture
+def playing_url():
+    server = HTTPServer(("127.0.0.1", 0), _StreamHandler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    yield f"http://127.0.0.1:{server.server_port}/live.ts"
+    server.shutdown()
+
+
+def test_after_the_limit_a_silent_recording_moves_to_the_next_channel_and_keeps_its_file(
+        manager, silent_url, playing_url, monkeypatch):
+    from streamselect.core import recording_fallback
+    from streamselect.core.database import RecordingDB
+    switched = []
+    manager._on_switch = lambda rid, old, new: switched.append((old, new))
+    manager.config.recording_failover_seconds = 30
+    asked = []
+
+    def backup(session, config, channel_id, programme_start, tried):
+        asked.append((channel_id, set(tried)))
+        return SimpleNamespace(id="c2", provider_id="p2", name="Backup Ch", stream_url=playing_url)
+    monkeypatch.setattr(recording_fallback, "next_channel", backup)
+
+    start = now_utc() - timedelta(minutes=1)
+    rid = manager.schedule("c1", "p1", "Silent Ch", silent_url, start, start + timedelta(hours=1)).recording_id
+    manager._record(manager._next_due())
+    assert not switched, "switched before the limit"
+
+    manager._silent_since[rid] = time.monotonic() - 31            # nothing for 31 s
+    manager._empty[rid] = (manager._empty[rid][0], 0.0)
+    manager._record(manager._next_due())
+    assert switched == [("Silent Ch", "Backup Ch")]
+    assert asked == [("c1", {"c1"})]
+    with manager.db.session_scope() as s:
+        row = s.get(RecordingDB, rid)
+        assert (row.channel_id, row.provider_id, row.source_url) == ("c2", "p2", playing_url)
+        dest = row.dest_path
+
+    row = manager._next_due()
+    assert row is not None, "the backup was not tried at once"
+    manager._record(row)
+    from pathlib import Path
+    assert Path(dest).stat().st_size > 0, "the backup's video did not land in the same file"
+
+
+def test_never_means_the_recording_stays_on_its_channel(manager, silent_url, monkeypatch):
+    from streamselect.core import recording_fallback
+    monkeypatch.setattr(recording_fallback, "next_channel", lambda *a: pytest.fail("asked for a backup"))
+    manager.config.recording_failover_seconds = 0
+    start = now_utc() - timedelta(minutes=1)
+    rid = manager.schedule("c1", "p1", "Ch", silent_url, start, start + timedelta(hours=1)).recording_id
+    manager._silent_since[rid] = time.monotonic() - 3600
+    manager._record(manager._next_due())
+
+
+def test_a_games_backups_come_in_the_order_its_card_lists_them(db):
+    """The order a click plays in: the preferred collection first, the rest after."""
+    from streamselect.core.games.read import arrange_feeds, load_games, load_watch_history
+    from streamselect.core.games.store import refresh_games, sport_settings
+    from streamselect.core.recording_fallback import candidates, next_channel
+    from tests.test_game_finder import NOW, _seed_db
+
+    from streamselect.core.database import ChannelDB
+    _seed_db(db)
+    refresh_games(db, NOW)
+    with db.session_scope() as s:
+        for ch in s.query(ChannelDB):
+            ch.stream_url = f"http://example.com/live/{ch.id}.ts"
+    with db.session_scope() as s:
+        game = next(g for g in load_games(s, "hockey", set(), 1, 2) if g.team_a == "Buffalo Sabres")
+        settings = sport_settings()
+        last = arrange_feeds(game, {}, load_watch_history(s, settings), now_utc(), settings["hockey"]).playable[-1]
+        prefs = {game.league_key: {"preferred": last.collection_key}}
+        config = SimpleNamespace(sport_settings_overrides=None, game_channel_prefs=prefs)
+        order = candidates(s, config, game.playable[0].channel_id, game.start_utc)
+        assert order[0] == last.channel_id, "the preferred collection is not tried first"
+        assert set(order) == {f.channel_id for f in game.playable}
+        nxt = next_channel(s, config, order[0], game.start_utc, {order[0]})
+        assert nxt is not None and nxt.id == order[1] and nxt.stream_url
+
+
+def test_a_programmes_backups_are_the_same_guide_channel_on_other_active_sources(db):
+    from streamselect.core.database import ChannelDB, ProviderDB
+    from streamselect.core.recording_fallback import candidates
+    with db.session_scope() as s:
+        for pid, active in (("p1", True), ("p2", True), ("off", False)):
+            s.add(ProviderDB(id=pid, name=pid, type="xtream", url="http://example.com",
+                             username="u", password="p", is_active=active))
+        for cid, pid, epg in (("a", "p1", "news.one"), ("b", "p2", "news.one"),
+                              ("c", "off", "news.one"), ("d", "p2", "other")):
+            s.add(ChannelDB(id=cid, source_id=cid, provider_id=pid, name=cid, media_type="live",
+                            epg_channel_id=epg))
+    with db.session_scope() as s:
+        config = SimpleNamespace(sport_settings_overrides=None, game_channel_prefs={})
+        assert candidates(s, config, "a", now_utc()) == ["b"]
+
+
+def test_a_call_from_a_worker_thread_runs_on_the_main_thread(qapp):
+    from streamselect.gui.main_thread_call import MainThreadCall
+    hop, ran = MainThreadCall(), []
+    t = threading.Thread(target=lambda: hop.hop(lambda: ran.append(threading.current_thread())))
+    t.start()
+    t.join()
+    deadline = time.monotonic() + 2
+    while not ran and time.monotonic() < deadline:
+        qapp.processEvents()
+    assert ran == [threading.main_thread()], "the notice never reached the main thread"
