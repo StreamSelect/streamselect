@@ -92,13 +92,14 @@ def test_every_live_surface_offers_record(surface):
 
 
 def test_record_is_gated_to_live():
-    from types import SimpleNamespace
+    from streamselect.gui.channel_menu import ChannelMenuContext
 
     applies = ACTIONS["record"].applies
 
     def ctx(media_type):
-        return SimpleNamespace(is_single=True, channel_found=True,
-                               media_type=media_type, programme_start=None)
+        # The real context, so a field the action starts reading (recording_id)
+        # can never be missing from a hand-built stand-in.
+        return ChannelMenuContext(channel_ids=["c1"], surface="channel", media_type=media_type)
 
     assert applies(ctx("live")) is True
     assert applies(ctx("movie")) is False
