@@ -736,7 +736,7 @@ def _dropped_host():
 def test_a_mid_play_drop_is_reported_and_nothing_is_replayed():
     host = _dropped_host()
     host.play_media = MagicMock()
-    host._run_query = MagicMock()
+    host._run_data = MagicMock()
 
     with patch("streamselect.gui.playback_start_watch.QTimer.singleShot") as shot:
         assert watch.on_player_gone(host, "End of file") is True
@@ -747,7 +747,7 @@ def test_a_mid_play_drop_is_reported_and_nothing_is_replayed():
     host.notification_manager.show.assert_called_once()
     assert host.notification_manager.show.call_args.kwargs["title"] == "Stream dropped"
     host.play_media.assert_not_called()
-    host._run_query.assert_not_called()
+    host._run_data.assert_not_called()
 
 
 def test_a_film_that_ends_is_not_a_drop():
@@ -846,7 +846,7 @@ def test_a_failing_ledger_clear_does_not_take_out_the_poll():
 def test_a_never_started_exit_is_reported_and_nothing_is_replayed():
     host = _loaded_but_never_progressed()   # loaded, but never got past OPENING
     host.play_media = MagicMock()
-    host._run_query = MagicMock()
+    host._run_data = MagicMock()
 
     with patch("streamselect.gui.playback_start_watch.QTimer.singleShot") as shot:
         assert watch.on_player_gone(host, exit_reason="End of file") is True
@@ -857,7 +857,7 @@ def test_a_never_started_exit_is_reported_and_nothing_is_replayed():
     status = host.status_bar.showMessage.call_args[0][0]
     assert "retry" not in msg.lower() and "retry" not in status.lower()
     host.play_media.assert_not_called()
-    host._run_query.assert_not_called()
+    host._run_data.assert_not_called()
 
 
 def test_no_replay_machinery_remains():

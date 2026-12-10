@@ -332,7 +332,6 @@
  },
  "streamselect/gui/main_window_menu_actions.py": {
   "query": 1,
-  "run_query": 3,
   "schema_import": 1,
   "session": 1
  },
@@ -371,9 +370,6 @@
  },
  "streamselect/gui/missing_tmdb_view.py": {
   "run_query": 2
- },
- "streamselect/gui/playback_start_watch.py": {
-  "run_query": 1
  },
  "streamselect/gui/preferences_view.py": {
   "schema_import": 2,
@@ -447,12 +443,6 @@
  },
  "streamselect/gui/stale_source_offer.py": {
   "session": 1
- },
- "streamselect/gui/stream_capture.py": {
-  "run_query": 1
- },
- "streamselect/gui/stream_probe_action.py": {
-  "run_query": 1
  },
  "streamselect/gui/tray.py": {
   "run_query": 1

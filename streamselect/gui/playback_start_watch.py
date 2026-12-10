@@ -666,14 +666,14 @@ def _report_never_started(host: Any, *, exited: bool = False, stalled: bool = Fa
     return True
 
 
-def _write_play(host: Any, query_fn, on_result=None) -> None:
+def _write_play(host: Any, fn, on_result=None) -> None:
     """Run a play-outcome write off the UI thread through the host's async seam.
 
     Never raises: losing a statistic must not break the poll that noticed it.
     """
     try:
-        host._run_query(query_fn, on_result or (lambda _result: None), commit=True,
-                        on_error=lambda exc: logger.warning("could not record the play outcome: {}", exc))
+        host._run_data(fn, on_result or (lambda _result: None),
+                       on_error=lambda exc: logger.warning("could not record the play outcome: {}", exc))
     except Exception:
         logger.exception("could not record the play outcome")
 
@@ -691,7 +691,7 @@ def _record_outcome(host: Any, outcome: str, *, http_code: "int | None" = None,
         return
     event_id = host.__dict__.get("_health_event_id")
     if event_id is not None:
-        _write_play(host, lambda repos: repos.playback_events.update(
+        _write_play(host, lambda data: data.playback.update_play(
             event_id, outcome=outcome, time_to_picture_ms=time_to_picture_ms))
         return
     started_at = host.__dict__.get("_health_armed_utc") or datetime.utcnow()
@@ -700,7 +700,7 @@ def _record_outcome(host: Any, outcome: str, *, http_code: "int | None" = None,
         if host.__dict__.get("_health_attempt") is attempt:   # still the same play
             host._health_event_id = new_id
 
-    _write_play(host, lambda repos: repos.playback_events.record(
+    _write_play(host, lambda data: data.playback.record_play(
         provider_id=attempt.provider_id, channel_id=attempt.channel_id,
         title=attempt.channel_name, outcome=outcome, started_at=started_at,
         http_code=http_code, time_to_picture_ms=time_to_picture_ms), _store)
@@ -733,7 +733,7 @@ def _finish_recorded_play(host: Any, outcome: "str | None" = None) -> None:
     first = host.__dict__.get("_health_first_pos")
     last = host.__dict__.get("_health_last_time_pos")
     watched = _watched_seconds(first, last, host.__dict__.get("_health_progress_at"))
-    _write_play(host, lambda repos: repos.playback_events.update(
+    _write_play(host, lambda data: data.playback.update_play(
         event_id, outcome=outcome, seconds_watched=watched))
 
 

@@ -53,7 +53,7 @@ def request_probe(host: Any) -> None:
     db, channel_id = host.db, target_id
     episode_url = getattr(episode, "stream_url", None) if episode is not None else None
 
-    def query(repos) -> bool:
+    def query(data) -> bool:
         try:
             url = episode_url if episode is not None else (
                 derive_channel_stream_url(db, channel) or getattr(channel, "stream_url", None))
@@ -62,13 +62,12 @@ def request_probe(host: Any) -> None:
             if accountant is not None and provider_id:
                 accountant.release(provider_id, holder)
         if info:
-            repos.stream_info.upsert(channel_id, info, source="probe")
+            data.details.store_measurement(channel_id, info, "probe")
         return bool(info)
 
-    host._run_query(
+    host._run_data(
         query,
         lambda ok: _done(host, channel_id, ok, cancel.is_set()),
-        commit=True,
         on_error=lambda e: (logger.warning("stream probe failed for {}: {}", channel_id, e),
                             _done(host, channel_id, False, False)),
     )

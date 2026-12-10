@@ -680,8 +680,8 @@ class _MenuActionsMixin:
         wedged one can take seconds to time out.
         """
         player_manager = self.player_manager
-        self._run_query(
-            lambda _repos: player_manager.sync_player_settings(),
+        self._run_data(
+            lambda _data: player_manager.sync_player_settings(),
             lambda _changed: None,
             on_error=lambda e: logger.warning("Player settings not applied: {}", e),
         )
@@ -702,8 +702,8 @@ class _MenuActionsMixin:
             else:
                 self.status("The player didn't respond", ms=4000, level="warn")
 
-        self._run_query(lambda _repos: player_manager.send_command(command, key=key), report,
-                        on_error=lambda e: logger.warning("Player command failed: {}", e))
+        self._run_data(lambda _data: player_manager.send_command(command, key=key), report,
+                       on_error=lambda e: logger.warning("Player command failed: {}", e))
 
     def _show_playback_menu(self) -> None:
         """Read the shown window's tracks and queue off-thread, then pop the menu.
@@ -724,8 +724,8 @@ class _MenuActionsMixin:
             logger.warning("Couldn't read the player for its menu: {}", error)
             self._on_playback_menu_read(LivePlayback(key=key))
 
-        self._run_query(
-            lambda _repos: live_playback_from_props(
+        self._run_data(
+            lambda _data: live_playback_from_props(
                 key, player_manager.get_properties(LIVE_PROPS, key=key), titles),
             self._on_playback_menu_read, token_ref=self._playback_menu_token, on_error=failed)
 

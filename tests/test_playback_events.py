@@ -37,17 +37,12 @@ def file_db(tmp_path):
 
 
 def _host(db):
-    from tests.conftest import wire_status_method
-
-    def run_query(fn, on_result, *, commit=False, on_error=None, token_ref=None):
-        with db.session_scope() as session:
-            result = fn(RepositoryFactory(session))
-        on_result(result)
+    from tests.conftest import inline_run_data, wire_status_method
 
     host = SimpleNamespace(status_bar=MagicMock(), notification_manager=MagicMock(),
                            stream_retry_manager=MagicMock(),
                            _provider_display_name=MagicMock(return_value="Delta"),
-                           _run_query=run_query)
+                           _run_data=inline_run_data(db))
     wire_status_method(host)
     return host
 

@@ -29,6 +29,20 @@ class DetailsArea:
         return self._read(lambda r: (r.stream_info.series_copy_of_episode(episode_id),
                                      r.episodes.get_episode_dto(episode_id)))
 
+    def store_measurement(self, channel_id: str, info: dict, source: str) -> str:
+        """Store what a stream contains. A ``played`` reading keeps the bitrate
+        history of the previous played one (``merge_bitrate``). Returns *channel_id*."""
+        from streamselect.core.stream_info import merge_bitrate
+
+        with self._db.session_scope() as session:
+            stream_info = RepositoryFactory(session).stream_info
+            if source == "played":
+                prev = stream_info.get(channel_id)
+                if prev and prev["source"] == "played":
+                    info = merge_bitrate(prev["info"], info)
+            stream_info.upsert(channel_id, info, source=source)
+        return channel_id
+
     def live_copy(self, channel_id: str, config=None):
         """The live copy to show for *channel_id* (VERS-1), with why it was chosen."""
         from streamselect.core.repositories.channel_live_copy import resolve_live_copy

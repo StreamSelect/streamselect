@@ -15,7 +15,7 @@ from typing import Any
 
 from loguru import logger
 
-from streamselect.core.stream_info import MPV_PROPS, merge_bitrate, parse_mpv
+from streamselect.core.stream_info import MPV_PROPS, parse_mpv
 
 #: Second read, once mpv's running bitrate estimate is meaningful.
 CAPTURE_AGAIN_AFTER_S = 30.0
@@ -51,19 +51,14 @@ def on_health_tick(host: Any, key: "str | None") -> None:
 def _capture(host: Any, key: "str | None", channel_id: str) -> None:
     player_manager = host.player_manager
 
-    def query(repos) -> "str | None":
+    def query(data) -> "str | None":
         info = parse_mpv(player_manager.get_properties(list(MPV_PROPS), key=key))
         if info is None:
             return None
-        prev = repos.stream_info.get(channel_id)
-        if prev and prev["source"] == "played":
-            info = merge_bitrate(prev["info"], info)
-        repos.stream_info.upsert(channel_id, info, source="played")
-        return channel_id
+        return data.details.store_measurement(channel_id, info, "played")
 
-    host._run_query(
+    host._run_data(
         query,
         lambda stored: host._load_stream_info(stored) if stored else None,
-        commit=True,
         on_error=lambda e: logger.debug("stream capture failed for {}: {}", channel_id, e),
     )
