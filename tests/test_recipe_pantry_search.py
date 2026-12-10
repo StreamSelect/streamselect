@@ -23,7 +23,7 @@ import pytest
 from streamselect.core.database import ChannelDB, ProviderDB
 from streamselect.core.repositories import RepositoryFactory
 from streamselect.core.repositories.dtos import TagSearchResultDTO
-from tests.conftest import ConfigDefaultsFallback, recipes_over
+from tests.conftest import ConfigDefaultsFallback, data_over
 
 
 # ===========================================================================
@@ -301,7 +301,7 @@ def test_search_changed_dispatches_cross_facet_query(qapp):
     assert last["on_result"] == view._on_search_loaded
     # The query_fn calls search_tag_values_across_facets with the query + scoping.
     repos = _RecordingRepos()
-    last["query_fn"](recipes_over(repos))
+    last["query_fn"](data_over(repos))
     assert repos.tags.search_call is not None
     assert repos.tags.search_call["query"] == "comedy"
     assert repos.tags.search_call["excluded_provider_ids"] == ["prov_hidden"]

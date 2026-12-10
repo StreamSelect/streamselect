@@ -276,8 +276,8 @@ class _NavMixin:
         self._offer_view_tip("epg")
         self.stats_label.setText("EPG — counting…")
         provider_ids = list(self.epg_view._provider_ids)
-        self._run_query(
-            lambda repos: repos.epg.count_by_providers(provider_ids),
+        self._run_data(
+            lambda data: data.sources.guide_programme_count(provider_ids),
             self._on_epg_count_loaded,
             token_ref=self._epg_count_token,
             on_error=self._on_epg_count_failed,
@@ -514,8 +514,8 @@ class _NavMixin:
         The channel lookup runs through the async seam (channels is a large
         table); the result slot lands on Browse and opens the channel's details.
         """
-        self._run_query(
-            lambda repos: repos.channels.get_sample_channel_id(kind),
+        self._run_data(
+            lambda data: data.channels.sample_id(kind),
             self._on_sample_channel_resolved,
             on_error=lambda e: logger.warning(f"navigate_to sample:{kind} lookup failed: {e}"),
         )

@@ -166,8 +166,8 @@ class _CatalogRefreshTickMixin:
         (user report) — and never a provider that is CURRENTLY
         STREAMING (see :meth:`_currently_streaming_provider_ids`).
         """
-        def query(repos):
-            return repos.providers.get_active_providers_with_refresh_schedule()
+        def query(data):
+            return data.sources.refresh_schedule_rows()
 
         def on_result(rows) -> None:
             if not rows or not hasattr(self, "refresh_queue_manager"):
@@ -190,7 +190,7 @@ class _CatalogRefreshTickMixin:
                 )
                 self.refresh_queue_manager.enqueue(provider_id, name, kind="full")
 
-        self._run_query(query, on_result, on_error=lambda exc: None)
+        self._run_data(query, on_result, on_error=lambda exc: None)
 
     def _maybe_live_refresh_tick(self) -> None:
         """LIVE-1's 5-minute lane: enqueue a live-only refresh for every
@@ -204,15 +204,13 @@ class _CatalogRefreshTickMixin:
             return
         now = datetime.now()
 
-        def query(repos):
-            return repos.providers.get_active_providers_live_refresh()
-
         def on_result(rows) -> None:
             self._enqueue_due_live_sources(
                 rows, lambda last: live_refresh_due(mode, last, now)
             )
 
-        self._run_query(query, on_result, on_error=lambda exc: None)
+        self._run_data(lambda data: data.sources.live_refresh_rows(), on_result,
+                       on_error=lambda exc: None)
 
     def _enqueue_due_live_sources(self, rows, is_due) -> None:
         """Shared enqueue loop for the live-refresh lane: skip

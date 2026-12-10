@@ -83,6 +83,6 @@ def delete_user_list(host, name: str) -> None:
         host.load_channels()
         host.discover_view.reload()
 
-    host._run_query(lambda repos: repos.channels.delete_user_category(name), done, commit=True,
-                    on_error=lambda e: host.status(f'Could not delete the list "{name}": {e}',
-                                                   ms=6000, level="error"))
+    host._run_data(lambda data: data.user_state.delete_category(name), done,
+                   on_error=lambda e: host.status(f'Could not delete the list "{name}": {e}',
+                                                  ms=6000, level="error"))

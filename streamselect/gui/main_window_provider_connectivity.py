@@ -30,16 +30,13 @@ class _ProviderConnectivityMixin:
         The listing read used to run synchronously in ``MainWindow.__init__``,
         opening a NEW pooled connection while startup workers already had the
         DB busy — a sampled 2.3s main-thread stall (watchdog).
-        Routed through the ``_run_query`` seam: the ``get_all`` read + its
-        ``to_model`` conversion happen in the executor; only the per-provider
+        Routed through the ``_run_data`` seam: the active-source read and its
+        model conversion happen in the executor; only the per-provider
         test kickoff (already async via ``ProviderTestThread``) runs back on
         the main thread in :meth:`_on_test_all_providers_loaded`.
         """
-        self._run_query(
-            lambda repos: [
-                repos.providers.to_model(p)
-                for p in repos.providers.get_all(active_only=True)
-            ],
+        self._run_data(
+            lambda data: data.sources.active(),
             self._on_test_all_providers_loaded,
             on_error=lambda exc: logger.warning(
                 f"test_all_providers: could not load providers to test: {exc}"

@@ -55,15 +55,15 @@ class _SportsViewMixin:
         failed = self.__dict__.pop("_sports_refresh_failed", False)
         view = self.__dict__.get("sports_view")
 
-        def query(repos):
-            return [last for _id, _name, last in repos.providers.get_active_providers_live_refresh()]
+        def query(data):
+            return [last for _id, _name, last in data.sources.live_refresh_rows()]
 
         def on_result(stamps) -> None:
             known = [s for s in stamps or [] if s is not None]
             if view is not None:
                 view.set_listings(min(known) if known else None, failed=failed)
 
-        self._run_query(query, on_result, on_error=lambda _exc: None)
+        self._run_data(query, on_result, on_error=lambda _exc: None)
 
     def _note_sports_source_refreshed(self, _provider_id: str, success: bool, *_rest) -> None:
         if not success:
@@ -75,9 +75,6 @@ class _SportsViewMixin:
         the batch ends."""
         view = self.sports_view
 
-        def query(repos):
-            return repos.providers.get_active_providers_live_refresh()
-
         def on_result(rows) -> None:
             rows = rows or []
             view.set_listings(view.listings_state.get("when"), refreshing=True)
@@ -86,7 +83,8 @@ class _SportsViewMixin:
             if not any(queue.is_queued_or_running(pid) for pid, _n, _l in rows):
                 self._show_sports_listings_time()     # nothing could run (all playing)
 
-        self._run_query(query, on_result, on_error=lambda _exc: None)
+        self._run_data(lambda data: data.sources.live_refresh_rows(), on_result,
+                       on_error=lambda _exc: None)
 
     def _offer_sports_tips(self) -> None:
         from streamselect.gui.sports_tips import on_rendered

@@ -15,6 +15,8 @@ Headless-Qt pattern mirrors ``tests/test_qa_flag_self_cleaning.py``.
 """
 from __future__ import annotations
 
+from tests.conftest import inline_run_data
+
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -202,13 +204,16 @@ class _FakeHost(_NavMixin):
     def _on_vod_rule_show_matches(self, rule_created):
         self.calls.append(("rule", rule_created))
 
-    # Synchronous stand-in for the async read seam: run the query against the
-    # real DB and deliver to the main-thread slot, mirroring _run_query's contract.
+    # Synchronous stand-in for the async seams: run the job against the real DB
+    # and deliver to the main-thread slot, mirroring the seams' contract.
     def _run_query(self, query_fn, on_result, *, token_ref=None, on_error=None):
         from streamselect.core.repositories import RepositoryFactory
         with self.db.session_scope(commit=False) as session:
             data = query_fn(RepositoryFactory(session))
         on_result(data)
+
+    def _run_data(self, fn, on_result, *, token_ref=None, on_error=None):
+        inline_run_data(self.db)(fn, on_result, token_ref=token_ref, on_error=on_error)
 
 
 def test_navigate_to_view_resolves_to_switch():

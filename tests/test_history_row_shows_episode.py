@@ -11,6 +11,8 @@ its series through the playback menu's shared path (``show_episode_details_by_id
 
 from __future__ import annotations
 
+from tests.conftest import inline_run_data
+
 from datetime import datetime, timedelta
 from types import SimpleNamespace
 
@@ -103,7 +105,6 @@ def test_the_episode_is_laid_over_its_series_in_the_real_pane(db, qapp, owned_wi
     from unittest.mock import MagicMock
 
     from streamselect.core.database import ChannelDB, EpisodeDB, SeasonDB
-    from streamselect.core.repositories import RepositoryFactory
     from streamselect.gui.details_pane import DetailsPaneWidget
     from streamselect.gui.main_window_menu_actions import _MenuActionsMixin
     from streamselect.gui.main_window_series import _SeriesMixin
@@ -121,10 +122,6 @@ def test_the_episode_is_laid_over_its_series_in_the_real_pane(db, qapp, owned_wi
 
     host = SimpleNamespace(details_pane=pane, status=lambda *a, **k: None, _load_stream_info=lambda _id: None)
 
-    def run_query(fn, on_result, **_kw):
-        with db.session_scope() as s:
-            on_result(fn(RepositoryFactory(s)))
-
     def show_channel(cid, on_shown=None):
         with db.session_scope() as s:
             ch = s.get(ChannelDB, cid)
@@ -132,7 +129,7 @@ def test_the_episode_is_laid_over_its_series_in_the_real_pane(db, qapp, owned_wi
         if on_shown:
             on_shown()
 
-    host._run_query = run_query
+    host._run_data = inline_run_data(db)
     host.show_channel_details_by_id = show_channel
     host._episode_display_title = lambda ep: _SeriesMixin._episode_display_title(host, ep)
     host._on_playing_episode_read = lambda found: _MenuActionsMixin._on_playing_episode_read(host, found)

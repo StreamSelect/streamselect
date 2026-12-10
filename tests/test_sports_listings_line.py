@@ -7,6 +7,8 @@ line sits below the sort row, at its right) and on what Refresh queues.
 
 from __future__ import annotations
 
+from tests.conftest import inline_run_data
+
 from datetime import datetime, timedelta
 from unittest.mock import MagicMock
 
@@ -74,11 +76,7 @@ def _host(db, view):
     host.refresh_queue_manager.is_queued_or_running.side_effect = (
         lambda pid: any(c.args[0] == pid for c in host.refresh_queue_manager.enqueue.call_args_list))
 
-    def run_query(fn, on_result, *, token_ref=None, on_error=None, commit=False):
-        with db.session_scope(commit=commit) as s:
-            on_result(fn(RepositoryFactory(s)))
-
-    host._run_query = run_query
+    host._run_data = inline_run_data(db)
     return host
 
 

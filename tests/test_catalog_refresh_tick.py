@@ -35,9 +35,8 @@ from streamselect.core.catalog_refresh import (
     live_refresh_due,
 )
 from streamselect.core.database import Database, ProviderDB
-from streamselect.core.repositories import RepositoryFactory
 from streamselect.gui.catalog_refresh_tick import _CatalogRefreshTickMixin
-from tests.conftest import make_file_db
+from tests.conftest import make_file_db, inline_run_data
 
 
 # ---------------------------------------------------------------------------
@@ -117,9 +116,8 @@ class _Host(_CatalogRefreshTickMixin):
         # method here predates the setting and never touches self.config.
         self.config = SimpleNamespace(live_refresh_mode=live_refresh_mode)
 
-    def _run_query(self, query_fn, on_result, *, token_ref=None, on_error=None):
-        with self.db.session_scope(commit=False) as session:
-            on_result(query_fn(RepositoryFactory(session)))
+    def _run_data(self, fn, on_result, *, token_ref=None, on_error=None):
+        inline_run_data(self.db)(fn, on_result, token_ref=token_ref, on_error=on_error)
 
 
 # ---------------------------------------------------------------------------

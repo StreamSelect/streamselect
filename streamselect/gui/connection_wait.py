@@ -95,11 +95,11 @@ def _record_hold(host: Any, ledger: HoldLedger, freed_at: datetime) -> None:
     logger.info("connection hold on {}: free {} ({} s after the first refusal; {} checks, {} plays)",
                 ledger.provider_id, after_end, seconds, ledger.checks, ledger.plays)
     try:
-        host._run_query(lambda repos: repos.playback_events.record_hold(
-                            ledger.provider_id, ledger.refused_at, seconds, ended_at=ledger.ended_at,
-                            freed_at=freed_at, checks=ledger.checks, plays=ledger.plays),
-                        lambda _r: None, commit=True,
-                        on_error=lambda e: logger.warning("could not record the hold: {}", e))
+        host._run_data(lambda data: data.sources.record_connection_hold(
+                           ledger.provider_id, ledger.refused_at, seconds, ended_at=ledger.ended_at,
+                           freed_at=freed_at, checks=ledger.checks, plays=ledger.plays),
+                       lambda _r: None,
+                       on_error=lambda e: logger.warning("could not record the hold: {}", e))
     except Exception:
         logger.exception("could not record the connection hold")
 

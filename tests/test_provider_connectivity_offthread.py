@@ -19,6 +19,8 @@ no Qt, no DB), the same harness as ``tests/test_filter_stats_async.py``:
 """
 from __future__ import annotations
 
+from tests.conftest import data_over
+
 from streamselect.core.models import Provider
 from streamselect.gui.main_window import MainWindow
 
@@ -38,7 +40,7 @@ def _make_host() -> MainWindow:
              "token_ref": token_ref, "on_error": on_error}
         )
 
-    host._run_query = _fake_run_query
+    host._run_data = _fake_run_query
 
     # db is deliberately absent — a regression to the synchronous get_session()
     # path would raise AttributeError instead of silently passing.
@@ -102,7 +104,7 @@ def test_test_all_providers_query_fn_uses_get_all_and_to_model():
     class _FakeRepos:
         providers = _FakeProviderRepo()
 
-    result = query_fn(_FakeRepos())
+    result = query_fn(data_over(_FakeRepos()))
 
     assert received_kwargs == [{"active_only": True}]
     assert result == converted

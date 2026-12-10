@@ -15,6 +15,11 @@ class ChannelsArea:
         with self._db.session_scope() as session:
             return RepositoryFactory(session).channels.get_playable_dto(channel_id)
 
+    def sample_id(self, kind: str):
+        """A representative channel id of *kind* (``navigate_to sample:<kind>``), or None."""
+        with self._db.session_scope(commit=False) as session:
+            return RepositoryFactory(session).channels.get_sample_channel_id(kind)
+
     def titles_by_id(self, channel_ids) -> dict:
         """``{channel_id: detected_title}`` for *channel_ids* (one chunked read)."""
         ids = list(channel_ids)

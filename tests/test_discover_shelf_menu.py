@@ -4,6 +4,8 @@ and for a shelf the user made, its delete (owner request, 2026-11-28).
 
 from __future__ import annotations
 
+from tests.conftest import inline_run_data
+
 from unittest.mock import MagicMock
 
 import pytest
@@ -107,7 +109,6 @@ def test_a_recipe_is_deleted_by_name_with_its_shelf_state(tmp_path):
 def test_the_host_deletes_the_list_and_lifts_its_exclusion(tmp_path):
     from streamselect.core.config import Config
     from streamselect.core.database import ChannelDB, Database, ProviderDB
-    from streamselect.core.repositories import RepositoryFactory
     from streamselect.gui.discover_shelf_menu import delete_user_list
 
     db = Database(f"sqlite:///{tmp_path / 'h.db'}")
@@ -125,9 +126,7 @@ def test_the_host_deletes_the_list_and_lifts_its_exclusion(tmp_path):
             self.load_favorites, self.load_channels = MagicMock(), MagicMock()
             self.discover_view = MagicMock()
 
-        def _run_query(self, fn, on_result, *, commit=False, on_error=None, token_ref=None):
-            with db.session_scope(commit=commit) as s:
-                on_result(fn(RepositoryFactory(s)))
+            self._run_data = inline_run_data(db)
 
     h = Host()
     delete_user_list(h, "Trash")

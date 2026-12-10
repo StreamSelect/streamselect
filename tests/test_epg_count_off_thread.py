@@ -13,6 +13,9 @@ breaks the test:
 7. EpgRepository.count_by_providers counts correctly over populated data.
 """
 
+from tests.conftest import data_over
+
+
 from streamselect.gui.main_window_nav import _NavMixin
 
 
@@ -55,7 +58,7 @@ def _make_host(view_mode: str = "list") -> _NavMixin:
              "token_ref": token_ref, "on_error": on_error}
         )
 
-    host._run_query = _fake_run_query
+    host._run_data = _fake_run_query
     host._hide_all_content_views = lambda: None
     from tests.conftest import wire_nav_host
     wire_nav_host(host)   # the cross-cutting bits every view switch touches
@@ -106,7 +109,7 @@ def test_switch_to_epg_passes_provider_ids_snapshot():
             self.epg = _FakeEpgRepo()
 
     repos = _FakeRepos()
-    call["query_fn"](repos)
+    call["query_fn"](data_over(repos))
     assert repos.epg.called_with == [original_ids], (
         "query_fn must capture provider_ids at switch time, not a live reference"
     )

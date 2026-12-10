@@ -9,6 +9,8 @@ answers at once, so the real ``poll`` → ``on_checked`` path runs.
 
 from __future__ import annotations
 
+from tests.conftest import inline_run_data
+
 from datetime import datetime, timedelta
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
@@ -38,11 +40,8 @@ def db(tmp_path):
 
 
 def _host(db, *, ours=()):
-    def run_query(fn, on_result, commit=False, on_error=None, **_kw):
-        with db.session_scope() as s:
-            on_result(fn(RepositoryFactory(s)))
     host = SimpleNamespace(db=db, notification_manager=MagicMock(), status=MagicMock(),
-                           play_channel_by_id=MagicMock(), _run_query=run_query,
+                           play_channel_by_id=MagicMock(), _run_data=inline_run_data(db),
                            stream_retry_manager=MagicMock(),
                            _provider_display_name=lambda pid: "Delta")
     host.notification_manager.show.return_value = "notif-wait"
@@ -245,7 +244,7 @@ def test_first_check_timing():
 
 def test_a_streams_end_is_noted_once_not_moved_by_the_next_play(qapp, db):
     host = _host(db)
-    host._run_query = lambda *a, **k: None
+    host._run_data = lambda *a, **k: None
     watch.arm(host, ATTEMPT)
     host._health_ever_progressed = True
     watch.on_player_gone(host, "Quit")

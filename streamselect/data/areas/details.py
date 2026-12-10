@@ -24,6 +24,11 @@ class DetailsArea:
         """The stored stream measurement, or None."""
         return self._read(lambda r: r.stream_info.get(channel_id))
 
+    def episode_over_series(self, episode_id: str) -> tuple:
+        """``(series channel id, episode DTO)`` to show one episode over its series."""
+        return self._read(lambda r: (r.stream_info.series_copy_of_episode(episode_id),
+                                     r.episodes.get_episode_dto(episode_id)))
+
     def live_copy(self, channel_id: str, config=None):
         """The live copy to show for *channel_id* (VERS-1), with why it was chosen."""
         from streamselect.core.repositories.channel_live_copy import resolve_live_copy

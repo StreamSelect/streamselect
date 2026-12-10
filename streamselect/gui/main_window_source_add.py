@@ -168,16 +168,12 @@ class _SourceAddMixin:
         languages are hidden everywhere, and pulse the chip. The counts are
         this source's alone — every other source is excluded from the query.
         """
-        def count(repos):
-            others = [p.id for p in repos.providers.get_all() if p.id != provider_id]
-            return tuple(len(repos.tags.get_tag_counts_for_facet(facet, excluded_provider_ids=others))
-                         for facet in ("region", "language"))
-
         # A failed count still deserves the pointer — just without the numbers.
-        self._run_query(count, lambda counts: self._show_first_scan_notice(*counts),
-                        on_error=lambda exc: (
-                            logger.warning("first-scan counts failed: {}", exc),
-                            self._show_first_scan_notice(0, 0)))
+        self._run_data(lambda data: data.sources.first_scan_counts(provider_id),
+                       lambda counts: self._show_first_scan_notice(*counts),
+                       on_error=lambda exc: (
+                           logger.warning("first-scan counts failed: {}", exc),
+                           self._show_first_scan_notice(0, 0)))
 
     def _show_first_scan_notice(self, regions: int, languages: int) -> None:
         found = " and ".join(

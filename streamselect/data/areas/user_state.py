@@ -91,6 +91,11 @@ class UserStateArea:
                 channels.set_hidden(cid, hidden)
         return ids
 
+    def delete_category(self, name: str):
+        """Delete one of the user's own lists (its titles stay in the library)."""
+        with self._db.session_scope() as session:
+            return RepositoryFactory(session).channels.delete_user_category(name)
+
     def remove_from_history(self, channel_id: str) -> "str | None":
         """Take a channel out of History; its name, or None when it does not exist."""
         with self._db.session_scope() as session:
