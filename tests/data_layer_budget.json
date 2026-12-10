@@ -346,7 +346,6 @@
  },
  "streamselect/gui/main_window_metadata.py": {
   "query": 7,
-  "run_query": 9,
   "schema_import": 5,
   "session": 6
  },

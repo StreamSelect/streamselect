@@ -281,7 +281,6 @@ def thread_log(monkeypatch, order_log):
 @pytest.fixture()
 def offthread_host(db, order_log):
     from streamselect.gui.channel_state_bus import ChannelStateBus
-    from streamselect.gui.main_window_async import _AsyncMixin
     from streamselect.gui.main_window_favorites import _FavoritesMixin
     from streamselect.gui.main_window_metadata import _MetadataMixin
     from tests.conftest import wire_status_method
@@ -311,8 +310,8 @@ def offthread_host(db, order_log):
 
     h.channel_state_bus.publish = _record_publish
 
-    h._run_query = _AsyncMixin._run_query.__get__(h)
-    h._on_query_result = _AsyncMixin._on_query_result.__get__(h)
+    from tests.conftest import bind_async_seam
+    bind_async_seam(h)
     h._write_failed = _FavoritesMixin._write_failed.__get__(h)
 
     h._bulk_add_to_favorites = _FavoritesMixin._bulk_add_to_favorites.__get__(h)

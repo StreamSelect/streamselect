@@ -30,7 +30,6 @@ import pytest
 
 from streamselect.core.database import ChannelDB, Database
 from streamselect.gui.channel_state_bus import ChannelStateBus
-from streamselect.gui.main_window_async import _AsyncMixin
 from streamselect.gui.main_window_favorites import _FavoritesMixin
 
 
@@ -145,8 +144,8 @@ def host(db, order_log):
 
     h.channel_state_bus.publish = _record_publish
 
-    h._run_query = _AsyncMixin._run_query.__get__(h)
-    h._on_query_result = _AsyncMixin._on_query_result.__get__(h)
+    from tests.conftest import bind_async_seam
+    bind_async_seam(h)
 
     h._toggle_rating = _FavoritesMixin._toggle_rating.__get__(h)
     h._toggle_favorite_by_id = _FavoritesMixin._toggle_favorite_by_id.__get__(h)

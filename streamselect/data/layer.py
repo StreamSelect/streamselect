@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from streamselect.data.areas.analytics import AnalyticsArea
 from streamselect.data.areas.channels import ChannelsArea
+from streamselect.data.areas.details import DetailsArea
 from streamselect.data.areas.explore import ExploreArea
 from streamselect.data.areas.library import LibraryArea
 from streamselect.data.areas.queue import QueueArea
@@ -22,6 +23,7 @@ class Data:
     def __init__(self, db) -> None:
         self.analytics = AnalyticsArea(db)
         self.channels = ChannelsArea(db)
+        self.details = DetailsArea(db)
         self.explore = ExploreArea(db)
         self.library = LibraryArea(db)
         self.queue = QueueArea(db)

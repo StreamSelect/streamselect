@@ -45,6 +45,15 @@ class UserStateArea:
         with self._db.session_scope() as session:
             RepositoryFactory(session).channels.set_hidden(channel_id, hidden)
 
+    def set_hidden_many(self, channel_ids, hidden: bool) -> list:
+        """Hide (or unhide) every channel in one transaction; returns the ids."""
+        ids = list(channel_ids)
+        with self._db.session_scope() as session:
+            channels = RepositoryFactory(session).channels
+            for cid in ids:
+                channels.set_hidden(cid, hidden)
+        return ids
+
     def remove_from_history(self, channel_id: str) -> "str | None":
         """Take a channel out of History; its name, or None when it does not exist."""
         with self._db.session_scope() as session:

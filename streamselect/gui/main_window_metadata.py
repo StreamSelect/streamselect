@@ -17,8 +17,6 @@ from loguru import logger
 from PyQt6.QtCore import QTimer
 
 from streamselect.core.repositories import RepositoryFactory
-from streamselect.core.repositories.channel_live_copy import resolve_live_copy
-from streamselect.core.repositories.provider import parse_provider_urls
 from streamselect.gui.details_actions import ChannelActionState
 from streamselect.gui.details_versions import ChannelVersion
 from streamselect.gui import deferred_config_save as _cfgsave
@@ -132,8 +130,8 @@ class _MetadataMixin:
 
     def _on_channel_tags_requested(self, channel_id: str) -> None:
         """Kick off an off-thread tag load for the given channel_id."""
-        self._run_query(
-            lambda repos: repos.tags.get_channel_tags_dto(channel_id),
+        self._run_data(
+            lambda data: data.details.channel_tags(channel_id),
             lambda tags: self._on_channel_tags_loaded(channel_id, tags),
             token_ref=self._channel_tags_token,
             on_error=lambda e: logger.warning(f"Tag load failed for {channel_id}: {e}"),
@@ -150,8 +148,8 @@ class _MetadataMixin:
         """Read the channel's stored stream record off-thread and hand it to
         the details pane. The one refresh path for a fresh measurement too —
         stream capture calls it after storing, and so will a manual probe."""
-        self._run_query(
-            lambda repos: repos.stream_info.get(channel_id),
+        self._run_data(
+            lambda data: data.details.stream_info(channel_id),
             lambda record: self._on_stream_info_loaded(channel_id, record),
             on_error=lambda e: logger.warning(f"Stream info load failed for {channel_id}: {e}"),
         )
@@ -178,26 +176,22 @@ class _MetadataMixin:
             return
         done.add(channel_id)
 
-        def query(repos):
+        def query(data):
             from streamselect.metadata_providers.raw_parse import harvest_detail_metadata
             from streamselect.providers.factory import get_provider
-            ch = repos.channels.get_by_id(channel_id)
-            if ch is None or ch.media_type not in ("movie", "series"):
-                return None
-            provider_db = repos.providers.get_by_id(ch.provider_id)
-            if provider_db is None or provider_db.type != "xtream":
-                return None
-            plugin = get_provider("xtream")
+            target = data.details.provider_detail_target(channel_id)
+            plugin = get_provider("xtream") if target else None
             if plugin is None:
                 return None
-            fetch = plugin.fetch_vod_info if ch.media_type == "movie" else plugin.fetch_series_info
-            data = asyncio.run(fetch(repos.providers.to_model(provider_db), ch.source_id))
-            harvest = harvest_detail_metadata(data) if data else None
+            name, media_type, source_id, provider = target
+            fetch = plugin.fetch_vod_info if media_type == "movie" else plugin.fetch_series_info
+            answer = asyncio.run(fetch(provider, source_id))   # no session open meanwhile
+            harvest = harvest_detail_metadata(answer) if answer else None
             useful = [k for k, v in (harvest or {}).items() if v]
-            logger.info(f"Provider details for {ch.name!r} ({ch.media_type}): {useful or 'nothing new'}")
+            logger.info(f"Provider details for {name!r} ({media_type}): {useful or 'nothing new'}")
             if not useful:
                 return None
-            repos.channels.apply_metadata_harvest({channel_id: harvest})
+            data.details.store_detail_harvest(channel_id, harvest)
             return harvest.get("original_language") or ""
 
         def stored(lang) -> None:
@@ -206,12 +200,12 @@ class _MetadataMixin:
             if lang:
                 self.details_pane.apply_original_language(channel_id, lang)
             self._on_channel_tags_requested(channel_id)   # alternate titles / credits arrived as tags
-            self._run_query(lambda repos: repos.stream_info.get(channel_id),
-                            lambda rec: self.details_pane.apply_stream_info(channel_id, rec),
-                            on_error=lambda e: logger.warning(f"Stream info reload failed: {e}"))
+            self._run_data(lambda data: data.details.stream_info(channel_id),
+                           lambda rec: self.details_pane.apply_stream_info(channel_id, rec),
+                           on_error=lambda e: logger.warning(f"Stream info reload failed: {e}"))
 
-        self._run_query(query, stored, commit=True,
-                        on_error=lambda e: logger.debug(f"provider details for {channel_id}: {e}"))
+        self._run_data(query, stored,
+                       on_error=lambda e: logger.debug(f"provider details for {channel_id}: {e}"))
 
     # ── Taste weights (the ▲/▼ preference markers beside cast + director) ───
 
@@ -228,11 +222,11 @@ class _MetadataMixin:
 
         settings = RecScoringSettings.from_config(self.config)
 
-        def _query(_repos):
+        def _query(data):
             # Plain data (dicts + counters), never ORM. None = no taste signal yet.
-            return self.data.recommendations.taste_weights(settings)
+            return data.recommendations.taste_weights(settings)
 
-        self._run_query(
+        self._run_data(
             _query,
             lambda weights: self._on_weights_loaded(channel_id, weights),
             token_ref=self._details_weights_token,
@@ -624,25 +618,21 @@ class _MetadataMixin:
         publish at all — the exact class of bug an earlier change the bus exists to prevent,
         reopened for the bulk path (self-documented as a known gap in
         ``channel_state_bus.py``). DEBT-3: the write runs off the UI thread via
-        ``_run_query``; each channel's own delta publishes only once the whole
+        ``_run_data``; each channel's own delta publishes only once the whole
         batch has committed. The list-membership refreshes below are a
         different grain (the project rules) and stay as one call, not one per channel.
 
         Args:
             channel_ids: IDs of the channels to hide.
         """
-        def _write(repos):
-            for cid in channel_ids:
-                repos.channels.set_hidden(cid, True)
-            return list(channel_ids)
         def _on_result(ids):
             self.preferences_view.refresh()
             self._refresh_recommended_section()
             self.load_channels()
             for cid in ids:
                 self.channel_state_bus.publish(cid, is_hidden=True)
-        self._run_query(
-            _write, _on_result, commit=True,
+        self._run_data(
+            lambda data: data.user_state.set_hidden_many(channel_ids, True), _on_result,
             on_error=lambda e: self._write_failed("hiding these channels"),
         )
 
@@ -709,7 +699,7 @@ class _MetadataMixin:
         redirect) the originally-requested one, so no ORM object crosses the
         session boundary — only ``PlayableChannelDTO``s, same as before.
 
-        UI-11: the read still runs off-thread through the ``_run_query``
+        UI-11: the read still runs off-thread through the ``_run_data``
         seam — this call is fire-and-forget; the pane updates whenever the
         result lands, not before this returns.
 
@@ -728,8 +718,8 @@ class _MetadataMixin:
         # config as "don't rank siblings by version preference" (still
         # correct, just unranked) rather than raising off the main thread.
         config = self.__dict__.get("config")
-        self._run_query(
-            lambda repos: resolve_live_copy(repos, channel_id, config=config),
+        self._run_data(
+            lambda data: data.details.live_copy(channel_id, config=config),
             lambda live_copy: self._on_details_live_copy_loaded(live_copy, on_shown),
             token_ref=self._details_channel_token,
             on_error=self._on_details_load_failed,
@@ -773,8 +763,8 @@ class _MetadataMixin:
         self._last_shown_channel_id = channel_id
 
         # UI-11: DTO read moved off the main thread (see show_channel_details_by_id).
-        self._run_query(
-            lambda repos: repos.channels.get_playable_dto(channel_id),
+        self._run_data(
+            lambda data: data.channels.playable(channel_id),
             self._on_details_channel_loaded,
             token_ref=self._details_channel_token,
             on_error=self._on_details_load_failed,
@@ -855,7 +845,7 @@ class _MetadataMixin:
         # UI-11: render basic info immediately; the provider-URL failover list
         # — previously a synchronous session_scope() + get_by_id() on the MAIN
         # thread here (2,259ms in a user's sample) — now loads
-        # off the executor through the _run_query seam and lands whenever
+        # off the executor through the _run_data seam and lands whenever
         # it's ready. The basic-info render never waits for it.
         self.details_pane.show_channel(channel, metadata=None)
         self._details_shown = (channel.id, False)
@@ -863,16 +853,6 @@ class _MetadataMixin:
 
         channel_id = channel.id
         provider_id = channel.provider_id
-
-        def _fetch_provider_urls(repos):
-            provider_db = repos.providers.get_by_id(provider_id)
-            if not provider_db or not provider_db.urls:
-                return []
-            urls_data = parse_provider_urls(provider_db.urls)
-            return [
-                u.get('url') for u in urls_data
-                if u.get('is_active', True) and u.get('url')
-            ]
 
         def _apply_provider_urls(urls) -> None:
             cur = self.details_pane.current_channel
@@ -886,8 +866,8 @@ class _MetadataMixin:
             if cur and cur.id == channel_id:
                 self.details_pane.set_provider_urls([])
 
-        self._run_query(
-            _fetch_provider_urls,
+        self._run_data(
+            lambda data: data.details.provider_urls(provider_id),
             _apply_provider_urls,
             token_ref=self._details_urls_token,
             on_error=_on_provider_urls_failed,

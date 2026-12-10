@@ -112,7 +112,6 @@ def _make_host(db_obj):
     _run_query's worker body never actually runs — this lets the tests below
     count submissions without needing a Qt event loop or a metadata_manager.
     """
-    from streamselect.gui.main_window_async import _AsyncMixin
     from streamselect.gui.main_window_metadata import _MetadataMixin
 
     host = SimpleNamespace()
@@ -126,7 +125,8 @@ def _make_host(db_obj):
     # only counts the submission, it never invokes the worker body, so no
     # _query_result signal double is needed here (see _make_seam_host below
     # for the test that DOES drive the seam for real).
-    host._run_query = _AsyncMixin._run_query.__get__(host)
+    from tests.conftest import bind_async_seam
+    bind_async_seam(host)
     host.update_details_pane_for_channel = (
         _MetadataMixin.update_details_pane_for_channel.__get__(host)
     )
@@ -143,7 +143,6 @@ def _make_seam_host(db_obj):
     ThreadPoolExecutor, ``executor.shutdown(wait=True)`` to let the worker
     finish, then hand-dispatch the queued signal emissions to
     ``_on_query_result`` (no Qt event loop needed)."""
-    from streamselect.gui.main_window_async import _AsyncMixin
     from streamselect.gui.main_window_metadata import _MetadataMixin
 
     host = SimpleNamespace()
@@ -154,8 +153,8 @@ def _make_seam_host(db_obj):
     host._query_result = _FakeSignal()
     host._details_channel_token = [0]
     host._details_urls_token = [0]
-    host._run_query = _AsyncMixin._run_query.__get__(host)
-    host._on_query_result = _AsyncMixin._on_query_result.__get__(host)
+    from tests.conftest import bind_async_seam
+    bind_async_seam(host)
     host.update_details_pane_for_channel = (
         _MetadataMixin.update_details_pane_for_channel.__get__(host)
     )

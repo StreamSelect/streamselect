@@ -43,7 +43,7 @@ from PyQt6.QtWidgets import QApplication
 import streamselect.gui.main_window as mw
 
 mw.PlayerManager = lambda *a, **k: MagicMock()
-mw.MainWindow._run_query = lambda self, *a, **k: None
+mw.MainWindow._submit_job = lambda self, *a, **k: None
 
 from streamselect.core.config import Config
 from streamselect.gui import theme as _theme

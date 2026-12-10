@@ -397,7 +397,6 @@ class _ImmediateQueryResultSignal:
 
 
 def _make_metadata_host(shutting_down: bool, db, metadata_result):
-    from streamselect.gui.main_window_async import _AsyncMixin
     from streamselect.gui.main_window_metadata import _MetadataMixin
     obj = _MetadataMixin.__new__(_MetadataMixin)
     obj._shutting_down = shutting_down
@@ -411,8 +410,8 @@ def _make_metadata_host(shutting_down: bool, db, metadata_result):
     # test_details_pane_debounce.py does.
     obj._details_urls_token = [0]
     obj._query_result = _ImmediateQueryResultSignal(obj)
-    obj._run_query = _AsyncMixin._run_query.__get__(obj)
-    obj._on_query_result = _AsyncMixin._on_query_result.__get__(obj)
+    from tests.conftest import bind_async_seam
+    bind_async_seam(obj)
 
     async def _get_metadata(_channel_id):
         return metadata_result

@@ -2364,6 +2364,21 @@ def inline_run_data(db, *, fail: bool = False):
     return run_data
 
 
+def bind_async_seam(host) -> None:
+    """Bind the real ``_AsyncMixin`` seam methods onto a test double.
+
+    ``_run_query`` and ``_run_data`` share ``_submit_job``, so a double that
+    binds one by hand misses the others. The host supplies ``executor`` and
+    ``_query_result``; a host with a ``db`` and no ``data`` gets ``data`` too.
+    """
+    from streamselect.gui.main_window_async import _AsyncMixin
+
+    for name in ("_run_query", "_run_data", "_submit_job", "_on_query_result"):
+        setattr(host, name, getattr(_AsyncMixin, name).__get__(host))
+    if "data" not in vars(host) and vars(host).get("db") is not None:
+        attach_data(host)
+
+
 def wire_inline_run_query(host) -> None:
     """Give a test-double host a synchronous ``_AsyncMixin._run_query`` seam.
 
@@ -2382,7 +2397,6 @@ def wire_inline_run_query(host) -> None:
     Args:
         host: The test double to wire (any plain object).
     """
-    from streamselect.gui.main_window_async import _AsyncMixin
 
     class _InlineExecutor:
         def submit(self, fn, *args, **kwargs):
@@ -2399,10 +2413,7 @@ def wire_inline_run_query(host) -> None:
     host.executor = _InlineExecutor()
     host.list_executor = host.executor
     host._first_list_waiters = None   # launch is over for a test double
-    host._run_query = _AsyncMixin._run_query.__get__(host)
-    host._run_data = _AsyncMixin._run_data.__get__(host)
-    host._submit_job = _AsyncMixin._submit_job.__get__(host)
-    host._on_query_result = _AsyncMixin._on_query_result.__get__(host)
+    bind_async_seam(host)
     host._query_result = _InlineQueryResultSignal(host._on_query_result)
 
 

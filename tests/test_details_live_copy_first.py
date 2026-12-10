@@ -26,6 +26,7 @@ from unittest.mock import MagicMock
 
 from streamselect.core.database import ChannelDB, ProviderDB
 from streamselect.core.repositories import RepositoryFactory
+from tests.conftest import inline_run_data
 from streamselect.core.repositories.channel_live_copy import resolve_live_copy
 
 
@@ -68,21 +69,6 @@ def _config(**overrides) -> SimpleNamespace:
     return SimpleNamespace(**base)
 
 
-def _make_run_query(db):
-    """Stand-in for ``_AsyncMixin._run_query`` that runs *query_fn* synchronously
-    against a real session and hands the result straight to *on_result* — no
-    executor, no Qt signal, matching how ``test_qa_checklist_navigation.py``
-    drives the seam."""
-    def _run_query(query_fn, on_result, *, token_ref=None, on_error=None, commit=False):
-        try:
-            with db.session_scope(commit=commit) as session:
-                data = query_fn(RepositoryFactory(session))
-        except Exception as exc:  # pragma: no cover - defensive, mirrors the real seam
-            if on_error:
-                on_error(exc)
-            return
-        on_result(data)
-    return _run_query
 
 
 # ---------------------------------------------------------------------------
@@ -190,7 +176,7 @@ def test_show_channel_details_by_id_renders_the_live_copy(db):
     host._details_urls_token = [0]
     host.details_pane = MagicMock()
     host.details_pane.provider_name.return_value = "Birch"
-    host._run_query = _make_run_query(db)
+    host._run_data = inline_run_data(db)
 
     host.show_channel_details_by_id("p_dead_c1")
 

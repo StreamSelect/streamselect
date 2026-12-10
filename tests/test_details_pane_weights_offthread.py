@@ -17,7 +17,7 @@ of SQL with the paint held.
 
 The fix is render-first/annotate-second: ``_apply_metadata`` paints both people
 sections with ``weights=None`` (the already-existing degraded render) and emits
-``weights_requested``; the host answers off-thread through the one ``_run_query``
+``weights_requested``; the host answers off-thread through the one ``_run_data``
 seam and hands the result back via ``apply_taste_weights``, which drops a reply
 for a channel the pane has already left — the same guard
 ``apply_action_state``/``apply_channel_tags`` use.
@@ -177,7 +177,7 @@ def test_a_channel_with_no_metadata_never_asks_for_weights(pane):
     assert asked == []
 
 
-# ── 2. the host answers through the _run_query seam ─────────────────────────
+# ── 2. the host answers through the _run_data seam ─────────────────────────
 
 
 def _host(db, tmp_path):
@@ -195,22 +195,22 @@ def _host(db, tmp_path):
     host._on_weights_requested = _MetadataMixin._on_weights_requested.__get__(host)
     host._on_weights_loaded = _MetadataMixin._on_weights_loaded.__get__(host)
 
-    # Record what reached the seam without replacing it — the real _run_query
-    # still runs, inline, so the query_fn executes against a real session.
+    # Record what reached the seam without replacing it — the real _run_data
+    # still runs, inline, so the job executes against a real session.
     calls: list[dict] = []
-    inner = host._run_query
+    inner = host._run_data
 
-    def _recording(query_fn, on_result, **kw):
-        calls.append({"query_fn": query_fn, "on_result": on_result, **kw})
-        return inner(query_fn, on_result, **kw)
+    def _recording(fn, on_result, **kw):
+        calls.append({"fn": fn, "on_result": on_result, **kw})
+        return inner(fn, on_result, **kw)
 
-    host._run_query = _recording
+    host._run_data = _recording
     host.calls = calls
     return host
 
 
-def test_the_host_reads_the_weights_through_the_run_query_seam(db, tmp_path, monkeypatch):
-    """One _run_query call, with a query_fn, the pane's token and an on_error."""
+def test_the_host_reads_the_weights_through_the_run_data_seam(db, tmp_path, monkeypatch):
+    """One _run_data call, with a job, the pane's token and an on_error."""
     import streamselect.core.preference_engine as pe
 
     computed = _weights()
@@ -227,14 +227,12 @@ def test_the_host_reads_the_weights_through_the_run_query_seam(db, tmp_path, mon
 
     assert len(host.calls) == 1, "the read goes through the seam exactly once"
     call = host.calls[0]
-    assert callable(call["query_fn"]), "the seam is handed a query_fn, not data"
+    assert callable(call["fn"]), "the seam is handed a job, not data"
     assert call["token_ref"] is host._details_weights_token
     assert callable(call["on_error"]), (
         "a failed read must reach the main thread, not vanish in the worker"
     )
-    assert call.get("commit") in (None, False), "computing weights is a READ"
-
-    assert seen_sessions, "compute_weights must run inside the seam's session"
+    assert seen_sessions, "compute_weights must run inside a session the layer opened"
     from sqlalchemy.orm import Session
 
     assert isinstance(seen_sessions[0], Session)

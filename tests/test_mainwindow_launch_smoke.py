@@ -42,7 +42,7 @@ from PyQt6.QtWidgets import QApplication
 import streamselect.gui.main_window as mw
 
 mw.PlayerManager = lambda *a, **k: MagicMock()        # no real mpv process
-mw.MainWindow._run_query = lambda self, *a, **k: None  # no background pool
+mw.MainWindow._submit_job = lambda self, *a, **k: None  # no background pool
 
 from streamselect.core.config import Config
 

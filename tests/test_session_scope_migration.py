@@ -236,14 +236,13 @@ def test_play_handlers_use_session_scope():
 
 def test_metadata_handlers_use_session_scope():
     """Metadata mixin handlers must use session_scope() — directly, or (UI-11)
-    via the _run_query async seam, which opens session_scope(commit=False)
-    itself one level down in main_window_async.py. Either form satisfies the
-    invariant this guard is for: no raw get_session(), and the session
-    always closes. show_channel_details_by_id, on_channel_selection_changed
-    and update_details_pane_for_channel moved their DB reads off the main
-    thread through _run_query — the literal "session_scope" substring no
-    longer lives in their own bodies, so they're checked for "_run_query"
-    instead.
+    via the _run_data seam, whose data-layer areas open session_scope()
+    themselves. Either form satisfies the invariant this guard is for: no raw
+    get_session(), and the session always closes. show_channel_details_by_id,
+    on_channel_selection_changed and update_details_pane_for_channel moved
+    their DB reads off the main thread through _run_data — the literal
+    "session_scope" substring no longer lives in their own bodies, so they're
+    checked for "_run_data" instead.
     """
     off_main_thread = {
         "show_channel_details_by_id",
@@ -256,7 +255,7 @@ def test_metadata_handlers_use_session_scope():
         "on_channel_selection_changed",
         "update_details_pane_for_channel",
     ):
-        pattern = "_run_query" if fn in off_main_thread else "session_scope"
+        pattern = "_run_data" if fn in off_main_thread else "session_scope"
         assert _method_contains("main_window_metadata.py", fn, pattern), (
             f"{fn} must use {pattern}()"
         )
@@ -312,11 +311,11 @@ def test_play_handlers_use_dto_not_expunge():
 
 
 def test_show_details_handlers_use_dto_not_expunge():
-    """B10-1: details-loading handlers must use get_playable_dto, never session.expunge."""
+    """B10-1: details-loading handlers ask the data layer for a DTO, never session.expunge."""
     for fn in ("show_channel_details_by_id", "on_channel_selection_changed"):
         src = _func_source("main_window_metadata.py", fn)
-        assert "get_playable_dto" in src, (
-            f"{fn} must use get_playable_dto() (B10-1 DTO pattern)"
+        assert "lambda data: data." in src, (
+            f"{fn} must read its DTO from the data layer (B10-1 DTO pattern)"
         )
         assert "session.expunge" not in src, (
             f"{fn} must not call session.expunge — ORM boundary is now enforced by DTO"

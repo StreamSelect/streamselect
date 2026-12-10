@@ -96,7 +96,7 @@ def test_a_game_recorded_from_the_sports_view_is_marked_a_game(monkeypatch):
 
     monkeypatch.setattr(main_window_sports, "SportsView", MagicMock())
     window = SimpleNamespace(
-        db=None, config=None, _run_query=None, image_cache=None, _list_layout=MagicMock(),
+        db=None, config=None, _run_data=None, image_cache=None, _list_layout=MagicMock(),
         game_tracker=MagicMock(), refresh_queue_manager=MagicMock(),
         schedule_recording_from_programme=MagicMock())
     for name in ("play_channel_by_id", "_watch_recording", "_cancel_recording",
