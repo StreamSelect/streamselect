@@ -33,6 +33,7 @@ instead of a blocking ``has_pending_tasks()`` call.
 from __future__ import annotations
 
 import threading
+import time
 from concurrent.futures import ThreadPoolExecutor
 from typing import TYPE_CHECKING
 
@@ -40,6 +41,9 @@ from PyQt6.QtCore import QObject, pyqtSignal
 from loguru import logger
 
 from streamselect.core import migration_gate, write_gate
+
+#: A probe-only pass younger than this answers run_pending's probe too.
+PROBE_REUSE_SECONDS = 60.0
 
 if TYPE_CHECKING:
     from streamselect.core.config import Config
@@ -103,6 +107,8 @@ class MigrationManager(QObject):
         # on the same executor (see its docstring); both are read-only probes
         # so they never race each other, only queue.
         self._evaluating = False
+        #: (monotonic time, pending tasks) of the last probe-only pass, for run_pending.
+        self._probed: "tuple[float, list] | None" = None
 
         # Wire private → public (always executes on Qt main thread)
         self._task_started.connect(self.task_started)
@@ -171,8 +177,14 @@ class MigrationManager(QObject):
         self._executor.submit(self._evaluate_only)
 
     def _evaluate_only(self) -> None:
-        """Worker: compute the pending list and report it, without running anything."""
+        """Worker: compute the pending list and report it, without running anything.
+
+        Kept for :meth:`_evaluate_and_run`: at launch both passes are queued back to
+        back on this one worker, so nothing can run between them, and scanning
+        every task's ``needs_run`` twice cost ~1.1 s on a large library (E2
+        capture, docs/DB_LAYER_EVALUATION.md)."""
         pending = self._pending_tasks()
+        self._probed = (time.monotonic(), pending)
         self._pending_evaluated.emit(bool(pending))
 
     def run_pending(self) -> None:
@@ -200,7 +212,11 @@ class MigrationManager(QObject):
 
     def _evaluate_and_run(self) -> None:
         """Worker: compute the pending list, report it, then run it if non-empty."""
-        pending = self._pending_tasks()
+        probed, self._probed = self._probed, None
+        if probed is not None and time.monotonic() - probed[0] < PROBE_REUSE_SECONDS:
+            pending = probed[1]          # nothing ran on this worker since: still true
+        else:
+            pending = self._pending_tasks()
         self._pending_evaluated.emit(bool(pending))
         self._evaluating = False
 
