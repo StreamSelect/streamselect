@@ -38,7 +38,7 @@ from streamselect.core.database import (AlertMatchDB, ChannelDB, ContentTagDB,
                                   EpgProgramDB, EpisodeDB, MetadataDB,
                                   SeasonDB, UserRatingDB)
 from streamselect.core.repositories.epg import delete_programmes_chunked
-from streamselect.core.user_state_filters import engaged_episode
+from streamselect.data.conditions.user_state import engaged_episode
 
 #: The stages of a source delete, in the order ``prune_provider_content`` runs
 #: them; ``progress(i)`` is called as stage *i* starts. A source delete took 70 s

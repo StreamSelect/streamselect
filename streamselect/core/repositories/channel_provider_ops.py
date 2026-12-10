@@ -34,7 +34,7 @@ from loguru import logger
 from streamselect.core.quality_vocab import quality_tier_rank
 from streamselect.core.database import ChannelDB, ProviderDB, UserRatingDB, WatchQueueDB
 from streamselect.core.repositories.dtos import ReconnectCandidateDTO, ReconnectMatchDTO
-from streamselect.core.user_state_filters import engaged_channel
+from streamselect.data.conditions.user_state import engaged_channel
 
 
 class ChannelProviderOpsMixin:
@@ -43,7 +43,7 @@ class ChannelProviderOpsMixin:
     
     def _engaged_channel_predicate(self):
         """An *engaged* channel is kept when its source is deleted or stops listing it:
-        ``user_state_filters.engaged_channel``, the one definition (D80)."""
+        ``data.conditions.user_state.engaged_channel``, the one definition (D80)."""
         return engaged_channel(ChannelDB)
 
     def get_reconnect_candidates(

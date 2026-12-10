@@ -1,0 +1,492 @@
+{
+ "streamselect/core/card_judgments.py": {
+  "query": 1,
+  "schema_import": 1,
+  "sqlalchemy_import": 1
+ },
+ "streamselect/core/category_headings.py": {
+  "query": 1,
+  "schema_import": 1
+ },
+ "streamselect/core/channel_index_policy.py": {
+  "query": 4,
+  "sqlalchemy_import": 1
+ },
+ "streamselect/core/channel_visibility.py": {
+  "schema_import": 1,
+  "sqlalchemy_import": 1
+ },
+ "streamselect/core/content_dedup.py": {
+  "query": 3,
+  "schema_import": 1
+ },
+ "streamselect/core/content_identity.py": {
+  "sqlalchemy_import": 1
+ },
+ "streamselect/core/credits.py": {
+  "query": 3,
+  "schema_import": 2,
+  "sqlalchemy_import": 1
+ },
+ "streamselect/core/db_lock.py": {
+  "sqlalchemy_import": 1
+ },
+ "streamselect/core/discover_queue_shelf.py": {
+  "query": 1,
+  "schema_import": 1
+ },
+ "streamselect/core/discovery_engine.py": {
+  "query": 22,
+  "schema_import": 19,
+  "sqlalchemy_import": 3
+ },
+ "streamselect/core/download_manager.py": {
+  "query": 15,
+  "schema_import": 12,
+  "session": 11
+ },
+ "streamselect/core/epg_fetch.py": {
+  "query": 8,
+  "schema_import": 1,
+  "session": 4,
+  "sqlalchemy_import": 1
+ },
+ "streamselect/core/epg_manager.py": {
+  "query": 13,
+  "schema_import": 1,
+  "session": 10,
+  "sqlalchemy_import": 1
+ },
+ "streamselect/core/epg_matching.py": {
+  "query": 2,
+  "schema_import": 1
+ },
+ "streamselect/core/filter_utils.py": {
+  "query": 1,
+  "schema_import": 1,
+  "sqlalchemy_import": 4
+ },
+ "streamselect/core/games/alerts.py": {
+  "query": 3,
+  "schema_import": 2,
+  "sqlalchemy_import": 1
+ },
+ "streamselect/core/games/broadcasts.py": {
+  "query": 2,
+  "schema_import": 2,
+  "sqlalchemy_import": 1
+ },
+ "streamselect/core/games/carried.py": {
+  "query": 1,
+  "schema_import": 1,
+  "sqlalchemy_import": 1
+ },
+ "streamselect/core/games/identify.py": {
+  "query": 2,
+  "schema_import": 2,
+  "sqlalchemy_import": 1
+ },
+ "streamselect/core/games/read.py": {
+  "query": 6,
+  "schema_import": 3,
+  "sqlalchemy_import": 1
+ },
+ "streamselect/core/games/store.py": {
+  "query": 15,
+  "schema_import": 3,
+  "session": 4,
+  "sqlalchemy_import": 1
+ },
+ "streamselect/core/genres.py": {
+  "query": 10,
+  "schema_import": 1,
+  "sqlalchemy_import": 3
+ },
+ "streamselect/core/idf_corpus.py": {
+  "query": 2,
+  "schema_import": 1,
+  "sqlalchemy_import": 1
+ },
+ "streamselect/core/library_breakdown.py": {
+  "query": 4,
+  "schema_import": 2,
+  "sqlalchemy_import": 1
+ },
+ "streamselect/core/media_mix.py": {
+  "query": 1,
+  "schema_import": 1,
+  "sqlalchemy_import": 1
+ },
+ "streamselect/core/metadata_enrichment_queue.py": {
+  "session": 3
+ },
+ "streamselect/core/metadata_manager.py": {
+  "query": 5,
+  "schema_import": 2,
+  "session": 2
+ },
+ "streamselect/core/platform_shelves.py": {
+  "query": 1,
+  "schema_import": 1,
+  "sqlalchemy_import": 1
+ },
+ "streamselect/core/preference_candidates.py": {
+  "query": 1,
+  "schema_import": 1
+ },
+ "streamselect/core/preference_engine.py": {
+  "query": 12,
+  "schema_import": 3,
+  "sqlalchemy_import": 1
+ },
+ "streamselect/core/profile_store.py": {
+  "query": 1,
+  "schema_import": 3,
+  "session": 3
+ },
+ "streamselect/core/provider_loader.py": {
+  "query": 10,
+  "schema_import": 3,
+  "session": 8,
+  "sqlalchemy_import": 1
+ },
+ "streamselect/core/queue_replacement.py": {
+  "query": 4,
+  "repos_session": 3,
+  "schema_import": 1
+ },
+ "streamselect/core/recommended_shelf.py": {
+  "query": 4,
+  "schema_import": 2,
+  "sqlalchemy_import": 1
+ },
+ "streamselect/core/recording_fallback.py": {
+  "query": 3,
+  "schema_import": 2,
+  "sqlalchemy_import": 1
+ },
+ "streamselect/core/recording_manager.py": {
+  "query": 9,
+  "schema_import": 16,
+  "session": 16
+ },
+ "streamselect/core/refresh_worker.py": {
+  "schema_import": 1,
+  "session": 1
+ },
+ "streamselect/core/series_copies.py": {
+  "query": 3,
+  "schema_import": 1
+ },
+ "streamselect/core/series_monitor.py": {
+  "query": 2,
+  "schema_import": 1,
+  "session": 4
+ },
+ "streamselect/core/shelf_preview.py": {
+  "query": 2,
+  "schema_import": 2,
+  "sqlalchemy_import": 1
+ },
+ "streamselect/core/signal_check_manager.py": {
+  "query": 1,
+  "schema_import": 2,
+  "session": 2
+ },
+ "streamselect/core/special_content.py": {
+  "schema_import": 1
+ },
+ "streamselect/core/stream_retry_manager.py": {
+  "session": 4
+ },
+ "streamselect/core/stream_url_derivation.py": {
+  "session": 1
+ },
+ "streamselect/core/tag_exclusions.py": {
+  "query": 10,
+  "schema_import": 7,
+  "sqlalchemy_import": 14
+ },
+ "streamselect/core/tag_source.py": {
+  "sqlalchemy_import": 5
+ },
+ "streamselect/core/title_years.py": {
+  "query": 4,
+  "schema_import": 1,
+  "sqlalchemy_import": 4
+ },
+ "streamselect/core/tmdb_enrichment_manager.py": {
+  "query": 1,
+  "schema_import": 1,
+  "session": 7
+ },
+ "streamselect/core/user_state.py": {
+  "schema_import": 1,
+  "sqlalchemy_import": 1
+ },
+ "streamselect/core/user_state_settle.py": {
+  "query": 6,
+  "sqlalchemy_import": 1
+ },
+ "streamselect/core/vod_watch_alert_manager.py": {
+  "query": 1,
+  "schema_import": 1,
+  "session": 1
+ },
+ "streamselect/core/watchlist.py": {
+  "query": 4,
+  "schema_import": 5,
+  "session": 5
+ },
+ "streamselect/core/watchlist_matching.py": {
+  "sqlalchemy_import": 1
+ },
+ "streamselect/gui/catalog_refresh_tick.py": {
+  "session": 1
+ },
+ "streamselect/gui/categories_dialog.py": {
+  "schema_import": 1,
+  "session": 4
+ },
+ "streamselect/gui/category_picker_dialog.py": {
+  "schema_import": 1,
+  "session": 1
+ },
+ "streamselect/gui/connection_wait.py": {
+  "session": 2
+ },
+ "streamselect/gui/details_pane.py": {
+  "schema_import": 1
+ },
+ "streamselect/gui/discover_filter_dialog.py": {
+  "schema_import": 1
+ },
+ "streamselect/gui/discover_tiles.py": {
+  "session": 1
+ },
+ "streamselect/gui/discover_view.py": {
+  "schema_import": 1
+ },
+ "streamselect/gui/discover_workers.py": {
+  "schema_import": 1,
+  "session": 3
+ },
+ "streamselect/gui/epg_agenda_widget.py": {
+  "schema_import": 1,
+  "session": 1
+ },
+ "streamselect/gui/epg_browse_mixin.py": {
+  "query": 1,
+  "schema_import": 1,
+  "session": 2
+ },
+ "streamselect/gui/epg_events_mixin.py": {
+  "session": 1
+ },
+ "streamselect/gui/epg_on_now_mixin.py": {
+  "query": 1,
+  "schema_import": 1,
+  "session": 2
+ },
+ "streamselect/gui/epg_view.py": {
+  "query": 5,
+  "schema_import": 1,
+  "session": 6
+ },
+ "streamselect/gui/epg_watchlist_mixin.py": {
+  "query": 1,
+  "schema_import": 1,
+  "session": 2
+ },
+ "streamselect/gui/event_alert_notifier.py": {
+  "repos_session": 6
+ },
+ "streamselect/gui/exclusion_sections.py": {
+  "query": 3,
+  "schema_import": 2,
+  "session": 3,
+  "sqlalchemy_import": 2
+ },
+ "streamselect/gui/explore_view.py": {
+  "repos_session": 4
+ },
+ "streamselect/gui/global_filter_dialog.py": {
+  "query": 2,
+  "schema_import": 2,
+  "session": 4,
+  "sqlalchemy_import": 1
+ },
+ "streamselect/gui/library_breakdown_view.py": {
+  "repos_session": 3
+ },
+ "streamselect/gui/main_window.py": {
+  "schema_import": 1,
+  "session": 2
+ },
+ "streamselect/gui/main_window_async.py": {
+  "session": 1
+ },
+ "streamselect/gui/main_window_channels.py": {
+  "query": 2,
+  "repos_session": 1,
+  "schema_import": 2,
+  "session": 3
+ },
+ "streamselect/gui/main_window_downloads.py": {
+  "session": 4
+ },
+ "streamselect/gui/main_window_favorites.py": {
+  "query": 1,
+  "repos_session": 1,
+  "schema_import": 7,
+  "session": 31
+ },
+ "streamselect/gui/main_window_history.py": {
+  "session": 4
+ },
+ "streamselect/gui/main_window_menu_actions.py": {
+  "query": 1,
+  "schema_import": 1,
+  "session": 1
+ },
+ "streamselect/gui/main_window_metadata.py": {
+  "query": 7,
+  "repos_session": 2,
+  "schema_import": 6,
+  "session": 6
+ },
+ "streamselect/gui/main_window_nav.py": {
+  "query": 1,
+  "schema_import": 1,
+  "session": 2
+ },
+ "streamselect/gui/main_window_provider_connectivity.py": {
+  "session": 1
+ },
+ "streamselect/gui/main_window_providers.py": {
+  "query": 3,
+  "schema_import": 3,
+  "session": 8
+ },
+ "streamselect/gui/main_window_series.py": {
+  "schema_import": 1,
+  "session": 6
+ },
+ "streamselect/gui/main_window_series_playback.py": {
+  "session": 5
+ },
+ "streamselect/gui/main_window_source_add.py": {
+  "schema_import": 1,
+  "session": 4
+ },
+ "streamselect/gui/main_window_streaming.py": {
+  "session": 11
+ },
+ "streamselect/gui/preferences_view.py": {
+  "schema_import": 2,
+  "session": 6
+ },
+ "streamselect/gui/provider_editor.py": {
+  "query": 3,
+  "schema_import": 1,
+  "session": 4
+ },
+ "streamselect/gui/provider_editor_account.py": {
+  "query": 1,
+  "schema_import": 1,
+  "session": 2
+ },
+ "streamselect/gui/provider_editor_new.py": {
+  "schema_import": 1,
+  "session": 2
+ },
+ "streamselect/gui/provider_editor_tabs.py": {
+  "session": 1
+ },
+ "streamselect/gui/queue_end_prompt.py": {
+  "session": 3
+ },
+ "streamselect/gui/queue_replace_dialog.py": {
+  "session": 2
+ },
+ "streamselect/gui/reconnect_engaged_view.py": {
+  "session": 1
+ },
+ "streamselect/gui/refresh_queue_manager.py": {
+  "query": 1,
+  "schema_import": 1,
+  "session": 2
+ },
+ "streamselect/gui/sidebar/alerts_epg.py": {
+  "query": 1,
+  "schema_import": 1,
+  "session": 1
+ },
+ "streamselect/gui/sidebar/alerts_sports.py": {
+  "session": 1
+ },
+ "streamselect/gui/sidebar/alerts_vod.py": {
+  "session": 1
+ },
+ "streamselect/gui/sidebar/favorites.py": {
+  "session": 1
+ },
+ "streamselect/gui/sidebar/history.py": {
+  "session": 1
+ },
+ "streamselect/gui/sidebar/queue.py": {
+  "session": 1
+ },
+ "streamselect/gui/sidebar/recommended.py": {
+  "query": 1,
+  "schema_import": 1,
+  "session": 1
+ },
+ "streamselect/gui/sidebar/sources_strip.py": {
+  "session": 1
+ },
+ "streamselect/gui/similar_lightbox.py": {
+  "query": 1,
+  "schema_import": 1,
+  "session": 2
+ },
+ "streamselect/gui/sources_manager_view.py": {
+  "session": 1
+ },
+ "streamselect/gui/sports_view.py": {
+  "repos_session": 12
+ },
+ "streamselect/gui/stale_source_offer.py": {
+  "session": 1
+ },
+ "streamselect/gui/trail_map_data.py": {
+  "query": 2,
+  "schema_import": 3
+ },
+ "streamselect/gui/trail_map_view.py": {
+  "session": 3
+ },
+ "streamselect/gui/tray.py": {
+  "query": 1,
+  "repos_session": 2,
+  "schema_import": 1
+ },
+ "streamselect/gui/watch_capture.py": {
+  "session": 4
+ },
+ "streamselect/metadata_providers/omdb.py": {
+  "query": 2,
+  "schema_import": 1,
+  "session": 1
+ },
+ "streamselect/metadata_providers/provider_metadata.py": {
+  "query": 1,
+  "schema_import": 1,
+  "session": 1
+ },
+ "streamselect/metadata_providers/tmdb.py": {
+  "query": 1,
+  "schema_import": 1,
+  "session": 1
+ }
+}

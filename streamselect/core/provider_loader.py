@@ -24,7 +24,7 @@ from streamselect.core.sql_batching import fetch_in_chunks
 from streamselect.providers.factory import get_provider
 from streamselect.core.title_years import apply_episode_years, span_text_column
 from streamselect.core.user_state_settle import settle_after_refresh, settle_episodes
-from streamselect.core.user_state_filters import engaged_channel
+from streamselect.data.conditions.user_state import engaged_channel
 
 # Columns written by the catalog loader on every channel upsert.
 # On conflict (same `id`), ONLY these columns are updated — derived fields
@@ -432,7 +432,7 @@ class ProviderLoadThread(QThread):
     def _snapshot_engaged_names(self, session) -> dict[str, str]:
         """Return ``{channel_id: name}`` for this provider's engaged channels.
 
-        "Engaged" = ``user_state_filters.engaged_channel``, the one definition. Bounded by how much
+        "Engaged" = ``data.conditions.user_state.engaged_channel``, the one definition. Bounded by how much
         the user has touched (hundreds), never by catalog size — this runs on
         every refresh of a 240k-row catalog.
 
