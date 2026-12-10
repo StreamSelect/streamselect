@@ -216,6 +216,19 @@ ORIGINAL_COLUMNS: dict[str, frozenset[str]] = {
     }),
     "game_finder_memory": frozenset({"finder", "memory", "updated_at"}),
     "game_ends": frozenset({"league_key", "team_a", "team_b", "start_utc", "ended_at"}),
+    # Created whole by create_all() (user state off the source rows, phase 1) — no ALTERs.
+    "user_channel_state": frozenset({
+        "channel_id", "provider_id", "source_id", "title", "media_type", "content_key",
+        "is_favorite", "is_hidden", "is_rec_suppressed", "last_played", "play_count",
+        "watch_progress", "watch_completed", "watch_percent", "furthest_position",
+        "last_played_via", "user_category", "category_mood", "rec_shown_count", "updated_at",
+    }),
+    "user_episode_state": frozenset({
+        "episode_id", "provider_id", "series_id", "title", "series_name", "season_num",
+        "episode_num", "is_favorite", "is_watched", "last_played", "play_count",
+        "watch_progress", "watch_completed", "watch_percent", "furthest_position",
+        "last_played_via", "updated_at",
+    }),
     # Created whole by create_all() (design "Other Broadcasts On Now") — no ALTERs.
     "game_broadcasts": frozenset({
         "id", "sport", "league", "channel_id", "title", "start_utc", "stop_utc", "from_guide",

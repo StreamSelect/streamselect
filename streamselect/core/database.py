@@ -887,11 +887,9 @@ class Database:
         logger.info("Database tables created")
         self._migrate()
         self._ensure_auto_vacuum()
-        # Orphaned channels / content_tags left by a removed provider are no
-        # longer swept here — DB-5 moved that to the idempotent
-        # OrphanSweepTask (streamselect/core/migrations/orphan_sweep.py), run by the
-        # Migration Center off the startup path so it re-heals new orphans
-        # whenever they appear instead of once per database.
+        install_user_state_mirror(self.engine)   # triggers; UserStateSeedTask copies the rest
+        # Orphans of a removed provider are swept by OrphanSweepTask (DB-5), off the
+        # startup path, so new orphans re-heal whenever they appear.
         self._clean_polluted_metadata_titles()
         self._seed_last_seen_at()
         self._clear_unreliable_signal_verdicts()
@@ -1316,5 +1314,6 @@ class Database:
 # Models beside their concern register on ``Base`` by these imports (so ``create_all`` sees them).
 from streamselect.core.games.models import GameDB, GameEndDB, GameFeedDB, GameFinderMemoryDB  # noqa: E402
 from streamselect.core.playback_models import PlaybackEventDB, PlaybackWeeklyDB, StreamInfoDB  # noqa: E402
+from streamselect.core.user_state import install_user_state_mirror  # noqa: E402
 __all__ = ["Base", "Database", "JSONEncoded", "GameDB", "GameEndDB", "GameFeedDB", "GameFinderMemoryDB",
            "PlaybackEventDB", "PlaybackWeeklyDB", "StreamInfoDB"]
