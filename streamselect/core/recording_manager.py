@@ -70,6 +70,8 @@ if TYPE_CHECKING:                                    # pragma: no cover
 #: Bytes per read. Matches the download manager for the same reason: big enough
 #: not to be syscall-bound, small enough that a stop is felt at once.
 CHUNK_BYTES = 256 * 1024
+#: How often a running recording re-reads its stop time and state.
+WINDOW_CHECK_SECONDS = 1.0
 
 #: How often the scheduler looks for work.
 POLL_SECONDS = 2.0
@@ -691,6 +693,7 @@ class RecordingManager:
             response = requests.get(row["source_url"], stream=True, timeout=30,
                                     headers=STREAM_HTTP_HEADERS)
             response.raise_for_status()
+            checked_at, ends_at, state = 0.0, None, "recording"
             with open(dest, "ab") as handle:
                 for chunk in response.iter_content(CHUNK_BYTES):
                     if not chunk:
@@ -699,13 +702,15 @@ class RecordingManager:
                     written += len(chunk)
                     if self._stop.is_set():
                         break
-                    # Re-read, never cache: extend() may have moved the stop
-                    # time since this loop began, and honouring a cached one is
-                    # exactly the frozen-stop-time bug the design forbids.
-                    ends_at = self._ends_at(recording_id)
-                    if ends_at is None or now_utc() >= ends_at:
-                        break
-                    if self._state_of(recording_id) == "cancelled":
+                    # Re-read, never cache for long: extend() may have moved the
+                    # stop time since this loop began, and honouring a stale one
+                    # is the frozen-stop-time bug the design forbids. Once a
+                    # second, not once per 256 KB chunk (~8 reads a second on an
+                    # HD stream, ~29,000 an hour).
+                    if time.monotonic() - checked_at >= WINDOW_CHECK_SECONDS:
+                        ends_at, state = self._live_window(recording_id)
+                        checked_at = time.monotonic()
+                    if ends_at is None or now_utc() >= ends_at or state == "cancelled":
                         break
         except Exception as exc:
             # NOT a failure: the window may still have time left, and the next
@@ -791,6 +796,14 @@ class RecordingManager:
 
     # ── row helpers ──────────────────────────────────────────────────────────
 
+    def _live_window(self, recording_id: str) -> "tuple[datetime | None, str]":
+        """The CURRENT stop time (with any live extension) and state, in one read."""
+        from streamselect.core.database import RecordingDB
+
+        with self.db.session_scope(commit=False) as session:
+            row = session.get(RecordingDB, recording_id)
+            return (row.effective_end, row.state) if row is not None else (None, "cancelled")
+
     def _ends_at(self, recording_id: str) -> "datetime | None":
         """The CURRENT stop time, including any live extension."""
         from streamselect.core.database import RecordingDB
@@ -798,13 +811,6 @@ class RecordingManager:
         with self.db.session_scope() as session:
             row = session.get(RecordingDB, recording_id)
             return row.effective_end if row is not None else None
-
-    def _state_of(self, recording_id: str) -> str:
-        from streamselect.core.database import RecordingDB
-
-        with self.db.session_scope() as session:
-            row = session.get(RecordingDB, recording_id)
-            return row.state if row else "cancelled"
 
     def _set_state(self, recording_id: str, state: str) -> None:
         from streamselect.core.database import RecordingDB

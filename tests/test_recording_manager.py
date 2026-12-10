@@ -11,6 +11,8 @@ from __future__ import annotations
 
 import threading
 import time
+
+import requests
 from datetime import datetime, timedelta
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
@@ -811,3 +813,44 @@ def test_watch_plays_a_finished_recordings_file(tmp_path):
     host.recording_manager.finished.return_value = [row]
     _DownloadsMixin._watch_recording(host, "r1")
     host.player_manager.play.assert_called_once_with(str(f), "Show")
+
+
+def test_a_running_recording_reads_its_window_once_a_second_not_per_chunk(
+        manager, db, accountant, endless_server, tmp_path, monkeypatch):
+    """The stop time and the cancel flag were read twice per 256 KB chunk (~8 database
+    sessions a second on an HD stream). Once a second still honours an extension or a
+    cancel within that second."""
+    start = now_utc() - timedelta(seconds=1)
+    manager.schedule("c1", "p1", "BBC One", endless_server, start, start + timedelta(seconds=4),
+                     pad_start_seconds=0, pad_end_seconds=0)
+    reads, chunks, responses = [], [], []
+    real_window = manager._live_window
+    monkeypatch.setattr(manager, "_live_window", lambda rid: reads.append(rid) or real_window(rid))
+    real_get = requests.get
+
+    def counting_get(*a, **kw):
+        response = real_get(*a, **kw)
+        responses.append(response)
+        real_iter = response.iter_content
+        response.iter_content = lambda n: (chunks.append(len(c)) or c for c in real_iter(n))
+        return response
+
+    monkeypatch.setattr("streamselect.core.recording_manager.requests.get", counting_get)
+    try:
+        manager._record(manager._next_due())
+    finally:
+        for response in responses:      # the wrapper holds it in a cycle: close it here,
+            response.close()            # or the stub server blocks writing to it forever
+    assert len(chunks) > 2 * len(reads) and len(reads) <= 5
+
+
+def test_a_cancel_stops_a_running_recording_within_about_a_second(
+        manager, db, accountant, endless_server, tmp_path):
+    start = now_utc() - timedelta(seconds=1)
+    rid = manager.schedule("c1", "p1", "BBC One", endless_server, start,
+                           start + timedelta(seconds=8),
+                           pad_start_seconds=0, pad_end_seconds=0).recording_id
+    threading.Timer(1.0, manager.cancel, args=(rid,)).start()
+    began = time.monotonic()
+    manager._record(manager._next_due())
+    assert time.monotonic() - began < 3.0
