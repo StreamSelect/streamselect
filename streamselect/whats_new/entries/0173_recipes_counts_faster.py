@@ -2,7 +2,7 @@ from streamselect.whats_new import WhatsNewEntry
 
 ENTRY = WhatsNewEntry(
     id=173,
-    version="1.7.2",
+    version="1.8.0",
     date="2026-12-10",
     title="Recipes and the filter counts open about twice as fast",
     items=(

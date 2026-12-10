@@ -2,7 +2,7 @@ from streamselect.whats_new import WhatsNewEntry
 
 ENTRY = WhatsNewEntry(
     id=166,
-    version="1.7.2",
+    version="1.8.0",
     date="2026-12-09",
     title="The channel list comes first at launch",
     items=(

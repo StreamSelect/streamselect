@@ -2,7 +2,7 @@ from streamselect.whats_new import WhatsNewEntry
 
 ENTRY = WhatsNewEntry(
     id=175,
-    version="1.7.2",
+    version="1.8.0",
     date="2026-12-11",
     title="Your favourites, history and watch progress are stored apart from the catalog",
     items=(
