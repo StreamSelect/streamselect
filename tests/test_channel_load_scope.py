@@ -10,7 +10,7 @@ import threading
 
 from streamselect.core.database import ProviderDB
 from streamselect.core.repositories import RepositoryFactory
-from streamselect.gui.channel_load_scope import SourceRow, provider_scope, with_provider_scope
+from streamselect.data.channel_load_scope import SourceRow, provider_scope, with_provider_scope
 
 
 def _scope(sources, given=None, excluded=()):
@@ -79,4 +79,5 @@ def test_load_channels_opens_no_database_session_on_the_ui_thread():
     calls = {n.func.attr for n in ast.walk(tree)
              if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)}
     assert "get_session" not in calls and "session_scope" not in calls
-    assert "with_provider_scope" in ast.unparse(tree)
+    assert "data.channel_list.load" in ast.unparse(tree), "the worker asks the data layer"
+

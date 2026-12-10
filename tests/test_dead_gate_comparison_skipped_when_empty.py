@@ -27,9 +27,9 @@ from pathlib import Path
 
 import pytest
 
+from streamselect.data.channel_list import query_channels
 from streamselect.core.database import ChannelDB, Database, ProviderDB, StreamRetryDB
 from streamselect.core.repositories import RepositoryFactory
-from streamselect.gui.main_window_channels import _ChannelListMixin
 from tests.conftest import channel_query_params
 
 
@@ -100,7 +100,7 @@ def test_no_dead_row_means_no_comparison_query(session):
     session.commit()
 
     repos = _CountingRepos(session)
-    _dtos, out = _ChannelListMixin._query_channels(repos, channel_query_params())
+    _dtos, out = query_channels(repos, channel_query_params())
 
     assert repos.dead_comparisons == 0, (
         "the dead-stream comparison ran with an empty stream_retry table — it "
@@ -117,7 +117,7 @@ def test_a_dead_row_still_gets_counted(session):
     session.commit()
 
     repos = _CountingRepos(session)
-    dtos, out = _ChannelListMixin._query_channels(repos, channel_query_params())
+    dtos, out = query_channels(repos, channel_query_params())
 
     assert repos.dead_comparisons == 1, "the comparison must run when a row is dead"
     assert [d.id for d in dtos] == [normal_id]
@@ -136,7 +136,7 @@ def test_the_count_is_exact_not_a_floor_when_nothing_is_dead(session):
     session.commit()
 
     repos = _CountingRepos(session)
-    _dtos, out = _ChannelListMixin._query_channels(repos, channel_query_params())
+    _dtos, out = query_channels(repos, channel_query_params())
 
     assert out["hidden_by_dead"] == 0
     assert not out.get("hidden_by_dead_is_floor"), (

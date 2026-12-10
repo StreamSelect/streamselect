@@ -14,7 +14,7 @@ The provider category-header ("##...") junk-row filter stays deliberately
 UNcounted/UNrevealable — it drops provider label rows, not content — so this
 suite also asserts a junk row never leaks into any of the counts or results.
 
-These tests drive the real query path (``_ChannelListMixin._query_channels``
+These tests drive the real query path (``data.channel_list.query_channels``
 against a file-backed DB, per the project rules) and the gold-bar breakdown renderer.
 """
 
@@ -25,6 +25,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
+from streamselect.data.channel_list import query_channels
 from streamselect.core.database import ChannelDB, ProviderDB, StreamRetryDB
 from streamselect.core.repositories import RepositoryFactory
 from streamselect.gui.main_window_channels import _ChannelListMixin
@@ -100,7 +101,7 @@ class TestHiddenByDead:
         session.commit()
 
         params = channel_query_params()
-        dtos, out = _ChannelListMixin._query_channels(repos, params)
+        dtos, out = query_channels(repos, params)
 
         assert [d.id for d in dtos] == [normal_id], \
             "only the non-dead, non-junk channel survives the default query"
@@ -119,7 +120,7 @@ class TestHiddenByDead:
 
         for bypass in (False, True):
             params = channel_query_params(bypass_dead_gate=bypass)
-            dtos, out = _ChannelListMixin._query_channels(repos, params)
+            dtos, out = query_channels(repos, params)
             ids = [d.id for d in dtos]
             assert junk_id not in ids, f"junk row must never appear (bypass_dead_gate={bypass})"
             assert normal_id in ids
@@ -137,7 +138,7 @@ class TestHiddenByDead:
         session.commit()
 
         params = channel_query_params(bypass_dead_gate=True)
-        dtos, out = _ChannelListMixin._query_channels(repos, params)
+        dtos, out = query_channels(repos, params)
 
         assert {d.id for d in dtos} == {normal_id, dead_id}, \
             "the dead-gate reveal surfaces the dead channel alongside the normal one"

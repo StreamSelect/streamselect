@@ -203,7 +203,7 @@ def _make_scope_host():
     win._hidden_mode = False
     win._list_scope = "all"
     win._load_channels_token = [0]
-    win._run_query = MagicMock()
+    win._run_data = MagicMock()
     win._tab_all_btn = MagicMock()
     win._tab_hidden_btn = MagicMock()
     win._tab_downloaded_btn = MagicMock()
@@ -222,28 +222,14 @@ def qapp():
 
 def test_scope_buttons_are_mutually_exclusive(qapp, monkeypatch):
     """Checking Downloaded unchecks All/Hidden; the load carries downloaded_only=True."""
-    import streamselect.gui.main_window_channels as mw_channels_module
-
     host = _make_scope_host()
-    host.db = MagicMock()
-    host.db.get_session.return_value = MagicMock()
-
-    class _FakeRepos:
-        def __init__(self, _session):
-            self.providers = MagicMock()
-            self.providers.get_all.return_value = []
-
-    monkeypatch.setattr(mw_channels_module, "RepositoryFactory", _FakeRepos)
-
     captured = {}
 
-    def _spy_query_channels(repos, params):
+    def _spy_load(params, **_kw):
         captured["params"] = params
         return [], params
 
-    monkeypatch.setattr(
-        mw_channels_module._ChannelListMixin, "_query_channels", staticmethod(_spy_query_channels)
-    )
+    spy_data = SimpleNamespace(channel_list=SimpleNamespace(load=_spy_load))
 
     host._set_list_scope("downloaded")
 
@@ -252,10 +238,10 @@ def test_scope_buttons_are_mutually_exclusive(qapp, monkeypatch):
     host._tab_hidden_btn.setChecked.assert_called_with(False)
     assert host._list_scope == "downloaded"
 
-    # Inspect the params the load was re-triggered with, at the _run_query seam.
-    assert host._run_query.called
-    query_fn = host._run_query.call_args[0][0]
-    query_fn(MagicMock())  # invokes _spy_query_channels(repos, params)
+    # Inspect the params the load was re-triggered with, at the _run_data seam.
+    assert host._run_data.called
+    job = host._run_data.call_args[0][0]
+    job(spy_data)  # invokes data.channel_list.load(params, ...)
     assert captured["params"]["downloaded_only"] is True
 
 

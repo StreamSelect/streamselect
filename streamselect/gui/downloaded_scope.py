@@ -69,26 +69,6 @@ def sync_scope_buttons(host, scope: str, hidden_mode: bool, downloaded_mode: boo
             btn.blockSignals(False)
 
 
-def load(repos, params: dict, force_adult_ids, page_size):
-    """The ``downloaded_only`` branch of ``_query_channels``'s page-1 fetch.
-
-    No ``media_types``/``tag_includes`` (filter-panel facets don't apply,
-    same omission as ``get_hidden_channels``); no
-    ``excluded_provider_ids``/``excluded_keywords`` (``get_all``'s
-    ``downloaded_only`` forces those empty at the engine regardless of what
-    is passed here). ``adult_mode`` stays as configured — unlike
-    ``hidden_only``, this scope does not bypass the adult gate.
-    """
-    return repos.channels.get_all(
-        downloaded_only=True,
-        provider_id=params['provider_id'],
-        search_query=params.get('search_query'),
-        adult_mode=params['adult_mode'],
-        force_adult_provider_ids=force_adult_ids or None,
-        limit=page_size,
-    )
-
-
 def count_text(shown: int) -> str:
     """"N downloaded title(s)" — shared by the status bar and the stats label."""
     return f"{shown:,} downloaded title{'s' if shown != 1 else ''}"

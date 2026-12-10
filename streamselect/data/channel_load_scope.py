@@ -5,7 +5,7 @@ the query to a worker ("tiny queries"). At launch that read opened a database
 connection while several background threads were opening theirs, and the
 window froze for 1.3 s waiting (watchdog, 2026-11-17). The read now runs at
 the start of the worker, and :func:`provider_scope` turns its rows into the
-keys ``_query_channels`` and the result handler read.
+keys ``query_channels`` and the result handler read.
 """
 
 from __future__ import annotations

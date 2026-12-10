@@ -13,7 +13,7 @@ non-trivial JSON blob, and capture the actual emitted SQL via the shared
 ``capture_sql_statements`` helper (``tests/conftest.py``) rather than asserting on
 parsed data or mocked internals.
 
-1. ``test_...`` drives the REAL caller path (``_ChannelListMixin._query_channels``,
+1. ``test_...`` drives the REAL caller path (``data.channel_list.query_channels``,
    the worker ``main_window_channels.py``'s channel-list load runs off-thread) and
    proves: the emitted SELECT never mentions ``raw_data``; the statement count does
    not scale with corpus size (5 rows vs 500 — no N+1); and the DTOs it returns can
@@ -33,10 +33,10 @@ from __future__ import annotations
 import uuid
 
 
+from streamselect.data.channel_list import query_channels
 from streamselect.core.database import ChannelDB, ProviderDB
 from streamselect.core.repositories import RepositoryFactory
 from streamselect.core.repositories.channel import ChannelRepository
-from streamselect.gui.main_window_channels import _ChannelListMixin
 from tests.conftest import capture_sql_statements, channel_query_params
 
 
@@ -76,14 +76,14 @@ def test_real_channel_list_load_defers_raw_data_without_n_plus_1(file_db):
 
     repos = RepositoryFactory(session)
     with capture_sql_statements(file_db.engine) as small_stmts:
-        small_dtos, _ = _ChannelListMixin._query_channels(repos, channel_query_params())
+        small_dtos, _ = query_channels(repos, channel_query_params())
     assert len(small_dtos) == 5
 
     _seed_channels(session, 495, start=5)  # corpus is now 500 rows
     session.commit()
 
     with capture_sql_statements(file_db.engine) as big_stmts:
-        big_dtos, _ = _ChannelListMixin._query_channels(repos, channel_query_params())
+        big_dtos, _ = query_channels(repos, channel_query_params())
     assert len(big_dtos) == 500
 
     # get_all()'s OWN list SELECT must never mention raw_data. Excludes the

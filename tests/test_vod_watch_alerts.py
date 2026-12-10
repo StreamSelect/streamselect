@@ -18,6 +18,8 @@ from unittest.mock import MagicMock
 
 import pytest
 
+from streamselect.data.channel_list import query_channels
+
 
 # ---------------------------------------------------------------------------
 # Minimal Qt fixture (headless)
@@ -544,7 +546,6 @@ class TestIdFilterRevealAll:
 
     def test_reveal_keeps_provider_gate_but_relaxes_soft(self, qapp, tmp_path):
         from streamselect.core.repositories import RepositoryFactory
-        from streamselect.gui.main_window import MainWindow
 
         db = _make_file_backed_db(tmp_path)
         _seed_alert_channels(db)
@@ -556,19 +557,18 @@ class TestIdFilterRevealAll:
         with db.session_scope(commit=False) as s:
             repos = RepositoryFactory(s)
             # Default: only c1 (c2 disabled-source, c3 media-type filtered).
-            dtos, _dp = MainWindow._query_channels(repos, dict(base, id_filter_show_all=False))
+            dtos, _dp = query_channels(repos, dict(base, id_filter_show_all=False))
             assert sorted(d.id for d in dtos) == ["c1"]
 
             # Reveal: soft filters relaxed → c3 comes back, but c2 (disabled source)
             # stays gone — provider-scoping is NEVER relaxed.
-            adtos, _ap = MainWindow._query_channels(repos, dict(base, id_filter_show_all=True))
+            adtos, _ap = query_channels(repos, dict(base, id_filter_show_all=True))
             revealed = sorted(d.id for d in adtos)
             assert "c2" not in revealed, "disabled-source match must NOT be revealed"
             assert revealed == ["c1", "c3"]
 
     def test_reveal_clears_bar_for_available_set(self, qapp, tmp_path):
         from streamselect.core.repositories import RepositoryFactory
-        from streamselect.gui.main_window import MainWindow
 
         db = _make_file_backed_db(tmp_path)
         _seed_alert_channels(db)
@@ -580,12 +580,12 @@ class TestIdFilterRevealAll:
                     "context_id_filter": {"c1", "c3"}}
         with db.session_scope(commit=False) as s:
             repos = RepositoryFactory(s)
-            dtos, dp = MainWindow._query_channels(repos, dict(base, id_filter_show_all=False))
+            dtos, dp = query_channels(repos, dict(base, id_filter_show_all=False))
             assert sorted(d.id for d in dtos) == ["c1"]
             assert dp['total_channels'] == 2
             assert dp['filtered_out_count'] == 1, "c3 media-filtered → gold bar shows"
 
-            adtos, ap = MainWindow._query_channels(repos, dict(base, id_filter_show_all=True))
+            adtos, ap = query_channels(repos, dict(base, id_filter_show_all=True))
             assert sorted(d.id for d in adtos) == ["c1", "c3"]
             assert ap['total_channels'] == 2
             assert ap['filtered_out_count'] == 0, "reveal shows the available set → bar clears"

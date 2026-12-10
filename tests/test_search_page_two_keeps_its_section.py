@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import pytest
 
+from streamselect.data.channel_list import query_channels_page
 from streamselect.core.database import Database, MetadataDB, ProviderDB
 from streamselect.core.repositories import RepositoryFactory
 from streamselect.core.repositories.channel_list_rows import rows_to_dtos
@@ -102,9 +103,8 @@ def test_the_page_worker_itself_passes_the_search_term(repos):
     again — the exact regression — leaves every one of them green and only
     fails here.
     """
-    from streamselect.gui.main_window_channels import _ChannelListMixin
 
-    dtos, _has_more, _raw = _ChannelListMixin._query_channels_page(
+    dtos, _has_more, _raw = query_channels_page(
         repos[0], {"search_query": "cage"}, offset=0, page_size=50)
 
     assert dtos, "the page query returned nothing; the fixture rows should match"

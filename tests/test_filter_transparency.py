@@ -7,7 +7,7 @@ layer for THIS view only — never mutating the stored settings:
   * 🔒 Global Exclusions  → ``hidden_by_exclusions`` / ``_show_exclusion_hidden``
   * 🔎 search / Tier-1     → ``hidden_by_search``     / ``_show_filtered_results``
 
-These tests drive the real query path (``_ChannelListMixin._query_channels`` against a
+These tests drive the real query path (``data.channel_list.query_channels`` against a
 file-backed DB, per the project rules) to assert both counts, and the reveal handlers to assert
 the view-scoped bypass flags. They also cover the gold-bar breakdown renderer.
 """
@@ -19,6 +19,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
+from streamselect.data.channel_list import hidden_by_axis, query_channels
 from streamselect.core.database import ChannelDB, ProviderDB
 from streamselect.core.repositories import RepositoryFactory
 from streamselect.gui.main_window_channels import _ChannelListMixin
@@ -100,7 +101,7 @@ class TestHiddenByExclusions:
         session.commit()
 
         params = channel_query_params(search_query="Odyssey", excluded_prefixes={"AR"})
-        dtos, out = _ChannelListMixin._query_channels(repos, params)
+        dtos, out = query_channels(repos, params)
 
         assert len(dtos) == 3, "only the 3 non-excluded (EN) matches are visible"
         assert out["hidden_by_exclusions"] == 2, "the 2 AR matches are counted as exclusion-hidden"
@@ -126,7 +127,7 @@ class TestHiddenByExclusions:
 
         params = channel_query_params(search_query="Neighborhood Watch",
                          excluded_prefixes={"IN", "AR"})
-        dtos, out = _ChannelListMixin._query_channels(repos, params)
+        dtos, out = query_channels(repos, params)
 
         assert sorted(d.detected_prefix for d in dtos) == ["EN", "EN", "EN"], \
             "the 3 EN matches survive despite region IN being excluded"
@@ -143,7 +144,7 @@ class TestHiddenByExclusions:
         session.commit()
 
         params = channel_query_params(search_query="Widget", excluded_user_categories={"Trash"})
-        dtos, out = _ChannelListMixin._query_channels(repos, params)
+        dtos, out = query_channels(repos, params)
 
         assert len(dtos) == 2
         assert out["hidden_by_exclusions"] == 4
@@ -162,7 +163,7 @@ class TestHiddenByExclusions:
             excluded_prefixes={"AR"},
             bypass_global_exclusions=True,
         )
-        dtos, out = _ChannelListMixin._query_channels(repos, params)
+        dtos, out = query_channels(repos, params)
 
         assert len(dtos) == 5, "bypass reveals the AR matches for this view"
         assert out["hidden_by_exclusions"] == 0, "nothing is hidden once the layer is bypassed"
@@ -195,7 +196,7 @@ class TestHiddenBySearch:
             search_query="Widget",
             tag_includes={"platform": {"Disney+"}},
         )
-        dtos, out = _ChannelListMixin._query_channels(repos, params)
+        dtos, out = query_channels(repos, params)
 
         assert len(dtos) == 2, "only the Disney+ matches survive the Tier-1 filter"
         assert out["hidden_by_search"] == 3, "the 3 Netflix matches are counted as search-filtered"
@@ -235,7 +236,7 @@ class TestHiddenBySearch:
             language_prefixes=["EN"],
             tag_includes={"platform": {"Disney+"}},
         )
-        dtos, out = _ChannelListMixin._query_channels(repos, params)
+        dtos, out = query_channels(repos, params)
 
         assert [d.id for d in dtos] == [en_disney], \
             "only the EN Disney+ row survives both axes"
@@ -265,7 +266,7 @@ class TestHiddenBySearch:
             search_query="Widget",
             tag_includes={"platform": {"Disney+"}},
         )
-        dtos, out = _ChannelListMixin._query_channels(repos, params)
+        dtos, out = query_channels(repos, params)
 
         assert len(dtos) == 5, "the 3 platform-less matches are visible alongside the 2 Disney+"
         assert out["hidden_by_search"] == 0, "nothing was filtered, so nothing may be reported as filtered"
@@ -282,7 +283,7 @@ class TestHiddenBySearch:
         # _show_filtered_results sets _bypass_tier1_filters → load_channels passes
         # tag_includes=None, so the search-filter layer imposes nothing.
         params = channel_query_params(search_query="Widget", tag_includes=None, bypassing_tier1=True)
-        dtos, out = _ChannelListMixin._query_channels(repos, params)
+        dtos, out = query_channels(repos, params)
 
         assert len(dtos) == 5, "all matches visible when the Tier-1 filter is bypassed"
         assert out["hidden_by_search"] == 0
@@ -314,7 +315,7 @@ class TestHiddenBySearch:
             tag_includes={"platform": {"Disney+"}},
             excluded_prefixes={"AR"},
         )
-        dtos, out = _ChannelListMixin._query_channels(repos, params)
+        dtos, out = query_channels(repos, params)
 
         assert len(dtos) == 2, "only Disney+ AND non-excluded matches are visible"
         assert out["hidden_by_exclusions"] == 3, "the 3 AR Disney+ matches"
@@ -425,9 +426,8 @@ class TestCountersAtThePageCap:
     """
 
     def test_an_unsaturated_diff_is_exact_and_not_a_floor(self):
-        from streamselect.gui.main_window_channels import _ChannelListMixin
 
-        n, is_floor = _ChannelListMixin._hidden_by_axis(
+        n, is_floor = hidden_by_axis(
             visible=[1, 2], comparison=[1, 2, 3, 4, 5], page_size=100)
 
         assert (n, is_floor) == (3, False)
@@ -443,10 +443,9 @@ class TestCountersAtThePageCap:
         The old assertion made a spec-named test encode the fabrication it was
         named to prevent.
         """
-        from streamselect.gui.main_window_channels import _ChannelListMixin
 
         full = list(range(50))
-        n, is_floor = _ChannelListMixin._hidden_by_axis(
+        n, is_floor = hidden_by_axis(
             visible=full, comparison=list(full), page_size=50)
 
         assert n == 0, (
@@ -458,10 +457,9 @@ class TestCountersAtThePageCap:
 
     def test_a_saturated_pair_reports_the_rows_it_can_prove(self):
         """The original bug's shape: full pages that DO differ must not read zero."""
-        from streamselect.gui.main_window_channels import _ChannelListMixin
 
         # Both pages full, but the comparison holds 10 ids the visible set lacks.
-        n, is_floor = _ChannelListMixin._hidden_by_axis(
+        n, is_floor = hidden_by_axis(
             visible=list(range(50)), comparison=list(range(10, 60)), page_size=50)
 
         assert n == 10, f"the 10 ids only the comparison holds are provable, got {n}"
@@ -473,9 +471,8 @@ class TestCountersAtThePageCap:
 
     def test_one_side_saturated_counts_the_evidence_not_the_page(self):
         """A capped comparison still yields a provable count, not the page size."""
-        from streamselect.gui.main_window_channels import _ChannelListMixin
 
-        n, is_floor = _ChannelListMixin._hidden_by_axis(
+        n, is_floor = hidden_by_axis(
             visible=list(range(10)), comparison=list(range(50)), page_size=50)
 
         assert n == 40, f"40 ids are demonstrably absent from visible, got {n}"
@@ -488,9 +485,8 @@ class TestCountersAtThePageCap:
         under the cap while the underlying query was truncated — labelling data
         that is demonstrably incomplete as exact.
         """
-        from streamselect.gui.main_window_channels import _ChannelListMixin
 
-        _, is_floor = _ChannelListMixin._hidden_by_axis(
+        _, is_floor = hidden_by_axis(
             visible=list(range(4970)), comparison=list(range(4970)),
             page_size=5000, raw_visible=5000, raw_comparison=5000)
 
@@ -498,9 +494,8 @@ class TestCountersAtThePageCap:
 
     def test_the_count_is_membership_not_arithmetic(self):
         """Equal lengths with different members still means rows were hidden."""
-        from streamselect.gui.main_window_channels import _ChannelListMixin
 
-        n, _ = _ChannelListMixin._hidden_by_axis(
+        n, _ = hidden_by_axis(
             visible=[1, 2, 3], comparison=[1, 2, 9], page_size=100)
 
         assert n == 1, (

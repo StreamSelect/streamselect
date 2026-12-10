@@ -136,7 +136,7 @@ def test_keyword_composes_with_prefix_exclusion(seeded):
     (_apply_python_exclusions) — a channel excluded by either one must not
     survive, and a channel excluded by neither must survive."""
     from streamselect.core.filter_utils import is_channel_excluded
-    from streamselect.gui.main_window_channels import _apply_python_exclusions
+    from streamselect.data.channel_list import _apply_python_exclusions
 
     wrestling, telenovela_fr, plain, db = seeded
     with db.session_scope(commit=False) as session:

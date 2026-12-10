@@ -1054,7 +1054,7 @@ def add_content_tag(
 
 def channel_query_params(**overrides) -> dict:
     """The ``params`` dict :func:`MainWindow.load_channels` builds, for tests
-    that call ``_ChannelListMixin._query_channels`` directly.
+    that call ``data.channel_list.query_channels`` directly.
 
     Four test files each hand-copied this dict under a local ``_params()``
     helper (``test_hidden_accounting_dead_streams.py``,

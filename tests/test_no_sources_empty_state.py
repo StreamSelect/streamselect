@@ -29,6 +29,7 @@ from unittest.mock import MagicMock
 import pytest
 from PyQt6.QtWidgets import QApplication, QLineEdit, QListView, QVBoxLayout, QWidget
 
+from tests.conftest import inline_run_data
 from streamselect.core.database import Database, ProviderDB
 from streamselect.core.repositories import RepositoryFactory
 
@@ -133,15 +134,7 @@ def _make_channel_load_host(qapp, db: Database):
     win._enqueue_tmdb_enrichment = MagicMock()
     win._clear_provider_busy = MagicMock()
 
-    def _inline_run_query(query_fn, on_result, *, token_ref=None, on_error=None, **_kw):
-        """Mirror MainWindow._run_query inline against the REAL file db."""
-        if token_ref is not None:
-            token_ref[0] += 1
-        with db.session_scope(commit=False) as session:
-            data = query_fn(RepositoryFactory(session))
-        on_result(data)
-
-    win._run_query = _inline_run_query
+    win._run_data = inline_run_data(db)   # runs the job inline against the REAL file db
     return win
 
 

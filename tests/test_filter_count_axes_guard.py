@@ -19,7 +19,7 @@ import ast
 import inspect
 import textwrap
 
-from streamselect.gui.main_window_channels import _ChannelListMixin
+from streamselect.data.channel_list import query_channels
 
 # The three transparency diffs. Each subtracts its result from the visible set,
 # so each must differ from the main query in exactly one axis.
@@ -31,7 +31,7 @@ DIFF_TARGETS = {
 
 
 def _query_channels_tree() -> ast.AST:
-    src = textwrap.dedent(inspect.getsource(_ChannelListMixin._query_channels))
+    src = textwrap.dedent(inspect.getsource(query_channels))
     return ast.parse(src)
 
 

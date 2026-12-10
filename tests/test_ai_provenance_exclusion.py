@@ -95,7 +95,7 @@ def test_channel_ids_for_content_types_resolves_excluded_set(seeded):
 def test_python_exclusion_twin_drops_ai_channel(seeded):
     """_apply_python_exclusions drops a channel whose id is in the content-type set
     (the channel-list layer) and keeps it when the set is empty (paused)."""
-    from streamselect.gui.main_window_channels import _apply_python_exclusions
+    from streamselect.data.channel_list import _apply_python_exclusions
 
     ai_gen, ai_vo, plain, db = seeded
     with db.session_scope(commit=False) as session:

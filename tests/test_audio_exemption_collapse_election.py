@@ -19,9 +19,9 @@ from pathlib import Path
 
 import pytest
 
+from streamselect.data.channel_list import query_channels, query_channels_page
 from streamselect.core.database import ChannelDB, ProviderDB
 from streamselect.core.repositories import RepositoryFactory
-from streamselect.gui.main_window_channels import _ChannelListMixin
 from tests.conftest import channel_query_params
 
 _KEY = "digger|movie|2026"
@@ -66,7 +66,7 @@ def _params():
 
 def test_page_one_elects_the_exempt_copy(repos, title):
     heard, _guess = title
-    dtos, _out = _ChannelListMixin._query_channels(repos, _params())
+    dtos, _out = query_channels(repos, _params())
     assert [d.id for d in dtos] == [heard], (
         "the title must show, represented by its English-audio copy — "
         f"got {[d.name for d in dtos]}")
@@ -74,7 +74,7 @@ def test_page_one_elects_the_exempt_copy(repos, title):
 
 def test_page_n_elects_the_exempt_copy(repos, title):
     heard, _guess = title
-    dtos, _has_more, _raw = _ChannelListMixin._query_channels_page(
+    dtos, _has_more, _raw = query_channels_page(
         repos, _params(), offset=0, page_size=50)
     assert [d.id for d in dtos] == [heard], f"got {[d.name for d in dtos]}"
 
@@ -84,7 +84,7 @@ def test_without_a_measurement_both_copies_stay_excluded(repos, title):
     heard, _guess = title
     repos.session.query(ChannelDB).filter_by(id=heard).update({"detected_prefix": "GR"})
     repos.session.commit()
-    dtos, _out = _ChannelListMixin._query_channels(repos, _params())
+    dtos, _out = query_channels(repos, _params())
     assert dtos == []
 
 
@@ -161,7 +161,7 @@ def test_guard_sees_the_call_sites():
 # — so scrolling past page 1 brought back rows page 1 hid.
 
 def _get_all_kwargs(func_name: str) -> set[str]:
-    src = (_ROOT / "gui" / "main_window_channels.py").read_text(encoding="utf-8")
+    src = (_ROOT / "data" / "channel_list.py").read_text(encoding="utf-8")
     fn = next(n for n in ast.walk(ast.parse(src))
               if isinstance(n, ast.FunctionDef) and n.name == func_name)
     keys: set[str] = set()
@@ -173,9 +173,9 @@ def _get_all_kwargs(func_name: str) -> set[str]:
 
 
 def _page_n_main_branch_kwargs() -> set[str]:
-    src = (_ROOT / "gui" / "main_window_channels.py").read_text(encoding="utf-8")
+    src = (_ROOT / "data" / "channel_list.py").read_text(encoding="utf-8")
     fn = next(n for n in ast.walk(ast.parse(src))
-              if isinstance(n, ast.FunctionDef) and n.name == "_query_channels_page")
+              if isinstance(n, ast.FunctionDef) and n.name == "query_channels_page")
     calls = [n for n in ast.walk(fn) if isinstance(n, ast.Call)
              and isinstance(n.func, ast.Attribute) and n.func.attr == "get_all"]
     widest = max(calls, key=lambda c: len(c.keywords))
@@ -183,7 +183,7 @@ def _page_n_main_branch_kwargs() -> set[str]:
 
 
 def test_page_n_queries_every_axis_page_one_does():
-    page_one = _get_all_kwargs("_query_channels")
+    page_one = _get_all_kwargs("query_channels")
     assert len(page_one) > 20, "fixture: page 1's _axes dict was not found"
     missing = page_one - _page_n_main_branch_kwargs() - {"limit"}
     assert not missing, f"page N's query omits axes page 1 applies: {sorted(missing)}"
@@ -195,6 +195,6 @@ def test_page_n_hides_watched_like_page_one(repos):
         {"content_key": "w|movie|", "watch_completed": True})
     repos.session.commit()
     params = channel_query_params(hide_watched=True)
-    dtos, _has_more, _raw = _ChannelListMixin._query_channels_page(
+    dtos, _has_more, _raw = query_channels_page(
         repos, params, offset=0, page_size=50)
     assert watched not in {d.id for d in dtos}

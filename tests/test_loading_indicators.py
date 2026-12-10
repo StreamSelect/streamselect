@@ -279,7 +279,7 @@ def _make_load_channels_host(qapp):
     win._search_page_size = 1000
     win._hidden_mode = False
     win._load_channels_token = [0]
-    win._run_query = MagicMock()  # no-op: we only test the placeholder being set
+    win._run_data = MagicMock()  # no-op: we only test the placeholder being set
     return win
 
 
@@ -317,7 +317,7 @@ def test_load_channels_shows_loading_placeholder(qapp, monkeypatch):
     stats_texts = [c.args[0] for c in host.stats_label.setText.call_args_list]
     assert any("Loading" in t for t in stats_texts)
     # The heavy query was scheduled (not run inline).
-    host._run_query.assert_called_once()
+    host._run_data.assert_called_once()
 
 
 def test_channels_load_error_clears_loading_placeholder(qapp):

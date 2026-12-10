@@ -317,7 +317,6 @@
   "session": 1
  },
  "streamselect/gui/main_window_channels.py": {
-  "run_query": 4,
   "session": 2
  },
  "streamselect/gui/main_window_downloads.py": {

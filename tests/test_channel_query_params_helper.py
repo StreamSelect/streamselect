@@ -6,7 +6,7 @@ Four test files each hand-copied the ~30-key ``params`` dict
 ``test_dead_gate_comparison_skipped_when_empty.py``,
 ``test_filter_transparency.py``, ``test_get_all_include_raw.py``). All four
 claimed to be "a full params dict shaped like load_channels builds", but none
-of them actually carried every key ``_ChannelListMixin._query_channels``
+of them actually carried every key ``data.channel_list.query_channels``
 reads — the gap never showed because every read went through ``params.get()``
 and defaulted to ``None``/falsy rather than raising ``KeyError``.
 
@@ -24,15 +24,15 @@ import ast
 import inspect
 from pathlib import Path
 
-from streamselect.gui import main_window_channels
+from streamselect.data import channel_list
 from tests.conftest import channel_query_params
 
 
 def _find_query_channels(tree: ast.Module) -> ast.FunctionDef:
     for node in ast.walk(tree):
-        if isinstance(node, ast.FunctionDef) and node.name == "_query_channels":
+        if isinstance(node, ast.FunctionDef) and node.name == "query_channels":
             return node
-    raise AssertionError("_query_channels not found in main_window_channels.py")
+    raise AssertionError("query_channels not found in data/channel_list.py")
 
 
 def _params_reads(fn: ast.FunctionDef) -> set[str]:
@@ -63,7 +63,7 @@ def _params_reads(fn: ast.FunctionDef) -> set[str]:
 
 
 def test_channel_query_params_covers_every_key_query_channels_reads():
-    tree = ast.parse(Path(inspect.getfile(main_window_channels)).read_text(encoding="utf-8"))
+    tree = ast.parse(Path(inspect.getfile(channel_list)).read_text(encoding="utf-8"))
     fn = _find_query_channels(tree)
     reads = _params_reads(fn)
 

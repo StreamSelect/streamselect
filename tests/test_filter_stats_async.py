@@ -27,6 +27,7 @@ so this gap is a testing artifact, not a production risk.
 from __future__ import annotations
 
 
+from tests.conftest import data_over
 from streamselect.gui.main_window import MainWindow
 
 
@@ -84,7 +85,7 @@ def _make_host() -> MainWindow:
              "token_ref": token_ref, "on_error": on_error}
         )
 
-    host._run_query = _fake_run_query
+    host._run_data = _fake_run_query
 
     # Ensure db is NOT set — any access to host.db.get_session() would AttributeError,
     # proving the synchronous session path is gone.
@@ -179,7 +180,7 @@ def test_initialize_filter_stats_query_fn_calls_get_facet_value_counts():
         tags = _FakeTagRepo()
         providers = _FakeProviderRepo()
 
-    result = query_fn(_FakeRepos())
+    result = query_fn(data_over(_FakeRepos()))
 
     assert len(received_kwargs) == 2, (
         "both the value counts and the untagged counts must be fetched"

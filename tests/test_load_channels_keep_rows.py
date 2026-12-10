@@ -48,7 +48,7 @@ def _make_load_channels_host(qapp):
     win._search_page_size = 1000
     win._hidden_mode = False
     win._load_channels_token = [0]
-    win._run_query = MagicMock()
+    win._run_data = MagicMock()
     return win
 
 
