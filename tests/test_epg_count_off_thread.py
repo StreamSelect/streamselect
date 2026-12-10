@@ -5,7 +5,7 @@ Pins these invariants on the REAL ``_NavMixin`` methods (bound via
 breaks the test:
 
 1. switch_to_epg_view sets stats_label to "EPG — counting…" immediately (no DB block).
-2. switch_to_epg_view dispatches the count via _run_query with a token + on_error.
+2. switch_to_epg_view dispatches the count via _run_data with a token + on_error.
 3. The query_fn captures provider_ids at call time (snapshot, not a live reference).
 4. _on_epg_count_loaded formats the count, or shows "EPG — fetching…" when zero.
 5. _on_epg_count_loaded / _on_epg_count_failed are no-ops once the user navigates away.
@@ -43,22 +43,22 @@ def _make_host(view_mode: str = "list") -> _NavMixin:
 
     ``switch_to_epg_view`` / ``_on_epg_count_loaded`` / ``_on_epg_count_failed``
     are NOT shadowed, so they resolve to the real class methods under test.
-    ``_run_query`` (from _AsyncMixin) and ``_hide_all_content_views`` are stubbed.
+    ``_run_data`` (from _AsyncMixin) and ``_hide_all_content_views`` are stubbed.
     """
     host = _NavMixin.__new__(_NavMixin)
     host.view_mode = view_mode
     host.stats_label = _FakeLabel()
     host.epg_view = _FakeEpgView()
     host._epg_count_token = [0]
-    host._run_query_calls = []
+    host._run_data_calls = []
 
-    def _fake_run_query(query_fn, on_result, *, token_ref=None, on_error=None):
-        host._run_query_calls.append(
+    def _fake_run_data(query_fn, on_result, *, token_ref=None, on_error=None):
+        host._run_data_calls.append(
             {"query_fn": query_fn, "on_result": on_result,
              "token_ref": token_ref, "on_error": on_error}
         )
 
-    host._run_data = _fake_run_query
+    host._run_data = _fake_run_data
     host._hide_all_content_views = lambda: None
     from tests.conftest import wire_nav_host
     wire_nav_host(host)   # the cross-cutting bits every view switch touches
@@ -77,11 +77,11 @@ def test_switch_to_epg_sets_counting_immediately():
 
 
 def test_switch_to_epg_submits_background_query_with_error_handler():
-    """switch_to_epg_view must call _run_query once with token_ref AND on_error."""
+    """switch_to_epg_view must call _run_data once with token_ref AND on_error."""
     host = _make_host()
     host.switch_to_epg_view()
-    assert len(host._run_query_calls) == 1
-    call = host._run_query_calls[0]
+    assert len(host._run_data_calls) == 1
+    call = host._run_data_calls[0]
     assert call["on_result"] == host._on_epg_count_loaded
     assert call["token_ref"] is host._epg_count_token
     # Lesson 1: a loading placeholder is set, so on_error MUST be wired.
@@ -92,7 +92,7 @@ def test_switch_to_epg_passes_provider_ids_snapshot():
     """The query_fn must capture provider_ids at call time (not a live reference)."""
     host = _make_host()
     host.switch_to_epg_view()
-    call = host._run_query_calls[0]
+    call = host._run_data_calls[0]
 
     original_ids = list(host.epg_view._provider_ids)
     host.epg_view._provider_ids = ["new_only"]   # mutate after the call

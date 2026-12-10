@@ -60,8 +60,8 @@ def _seed_provider(db: Database, name: str = "TestProv") -> str:
 
 def _make_channel_load_host(qapp, db: Database):
     """A bare MainWindow host wired for a REAL load_channels()/_on_channels_loaded()
-    pass: _run_query runs query_fn synchronously against the real file DB (mirrors
-    the established _inline_run_query pattern in test_explore_entry_points.py)
+    pass: _run_data runs query_fn synchronously against the real file DB (mirrors
+    the established _inline_run_data pattern in test_explore_entry_points.py)
     instead of a background executor, so the whole pipeline — including the real
     _query_channels worker and the real _build_empty_state_panel()-constructed
     panel — executes deterministically in-process.

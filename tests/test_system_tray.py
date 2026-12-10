@@ -146,7 +146,7 @@ class _Host(QWidget):
     def play_channel_by_id(self, channel_id):
         self.played.append(channel_id)
 
-    def _run_query(self, *a, **k):
+    def _run_data(self, *a, **k):
         pass
 
     def show_from_tray(self, target=None):

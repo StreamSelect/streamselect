@@ -2,7 +2,7 @@
 
 Drives the REAL start-watch functions (arm / on_loaded_tick / on_idle_tick /
 on_player_gone) on the same duck-typed host the never-started tests use, with
-a ``_run_query`` that runs synchronously against a file-backed Database, and
+a ``_run_data`` that runs synchronously against a file-backed Database, and
 asserts the rows that land: started with time to picture and seconds watched,
 dropped mid-play, refused at the connection limit, and a frozen play that then
 advanced becoming one ``started`` row rather than two. Then the repository's

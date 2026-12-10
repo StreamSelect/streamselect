@@ -50,16 +50,16 @@ def qapp():
 
 
 # ---------------------------------------------------------------------------
-# Fake _run_query seam
+# Fake _run_data seam
 # ---------------------------------------------------------------------------
 
 class _FakeSeam:
-    """Records _run_query calls and supports synchronous delivery in tests."""
+    """Records _run_data calls and supports synchronous delivery in tests."""
 
     def __init__(self):
         self.calls: list[dict] = []
 
-    def _run_query(
+    def _run_data(
         self,
         query_fn: Callable,
         on_result: Callable,
@@ -97,7 +97,7 @@ class _FakeSeam:
             if entry["on_result"] == on_result:
                 entry["on_result"](data)
                 return
-        raise AssertionError(f"No _run_query call for {on_result!r}")
+        raise AssertionError(f"No _run_data call for {on_result!r}")
 
 
 # ---------------------------------------------------------------------------
@@ -124,7 +124,7 @@ _FakeCard = content_card     # the real ContentCard (tests/conftest.py)
 
 
 def _make_view(qapp):
-    """Create a RecipeView with a fake _run_query seam."""
+    """Create a RecipeView with a fake _run_data seam."""
     from streamselect.gui.recipe_view import RecipeView
     from PyQt6.QtCore import QObject, pyqtSignal
 
@@ -163,7 +163,7 @@ def _make_view(qapp):
     view = RecipeView(
         db=_FakeDB(),
         config=_FakeConfig(),
-        run_data_fn=seam._run_query,
+        run_data_fn=seam._run_data,
         image_cache=_FakeImageCacheQ(),
         parent=None,
     )
@@ -205,7 +205,7 @@ def test_clusters_inactive_view_skips_population(qapp):
 # ---------------------------------------------------------------------------
 
 def test_facet_selection_queues_cloud_load(qapp):
-    """Selecting a facet emits a _run_query call for the cloud."""
+    """Selecting a facet emits a _run_data call for the cloud."""
     view, seam = _make_view(qapp)
     view._active = True
 
@@ -1120,7 +1120,7 @@ def test_tag_click_renders_rail_chips_synchronously(qapp):
     view._selected_facet = "genre"
     _load_cloud_with_counts(view, [_TagCountDTO("Drama", 1000)])
 
-    seam.calls.clear()  # baseline — only future _run_query calls matter
+    seam.calls.clear()  # baseline — only future _run_data calls matter
 
     view._on_tag_clicked("Drama")
 
@@ -1260,7 +1260,7 @@ def test_rapid_tag_clicks_coalesce_into_one_db_query(qapp):
     """N rapid tag clicks fire one _load_results after the debounce fires.
 
     Drives the debounce timer synchronously (zero-interval trick: set the
-    interval to 0 so processEvents() drains it) and counts _run_query calls
+    interval to 0 so processEvents() drains it) and counts _run_data calls
     targeting _on_results_loaded.
     """
     from PyQt6.QtWidgets import QApplication

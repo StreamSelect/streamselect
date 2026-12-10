@@ -11,7 +11,7 @@ Two loops paid that cost per iteration, and BOTH run on the main thread:
   per checked series. It is not a loop, so time-based debouncing cannot
   coalesce it — the signals arrive seconds apart across a pass. The buffer
   flushes on the pass boundary the class already has instead.
-* ``MainWindow._apply`` (the ``_run_query`` callback backfilling
+* ``MainWindow._apply`` (the ``_run_data`` callback backfilling
   region/language) saved once per row.
 
 a user's log recorded 29 UI-thread stalls in one session, worst 10,261 ms,

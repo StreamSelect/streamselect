@@ -16,7 +16,7 @@ favorites/history is explicit-only (the project rules: user tags/ratings/favorit
 history are sacrosanct). Rows with no available match are still listed, marked
 plainly as unmatched (mirror-not-cage: nothing is silently dropped).
 
-All data loads asynchronously via the ``MainWindow._run_query`` seam and returns
+All data loads asynchronously via the ``MainWindow._run_data`` seam and returns
 frozen DTOs (no ORM objects cross the boundary); the reconnect mutation itself is
 a cheap single-row write run synchronously on the main thread (same pattern as
 ``_toggle_favorite_by_id`` / ``_toggle_rating``).

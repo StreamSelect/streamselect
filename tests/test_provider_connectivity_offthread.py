@@ -8,9 +8,9 @@ Pins these invariants on the REAL ``MainWindow`` methods (bound via ``__new__`` 
 no Qt, no DB), the same harness as ``tests/test_filter_stats_async.py``:
 
 1. ``test_all_providers`` does NOT open a DB session on the calling thread — it
-   only calls ``_run_query`` and returns (``host.db`` is deliberately absent, so
+   only calls ``_run_data`` and returns (``host.db`` is deliberately absent, so
    any ``get_session()`` call would raise ``AttributeError``).
-2. The ``query_fn`` passed to ``_run_query`` reads ``get_all(active_only=True)``
+2. The ``query_fn`` passed to ``_run_data`` reads ``get_all(active_only=True)``
    and converts every row via ``to_model`` (never returns ORM objects).
 3. ``on_result`` is ``_on_test_all_providers_loaded``; ``on_error`` is provided
    (so a failed read is logged, not silently swallowed).
@@ -32,15 +32,15 @@ from streamselect.gui.main_window import MainWindow
 def _make_host() -> MainWindow:
     host = MainWindow.__new__(MainWindow)
 
-    host._run_query_calls: list[dict] = []
+    host._run_data_calls: list[dict] = []
 
-    def _fake_run_query(query_fn, on_result, *, token_ref=None, on_error=None):
-        host._run_query_calls.append(
+    def _fake_run_data(query_fn, on_result, *, token_ref=None, on_error=None):
+        host._run_data_calls.append(
             {"query_fn": query_fn, "on_result": on_result,
              "token_ref": token_ref, "on_error": on_error}
         )
 
-    host._run_data = _fake_run_query
+    host._run_data = _fake_run_data
 
     # db is deliberately absent — a regression to the synchronous get_session()
     # path would raise AttributeError instead of silently passing.
@@ -58,16 +58,16 @@ def test_test_all_providers_does_not_open_session():
     host.test_all_providers()  # must not raise (host.db is intentionally absent)
 
 
-def test_test_all_providers_calls_run_query_once():
+def test_test_all_providers_calls_run_data_once():
     host = _make_host()
     host.test_all_providers()
-    assert len(host._run_query_calls) == 1
+    assert len(host._run_data_calls) == 1
 
 
 def test_test_all_providers_on_result_is_handler():
     host = _make_host()
     host.test_all_providers()
-    call = host._run_query_calls[0]
+    call = host._run_data_calls[0]
     assert call["on_result"] == host._on_test_all_providers_loaded
 
 
@@ -75,7 +75,7 @@ def test_test_all_providers_passes_on_error():
     """Without on_error a failed read is dropped silently — must be wired."""
     host = _make_host()
     host.test_all_providers()
-    call = host._run_query_calls[0]
+    call = host._run_data_calls[0]
     assert call["on_error"] is not None
 
 
@@ -84,7 +84,7 @@ def test_test_all_providers_query_fn_uses_get_all_and_to_model():
     to_model — plain Provider domain objects, never ORM, cross the boundary."""
     host = _make_host()
     host.test_all_providers()
-    query_fn = host._run_query_calls[0]["query_fn"]
+    query_fn = host._run_data_calls[0]["query_fn"]
 
     received_kwargs: list[dict] = []
     db_rows = ["db-row-1", "db-row-2"]

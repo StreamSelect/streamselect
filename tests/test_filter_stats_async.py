@@ -4,7 +4,7 @@ Pins these invariants on the REAL ``MainWindow`` methods (bound via ``__new__``
 — no Qt, no DB), so a regression in the shipped code breaks the test:
 
 1. initialize_filter_stats does NOT open a DB session on the calling thread
-   (i.e. it calls _run_query rather than self.db.get_session directly).
+   (i.e. it calls _run_data rather than self.db.get_session directly).
 2. initialize_filter_stats passes a token_ref so stale results are dropped.
 3. initialize_filter_stats passes on_error so failures are logged rather than
    swallowed silently.
@@ -76,16 +76,16 @@ def _make_host() -> MainWindow:
     # filter_panel must be set — see module docstring for why
     host.filter_panel = _FakeFilterPanel()
 
-    # Record _run_query calls without executing them
-    host._run_query_calls: list[dict] = []
+    # Record _run_data calls without executing them
+    host._run_data_calls: list[dict] = []
 
-    def _fake_run_query(query_fn, on_result, *, token_ref=None, on_error=None):
-        host._run_query_calls.append(
+    def _fake_run_data(query_fn, on_result, *, token_ref=None, on_error=None):
+        host._run_data_calls.append(
             {"query_fn": query_fn, "on_result": on_result,
              "token_ref": token_ref, "on_error": on_error}
         )
 
-    host._run_data = _fake_run_query
+    host._run_data = _fake_run_data
 
     # Ensure db is NOT set — any access to host.db.get_session() would AttributeError,
     # proving the synchronous session path is gone.
@@ -102,7 +102,7 @@ def _make_host() -> MainWindow:
 def test_initialize_filter_stats_does_not_open_session():
     """initialize_filter_stats must not call db.get_session() on the calling thread.
 
-    The method is async: it must only call _run_query and return.
+    The method is async: it must only call _run_data and return.
     If the old synchronous path were restored, accessing host.db would raise
     AttributeError (db is intentionally absent), catching the regression.
     """
@@ -111,18 +111,18 @@ def test_initialize_filter_stats_does_not_open_session():
     host.initialize_filter_stats()
 
 
-def test_initialize_filter_stats_calls_run_query_once():
-    """initialize_filter_stats must delegate to _run_query exactly once."""
+def test_initialize_filter_stats_calls_run_data_once():
+    """initialize_filter_stats must delegate to _run_data exactly once."""
     host = _make_host()
     host.initialize_filter_stats()
-    assert len(host._run_query_calls) == 1
+    assert len(host._run_data_calls) == 1
 
 
 def test_initialize_filter_stats_passes_token_ref():
-    """The _run_query call must carry the _filter_stats_token so stale results drop."""
+    """The _run_data call must carry the _filter_stats_token so stale results drop."""
     host = _make_host()
     host.initialize_filter_stats()
-    call = host._run_query_calls[0]
+    call = host._run_data_calls[0]
     assert call["token_ref"] is host._filter_stats_token, (
         "token_ref must be the _filter_stats_token list — stale-drop requires it"
     )
@@ -132,7 +132,7 @@ def test_initialize_filter_stats_passes_on_error():
     """Failures must be routed to on_error (not silently dropped)."""
     host = _make_host()
     host.initialize_filter_stats()
-    call = host._run_query_calls[0]
+    call = host._run_data_calls[0]
     assert call["on_error"] is not None, (
         "on_error must be wired so failures are logged rather than silently swallowed"
     )
@@ -142,7 +142,7 @@ def test_initialize_filter_stats_on_result_is_handler():
     """The on_result callback must be _on_filter_stats_loaded."""
     host = _make_host()
     host.initialize_filter_stats()
-    call = host._run_query_calls[0]
+    call = host._run_data_calls[0]
     assert call["on_result"] == host._on_filter_stats_loaded
 
 
@@ -156,7 +156,7 @@ def test_initialize_filter_stats_query_fn_calls_get_facet_value_counts():
     """
     host = _make_host()
     host.initialize_filter_stats()
-    call = host._run_query_calls[0]
+    call = host._run_data_calls[0]
     query_fn = call["query_fn"]
 
     received_kwargs: list[dict] = []

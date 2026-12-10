@@ -1,7 +1,7 @@
 """Shared off-thread refresh skeleton for sidebar sections (B8-5).
 
 Unifies the executor + signal + try/except/emit-None + clear/dispatch that
-Favorites/History/Queue each hand-rolled — the duplication the `_run_query` seam
+Favorites/History/Queue each hand-rolled — the duplication the `_run_data` seam
 couldn't reach from standalone `QWidget`s. A section opts in by:
 
   * declaring ``_data_ready = pyqtSignal(object)``  (``list`` on success, ``None`` on

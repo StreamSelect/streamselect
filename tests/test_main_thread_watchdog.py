@@ -208,7 +208,7 @@ def test_a_worker_stuck_in_a_library_still_names_our_call() -> None:
                        "site-packages", "sqlalchemy", "engine", "base.py")
     stack = (
         [FrameSummary("/usr/lib/python3.14/threading.py", 1, "run")]
-        + [FrameSummary(own, 10, "_run_query")]
+        + [FrameSummary(own, 10, "_run_data")]
         + [FrameSummary(own, 20, "load_channel_list_query")]
         + [FrameSummary(lib, n, f"lib_{n}") for n in range(10)]
     )
@@ -216,7 +216,7 @@ def test_a_worker_stuck_in_a_library_still_names_our_call() -> None:
     kept = [entry.name for entry in wd._other_thread_frames(stack)]
 
     assert "load_channel_list_query" in kept
-    assert "_run_query" in kept
+    assert "_run_data" in kept
     assert kept[-1] == "lib_9"
     assert "run" not in kept
     assert not wd._is_own(lib)

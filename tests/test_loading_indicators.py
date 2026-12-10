@@ -287,7 +287,7 @@ def test_load_channels_shows_loading_placeholder(qapp, monkeypatch):
     host = _make_load_channels_host(qapp)
 
     # Resolve the provider list without a real DB: a minimal fake DB returning no
-    # providers lets load_channels run to the _run_query call (which we mocked).
+    # providers lets load_channels run to the _run_data call (which we mocked).
     fake_session = MagicMock()
     host.db = MagicMock()
     host.db.get_session.return_value = fake_session

@@ -126,7 +126,7 @@ def test_all_views_are_deactivated_not_a_chosen_few():
         # `self.source_analytics` — no _view suffix — and `_deactivate_all_views`
         # derives its list by filtering `vars(self)` on exactly that suffix, so
         # it was silently never deactivated. Its `on_deactivate` is real work:
-        # five stale-result tokens guarding four concurrent `_run_query` calls,
+        # five stale-result tokens guarding four concurrent `_run_data` calls,
         # which could otherwise land in a window already being torn down.
         #
         # The test was ALSO wrong, in the way that made this invisible: it keyed

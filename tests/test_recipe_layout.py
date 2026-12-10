@@ -10,7 +10,7 @@ Covers the layout the redesign locked in (porting the HTML mockup):
   (c) A nav-chip entry (``on_activate`` with no preset tag) lands on the builder.
   (d) Switching to the Saved tab renders the saved-recipes panel.
 
-The DB worker half is stubbed by a fake ``_run_query`` seam; what matters here is
+The DB worker half is stubbed by a fake ``_run_data`` seam; what matters here is
 the layout wiring + the stack page a given entry path lands on.
 """
 
@@ -34,12 +34,12 @@ def qapp():
 # ── Fakes ──────────────────────────────────────────────────────────────────
 
 class _FakeSeam:
-    """Records _run_query calls; supports synchronous delivery in tests."""
+    """Records _run_data calls; supports synchronous delivery in tests."""
 
     def __init__(self) -> None:
         self.calls: list[dict] = []
 
-    def _run_query(self, query_fn, on_result, *, token_ref=None, on_error=None) -> None:
+    def _run_data(self, query_fn, on_result, *, token_ref=None, on_error=None) -> None:
         if token_ref is not None:
             token_ref[0] += 1
         self.calls.append({"on_result": on_result, "token_ref": token_ref, "on_error": on_error})
@@ -49,7 +49,7 @@ class _FakeSeam:
             if entry["on_result"] == on_result:
                 entry["on_result"](data)
                 return
-        raise AssertionError(f"No _run_query for {on_result!r}")
+        raise AssertionError(f"No _run_data for {on_result!r}")
 
 
 _FakeCard = content_card     # the real ContentCard (tests/conftest.py)
@@ -92,7 +92,7 @@ def _make_view(qapp, config=None):
     view = RecipeView(
         db=object(),
         config=config if config is not None else _FakeConfig(),
-        run_data_fn=seam._run_query,
+        run_data_fn=seam._run_data,
         image_cache=_FakeImageCache(),
         parent=None,
     )

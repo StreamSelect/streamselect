@@ -206,7 +206,7 @@ class _FakeHost(_NavMixin):
 
     # Synchronous stand-in for the async seams: run the job against the real DB
     # and deliver to the main-thread slot, mirroring the seams' contract.
-    def _run_query(self, query_fn, on_result, *, token_ref=None, on_error=None):
+    def _run_data(self, query_fn, on_result, *, token_ref=None, on_error=None):
         from streamselect.core.repositories import RepositoryFactory
         with self.db.session_scope(commit=False) as session:
             data = query_fn(RepositoryFactory(session))

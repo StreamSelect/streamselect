@@ -21,7 +21,7 @@ Uses a real, file-backed ``Database`` (tmp_path) per the project rules — no
 ``:memory:`` — and a minimal host combining the real
 ``_CatalogRefreshTickMixin`` with fake collaborators (queue manager, player
 manager, config) so every tick/hook runs exactly as MainWindow would call it,
-synchronously (the fake ``_run_query`` executes ``query_fn`` immediately
+synchronously (the fake ``_run_data`` executes ``query_fn`` immediately
 against a real session).
 """
 

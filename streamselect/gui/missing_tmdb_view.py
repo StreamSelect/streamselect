@@ -13,7 +13,7 @@ A read-only diagnostic surface (Phase-2 reshape parts 5 + 6).  It shows:
    so it drives the lazy provider-detail fetch — the list fills in + shrinks as
    ids land (the coalesced toast explains the reflow).
 
-All data loads asynchronously via the ``MainWindow._run_query`` seam and returns
+All data loads asynchronously via the ``MainWindow._run_data`` seam and returns
 frozen DTOs (no ORM objects cross the boundary).  State is encoded with icons +
 text (never colour alone).
 """

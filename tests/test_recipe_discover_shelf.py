@@ -238,7 +238,7 @@ class TestPinDefaultAndCleanup:
         from PyQt6.QtCore import QObject, pyqtSignal
 
         class _FakeSeam:
-            def _run_query(self, query_fn, on_result, *, token_ref=None, on_error=None):
+            def _run_data(self, query_fn, on_result, *, token_ref=None, on_error=None):
                 if token_ref is not None:
                     token_ref[0] += 1
 
@@ -251,7 +251,7 @@ class TestPinDefaultAndCleanup:
 
         seam = _FakeSeam()
         view = RecipeView(
-            db=object(), config=config, run_data_fn=seam._run_query,
+            db=object(), config=config, run_data_fn=seam._run_data,
             image_cache=_FakeImageCache(), parent=None,
         )
         view._active = True
@@ -307,7 +307,7 @@ class TestShowInDiscoverToggle:
         from PyQt6.QtCore import QObject, pyqtSignal
 
         class _FakeSeam:
-            def _run_query(self, query_fn, on_result, *, token_ref=None, on_error=None):
+            def _run_data(self, query_fn, on_result, *, token_ref=None, on_error=None):
                 if token_ref is not None:
                     token_ref[0] += 1
 
@@ -325,7 +325,7 @@ class TestShowInDiscoverToggle:
         ]
         seam = _FakeSeam()
         view = RecipeView(
-            db=object(), config=config, run_data_fn=seam._run_query,
+            db=object(), config=config, run_data_fn=seam._run_data,
             image_cache=_FakeImageCache(), parent=None,
         )
         view._active = True

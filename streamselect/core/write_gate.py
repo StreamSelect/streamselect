@@ -17,7 +17,7 @@ kwarg, or a direct ``with background_write_gate():`` wrap around a legacy
 ``session_scope`` (the project rules: migrating that pattern is its own concern, out
 of scope here — DB-10 only gates the write paths that already exist). Never
 call this for a UI-triggered write (a favourite toggle, a rating, anything on
-the ``_run_query(commit=True)`` path) — those stay latency-sensitive and
+the ``_run_data`` path) — those stay latency-sensitive and
 ungated by design.
 
 Cap is 1, not configurable

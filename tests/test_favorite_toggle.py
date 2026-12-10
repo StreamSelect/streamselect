@@ -5,8 +5,8 @@ toggle_favorite_by_id() flip is_favorite, persist it, and post the
 right status message. Guards the _apply_favorite_toggle() extraction.
 
 DEBT-3: _apply_favorite_toggle's write now runs through the async
-_run_query seam, so _build_mock_window wires an inline (synchronous)
-executor via tests/conftest.py's wire_inline_run_query — the handlers
+_run_data seam, so _build_mock_window wires an inline (synchronous)
+executor via tests/conftest.py's wire_inline_run_data — the handlers
 below still resolve before returning, just not on the calling thread
 in production anymore.
 """
@@ -88,7 +88,7 @@ def _build_mock_window(engine):
     """Thin MainWindow shell with a real DB backed by the test engine."""
     from streamselect.core.database import Database
     from streamselect.gui import main_window as mw_module
-    from tests.conftest import attach_channel_state_bus, wire_inline_run_query
+    from tests.conftest import attach_channel_state_bus, wire_inline_run_data
 
     db = MagicMock(spec=Database)
 
@@ -118,7 +118,7 @@ def _build_mock_window(engine):
         win = mw_module.MainWindow.__new__(mw_module.MainWindow)
 
     win.db = db
-    wire_inline_run_query(win)   # _apply_favorite_toggle's write now goes through _run_query
+    wire_inline_run_data(win)   # _apply_favorite_toggle's write now goes through _run_data
     win.status_bar = MagicMock()
     wire_status_method(win)
     win.channels_list = MagicMock()

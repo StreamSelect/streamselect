@@ -1,9 +1,8 @@
 """B8-3: session_scope(commit=False) is a read-only scope — no COMMIT, writes discarded.
 
-The async-read seam (_run_query) wraps every query_fn in session_scope. With the default
-commit-on-success that meant a pure read still issued a COMMIT. session_scope now takes
-commit=False (used by the seam) which never commits and rolls back at exit, so an accidental
-write in a read path does not persist.
+With the default commit-on-success a pure read still issued a COMMIT. session_scope
+takes commit=False (what the data layer's reads use), which never commits and rolls back
+at exit, so an accidental write in a read path does not persist.
 """
 from __future__ import annotations
 

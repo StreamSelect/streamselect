@@ -92,7 +92,7 @@ def _nav_host() -> _NavMixin:
     host._tab_all_btn = MagicMock()
     host._tab_hidden_btn = MagicMock()
     host.view_mode = "list"
-    host._run_query = MagicMock()
+    host._run_data = MagicMock()
     host._run_data = MagicMock()
     host._in_provider_edit_mode = False
     wire_channel_model_double(host)

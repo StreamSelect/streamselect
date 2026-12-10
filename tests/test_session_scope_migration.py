@@ -364,7 +364,7 @@ def test_apply_favorite_toggle_retired_legacy_get_session():
     _run_data), retiring the get_session()/try-finally pattern this test used to
     require a docstring justification for. The DetachedInstanceError concern
     that pattern worked around can no longer arise — the ORM object never
-    leaves the session; only plain data crosses the _run_query boundary.
+    leaves the session; only plain data crosses the _run_data boundary.
     """
     src = _func_source("main_window_favorites.py", "_apply_favorite_toggle")
     assert "self.db.get_session()" not in src, (
@@ -584,7 +584,7 @@ def test_show_channel_details_by_id_dto_is_readable_after_session(db):
     """show_channel_details_by_id must hand a still-readable PlayableChannelDTO to
     update_details_pane_for_channel after the session closes (B10-1 metadata side).
 
-    UI-11: the DTO read now runs off the main thread through the _run_query
+    UI-11: the DTO read now runs off the main thread through the _run_data
     seam — driven synchronously here (real ThreadPoolExecutor +
     executor.shutdown(wait=True), then a manual dispatch of the queued
     _query_result emission), the same way tests/test_async_query_seam.py

@@ -3,7 +3,7 @@
 ``_CatalogRefreshTickMixin`` is mixed into :class:`~streamselect.gui.main_window.MainWindow`
 (main_window.py's class bases), same shape as every other ``main_window_*.py``
 mixin: its methods read/write ``self.*`` attributes MainWindow's
-``__init__``/``setup_ui`` already establish (``self.db``, ``self._run_query``,
+``__init__``/``setup_ui`` already establish (``self.db``, ``self._run_data``,
 ``self.refresh_queue_manager``, ``self.player_manager``, ``self.config``).
 
 Split out of ``main_window_providers.py`` rather than added there because that

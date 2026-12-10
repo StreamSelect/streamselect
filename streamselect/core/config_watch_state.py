@@ -143,7 +143,7 @@ class _WatchStateMixin:
           once per checked series. Not a loop, so a time-based debounce cannot
           coalesce it: the signals arrive seconds apart across a pass. It writes
           in memory immediately and lets the pass boundary do the one save.
-        * ``MainWindow._apply`` (the ``_run_query`` callback that backfills
+        * ``MainWindow._apply`` (the ``_run_data`` callback that backfills
           region/language) — once per row, where the cost
           is not merely contention but a direct freeze.
 

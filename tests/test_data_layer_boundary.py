@@ -11,8 +11,9 @@ database access per file and holds each to ``data_layer_budget.json``:
 - ``query``: building a query (``x.query(Model…)``, ``select``/``text``/
   ``update``/``delete``/``insert`` from SQLAlchemy);
 - ``repos_session``: reaching the raw session through ``repos.session``;
-- ``run_query``: a ``_run_query`` call, which hands its job repositories;
-  ``_run_data`` hands it the data layer instead.
+- ``run_query``: a ``_run_query`` call. That seam handed its job repositories
+  and was retired once every caller used ``_run_data`` (which hands the job the
+  data layer); the count stays at zero so it cannot come back.
 
 The budget is today's count, pinned exactly like the code-health ratchet: a file
 that drops below its pin fails until the pin is lowered, so the numbers only go

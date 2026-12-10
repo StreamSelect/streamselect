@@ -334,7 +334,7 @@ class ChannelUserStateMixin:
         """Delete a list: clear *category* (and its mood) from every title in it.
 
         The titles stay in the library; only the list goes. Returns how many rows
-        carried it. The caller commits (``_run_query(..., commit=True)``).
+        carried it. The caller commits (``UserStateArea.delete_category``).
         """
         return (
             self.session.query(ChannelDB)

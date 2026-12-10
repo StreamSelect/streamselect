@@ -382,10 +382,10 @@ class _FakeChannel:
 
 
 class _ImmediateQueryResultSignal:
-    """Synchronous stand-in for the pyqtSignal(_QueryResult) that _run_query
+    """Synchronous stand-in for the pyqtSignal(_QueryResult) that _run_data
     emits to. _ImmediateExecutor already runs the worker on the calling
     thread, so dispatching straight to _on_query_result on emit keeps the
-    whole _run_query round trip (UI-11's provider-url lookup) synchronous —
+    whole _run_data round trip (UI-11's provider-url lookup) synchronous —
     matching what these tests need: everything settled before the call
     returns, no Qt event loop involved."""
 
@@ -406,7 +406,7 @@ def _make_metadata_host(shutting_down: bool, db, metadata_result):
     obj.executor = _ImmediateExecutor()
     obj.metadata_loaded = MagicMock()
     # UI-11: update_details_pane_for_channel now routes the provider-url
-    # lookup through the _run_query seam — wire it the same way
+    # lookup through the _run_data seam — wire it the same way
     # test_details_pane_debounce.py does.
     obj._details_urls_token = [0]
     obj._query_result = _ImmediateQueryResultSignal(obj)

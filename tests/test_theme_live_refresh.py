@@ -280,7 +280,7 @@ class TestRecipeViewFollowsThePalette:
         from PyQt6.QtCore import QObject, pyqtSignal
 
         class _FakeSeam:
-            def _run_query(self, query_fn, on_result, *, token_ref=None, on_error=None):
+            def _run_data(self, query_fn, on_result, *, token_ref=None, on_error=None):
                 pass
 
         class _FakeConfig(ConfigDefaultsFallback):
@@ -308,7 +308,7 @@ class TestRecipeViewFollowsThePalette:
                 pass
 
         return RecipeView(
-            db=object(), config=_FakeConfig(), run_data_fn=_FakeSeam()._run_query,
+            db=object(), config=_FakeConfig(), run_data_fn=_FakeSeam()._run_data,
             image_cache=_FakeImageCache(), parent=None,
         )
 

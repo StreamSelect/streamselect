@@ -218,12 +218,12 @@ class _SearchDTO:
 
 
 class _FakeSeam:
-    """Records _run_query calls; the view's query_fn is invoked separately."""
+    """Records _run_data calls; the view's query_fn is invoked separately."""
 
     def __init__(self):
         self.calls: list[dict] = []
 
-    def _run_query(self, query_fn, on_result, *, token_ref=None, on_error=None):
+    def _run_data(self, query_fn, on_result, *, token_ref=None, on_error=None):
         if token_ref is not None:
             token_ref[0] += 1
         self.calls.append({"query_fn": query_fn, "on_result": on_result,
@@ -283,7 +283,7 @@ def _make_view(qapp):
     view = RecipeView(
         db=_FakeDB(),
         config=_FakeConfig(),
-        run_data_fn=seam._run_query,
+        run_data_fn=seam._run_data,
         image_cache=_FakeImageCacheQ(),
         parent=None,
     )

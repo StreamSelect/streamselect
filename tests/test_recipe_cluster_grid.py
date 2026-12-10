@@ -183,12 +183,12 @@ def qapp():
 
 
 class _FakeSeam:
-    """Records _run_query calls; supports synchronous delivery in tests."""
+    """Records _run_data calls; supports synchronous delivery in tests."""
 
     def __init__(self) -> None:
         self.calls: list[dict] = []
 
-    def _run_query(self, query_fn, on_result, *, token_ref=None, on_error=None) -> None:
+    def _run_data(self, query_fn, on_result, *, token_ref=None, on_error=None) -> None:
         if token_ref is not None:
             token_ref[0] += 1
         self.calls.append(
@@ -200,7 +200,7 @@ class _FakeSeam:
             if entry["on_result"] == on_result:
                 entry["on_result"](data)
                 return
-        raise AssertionError(f"No _run_query for {on_result!r}")
+        raise AssertionError(f"No _run_data for {on_result!r}")
 
 
 class _FakeConfig(ConfigDefaultsFallback):
@@ -240,7 +240,7 @@ def _make_view(qapp, config=None):
     view = RecipeView(
         db=object(),
         config=config if config is not None else _FakeConfig(),
-        run_data_fn=seam._run_query,
+        run_data_fn=seam._run_data,
         image_cache=IC(),
         parent=None,
     )

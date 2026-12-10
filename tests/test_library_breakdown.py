@@ -1,7 +1,7 @@
 """Tools ▸ Library breakdown (design "Library Breakdown", BV-Q1-Q13).
 
 The reads run on a real file database; the view is the real widget, driven
-through a synchronous stand-in for the host's ``_run_query`` seam, and the
+through a synchronous stand-in for the host's ``_run_data`` seam, and the
 assertions are on what is laid out and what a click hands the host.
 """
 

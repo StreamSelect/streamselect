@@ -399,7 +399,7 @@ class RecordingManager:
 
         window = timedelta(hours=20)
         moved: "list[tuple[str, str, datetime]]" = []
-        # DB-10: called via _run_query (main_window_downloads.py's
+        # DB-10: called via _run_data (main_window_downloads.py's
         # _on_epg_refreshed_resync_recordings), so this always runs on the
         # shared executor pool, never the Qt main thread — see this method's
         # own docstring ("must not run on the UI thread").

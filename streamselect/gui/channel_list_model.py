@@ -6,7 +6,7 @@ as the user scrolls (via ``canFetchMore`` / ``fetchMore``).
 
 Design rules (from the project rules):
 - All DB reads happen off the UI thread via the ``_page_requested`` signal which
-  the host (MainWindow) wires to ``_run_query``.
+  the host (MainWindow) wires to ``_run_data``.
 - The model is mutated ONLY on the main thread: inside ``set_channels`` and
   ``append_page`` (both called from the main thread after the async result lands).
 - ``ChannelListDTO`` objects are the only data type stored here — no ORM objects.
@@ -113,7 +113,7 @@ class ChannelListModel(ChannelListGroupingMixin, QAbstractListModel):
         first SQL page lands.  Resets the model and stores paging context.
     2.  The view calls ``canFetchMore()`` → ``fetchMore()`` as the user scrolls
         near the bottom.  ``fetchMore`` emits ``page_requested`` and the host
-        (MainWindow) submits a ``_run_query`` call whose result calls
+        (MainWindow) submits a ``_run_data`` call whose result calls
         ``append_page`` on the main thread.
     3.  ``update_favorite(channel_id, is_favorite)`` — called from
         ``toggle_favorite_by_id`` to flip the icon in-place without a full

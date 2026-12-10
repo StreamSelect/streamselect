@@ -327,11 +327,11 @@ def _cleanup(qapp):
 def _make_explore_view(db, qapp, key, *, fail=False):
     from streamselect.gui.explore_view import EXPLORE_SOURCES, ExploreView
 
-    _inline_run_query = inline_run_data(db, fail=fail)
+    _inline_run_data = inline_run_data(db, fail=fail)
 
     view = ExploreView(
         None, _fake_config(), _FakeImageCache(), db, _FakeMetadataManager(),
-        _inline_run_query, source=EXPLORE_SOURCES[key],
+        _inline_run_data, source=EXPLORE_SOURCES[key],
     )
     # Swap the inner trail-map's real pool for an inline one so open() runs sync.
     view.trail_map._executor.shutdown(wait=False)

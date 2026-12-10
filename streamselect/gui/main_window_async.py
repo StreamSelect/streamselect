@@ -1,27 +1,27 @@
-"""_AsyncMixin — reusable async-read (and, since DEBT-3, async-write) seam for MainWindow.
+"""_AsyncMixin — the window's one seam for background reads and writes.
 
-Usage (see the project rules → "_run_query — async-read seam"):
+Usage:
 
     token_ref = [0]   # one per logical query type (prevents stale results)
 
     def _load_something(self):
-        self._run_query(
-            lambda repos: repos.channels.get_favorites_dto(),
-            self._on_favorites_loaded,
+        self._run_data(
+            lambda data: data.library.sports_breakdown(),
+            self._on_breakdown_loaded,
             token_ref=self._my_token,
+            on_error=self._on_breakdown_failed,
         )
 
-    def _on_favorites_loaded(self, rows):   # called on main thread
+    def _on_breakdown_loaded(self, rows):   # called on the main thread
         self._populate_list(rows)
 
-A query_fn that WRITES (a favourite/rating/hide-from-alerts toggle) passes
-``commit=True`` and returns plain data (never an ORM object) for on_result to
-act on — see ``_toggle_rating`` / ``_toggle_favorite_by_id`` /
-``_apply_favorite_toggle`` / ``_hide_channel_from_alerts`` in
-``main_window_favorites.py``.
+The job is handed the data layer (``self.data``, docs/DB_LAYER_EVALUATION.md)
+and returns plain data, never an ORM object. A write is the same call: the
+area it uses opens and commits its own transaction (see ``_toggle_rating`` /
+``_apply_favorite_toggle`` in ``main_window_favorites.py``).
 
 Requires the host class to provide:
-  - self.db          (Database with session_scope())
+  - self.data        (the ``Data`` object)
   - self.executor    (ThreadPoolExecutor — a user's long-lived pool)
   - self.list_executor (the visible channel list's own lane; ``lane="list"``)
   - self._first_list_waiters (list, None once the first list came back)
@@ -58,57 +58,10 @@ class _QueryResult:
 
 
 class _AsyncMixin:
-    """Provides _run_query / _on_query_result for MainWindow.
+    """Provides _run_data / _on_query_result for MainWindow.
 
     Mixins define no __init__ and access host state via self.*.
     """
-
-    def _run_query(
-        self,
-        query_fn: Callable,
-        on_result: Callable[[Any], None],
-        *,
-        token_ref: list[int] | None = None,
-        on_error: Callable[[Exception], None] | None = None,
-        commit: bool = False,
-        lane: str = "",
-    ) -> None:
-        """Submit query_fn to the background executor; deliver result to on_result on the main thread.
-
-        Args:
-            query_fn: Called with a RepositoryFactory in the worker thread.
-                      MUST return plain data only — no ORM objects (use DTOs).
-            on_result: Called on the main thread with the plain data.
-            token_ref: Optional mutable [int] counter for stale-result dropping.
-                       _run_query increments it before submit; _on_query_result
-                       discards results whose token no longer matches.
-            on_error: Optional callback invoked on the main thread if query_fn
-                      raises. Receives the exception. If omitted, the failure is
-                      logged only — but callers that show a loading/placeholder
-                      state SHOULD pass on_error to clear it, otherwise the
-                      placeholder will never be replaced.
-            commit: False (default) is the historical read-only contract —
-                    query_fn must not write, and the scope rolls back at exit.
-                    Pass True when query_fn IS a write (DEBT-3: favourite/
-                    rating/hide-from-alerts toggles) — the scope commits on
-                    success, exactly like Database.session_scope()'s own
-                    default, moving the write off the UI thread.
-            lane: ``"list"`` runs on the channel list's own pool, so the list
-                  the user is looking at never waits behind launch work; its
-                  first result also releases :meth:`_after_first_list` work.
-
-        New code uses :meth:`_run_data`, which hands ``fn`` the data layer
-        instead of repositories; callers move over area by area.
-        """
-        def _job():
-            from streamselect.core.repositories import RepositoryFactory
-            # commit=False (the default) is a read-only scope: query_fn
-            # returns plain data and must not write, so we never COMMIT.
-            # commit=True is for a query_fn that is itself the write.
-            with self.db.session_scope(commit=commit) as session:
-                return query_fn(RepositoryFactory(session))
-
-        self._submit_job(_job, on_result, token_ref, on_error, lane)
 
     def _run_data(
         self,
@@ -121,9 +74,23 @@ class _AsyncMixin:
     ) -> None:
         """Run ``fn(self.data)`` off the UI thread; deliver its plain result on the main thread.
 
-        The data-layer form of :meth:`_run_query` (docs/DB_LAYER_EVALUATION.md):
-        no session is opened here, the area ``fn`` calls opens and commits its
-        own. Same ``token_ref`` / ``on_error`` / ``lane`` contract.
+        No session is opened here: the area ``fn`` calls opens (and, for a
+        write, commits) its own.
+
+        Args:
+            fn: Called with the ``Data`` object in the worker thread. MUST
+                return plain data only — no ORM objects (use DTOs).
+            on_result: Called on the main thread with that data.
+            token_ref: Optional mutable [int] counter for stale-result dropping:
+                bumped before submit; a result whose token no longer matches
+                is discarded.
+            on_error: Called on the main thread with the exception if ``fn``
+                raises. Callers that show a loading state must pass it, or the
+                placeholder is never replaced (guarded by
+                ``tests/test_run_query_has_an_error_branch.py``).
+            lane: ``"list"`` runs on the channel list's own pool, so the list
+                the user is looking at never waits behind launch work; its
+                first result also releases :meth:`_after_first_list` work.
         """
         self._submit_job(lambda: fn(self.data), on_result, token_ref, on_error, lane)
 
@@ -136,7 +103,7 @@ class _AsyncMixin:
         "cannot schedule new futures after shutdown" into the Qt event loop.
         """
         if self.__dict__.get("_shutting_down"):
-            logger.debug("_run_query: window closing — query dropped")
+            logger.debug("_run_data: window closing — job dropped")
             return
         if token_ref is not None:
             token_ref[0] += 1
@@ -146,7 +113,7 @@ class _AsyncMixin:
             try:
                 data = job()
             except Exception as exc:
-                logger.exception("_run_query worker failed")
+                logger.exception("_run_data worker failed")
                 # Always marshal back to the main thread so callers can clear any
                 # loading/placeholder state (stale results are still dropped there).
                 self._query_result.emit(_QueryResult(
@@ -175,12 +142,12 @@ class _AsyncMixin:
                 try:
                     result.on_error(result.error)
                 except Exception:
-                    logger.exception("_run_query on_error callback raised")
+                    logger.exception("_run_data on_error callback raised")
                 return
             try:
                 result.on_result(result.data)
             except Exception:
-                logger.exception("_run_query on_result callback raised")
+                logger.exception("_run_data on_result callback raised")
         finally:
             if result.lane == "list" and self._first_list_waiters is not None:
                 self._note_first_list_shown()

@@ -1,4 +1,4 @@
-"""Tests for _AsyncMixin / _run_query async-read seam (B7-1).
+"""Tests for _AsyncMixin / _run_data async-read seam (B7-1).
 
 Pins two invariants:
 1. query_fn runs in a thread other than the calling thread.
@@ -42,6 +42,7 @@ def _make_subject() -> _AsyncMixin:
     db = MagicMock()
     db.session_scope.return_value = cm
     subject.db = db
+    subject.data = object()
 
     return subject
 
@@ -50,7 +51,7 @@ def _make_subject() -> _AsyncMixin:
 # B7-1a — off-thread dispatch
 # ---------------------------------------------------------------------------
 
-def test_run_query_runs_off_main_thread():
+def test_run_data_runs_off_main_thread():
     """query_fn must execute in a thread other than the calling thread."""
     subject = _make_subject()
     main_thread_id = threading.get_ident()
@@ -60,7 +61,7 @@ def test_run_query_runs_off_main_thread():
         worker_thread_ids.append(threading.get_ident())
         return 42
 
-    subject._run_query(query_fn, lambda d: None)
+    subject._run_data(query_fn, lambda d: None)
     subject.executor.shutdown(wait=True)
 
     assert worker_thread_ids, "query_fn was never called"
@@ -69,7 +70,7 @@ def test_run_query_runs_off_main_thread():
     )
 
 
-def test_run_query_emits_result_to_signal():
+def test_run_data_emits_result_to_signal():
     """Result from query_fn must be emitted via _query_result with the correct data."""
     subject = _make_subject()
     returned_data = {"answer": 42}
@@ -77,7 +78,7 @@ def test_run_query_emits_result_to_signal():
     def query_fn(repos):
         return returned_data
 
-    subject._run_query(query_fn, lambda d: None)
+    subject._run_data(query_fn, lambda d: None)
     subject.executor.shutdown(wait=True)
 
     assert len(subject._query_result.emitted) == 1
@@ -86,7 +87,7 @@ def test_run_query_emits_result_to_signal():
     assert result.data is returned_data
 
 
-def test_run_query_delivers_result_to_on_result():
+def test_run_data_delivers_result_to_on_result():
     """_on_query_result must call on_result(data) for a non-stale result."""
     subject = _make_subject()
     received: list = []
@@ -97,7 +98,7 @@ def test_run_query_delivers_result_to_on_result():
     def on_result(data):
         received.append(data)
 
-    subject._run_query(query_fn, on_result)
+    subject._run_data(query_fn, on_result)
     subject.executor.shutdown(wait=True)
 
     # Simulate Qt dispatching the signal to the slot
@@ -161,12 +162,12 @@ def test_on_query_result_delivers_when_no_token_ref():
     assert received == ["no-token"]
 
 
-def test_run_query_increments_token_ref_before_submit():
-    """_run_query must increment token_ref[0] before submitting the worker."""
+def test_run_data_increments_token_ref_before_submit():
+    """_run_data must increment token_ref[0] before submitting the worker."""
     subject = _make_subject()
     token_ref = [0]
 
-    subject._run_query(lambda repos: None, lambda d: None, token_ref=token_ref)
+    subject._run_data(lambda repos: None, lambda d: None, token_ref=token_ref)
     subject.executor.shutdown(wait=True)
 
     assert token_ref[0] == 1, f"Expected token_ref[0]=1, got {token_ref[0]}"
@@ -179,7 +180,7 @@ def test_worker_exception_does_not_raise_and_emits_error_envelope():
     def boom(repos):
         raise ValueError("db exploded")
 
-    subject._run_query(boom, lambda d: None)
+    subject._run_data(boom, lambda d: None)
     subject.executor.shutdown(wait=True)
 
     assert len(subject._query_result.emitted) == 1
@@ -197,7 +198,7 @@ def test_on_error_invoked_on_failure():
     def boom(repos):
         raise RuntimeError("nope")
 
-    subject._run_query(
+    subject._run_data(
         boom,
         lambda d: results.append(d),
         on_error=lambda e: errors.append(e),
@@ -216,7 +217,7 @@ def test_on_error_omitted_failure_is_silently_dropped():
     subject = _make_subject()
     results: list = []
 
-    subject._run_query(
+    subject._run_data(
         lambda repos: (_ for _ in ()).throw(KeyError("x")),
         lambda d: results.append(d),
     )
@@ -253,7 +254,7 @@ def test_stale_result_dropped_when_superseded():
     token_ref = [0]
     received: list = []
 
-    subject._run_query(lambda repos: "old", lambda d: received.append(d), token_ref=token_ref)
+    subject._run_data(lambda repos: "old", lambda d: received.append(d), token_ref=token_ref)
     subject.executor.shutdown(wait=True)
 
     # Advance the token to simulate a second query being submitted after the first
@@ -268,14 +269,14 @@ def test_stale_result_dropped_when_superseded():
 
 def test_a_query_after_the_window_started_closing_is_dropped_not_raised():
     """v1.0.9's tagged macOS run: the game finder finished after the window closed,
-    its games_updated asked the alert notifier to check, and _run_query submitted to
+    its games_updated asked the alert notifier to check, and _run_data submitted to
     the executor closeEvent had already shut down — "cannot schedule new futures after
     shutdown" in the Qt event loop."""
     subject = _make_subject()
     subject._shutting_down = True            # closeEvent sets this FIRST
     subject.executor.shutdown(wait=True)     # ...then tears the pool down
     called = []
-    subject._run_query(lambda repos: called.append(1), called.append)   # must not raise
+    subject._run_data(lambda repos: called.append(1), called.append)   # must not raise
     assert called == [] and subject._query_result.emitted == []
 
 

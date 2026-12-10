@@ -1235,7 +1235,7 @@ class Database:
             with self.db.session_scope() as session:
                 repos = RepositoryFactory(session)
 
-        Pass ``commit=False`` for a read-only scope; ``_run_query`` uses this. Pass
+        Pass ``commit=False`` for a read-only scope; the data layer's reads use this. Pass
         ``background=True`` for a background write (DB-10, ``core/write_gate.py``).
         """
         with write_gate.background_write_gate() if (background and commit) else nullcontext():

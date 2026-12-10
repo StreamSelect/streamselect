@@ -1478,7 +1478,7 @@ class MainWindow(_HistoryMixin, _ProviderMixin, _SourceAddMixin, _EmptyStateMixi
             collapsed_sections=getattr(self.config, "group_collapsed_types", None) or [],
         )
         # Wire page requests from the model through the async seam.
-        # The lambda captures self (MainWindow) so it can call _run_query.
+        # The lambda captures self (MainWindow) so it can call _run_data.
         self.channel_model.page_requested.connect(self._on_channel_page_requested)
         self.channels_list = ChannelListView()
         self.channels_list.setModel(self.channel_model)

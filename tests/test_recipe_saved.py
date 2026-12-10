@@ -31,7 +31,7 @@ class _FakeSeam:
     def __init__(self) -> None:
         self.calls: list[dict] = []
 
-    def _run_query(self, query_fn, on_result, *, token_ref=None, on_error=None) -> None:
+    def _run_data(self, query_fn, on_result, *, token_ref=None, on_error=None) -> None:
         if token_ref is not None:
             token_ref[0] += 1
         self.calls.append({"on_result": on_result, "token_ref": token_ref, "on_error": on_error})
@@ -41,7 +41,7 @@ class _FakeSeam:
             if entry["on_result"] == on_result:
                 entry["on_result"](data)
                 return
-        raise AssertionError(f"No _run_query for {on_result!r}")
+        raise AssertionError(f"No _run_data for {on_result!r}")
 
     def deliver_last(self, data: Any) -> None:
         self.calls[-1]["on_result"](data)
@@ -65,7 +65,7 @@ def _make_view(qapp, config):
     view = RecipeView(
         db=object(),
         config=config,
-        run_data_fn=seam._run_query,
+        run_data_fn=seam._run_data,
         image_cache=_FakeImageCache(),
         parent=None,
     )

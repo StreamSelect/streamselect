@@ -12,11 +12,11 @@ Proven RED pre-fix: with this test file in place, reverting
 ``main_window_favorites.py``'s ``_bulk_add_to_favorites``/``_bulk_add_to_queue``
 and ``main_window_metadata.py``'s ``_bulk_hide_channels`` to their pre-BUS-2
 bodies (a bare ``with self.db.session_scope():`` loop + the hand-picked
-refresh tail, no ``_run_query``, no publish loop) turns every
+refresh tail, no ``_run_data``, no publish loop) turns every
 "publishes one delta per channel" and "runs off main thread" assertion below
 red: ``recorder.received``/``order_log`` stay empty because nothing publishes,
 and ``thread_log`` stays empty because the write never goes through
-``_run_query``/the executor at all. Verified by hand via ``git stash`` on the
+``_run_data``/the executor at all. Verified by hand via ``git stash`` on the
 two source files with this file left in place, then ``git stash pop`` to
 restore the fix.
 

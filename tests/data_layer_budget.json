@@ -313,9 +313,6 @@
   "schema_import": 1,
   "session": 2
  },
- "streamselect/gui/main_window_async.py": {
-  "session": 1
- },
  "streamselect/gui/main_window_channels.py": {
   "session": 2
  },

@@ -84,7 +84,7 @@ assert win._ensure_trail_map() is _trail_map, "cached, not rebuilt"
 #
 # HONEST LIMIT: this does NOT reproduce the a user's SIGSEGV on quit.
 # That needs a view loader still RUNNING when its widget is destroyed, and this
-# child stubs _run_query, so no loader ever starts. Reverting an earlier change's fix leaves
+# child stubs _run_data, so no loader ever starts. Reverting an earlier change's fix leaves
 # this test green — checked, not assumed. The race itself is covered by
 # tests/test_shutdown_stops_every_worker.py, which drives real QThreads.
 #

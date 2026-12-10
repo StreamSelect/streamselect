@@ -8,7 +8,7 @@ across six uncoordinated pools, so that write could queue behind an in-flight
 provider refresh and freeze the window for as long as the refresh's batch held
 the lock.
 
-Each handler now submits its write to ``_run_query(commit=True)`` instead, so
+Each handler now submits its write to ``_run_data(commit=True)`` instead, so
 the write runs in the executor, off the calling thread, and the
 ``ChannelStateBus`` publish only fires from the main-thread ``on_result``
 callback once the write has actually committed — never before, since tier 2's
@@ -17,7 +17,7 @@ authoritative re-read must see the new row.
 Proven RED on the pre-fix code: reverting the ``main_window_favorites.py`` /
 ``main_window_async.py`` changes makes every "ran off the main thread"
 assertion below fail, because ``session_scope`` was called synchronously on
-the calling (== test) thread and there was no ``_run_query`` hop to wait on.
+the calling (== test) thread and there was no ``_run_data`` hop to wait on.
 """
 
 from __future__ import annotations

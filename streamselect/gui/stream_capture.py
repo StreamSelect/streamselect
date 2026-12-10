@@ -4,7 +4,7 @@ Driven by the playback health poll: once a play has really progressed, read
 mpv's track list and video parameters and store them for the channel; read
 again after :data:`CAPTURE_AGAIN_AFTER_S`, when mpv's bitrate estimate has
 settled. The mpv read and the write run off the UI thread through the host's
-``_run_query`` seam; the details pane is then refreshed through
+``_run_data`` seam; the details pane is then refreshed through
 ``_load_stream_info`` — the same path a future "Get details" probe will use
 after storing its own record with ``source="probe"``.
 """

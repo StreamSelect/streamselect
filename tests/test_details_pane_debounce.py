@@ -32,7 +32,7 @@ firing for one gesture) — past the original 300ms window. Two changes:
 Also covered here: the provider-URL failover lookup (previously a
 synchronous ``session_scope()`` + ``get_by_id()`` on the calling thread
 inside ``update_details_pane_for_channel``) now runs off-thread through the
-``_run_query`` seam.
+``_run_data`` seam.
 """
 
 from __future__ import annotations
@@ -59,7 +59,7 @@ class _FakeFuture:
 class _RecordingExecutor:
     """Stands in for MainWindow.executor — records submissions without
     actually running the submitted work (no event loop / metadata_manager /
-    real _run_query worker needed to prove the debounce and no-op gates,
+    real _run_data worker needed to prove the debounce and no-op gates,
     which fire before any of that is reached)."""
 
     def __init__(self):
@@ -109,7 +109,7 @@ def _make_host(db_obj):
     friends) bound — per the project rules's test-double rule, wired from the mixin
     itself rather than hand-copied, and using a real Database (session_scope
     work) on tmp_path. The executor is faked out (see _RecordingExecutor) so
-    _run_query's worker body never actually runs — this lets the tests below
+    _run_data's worker body never actually runs — this lets the tests below
     count submissions without needing a Qt event loop or a metadata_manager.
     """
     from streamselect.gui.main_window_metadata import _MetadataMixin
@@ -121,7 +121,7 @@ def _make_host(db_obj):
     host.executor = _RecordingExecutor()
     host._details_channel_token = [0]
     host._details_urls_token = [0]
-    # _run_query is bound but never actually driven — _RecordingExecutor.submit
+    # _run_data is bound but never actually driven — _RecordingExecutor.submit
     # only counts the submission, it never invokes the worker body, so no
     # _query_result signal double is needed here (see _make_seam_host below
     # for the test that DOES drive the seam for real).
@@ -137,7 +137,7 @@ def _make_host(db_obj):
 
 
 def _make_seam_host(db_obj):
-    """Host wired with the REAL _AsyncMixin (_run_query/_on_query_result) so
+    """Host wired with the REAL _AsyncMixin (_run_data/_on_query_result) so
     the provider-URL lookup's worker body actually executes — driven
     synchronously the way tests/test_async_query_seam.py does: a real
     ThreadPoolExecutor, ``executor.shutdown(wait=True)`` to let the worker
@@ -188,7 +188,7 @@ def _metadata():
 def test_duplicate_render_within_window_is_suppressed(db):
     """Two calls with the same channel back-to-back: the second is
     suppressed — no second render, no second fetch. Each full render submits
-    two executor jobs (the provider-url _run_query + the metadata fetch), so
+    two executor jobs (the provider-url _run_data + the metadata fetch), so
     one render == 2 submissions."""
     host = _make_host(db)
     ch = _channel(CHANNEL_A)
@@ -290,7 +290,7 @@ def test_provider_url_lookup_does_not_enter_session_scope_on_calling_thread(
 ):
     """The provider-URL failover lookup must not call session_scope() on the
     thread that called update_details_pane_for_channel — it must run on the
-    _run_query executor. Proven by spying on Database.session_scope and
+    _run_data executor. Proven by spying on Database.session_scope and
     recording which thread entered it, then draining the real seam the way
     tests/test_async_query_seam.py does."""
     from streamselect.core.database import Database
@@ -314,7 +314,7 @@ def test_provider_url_lookup_does_not_enter_session_scope_on_calling_thread(
     assert session_scope_threads, "session_scope was never entered"
     assert calling_thread not in session_scope_threads, (
         "session_scope ran on the calling thread — the provider-url lookup "
-        "must run on the _run_query executor"
+        "must run on the _run_data executor"
     )
 
 

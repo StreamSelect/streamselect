@@ -1,7 +1,7 @@
 """Tell the user when an event they set an alert on is about to start, and when it starts.
 
 Polls every 30 s (a cheap read of stored games and event rules, off the UI
-thread through the host's ``_run_query``); the decision is
+thread through the host's ``_run_data``); the decision is
 ``core.games.alerts.due_notices`` and the lead time is
 ``Config.event_alert_lead_minutes`` (Sports Desk SV-Q43). Each notice offers
 Play, which plays the channel the event's card would play.

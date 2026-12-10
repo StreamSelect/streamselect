@@ -2383,25 +2383,25 @@ def data_over(repos):
 def bind_async_seam(host) -> None:
     """Bind the real ``_AsyncMixin`` seam methods onto a test double.
 
-    ``_run_query`` and ``_run_data`` share ``_submit_job``, so a double that
+    ``_run_data`` and ``_run_data`` share ``_submit_job``, so a double that
     binds one by hand misses the others. The host supplies ``executor`` and
     ``_query_result``; a host with a ``db`` and no ``data`` gets ``data`` too.
     """
     from streamselect.gui.main_window_async import _AsyncMixin
 
-    for name in ("_run_query", "_run_data", "_submit_job", "_on_query_result"):
+    for name in ("_run_data", "_run_data", "_submit_job", "_on_query_result"):
         setattr(host, name, getattr(_AsyncMixin, name).__get__(host))
     if "data" not in vars(host) and vars(host).get("db") is not None:
         attach_data(host)
 
 
-def wire_inline_run_query(host) -> None:
-    """Give a test-double host a synchronous ``_AsyncMixin._run_query`` seam.
+def wire_inline_run_data(host) -> None:
+    """Give a test-double host a synchronous ``_AsyncMixin._run_data`` seam.
 
     DEBT-3 moved ``_toggle_rating`` / ``_toggle_favorite_by_id`` /
     ``_apply_favorite_toggle`` / ``_hide_channel_from_alerts``'s DB write off
-    the calling thread and behind ``self._run_query(...)``, so ANY test double
-    that drives one of those real methods now needs ``executor``, ``_run_query``,
+    the calling thread and behind ``self._run_data(...)``, so ANY test double
+    that drives one of those real methods now needs ``executor``, ``_run_data``,
     ``_on_query_result`` and ``_query_result`` or dies with ``AttributeError``
     — the same trap ``attach_channel_state_bus`` documents for the bus itself.
     Both the submitted work and the result delivery run inline, in the calling
@@ -2518,7 +2518,7 @@ def make_channel_state_bus_host(db_obj):
     host = _Host()
     host.db = db_obj
     attach_data(host)   # handlers moved into the data layer (streamselect/data)
-    wire_inline_run_query(host)   # host.executor + the _run_query seam (DEBT-3)
+    wire_inline_run_data(host)   # host.executor + the _run_data seam (DEBT-3)
     host.view_mode = "channels"
     host.config = SimpleNamespace(epg_link_blocklist=[])
     host.preferences_view = SimpleNamespace(refresh=lambda: None)

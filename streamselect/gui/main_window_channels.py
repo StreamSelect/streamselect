@@ -17,7 +17,7 @@ pipeline, and unified context-menu infrastructure methods extracted verbatim fro
   ``_on_ctx_data_ready``, ``_build_handlers``, ``_show_context_menu_for``
 
 The methods rely on attributes and sibling methods defined on ``MainWindow``
-(e.g. ``self.db``, ``self.executor``, ``self._run_query``, ``self.config``,
+(e.g. ``self.db``, ``self.executor``, ``self._run_data``, ``self.config``,
 ``self.player_manager``); they resolve via ``self``/MRO at runtime, so the
 split is behaviour-preserving.
 """
@@ -1006,7 +1006,7 @@ class _ChannelListMixin:
         """Kick off a background load of tag-facet statistics for the filter bar.
 
         Runs ``TagRepository.get_facet_value_counts`` off the UI thread via
-        ``_run_query``; ``_on_filter_stats_loaded`` applies the result on the
+        ``_run_data``; ``_on_filter_stats_loaded`` applies the result on the
         main thread once it arrives.
 
         The query is a single GROUP BY over content_tags JOIN tags JOIN channels,
@@ -1506,7 +1506,7 @@ class _ChannelListMixin:
 
         Captures the model's current generation so the arriving page can be
         compared and dropped if a newer set_channels() was called in the
-        meantime.  The actual DB read runs off-thread via ``_run_query``; the
+        meantime.  The actual DB read runs off-thread via ``_run_data``; the
         result is delivered to ``_on_channel_page_loaded`` on the main thread.
         """
         generation = self.channel_model.generation
@@ -1522,7 +1522,7 @@ class _ChannelListMixin:
         """Main-thread: clear the model's in-flight flag after a failed page fetch.
 
         Without this, a worker exception leaves ``_fetching`` True forever (the
-        error branch of ``_run_query`` never reaches ``_on_channel_page_loaded``),
+        error branch of ``_run_data`` never reaches ``_on_channel_page_loaded``),
         so ``canFetchMore()`` returns False and pagination stalls permanently.
         Clearing the flag lets a later scroll retry.
         """
@@ -1538,7 +1538,7 @@ class _ChannelListMixin:
         dropped if it no longer matches the current model generation.
         """
         if result is None:
-            # Error already logged by _run_query; clear the fetching flag so a
+            # Error already logged by _run_data; clear the fetching flag so a
             # later scroll can retry.
             self.channel_model.mark_fetch_failed()
             return

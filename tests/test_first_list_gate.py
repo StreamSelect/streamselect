@@ -38,8 +38,8 @@ def _result(lane: str) -> _QueryResult:
 def test_the_list_lane_never_shares_the_pool(qapp) -> None:
     host = _Host()
 
-    host._run_query(lambda repos: None, lambda data: None, lane="list")
-    host._run_query(lambda repos: None, lambda data: None)
+    host._run_data(lambda repos: None, lambda data: None, lane="list")
+    host._run_data(lambda repos: None, lambda data: None)
 
     assert len(host.list_executor.submitted) == 1
     assert len(host.executor.submitted) == 1

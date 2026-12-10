@@ -122,7 +122,7 @@ def _make_host() -> _NavMixin:
     # are the REAL methods — they call _hide_all_content_views internally.
     # Stub just the helpers those methods call that we don't need to exercise.
     host.stats_label        = _FakeLabel()
-    host._run_query         = MagicMock()
+    host._run_data         = MagicMock()
     host._in_provider_edit_mode = False
     wire_channel_model_double(host)
     host.search_chip        = MagicMock()

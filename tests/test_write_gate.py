@@ -236,7 +236,7 @@ def test_session_scope_background_gates_two_writers(db):
 
 
 def test_session_scope_ui_path_write_is_not_gated(db):
-    """A write WITHOUT background=True (the _run_query(commit=True) UI path)
+    """A write WITHOUT background=True (a UI write through _run_data)
     must run concurrently with another writer, never queue behind the gate —
     it stays latency-sensitive by design."""
     rec = _Recorder()
