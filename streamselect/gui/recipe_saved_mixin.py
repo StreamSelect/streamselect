@@ -3,7 +3,7 @@
 One cohesive concern mixed into :class:`~streamselect.gui.recipe_view.RecipeView`:
 persisting the current recipe to the ``saved_recipes`` Config field, rendering the
 Saved tab from it, loading a saved recipe back into the builder, renaming, and
-deleting — plus the per-card live match count off the ``_run_query`` seam.
+deleting — plus the per-card live match count off the ``_run_data`` seam.
 
 A saved recipe is the plain, JSON/YAML-friendly shape stored in Config::
 
@@ -180,17 +180,9 @@ class _RecipeSavedMixin:
             includes = {k: set(v) for k, v in inc.items() if v}
             excludes = {k: set(v) for k, v in exc.items() if v}
 
-            def _query(repos, includes=includes, excludes=excludes):
-                return repos.tags.count_channels_by_tag_facets(
-                    includes=includes,
-                    excludes=excludes,
-                    excluded_provider_ids=repos.providers.get_hidden_provider_ids(),
-                    **scope,
-                    collapse_variants=True,
-                )
-
-            self._run_query(
-                _query,
+            self._run_data(
+                lambda data, includes=includes, excludes=excludes:
+                    data.recipes.count(includes, excludes, scope),
                 lambda total, index=index, gen=gen: self._on_saved_count_loaded(index, total, gen),
                 on_error=lambda exc, index=index, gen=gen: self._on_saved_count_error(index, gen),
             )

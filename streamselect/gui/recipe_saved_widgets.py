@@ -3,7 +3,7 @@
 Each card shows an editable name, a live match count, and the recipe's ingredient
 tags.  Clicking a card loads it back into the builder; the trash button deletes
 it.  Leaf presentation only — the :class:`~streamselect.gui.recipe_view.RecipeView`
-host persists to Config and runs the per-card count query off the ``_run_query``
+host persists to Config and runs the per-card count query off the ``_run_data``
 seam.  Split out of ``recipe_widgets.py`` to keep every recipe file under 1000
 lines.
 """

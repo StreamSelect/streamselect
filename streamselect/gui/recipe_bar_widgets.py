@@ -4,7 +4,7 @@ Discover-style "Matching Content" horizontal shelf.
 These are the leaf presentation widgets introduced by the masonry redesign
 (porting the locked HTML mockup).  They own no DB access and no async seam — the
 :class:`~streamselect.gui.recipe_view.RecipeView` host wires their signals to its
-``_run_query`` reads.  Split out of ``recipe_widgets.py`` to keep every recipe
+``_run_data`` reads.  Split out of ``recipe_widgets.py`` to keep every recipe
 file well under the 1000-line limit and one concern per file.
 
   * :class:`_RecipeTabBar`   — the "Recipe" | "Saved" pill toggle.

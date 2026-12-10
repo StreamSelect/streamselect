@@ -25,7 +25,7 @@ from __future__ import annotations
 
 import pytest
 
-from tests.conftest import content_card
+from tests.conftest import content_card, recipes_over
 from dataclasses import dataclass
 from typing import Any, Callable
 
@@ -163,7 +163,7 @@ def _make_view(qapp):
     view = RecipeView(
         db=_FakeDB(),
         config=_FakeConfig(),
-        run_query_fn=seam._run_query,
+        run_data_fn=seam._run_query,
         image_cache=_FakeImageCacheQ(),
         parent=None,
     )
@@ -1017,7 +1017,7 @@ def test_load_results_threads_exclusion_sets_to_engine(qapp):
     view._load_results()
     query_fn = seam.calls[-1]["query_fn"]
     repos = _RecordingRepos()
-    query_fn(repos)
+    query_fn(recipes_over(repos))
 
     assert repos.tags.calls["count"]["excluded_prefixes"] == {"AR", "ARA"}   # AR brings its family
     assert repos.tags.calls["count"]["excluded_categories"] == {"Kids"}
@@ -1025,7 +1025,7 @@ def test_load_results_threads_exclusion_sets_to_engine(qapp):
     repos.tags.count_channels_by_tag_facets = lambda **k: (
         repos.tags.calls.__setitem__("count", k) or 5
     )
-    query_fn(repos)
+    query_fn(recipes_over(repos))
     assert repos.tags.calls["sample"]["excluded_prefixes"] == {"AR", "ARA"}   # AR brings its family
     assert repos.tags.calls["sample"]["excluded_categories"] == {"Kids"}
 
@@ -1039,7 +1039,7 @@ def test_load_cloud_threads_exclusion_sets_to_engine(qapp):
     view._load_cloud("genre")
     query_fn = seam.calls[-1]["query_fn"]
     repos = _RecordingRepos()
-    query_fn(repos)
+    query_fn(recipes_over(repos))
 
     assert repos.tags.calls["tag_counts"]["excluded_prefixes"] == {"KU"}
     # An off axis arrives as None (tag_query_scope); the engine reads None/empty alike.
@@ -1058,7 +1058,7 @@ def test_load_clusters_threads_exclusion_sets_to_engine(qapp):
     # the cluster call is queued; find it by callback.
     entry = next(c for c in seam.calls if c["on_result"] == view._on_clusters_loaded)
     repos = _RecordingRepos()
-    entry["query_fn"](repos)
+    entry["query_fn"](recipes_over(repos))
 
     assert repos.tags.calls["top_tags"]["excluded_prefixes"] == {"AR", "ARA"}   # AR brings its family
     assert repos.tags.calls["top_tags"]["excluded_categories"] == {"Kids"}
@@ -1423,7 +1423,7 @@ def test_load_more_see_all_pages_at_offset_with_scoping(qapp):
     assert view._see_all_loading is True
     entry = next(c for c in seam.calls if c["on_result"] == view._on_see_all_loaded)
     repos = _RecordingRepos()
-    entry["query_fn"](repos)
+    entry["query_fn"](recipes_over(repos))
     sample = repos.tags.calls["sample"]
     assert sample["limit"] == RecipeView._SEE_ALL_PAGE
     assert sample["offset"] == 3, "Next page must start at the seeded offset"

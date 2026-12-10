@@ -1610,7 +1610,7 @@ class MainWindow(_HistoryMixin, _ProviderMixin, _SourceAddMixin, _EmptyStateMixi
 
         # Recipe view (hidden by default) — task an earlier change slice 3
         self.recipe_view = RecipeView(
-            self.db, self.config, self._run_query, self.image_cache, self
+            self.db, self.config, self._run_data, self.image_cache, self
         )
         # Result cards delegate selection/playback to the host (same seam as DiscoverView).
         self.recipe_view.channelSelected.connect(self.show_channel_details_by_id)

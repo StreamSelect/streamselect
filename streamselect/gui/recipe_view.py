@@ -31,7 +31,7 @@ Helper widgets live in ``recipe_widgets.py`` (facet meta + masonry grid),
 ``recipe_cluster_mixin.py`` (grid loads), ``recipe_browse_mixin.py`` (Show-all),
 and ``recipe_saved_mixin.py`` (Saved round-trip).
 
-Data wiring (all DB reads off the main thread via a user's _run_query seam):
+Data wiring (all DB reads off the main thread via the host's _run_data seam):
   - Clusters ← TagRepository.get_top_tags_per_facet(facets, N, ...)  (one windowed
                 pass — top-N tags for every browse facet, EXCLUDING format)
   - Cloud    ← TagRepository.get_tag_counts_for_facet(facet, ...)    (drill-in)
@@ -115,8 +115,8 @@ class RecipeView(_RecipeClusterMixin, _RecipeBrowseMixin, _RecipeSavedMixin, QWi
     Registered as a chip-nav destination by MainWindow.  Follows the same
     on_activate / on_deactivate lifecycle as DiscoverView and EpgView.
 
-    All DB reads go through a user's ``_run_query`` seam (passed as
-    ``run_query_fn``) which runs them off the main thread and delivers results via
+    All DB reads go through a user's ``_run_data`` seam (passed as
+    ``run_data_fn``) which runs them off the main thread and delivers results via
     signal on the main thread.
 
     Selection/playback are host-delegated like DiscoverView/EpgView: the Matching
@@ -144,14 +144,14 @@ class RecipeView(_RecipeClusterMixin, _RecipeBrowseMixin, _RecipeSavedMixin, QWi
         self,
         db: Database,
         config: Config,
-        run_query_fn,
+        run_data_fn,
         image_cache,
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
         self._db = db
         self._config = config
-        self._run_query = run_query_fn
+        self._run_data = run_data_fn
         self._image_cache = image_cache
 
         # Recipe state
@@ -476,12 +476,8 @@ class RecipeView(_RecipeClusterMixin, _RecipeBrowseMixin, _RecipeSavedMixin, QWi
     def _load_cloud(self, facet_type: str) -> None:
         """Load tag counts for the selected facet (off-thread)."""
         scope = self._tag_scope()
-        self._run_query(
-            lambda repos: repos.tags.get_tag_counts_for_facet(
-                facet_type,
-                excluded_provider_ids=repos.providers.get_hidden_provider_ids(),
-                **scope,
-            ),
+        self._run_data(
+            lambda data: data.recipes.facet_counts(facet_type, scope),
             self._on_cloud_loaded,
             token_ref=self._cloud_token,
             on_error=self._on_cloud_error,
@@ -519,13 +515,8 @@ class RecipeView(_RecipeClusterMixin, _RecipeBrowseMixin, _RecipeSavedMixin, QWi
         if facet is None or not text or self._search_query:
             return
         scope = self._tag_scope()
-        self._run_query(
-            lambda repos: (facet, text, repos.tags.search_tag_values_across_facets(
-                text,
-                excluded_provider_ids=repos.providers.get_hidden_provider_ids(),
-                **scope,
-                facet_types=[facet],
-            )),
+        self._run_data(
+            lambda data: (facet, text, data.recipes.search_values(text, scope, [facet])),
             self._on_cloud_filter_loaded,
             token_ref=self._cloud_filter_token,
             on_error=self._on_search_error,
@@ -599,29 +590,8 @@ class RecipeView(_RecipeClusterMixin, _RecipeBrowseMixin, _RecipeSavedMixin, QWi
         scope = self._tag_scope()
         cap = self._RESULTS_CARD_CAP
 
-        def _query(repos):
-            hidden = repos.providers.get_hidden_provider_ids()
-            total = repos.tags.count_channels_by_tag_facets(
-                includes=includes,
-                excludes=excludes,
-                excluded_provider_ids=hidden,
-                **scope,
-                collapse_variants=True,
-            )
-            if total == 0:
-                return ([], 0)
-            cards = repos.tags.sample_channels_by_tag_facets(
-                includes=includes,
-                excludes=excludes,
-                excluded_provider_ids=hidden,
-                **scope,
-                limit=cap,
-                collapse_variants=True,
-            )
-            return (cards, total)
-
-        self._run_query(
-            _query,
+        self._run_data(
+            lambda data: data.recipes.yields(includes, excludes, scope, limit=cap),
             self._on_results_loaded,
             token_ref=self._results_token,
             on_error=self._on_results_error,
@@ -722,12 +692,8 @@ class RecipeView(_RecipeClusterMixin, _RecipeBrowseMixin, _RecipeSavedMixin, QWi
     def _load_search(self, query: str) -> None:
         """Run the cross-facet tag search off-thread via the async seam."""
         scope = self._tag_scope()
-        self._run_query(
-            lambda repos: repos.tags.search_tag_values_across_facets(
-                query,
-                excluded_provider_ids=repos.providers.get_hidden_provider_ids(),
-                **scope,
-            ),
+        self._run_data(
+            lambda data: data.recipes.search_values(query, scope),
             self._on_search_loaded,
             token_ref=self._search_token,
             on_error=self._on_search_error,

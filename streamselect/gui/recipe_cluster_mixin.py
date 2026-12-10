@@ -11,7 +11,7 @@ and the Tonight's-Recipe column).
 The mixin is stateless — it only ever touches ``self`` attributes owned by
 :class:`~streamselect.gui.recipe_view.RecipeView` (``_cluster_grid``, ``_cluster_data``,
 ``_top_stack``, ``_back_to_clusters_btn``, ``_stage_hdr``, the ``_col1_*``
-collapse widgets, the recipe state, the ``_run_query`` seam + ``_cluster_token``,
+collapse widgets, the recipe state, the ``_run_data`` seam + ``_cluster_token``,
 and ``_config``), so it is mixed into ``RecipeView`` and never instantiated on
 its own.
 """
@@ -38,18 +38,13 @@ class _RecipeClusterMixin:
         The single engine chokepoint (``get_top_tags_per_facet``) resolves all
         cluster facets in one windowed pass, scoped exactly like the single-facet
         cloud (DR-0007: ``get_hidden_provider_ids()`` + the user's Global
-        Exclusions), off the ``_run_query`` seam.
+        Exclusions), off the ``_run_data`` seam.
         """
         scope = self._tag_scope()
         facets = list(_ALL_CLUSTER_FACETS) + ["year"]   # single years join the Decade tile
         limit = _CLUSTER_LIMIT_PER_FACET
-        self._run_query(
-            lambda repos: repos.tags.get_top_tags_per_facet(
-                facets,
-                limit,
-                excluded_provider_ids=repos.providers.get_hidden_provider_ids(),
-                **scope,
-            ),
+        self._run_data(
+            lambda data: data.recipes.top_tags_per_facet(facets, limit, scope),
             self._on_clusters_loaded,
             token_ref=self._cluster_token,
             on_error=self._on_clusters_error,

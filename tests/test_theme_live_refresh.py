@@ -308,7 +308,7 @@ class TestRecipeViewFollowsThePalette:
                 pass
 
         return RecipeView(
-            db=object(), config=_FakeConfig(), run_query_fn=_FakeSeam()._run_query,
+            db=object(), config=_FakeConfig(), run_data_fn=_FakeSeam()._run_query,
             image_cache=_FakeImageCache(), parent=None,
         )
 

@@ -65,7 +65,7 @@ def _make_view(qapp, config):
     view = RecipeView(
         db=object(),
         config=config,
-        run_query_fn=seam._run_query,
+        run_data_fn=seam._run_query,
         image_cache=_FakeImageCache(),
         parent=None,
     )

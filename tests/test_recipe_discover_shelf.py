@@ -251,7 +251,7 @@ class TestPinDefaultAndCleanup:
 
         seam = _FakeSeam()
         view = RecipeView(
-            db=object(), config=config, run_query_fn=seam._run_query,
+            db=object(), config=config, run_data_fn=seam._run_query,
             image_cache=_FakeImageCache(), parent=None,
         )
         view._active = True
@@ -325,7 +325,7 @@ class TestShowInDiscoverToggle:
         ]
         seam = _FakeSeam()
         view = RecipeView(
-            db=object(), config=config, run_query_fn=seam._run_query,
+            db=object(), config=config, run_data_fn=seam._run_query,
             image_cache=_FakeImageCache(), parent=None,
         )
         view._active = True

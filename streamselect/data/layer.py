@@ -14,6 +14,7 @@ from streamselect.data.areas.details import DetailsArea
 from streamselect.data.areas.explore import ExploreArea
 from streamselect.data.areas.library import LibraryArea
 from streamselect.data.areas.queue import QueueArea
+from streamselect.data.areas.recipes import RecipesArea
 from streamselect.data.areas.recommendations import RecommendationsArea
 from streamselect.data.areas.sports import SportsArea
 from streamselect.data.areas.user_state import UserStateArea
@@ -27,6 +28,7 @@ class Data:
         self.explore = ExploreArea(db)
         self.library = LibraryArea(db)
         self.queue = QueueArea(db)
+        self.recipes = RecipesArea(db)
         self.recommendations = RecommendationsArea(db)
         self.sports = SportsArea(db)
         self.user_state = UserStateArea(db)

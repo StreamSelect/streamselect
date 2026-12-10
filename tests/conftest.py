@@ -2364,6 +2364,21 @@ def inline_run_data(db, *, fail: bool = False):
     return run_data
 
 
+def recipes_over(repos):
+    """A stand-in ``data`` whose ``recipes`` area reads through *repos* instead of a session.
+
+    For recipe tests that record what the tag engine was asked (scope, hidden
+    sources, paging): run the view's job with this and inspect *repos*.
+    """
+    from types import SimpleNamespace
+
+    from streamselect.data.areas.recipes import RecipesArea
+
+    area = RecipesArea(None)
+    area._read = lambda fn: fn(repos)
+    return SimpleNamespace(recipes=area)
+
+
 def bind_async_seam(host) -> None:
     """Bind the real ``_AsyncMixin`` seam methods onto a test double.
 

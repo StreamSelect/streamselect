@@ -9,7 +9,7 @@ keeping the browse page in sync when the recipe / Global Exclusions change.
 The mixin is stateless — it only ever touches ``self`` attributes owned by
 :class:`~streamselect.gui.recipe_view.RecipeView` (``_browse``, ``_matching``,
 ``_stack``, the recipe state, the ``_see_all_*`` pagination cursors, and the
-``_run_query`` seam), so it is mixed into ``RecipeView`` and never instantiated
+``_run_data`` seam), so it is mixed into ``RecipeView`` and never instantiated
 on its own.
 """
 
@@ -115,21 +115,9 @@ class _RecipeBrowseMixin:
         scope = self._tag_scope()
         limit = self._SEE_ALL_PAGE
 
-        def _query(repos):
-            hidden = repos.providers.get_hidden_provider_ids()
-            return repos.tags.sample_channels_by_tag_facets(
-                includes=includes,
-                excludes=excludes,
-                excluded_provider_ids=hidden,
-                **scope,
-                limit=limit,
-                offset=0,
-                name_filter=name_filter,
-                collapse_variants=True,
-            )
-
-        self._run_query(
-            _query,
+        self._run_data(
+            lambda data: data.recipes.page(includes, excludes, scope, limit=limit,
+                                           name_filter=name_filter),
             self._on_see_all_filter_loaded,
             token_ref=self._see_all_token,
             on_error=self._on_see_all_error,
@@ -186,21 +174,9 @@ class _RecipeBrowseMixin:
         # also respect it (Bug D fix — previously new pages ignored the filter).
         name_filter = self._browse.current_filter().strip() or None
 
-        def _query(repos):
-            hidden = repos.providers.get_hidden_provider_ids()
-            return repos.tags.sample_channels_by_tag_facets(
-                includes=includes,
-                excludes=excludes,
-                excluded_provider_ids=hidden,
-                **scope,
-                limit=limit,
-                offset=offset,
-                name_filter=name_filter,
-                collapse_variants=True,
-            )
-
-        self._run_query(
-            _query,
+        self._run_data(
+            lambda data: data.recipes.page(includes, excludes, scope, limit=limit,
+                                           offset=offset, name_filter=name_filter),
             self._on_see_all_loaded,
             token_ref=self._see_all_token,
             on_error=self._on_see_all_error,
