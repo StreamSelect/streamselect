@@ -7,6 +7,8 @@ geometry, the colour of LIVE / PLAYING, which rows exist.
 
 from __future__ import annotations
 
+from tests.conftest import attach_data
+
 from datetime import datetime, timedelta
 
 import pytest
@@ -953,7 +955,8 @@ def test_the_notifier_shows_the_notice_with_play_on_the_cards_channel(games_db, 
             res = fn(RepositoryFactory(s))
         cb(res)
 
-    host = SimpleNamespace(_run_query=run_query, config=Config(), notification_manager=MagicMock())
+    host = attach_data(SimpleNamespace(_run_query=run_query, config=Config(),
+                                       notification_manager=MagicMock()), games_db)
     played = []
     notifier = EventAlertNotifier(host, played.append, clock=lambda: START - timedelta(minutes=10))
     notifier.check()
@@ -985,7 +988,8 @@ def test_the_alert_check_runs_at_start_not_one_poll_later(games_db, qapp):
             res = fn(RepositoryFactory(s))
         cb(res)
 
-    host = SimpleNamespace(_run_query=run_query, config=Config(), notification_manager=MagicMock())
+    host = attach_data(SimpleNamespace(_run_query=run_query, config=Config(),
+                                       notification_manager=MagicMock()), games_db)
     notifier = EventAlertNotifier(host, lambda _cid: None, clock=lambda: LIVE_AT)
     updates = []
     notifier.updated.connect(lambda: updates.append([i.live for i in notifier.upcoming]))

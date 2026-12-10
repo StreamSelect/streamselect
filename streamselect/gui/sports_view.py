@@ -32,16 +32,14 @@ from loguru import logger
 
 from streamselect.core import sports_catalog
 from streamselect.core.epg_utils import browse_day_separator_label, fmt_time, now_utc, past_day_label, to_local
-from streamselect.core.games.broadcasts import load_broadcasts
 from streamselect.core.games.read import (
     CHANNEL_REPORTS, ENDING, ON_NOW, UPCOMING, WRONG_CONTENT, GameDTO, arrange_feeds, best_feed, game_key, game_state,
-    can_mark_not_finished, load_games, load_watch_history, mark_finished,
-    mark_not_finished, watched_game,
+    can_mark_not_finished, watched_game,
 )
-from streamselect.core.games.alerts import add_alert, alerts_for, load_alerts, remove_alerts, rule_for
-from streamselect.core.watchlist_matching import NOTIFY, RECORD
-from streamselect.core.games.store import load_league_watch, sport_settings
-from streamselect.core.repositories.provider import ProviderRepository
+from streamselect.core.games.alerts import alerts_for, rule_for
+from streamselect.core.watchlist_matching import NOTIFY
+from streamselect.core.games.store import sport_settings
+from streamselect.data.layer import Data
 from streamselect.gui import cursor_affordance
 from streamselect.gui import deferred_config_save as _cfgsave
 from streamselect.gui import icon_utils as _icon_utils
@@ -121,6 +119,7 @@ class SportsView(SportsRecordingsMixin, SportsBroadcastsMixin, SportsHeadersMixi
         self._images = image_cache
         self._logo_waits: set[str] = set()
         self._db = db
+        self._data = Data(db)            # stateless; the app's way to stored data
         self._run_query = run_query
         self._token: list[int] = [0]
         self._raw: list[GameDTO] = []
@@ -264,13 +263,9 @@ class SportsView(SportsRecordingsMixin, SportsBroadcastsMixin, SportsHeadersMixi
         """Re-read the stored games and the play log off the UI thread, then render."""
         top = 2 if self.less_certain else 1
 
-        def query(repos):
-            hidden = set(ProviderRepository(repos.session).get_hidden_provider_ids())
-            games = [g for sp in self.sports for g in load_games(repos.session, sp, hidden, 1, top)]
-            return (games, load_watch_history(repos.session, self.sports), load_alerts(repos.session),
-                    load_league_watch(repos.session), load_broadcasts(repos.session, self.sports, hidden, self._clock()),
-                    load_alerts(repos.session, RECORD))
-        self._run_query(query, self._on_games, token_ref=self._token, on_error=self._on_error)
+        now = self._clock()
+        self._run_query(lambda _repos: self._data.sports.view_snapshot(self.sports, top, now),
+                        self._on_games, token_ref=self._token, on_error=self._on_error)
 
     def set_finding(self, on: bool) -> None:
         """The game finder has started looking (True) — say so instead of a premature count.
@@ -915,12 +910,8 @@ class SportsView(SportsRecordingsMixin, SportsBroadcastsMixin, SportsHeadersMixi
         """Add or remove one event rule (SV-Q26; ``action=RECORD``: a record rule), off-thread."""
         rule = rule_for(kind, game, side)
 
-        def write(repos):
-            if on:
-                add_alert(repos.session, rule, action)
-            else:
-                remove_alerts(repos.session, [a.id for a in load_alerts(repos.session, action)
-                                              if (a.sides, a.mode, a.event) == (rule.sides, rule.mode, rule.event)])
+        def write(_repos):
+            self._data.sports.set_alert(rule, on, action)
         def done(_r) -> None:
             self.reload()
             self.alertsChanged.emit()
@@ -976,13 +967,13 @@ class SportsView(SportsRecordingsMixin, SportsBroadcastsMixin, SportsHeadersMixi
     def _mark_not_finished(self, game: GameDTO) -> None:
         now = self._clock()
         settings = self.sports.get(game.sport)
-        self._run_query(lambda repos: mark_not_finished(repos.session, game, now, settings),
+        self._run_query(lambda _repos: self._data.sports.mark_not_finished(game, now, settings),
                         lambda _r: self._state_written(), commit=True,
                         on_error=lambda exc: self._write_failed("Not finished", exc))
 
     def _mark_finished(self, game: GameDTO) -> None:
         ended = self._clock()
-        self._run_query(lambda repos: mark_finished(repos.session, game, ended),
+        self._run_query(lambda _repos: self._data.sports.mark_finished(game, ended),
                         lambda _r: self._state_written(), commit=True,
                         on_error=lambda exc: self._write_failed("Mark as finished", exc))
 

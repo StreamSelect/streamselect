@@ -297,9 +297,6 @@
   "schema_import": 1,
   "session": 2
  },
- "streamselect/gui/event_alert_notifier.py": {
-  "repos_session": 6
- },
  "streamselect/gui/exclusion_sections.py": {
   "query": 3,
   "schema_import": 2,
@@ -445,9 +442,6 @@
  },
  "streamselect/gui/sources_manager_view.py": {
   "session": 1
- },
- "streamselect/gui/sports_view.py": {
-  "repos_session": 12
  },
  "streamselect/gui/stale_source_offer.py": {
   "session": 1

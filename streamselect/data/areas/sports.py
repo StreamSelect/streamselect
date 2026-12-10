@@ -1,0 +1,67 @@
+"""Sports: the stored games, their alerts and watch history, as the views ask for them.
+
+Scenario methods (owner, 2026-12-10: complex helpers combine the small ones): the
+Sports view's read and the alert check each answer in ONE session, built from the
+games store functions, which stay the small pieces.
+"""
+
+from __future__ import annotations
+
+from datetime import datetime
+
+from streamselect.core.games.alerts import add_alert, load_alerts, remove_alerts
+from streamselect.core.games.broadcasts import load_broadcasts
+from streamselect.core.games.read import load_games, load_watch_history, mark_finished, mark_not_finished
+from streamselect.core.games.store import load_league_watch
+from streamselect.core.repositories.provider import ProviderRepository
+from streamselect.core.watchlist_matching import NOTIFY, RECORD
+
+
+class SportsArea:
+    def __init__(self, db) -> None:
+        self._db = db
+
+    def view_snapshot(self, sports, top: int, now: datetime) -> tuple:
+        """Everything the Sports view renders: ``(games, watch history, alert rules,
+        league watch, other broadcasts, record rules)``."""
+        with self._db.session_scope(commit=False) as session:
+            hidden = set(ProviderRepository(session).get_hidden_provider_ids())
+            games = [g for sp in sports for g in load_games(session, sp, hidden, 1, top)]
+            return (games, load_watch_history(session, sports), load_alerts(session),
+                    load_league_watch(session), load_broadcasts(session, sports, hidden, now),
+                    load_alerts(session, RECORD))
+
+    def alert_check(self, sports, settings, expired) -> tuple:
+        """The event-alert poll: ``(games, alert rules, watch history, record rules)``.
+
+        One-event rules whose event is over are deleted first (*expired* picks them
+        from the loaded rules); games are read only when a rule exists."""
+        with self._db.session_scope() as session:
+            alerts = load_alerts(session)
+            gone = expired(alerts)
+            if gone:
+                remove_alerts(session, gone)
+                alerts = [a for a in alerts if a.id not in gone]
+            records = load_alerts(session, RECORD)
+            if not alerts and not records:
+                return [], [], {}, []
+            hidden = set(ProviderRepository(session).get_hidden_provider_ids())
+            games = [g for sp in sports for g in load_games(session, sp, hidden, 1, 2)]
+            return games, alerts, load_watch_history(session, settings), records
+
+    def set_alert(self, rule, on: bool, action: str = NOTIFY) -> None:
+        """Add one event rule, or remove every rule of *action* matching it."""
+        with self._db.session_scope() as session:
+            if on:
+                add_alert(session, rule, action)
+            else:
+                remove_alerts(session, [a.id for a in load_alerts(session, action)
+                                        if (a.sides, a.mode, a.event) == (rule.sides, rule.mode, rule.event)])
+
+    def mark_not_finished(self, game, now: datetime, settings) -> None:
+        with self._db.session_scope() as session:
+            mark_not_finished(session, game, now, settings)
+
+    def mark_finished(self, game, ended: datetime) -> None:
+        with self._db.session_scope() as session:
+            mark_finished(session, game, ended)

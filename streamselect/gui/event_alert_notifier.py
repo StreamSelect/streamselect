@@ -13,14 +13,11 @@ from PyQt6.QtCore import QObject, QTimer, pyqtSignal
 from loguru import logger
 
 from streamselect.core.epg_utils import now_utc
-from streamselect.core.games.alerts import due_notices, expired_event_rules, load_alerts, remove_alerts
+from streamselect.core.games.alerts import due_notices, expired_event_rules
 from streamselect.core.games.auto_record import games_to_record
-from streamselect.core.watchlist_matching import RECORD
-from streamselect.core.games.read import (ON_NOW, ENDING, arrange_feeds, best_feed, game_key, game_state,
-                                          load_games, load_watch_history)
+from streamselect.core.games.read import (ON_NOW, ENDING, arrange_feeds, best_feed, game_key, game_state)
 from streamselect.core.games.store import sport_settings
 from streamselect.core.tray_state import KIND_GAME, TrayItem
-from streamselect.core.repositories.provider import ProviderRepository
 
 POLL_MS = 30_000
 
@@ -60,23 +57,13 @@ class EventAlertNotifier(QObject):
         settings = sport_settings(getattr(self._host.config, "sport_settings_overrides", None))
         sports = list(settings)
 
-        def query(repos):
-            alerts = load_alerts(repos.session)
-            # A one-event rule outlives its event by nothing useful: delete it here,
-            # on the poll that already reads the rules.
-            gone = expired_event_rules(alerts, now, settings)
-            if gone:
-                remove_alerts(repos.session, gone)
-                alerts = [a for a in alerts if a.id not in gone]
-            records = load_alerts(repos.session, RECORD)       # record rules (AR1)
-            if not alerts and not records:
-                return [], [], {}, []
-            hidden = set(ProviderRepository(repos.session).get_hidden_provider_ids())
-            games = [g for sp in sports for g in load_games(repos.session, sp, hidden, 1, 2)]
+        def query(_repos):
+            games, alerts, history, records = self._host.data.sports.alert_check(
+                sports, settings, lambda rules: expired_event_rules(rules, now, settings))
             manager = self._host.__dict__.get("recording_manager")
             due = (games_to_record(games, records, manager.history(), now, settings)
                    if records and manager is not None else [])
-            return games, alerts, load_watch_history(repos.session, settings), due
+            return games, alerts, history, due
         # A failed read or rule clean-up is logged; the next poll (30 s) tries again.
         self._host._run_query(query, self._on_data, commit=True,
                               on_error=lambda exc: logger.warning("Event alerts: check failed: {}", exc))

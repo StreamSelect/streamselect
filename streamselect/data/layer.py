@@ -2,13 +2,15 @@
 
 Built once from the ``Database`` and held by the window. Each area answers in
 plain data and opens and closes its own session; the caller never sees one.
-Areas arrive as their code moves in (slice 5: channels, queue, user state).
+Areas arrive as their code moves in. Stateless: each area holds only the
+Database, so a view built with ``db`` may make its own ``Data(db)``.
 """
 
 from __future__ import annotations
 
 from streamselect.data.areas.channels import ChannelsArea
 from streamselect.data.areas.queue import QueueArea
+from streamselect.data.areas.sports import SportsArea
 from streamselect.data.areas.user_state import UserStateArea
 
 
@@ -16,4 +18,5 @@ class Data:
     def __init__(self, db) -> None:
         self.channels = ChannelsArea(db)
         self.queue = QueueArea(db)
+        self.sports = SportsArea(db)
         self.user_state = UserStateArea(db)
