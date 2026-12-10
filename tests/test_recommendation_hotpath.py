@@ -18,11 +18,10 @@ import uuid
 from datetime import datetime
 from pathlib import Path
 
-from sqlalchemy import create_engine, text
 from sqlalchemy.orm import sessionmaker
 
 from streamselect.core.database import (
-    Base, ChannelDB, MetadataDB, UserRatingDB,
+    ChannelDB, MetadataDB, UserRatingDB,
 )
 from tests.conftest import tag_genres_like_ingestion, with_genres
 
@@ -94,97 +93,6 @@ def _make_rating(session, channel_id: str, rating: int) -> UserRatingDB:
 # ---------------------------------------------------------------------------
 # 1. Index tests
 # ---------------------------------------------------------------------------
-
-class TestLastPlayedIndex:
-    """Verify ix_channels_last_played is created by both create_tables() and migration."""
-
-    def test_index_present_after_create_tables(self, tmp_path):
-        """New DB: index must exist once the migration framework has run.
-
-        STORAGE-1a converted this index to a PARTIAL index
-        (``WHERE last_played IS NOT NULL``) and its name is now in
-        ``Database._migrate()``'s ``DROP INDEX`` list — deliberately, so an
-        existing library's OLD full-shape index gets removed and rebuilt
-        partial (see ``the design notes`` D56 / the module docstring in
-        ``core/migrations/query_indexes.py``). ``create_tables()`` therefore
-        builds it (via ``create_all``) and immediately drops it again (via
-        the same ``_migrate()`` call) on a genuinely fresh database — it is
-        ``QueryIndexTask``, not ``create_tables()`` alone, that leaves it in
-        place, exactly as the real app's startup sequence runs it
-        (``main_window.py``: ``db.create_tables()`` then the migration
-        manager's pending tasks, of which this is one).
-        """
-        from streamselect.core.migrations.query_indexes import QueryIndexTask
-        db = _make_db(tmp_path / "new.db")
-        QueryIndexTask(db).run(lambda done, total: None, lambda: False)
-        with db.engine.connect() as conn:
-            rows = conn.execute(
-                text("SELECT name FROM sqlite_master WHERE type='index' AND name='ix_channels_last_played'")
-            ).fetchall()
-        db.close()
-        assert len(rows) == 1, "ix_channels_last_played not found after the migration framework ran"
-
-    def test_migration_adds_index_to_existing_db(self, tmp_path):
-        """Existing DB without the index: the upgrade path adds it.
-
-        Since DB-6 the index sweep is GENERATED from ``Base.metadata`` by
-        ``QueryIndexTask`` (the migration framework runs it at launch) rather
-        than hand-listed in ``_migrate()`` — so the upgrade path under test is
-        ``_migrate()`` followed by that task, exactly what a launch does.
-        """
-        from streamselect.core.database import Database
-        from streamselect.core.migrations.query_indexes import QueryIndexTask
-        db_path = tmp_path / "existing.db"
-
-        # Create DB tables WITHOUT the index (simulate a pre-refactor DB)
-        engine = create_engine(f"sqlite:///{db_path}")
-        Base.metadata.create_all(engine)
-        # Explicitly drop the index if it exists (SQLAlchemy may create it via index=True)
-        with engine.connect() as conn:
-            conn.execute(text("DROP INDEX IF EXISTS ix_channels_last_played"))
-            conn.commit()
-        # Confirm it's gone
-        with engine.connect() as conn:
-            rows = conn.execute(
-                text("SELECT name FROM sqlite_master WHERE type='index' AND name='ix_channels_last_played'")
-            ).fetchall()
-        assert len(rows) == 0, "setup failed: index should be absent before migration"
-        engine.dispose()
-
-        # Now open via Database (runs _migrate())
-        db = Database(f"sqlite:///{db_path}")
-        db._migrate()
-        QueryIndexTask(db).run(lambda done, total: None, lambda: False)
-        with db.engine.connect() as conn:
-            rows = conn.execute(
-                text("SELECT name FROM sqlite_master WHERE type='index' AND name='ix_channels_last_played'")
-            ).fetchall()
-        db.close()
-        assert len(rows) == 1, "ix_channels_last_played not added by _migrate()"
-
-    def test_migration_idempotent(self, tmp_path):
-        """Running _migrate() twice must not raise — IF NOT EXISTS ensures idempotency.
-
-        STORAGE-1a's ``DROP INDEX IF EXISTS ix_channels_last_played`` in
-        ``_migrate()`` means the index is gone again after this method's
-        SECOND run too (it drops it whether or not ``QueryIndexTask`` has
-        rebuilt it in between) — so presence is asserted after the rebuild,
-        same as ``test_index_present_after_create_tables`` above; this test's
-        own job is the "must not raise" half.
-        """
-        from streamselect.core.database import Database
-        from streamselect.core.migrations.query_indexes import QueryIndexTask
-        db = Database(f"sqlite:///{tmp_path / 'idem.db'}")
-        db.create_tables()
-        db._migrate()  # second run — must not raise
-        QueryIndexTask(db).run(lambda done, total: None, lambda: False)
-        with db.engine.connect() as conn:
-            rows = conn.execute(
-                text("SELECT name FROM sqlite_master WHERE type='index' AND name='ix_channels_last_played'")
-            ).fetchall()
-        db.close()
-        assert len(rows) == 1
-
 
 # ---------------------------------------------------------------------------
 # 2. compute_weights equivalence

@@ -12,7 +12,6 @@ ANALYZE landed with it.
 
 from __future__ import annotations
 
-from datetime import datetime
 
 import pytest
 from sqlalchemy import text
@@ -22,15 +21,14 @@ from streamselect.core.channel_index_policy import CHANNEL_PARTIAL_INDEX_SPECS
 from streamselect.core.database import Base, ChannelDB, Database
 from streamselect.core.migrations.query_indexes import QueryIndexTask, _all_declared_indexes
 
-# The three shapes the channel list actually issues.
+# The two shapes the channel list issues. "Not hidden" is a NOT IN over the
+# user's hidden set (core/user_state.py), so no index on channels carries it.
+_NOT_HIDDEN = "id NOT IN (SELECT channel_id FROM user_channel_state WHERE is_hidden = 1)"
 Q_TYPED = (
-    "SELECT id FROM channels WHERE is_hidden = 0 AND media_type = 'movie' "
+    f"SELECT id FROM channels WHERE media_type = 'movie' AND {_NOT_HIDDEN} "
     "ORDER BY name LIMIT 50"
 )
-Q_UNTYPED = "SELECT id FROM channels WHERE is_hidden = 0 ORDER BY name LIMIT 50"
-Q_FAVORITES = (
-    "SELECT id FROM channels WHERE is_favorite = 1 AND is_hidden = 0 ORDER BY name"
-)
+Q_UNTYPED = f"SELECT id FROM channels WHERE {_NOT_HIDDEN} ORDER BY name LIMIT 50"
 
 
 def _plan(db: Database, sql: str) -> str:
@@ -75,99 +73,17 @@ def db(tmp_path):
     return database
 
 
-def test_the_typed_channel_list_uses_the_three_column_index(db):
-    """The hot query filters on two columns and sorts on a third; one index does all of it."""
-    _run(QueryIndexTask(db))
+def test_the_typed_channel_list_walks_type_then_name(db):
+    """One type, in name order, straight off ``ix_channels_type_name`` (no sort)."""
     plan = _plan(db, Q_TYPED)
-
-    assert "ix_channels_hidden_type_name" in plan, plan
-    assert "is_hidden=?" in plan and "media_type=?" in plan, (
-        f"the index was chosen but only partly used: {plan}"
-    )
-    assert "TEMP B-TREE" not in plan, (
-        f"still sorting; the index is not supplying `name` order: {plan}"
-    )
+    assert "ix_channels_type_name" in plan, plan
+    assert "TEMP B-TREE" not in plan, f"the typed list sorts instead of walking: {plan}"
 
 
-def test_the_untyped_channel_list_gets_its_own_index(db):
-    """(is_hidden, media_type, name) cannot order a query that fixes only is_hidden.
-
-    Fixing is_hidden leaves that index ordered by (media_type, name), which is
-    not `name` order — so the untyped view needs (is_hidden, name) beside it.
-    This is the assertion that fails if someone decides one index is enough.
-    """
-    _run(QueryIndexTask(db))
+def test_the_untyped_channel_list_walks_the_name_index(db):
     plan = _plan(db, Q_UNTYPED)
-
-    assert "ix_channels_hidden_name" in plan, plan
-    assert "TEMP B-TREE" not in plan, (
-        f"still sorting the whole table to return fifty rows: {plan}"
-    )
-
-
-def test_the_partial_index_keeps_favorites_off_the_full_walk(db):
-    """Adding (is_hidden, name) made Favorites 1.8x SLOWER; a partial index undoes it.
-
-    Favorites matches 28 rows of many, and ``ix_channels_hidden_name`` lets
-    SQLite skip the sort by walking every row in name order instead. Measured
-    on a large library: 190 ms -> 344 ms.
-
-    Statistics are NOT the fix, which is the whole point of this test.
-    ``sqlite_stat1`` records average rows per distinct value, and
-    ``is_favorite`` has two values, so stat1 can only say "about half the
-    table". Learning that the value 1 matches 28 rows needs ``sqlite_stat4``,
-    which exists only where SQLite was built with SQLITE_ENABLE_STAT4 — true of
-    the Python 3.14 used for development, false on CI's 3.12. The first version
-    of this change asserted the post-ANALYZE plan and passed locally while
-    failing on both runners.
-
-    ``ix_channels_favorite_hidden_name`` is chosen from its own WHERE clause,
-    so this assertion holds on either build.
-
-    STORAGE-1a (D58) reopened this exact trap from the other side: a
-    standalone ``ix_channels_is_favorite`` partial index — gated by the SAME
-    ``is_favorite = 1`` predicate — gave the planner a second candidate, and
-    CI's non-STAT4 planner chose IT over this composite, losing the free
-    ordering and adding ``USE TEMP B-TREE FOR ORDER BY``. Fixed by never
-    creating that standalone index at all (see channel_index_policy.py's
-    ``CHANNEL_DEAD_INDEX_NAMES``) rather than by hoping the planner keeps
-    picking the composite — asserted here directly so the fix cannot regress
-    silently.
-    """
-    _run(QueryIndexTask(db))
-
-    plan = _plan(db, Q_FAVORITES)
-    assert "ix_channels_favorite_hidden_name" in plan, (
-        f"Favorites is not using the partial index: {plan}"
-    )
-    assert "ix_channels_hidden_name (" not in plan, (
-        f"Favorites fell back to the full name-ordered walk: {plan}"
-    )
-    assert "USE TEMP B-TREE" not in plan, f"Favorites is sorting again: {plan}"
-    with db.engine.connect() as conn:
-        names = _index_names(conn, "channels")
-    assert "ix_channels_is_favorite" not in names, (
-        "a standalone is_favorite index exists again and can lure the "
-        "planner away from the composite (D58)"
-    )
-
-
-def test_the_partial_index_does_not_need_statistics(db):
-    """The plan must be right from the index alone, before ANALYZE has run.
-
-    This is the assertion that would have caught the STAT4 mistake: it holds
-    with no statistics in the database at all, which is the weakest planner any
-    user can have.
-    """
-    with db.engine.connect() as conn:
-        conn.execute(text("DROP TABLE IF EXISTS sqlite_stat4"))
-        conn.execute(text("DROP TABLE IF EXISTS sqlite_stat1"))
-        conn.commit()
-
-    plan = _plan(db, Q_FAVORITES)
-    assert "ix_channels_favorite_hidden_name" in plan, (
-        f"partial index not chosen without statistics: {plan}"
-    )
+    assert "ix_channels_name" in plan, plan
+    assert "TEMP B-TREE" not in plan, f"the untyped list sorts instead of walking: {plan}"
 
 
 def test_needs_run_stays_true_until_channels_have_statistics(db):
@@ -183,9 +99,8 @@ def test_needs_run_stays_true_until_channels_have_statistics(db):
         have = {r[0] for r in conn.execute(text(
             "SELECT name FROM sqlite_master WHERE type='index' AND tbl_name='channels'"
         ))}
-    assert {"ix_channels_hidden_type_name", "ix_channels_hidden_name",
-            "ix_channels_favorite_hidden_name"} <= have, (
-        "create_all did not build the composite indexes; __table_args__ is wrong"
+    assert "ix_channels_type_name" in have, (
+        "create_all did not build the composite index; __table_args__ is wrong"
     )
 
     assert task.needs_run(None) is True, "indexes present but no statistics — still pending"
@@ -221,11 +136,11 @@ def test_cancelling_leaves_the_task_pending(db):
 
 
 def _channel_stat(database: Database) -> str | None:
-    """The recorded row estimate for the three-column index, or None."""
+    """The recorded row estimate for the channel list's composite index, or None."""
     with database.engine.connect() as conn:
         return conn.execute(text(
             "SELECT stat FROM sqlite_stat1 "
-            "WHERE tbl = 'channels' AND idx = 'ix_channels_hidden_type_name'"
+            "WHERE tbl = 'channels' AND idx = 'ix_channels_type_name'"
         )).scalar()
 
 
@@ -381,6 +296,8 @@ def test_the_four_free_drops_are_removed_and_never_rebuilt(tmp_path):
         conn.execute(text(
             "CREATE INDEX idx_channels_detected_prefix ON channels (detected_prefix)"
         ))
+        for col in ("is_hidden", "is_favorite"):   # an older library's own columns
+            conn.execute(text(f"ALTER TABLE channels ADD COLUMN {col} INTEGER DEFAULT 0"))
         conn.execute(text("CREATE INDEX ix_channels_is_hidden ON channels (is_hidden)"))
         conn.execute(text("ALTER TABLE channels ADD COLUMN language TEXT"))   # retired; legacy only
         conn.execute(text("CREATE INDEX ix_channels_language ON channels (language)"))
@@ -402,7 +319,7 @@ def test_the_four_free_drops_are_removed_and_never_rebuilt(tmp_path):
 def test_a_legacy_full_index_is_still_dropped(tmp_path):
     """The core DB-6 trap: a dropped index must not keep ``index=True``.
 
-    Simulates a pre-STORAGE-1a library where ``ix_channels_last_played`` is a
+    Simulates a pre-STORAGE-1a library where ``ix_channels_special_view`` is a
     FULL index (no WHERE clause). ``_migrate()`` must drop it by name so
     QueryIndexTask's sweep — which only fills in a MISSING declared index —
     rebuilds it in the declared PARTIAL shape rather than finding the name
@@ -410,7 +327,7 @@ def test_a_legacy_full_index_is_still_dropped(tmp_path):
     """
     database = Database(f"sqlite:///{tmp_path}/legacy_partial.db")
     # create_tables() builds the CURRENT (post-diet) declared shape, so
-    # ix_channels_last_played already exists as a PARTIAL index. DB-11 made
+    # ix_channels_special_view already exists as a PARTIAL index. DB-11 made
     # the drop SHAPE-conditional, so _migrate() leaves that alone — a legacy
     # library is simulated by dropping it and recreating it in the OLD, FULL
     # shape (no WHERE clause) under the same declared name, exactly what a
@@ -418,12 +335,12 @@ def test_a_legacy_full_index_is_still_dropped(tmp_path):
     database.create_tables()
 
     with database.engine.connect() as conn:
-        conn.execute(text("DROP INDEX ix_channels_last_played"))
+        conn.execute(text("DROP INDEX ix_channels_special_view"))
         conn.execute(text(
-            "CREATE INDEX ix_channels_last_played ON channels (last_played)"
+            "CREATE INDEX ix_channels_special_view ON channels (special_view)"
         ))
         conn.commit()
-        legacy_sql = _index_sql(conn, "ix_channels_last_played")
+        legacy_sql = _index_sql(conn, "ix_channels_special_view")
     assert legacy_sql is not None and "WHERE" not in legacy_sql.upper(), (
         "test setup failed to build a legacy FULL index"
     )
@@ -432,7 +349,7 @@ def test_a_legacy_full_index_is_still_dropped(tmp_path):
     _run(QueryIndexTask(database))
 
     with database.engine.connect() as conn:
-        rebuilt_sql = _index_sql(conn, "ix_channels_last_played")
+        rebuilt_sql = _index_sql(conn, "ix_channels_special_view")
     assert rebuilt_sql is not None, "the index must be rebuilt, not left dropped"
     assert "WHERE" in rebuilt_sql.upper() and "IS NOT NULL" in rebuilt_sql.upper(), (
         f"rebuilt index is not partial: {rebuilt_sql}"
@@ -457,9 +374,9 @@ def test_a_legacy_full_index_leaves_an_already_partial_one_alone(tmp_path):
         assert already_partial_sql and "WHERE" in already_partial_sql.upper()
 
         # Legacy full: simulate a pre-STORAGE-1a shape for a second column.
-        conn.execute(text("DROP INDEX ix_channels_last_played"))
+        conn.execute(text("DROP INDEX ix_channels_special_view"))
         conn.execute(text(
-            "CREATE INDEX ix_channels_last_played ON channels (last_played)"
+            "CREATE INDEX ix_channels_special_view ON channels (special_view)"
         ))
         conn.commit()
 
@@ -467,7 +384,7 @@ def test_a_legacy_full_index_leaves_an_already_partial_one_alone(tmp_path):
     _run(QueryIndexTask(database))
 
     with database.engine.connect() as conn:
-        rebuilt_sql = _index_sql(conn, "ix_channels_last_played")
+        rebuilt_sql = _index_sql(conn, "ix_channels_special_view")
         partial_sql_after = _index_sql(conn, "ix_channels_genre_enrich_state")
 
     assert rebuilt_sql is not None and "WHERE" in rebuilt_sql.upper(), (
@@ -482,7 +399,7 @@ def test_a_legacy_full_index_leaves_an_already_partial_one_alone(tmp_path):
 #: verified here rather than trusted: a ``col = ?`` equality lookup must
 #: still choose the PARTIAL ``col IS NOT NULL`` index, because SQLite's
 #: partial-index analysis recognises that the equality implies the WHERE.
-_PARTIAL_EQUALITY_COLUMNS = ("last_played", "tmdb_enrich_state", "genre_enrich_state")
+_PARTIAL_EQUALITY_COLUMNS = ("special_view", "tmdb_enrich_state", "genre_enrich_state")
 
 
 def test_partial_indexes_still_serve_an_equality_lookup_on_their_own_column(tmp_path):
@@ -500,19 +417,14 @@ def test_partial_indexes_still_serve_an_equality_lookup_on_their_own_column(tmp_
             session.add(ChannelDB(
                 id=f"c{i}", source_id=str(i), provider_id="p",
                 name=f"N{i:04d}", media_type="movie", is_hidden=False,
-                last_played=(datetime(2024, 1, 1) if i % 25 == 0 else None),
+                special_view=("sports" if i % 25 == 0 else None),
                 tmdb_enrich_state=("fetched" if i % 17 == 0 else None),
                 genre_enrich_state=("fetched" if i % 11 == 0 else None),
             ))
     _run(QueryIndexTask(database))
 
-    with database.engine.connect() as conn:
-        last_played_literal = conn.execute(
-            text("SELECT last_played FROM channels WHERE id = 'c0'")
-        ).scalar()
-
     probes = {
-        "last_played": f"SELECT id FROM channels WHERE last_played = '{last_played_literal}'",
+        "special_view": "SELECT id FROM channels WHERE special_view = 'sports'",
         "tmdb_enrich_state": "SELECT id FROM channels WHERE tmdb_enrich_state = 'fetched'",
         "genre_enrich_state": "SELECT id FROM channels WHERE genre_enrich_state = 'fetched'",
     }

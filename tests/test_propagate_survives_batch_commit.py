@@ -69,7 +69,7 @@ def db_path(tmp_path: Path) -> str:
                     "id": str(uuid.uuid4()), "source_id": str(uuid.uuid4()),
                     "provider_id": "p1", "name": title, "detected_title": title,
                     "detected_year": "2019", "media_type": "movie",
-                    "detected_tmdb_id": tmdb, "is_hidden": False,
+                    "detected_tmdb_id": tmdb,
                 })
         session.bulk_insert_mappings(ChannelDB, rows)
     d.close()

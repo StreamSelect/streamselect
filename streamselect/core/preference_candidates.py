@@ -150,7 +150,10 @@ def _build_candidates_query(session, scope: "VisibilityScope"):
     from streamselect.core import channel_visibility
     from streamselect.core.credits import cast_column, director_column
     from streamselect.core.genres import genre_column
+    from sqlalchemy import func
+
     from streamselect.core.database import ChannelDB, MetadataDB
+    from streamselect.core.user_state import UserChannelStateDB as _state
 
     query = (
         session.query(
@@ -164,8 +167,8 @@ def _build_candidates_query(session, scope: "VisibilityScope"):
             ChannelDB.detected_year,
             ChannelDB.detected_title,
             ChannelDB.content_key,
-            ChannelDB.last_played,
-            ChannelDB.rec_shown_count,
+            _state.last_played,
+            func.coalesce(_state.rec_shown_count, 0).label("rec_shown_count"),
             genre_column(ChannelDB),                # core.genres — the one genre reader
             cast_column(ChannelDB, MetadataDB),      # core.credits — the one credits reader
             MetadataDB.plot,
@@ -175,6 +178,8 @@ def _build_candidates_query(session, scope: "VisibilityScope"):
             MetadataDB.year,
         )
         .join(MetadataDB, ChannelDB.metadata_id == MetadataDB.id)
+        # One join, not a lookup per candidate: most candidates have no state row.
+        .outerjoin(_state, _state.channel_id == ChannelDB.id)
         .filter(
             ChannelDB.media_type.in_(["movie", "series"]),
             not_rec_suppressed(ChannelDB),

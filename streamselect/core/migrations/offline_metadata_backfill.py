@@ -80,7 +80,8 @@ _HAS_TITLE = (
 
 _CANDIDATES = (
     "SELECT id FROM channels "
-    "WHERE metadata_id IS NULL AND is_hidden = 0 "
+    "WHERE metadata_id IS NULL "
+    "AND id NOT IN (SELECT channel_id FROM user_channel_state WHERE is_hidden = 1) "
     "AND media_type IN ('movie', 'series') "
     "AND raw_data IS NOT NULL AND json_valid(raw_data) "
     f"AND ({_HAS_SOMETHING}) "

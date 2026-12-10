@@ -295,8 +295,7 @@ class TestConsolidatedChokepoint:
         db = _make_db(tmp_path / "hidden.db")
         with db.session_scope() as session:
             _seed_axes(session)
-            session.query(ChannelDB).filter(
-                ChannelDB.id == "plain-sim").update({"is_hidden": True})
+            session.get(ChannelDB, "plain-sim").is_hidden = True
         ids = _similar_ids(db, _filter_config())
         assert "plain-sim" not in ids, "a per-channel hidden row must not surface"
         assert "kw-sim" in ids, "an unhidden sibling is unaffected"

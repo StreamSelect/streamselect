@@ -304,14 +304,13 @@ def test_migration_adds_episode_grain_columns_to_existing_db(tmp_path: Path):
     season_cols = {row[1] for row in conn.execute("PRAGMA table_info(seasons)")}
     wq_cols = {row[1] for row in conn.execute("PRAGMA table_info(watch_queue)")}
 
-    assert "is_favorite" in ep_cols
+    assert "is_favorite" not in ep_cols, "an episode's favorite lives in user_episode_state"
     assert "is_favorite" in season_cols
     assert {"episode_id", "season_num", "episode_num", "episode_title"} <= wq_cols
 
     # Pre-existing rows survive the migration, unmodified.
-    ep_row = conn.execute("SELECT title, is_favorite FROM episodes WHERE id='ep1'").fetchone()
+    ep_row = conn.execute("SELECT title FROM episodes WHERE id='ep1'").fetchone()
     assert ep_row[0] == "Pilot"
-    assert ep_row[1] in (0, None)
 
     wq_row = conn.execute(
         "SELECT channel_name, episode_id FROM watch_queue WHERE channel_id='ch1'"

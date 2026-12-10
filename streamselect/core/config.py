@@ -1292,8 +1292,10 @@ class Config(_WatchStateMixin, _ConfigMigrationsMixin, BaseModel):
     title_year_backfill_version: int = 0
     feeder_codes_compact_version: int = 0
     person_aliases_version: int = 0
-    #: UserStateSeedTask: user state copied into user_channel_state / user_episode_state.
+    #: UserStateSeedTask (removed): user state copied into user_channel_state / user_episode_state.
     user_state_seed_version: int = 0
+    #: UserStateColumnsDropTask: the old user-state columns dropped from channels/episodes.
+    user_state_columns_version: int = 0
     # ── Signal checking ─────────────────────────────────────────────────
     # How a stream is judged dead air rather than a picture. Exposed because
     # the right answer is provider-dependent: a channel that runs a 4-second

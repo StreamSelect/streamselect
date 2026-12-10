@@ -12,7 +12,7 @@ cohesion rather than arithmetic.
 """
 
 from __future__ import annotations
-from streamselect.data.conditions.user_state import counts_in_history, forget_plays, never_played, newest_played_first, played, played_before, played_since
+from streamselect.data.conditions.user_state import counts_in_history, forget_plays, newest_played_first, played, state_of
 
 from datetime import datetime
 from typing import List, Optional
@@ -53,9 +53,10 @@ class _ChannelHistoryMixin:
 
     def clear_history(self):
         """Clear all playback history"""
-        count = self.session.query(ChannelDB).filter(
-            played(ChannelDB)
-        ).update(forget_plays())
+        state, _key = state_of(ChannelDB)
+        count = self.session.query(state).filter(
+            state.last_played.isnot(None)
+        ).update(forget_plays(), synchronize_session=False)
         self.session.commit()
         logger.info(f"Cleared history for {count} channels")
         return count
@@ -87,9 +88,9 @@ class _ChannelHistoryMixin:
         # "clear older than 30 days" silently clear 29.75 days — deleting more
         # history than was asked for, irreversibly.
         cutoff = (now or datetime.now()) - timedelta(days=days)
-        count = self.session.query(ChannelDB).filter(
-            played(ChannelDB),
-            played_before(cutoff),
+        state, _key = state_of(ChannelDB)
+        count = self.session.query(state).filter(
+            state.last_played.isnot(None), state.last_played < cutoff,
         ).update(forget_plays(), synchronize_session=False)
         self.session.commit()
         logger.info(f"Cleared history older than {days}d for {count} channels")
@@ -121,16 +122,15 @@ class _ChannelHistoryMixin:
             per cleared row, captured as it stood immediately before the
             clear.
         """
-        query = self.session.query(ChannelDB).filter(
-            played(ChannelDB)
-        )
+        state, key = state_of(ChannelDB)
+        query = self.session.query(state).filter(state.last_played.isnot(None))
         if not_before is not None:
-            query = query.filter(played_since(not_before))
+            query = query.filter(state.last_played >= not_before)
         if not_after is not None:
-            query = query.filter(played_before(not_after))
+            query = query.filter(state.last_played < not_after)
 
         snapshot = [
-            (row.id, row.last_played, row.play_count) for row in query.all()
+            (row.channel_id, row.last_played, row.play_count) for row in query.all()
         ]
 
         count = query.update(forget_plays(), synchronize_session=False)
@@ -161,14 +161,14 @@ class _ChannelHistoryMixin:
             How many rows were actually restored (excludes any skipped
             because they were re-played since the purge).
         """
+        state, key = state_of(ChannelDB)
         restored = 0
         for channel_id, last_played, play_count in snapshot:
-            restored += self.session.query(ChannelDB).filter(
-                ChannelDB.id == channel_id,
-                never_played(ChannelDB),
+            restored += self.session.query(state).filter(
+                key == channel_id, state.last_played.is_(None),
             ).update({
-                ChannelDB.last_played: last_played,
-                ChannelDB.play_count: play_count,
+                state.last_played: last_played,
+                state.play_count: play_count,
             }, synchronize_session=False)
         self.session.commit()
         logger.info(f"Restored history for {restored} channel(s) from snapshot")

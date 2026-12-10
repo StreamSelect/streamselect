@@ -50,8 +50,6 @@ class ChannelDB(Base):
     # Quality's one home is detected_quality; the substring-guess ``quality`` column is retired.
     metadata_id = Column(String, index=True)
     
-    is_favorite = Column(Boolean, default=False)  # STORAGE-1a: dropped (D58), subsumed by ix_channels_favorite_hidden_name
-    is_hidden = Column(Boolean, default=False)  # hidden from all views — STORAGE-1a: dropped, ix_channels_hidden_name (is_hidden, name) already serves is_hidden alone (left-prefix)
 
     #: When this row was last present in the source's own channel list.
     #:
@@ -64,15 +62,6 @@ class ChannelDB(Base):
     #: NULL ("never observed under this scheme") is NEVER pruned: after the one backfill it
     #: is a row that bypassed the upsert; deleting on absent evidence is the empty-lists mistake.
     last_seen_at = Column(DateTime, index=True)
-    is_rec_suppressed = Column(Boolean, default=False)  # hidden from recommendations only — partial index, see __table_args__
-    last_played = Column(DateTime)  # partial index, see __table_args__
-    play_count = Column(Integer, default=0)
-    # Watch-completion (VOD movies): resume point + sticky "finished" flag (Slice 1).
-    watch_progress = Column(Integer, default=0)        # resume position, seconds
-    watch_completed = Column(Boolean, default=False)  # ever finished (≥ threshold) — partial index, see __table_args__
-    watch_percent = Column(Integer, default=0)         # 0–100: % watched at last capture (graduated glyph)
-    furthest_position = Column(Integer, default=0)     # furthest point reached, seconds (History's measure)
-    last_played_via = Column(String)                   # how it was played: manual | queue | alert
 
     raw_data = Column(JSON)
     
@@ -108,7 +97,6 @@ class ChannelDB(Base):
     event_team_b = Column(String)  # NULL for racks/races/racing-venue events
     event_metadata = Column(JSONEncoded)  # Additional parsed data (event name, quality, etc.)
 
-    rec_shown_count = Column(Integer, default=0)  # impression counter for recommendation decay — partial index, see __table_args__
     rec_last_shown  = Column(DateTime, nullable=True)           # for per-session cooldown deduplication
 
     # Incremental tag fingerprint — a short hash of the decomposer feeder fields.
@@ -255,25 +243,17 @@ class ChannelDB(Base):
     source_num           = Column(Integer, index=True)
     source_category      = Column(String)  # partial index, see __table_args__
 
-    # User-defined category — assigned via "Add to Category" right-click action.
-    # Appears as a custom Discovery shelf; influences recommendations via category_mood.
-    # category_mood: "like" | "curious" | "not_interested" | "dislike" | None (neutral)
-    user_category = Column(String)  # partial index, see __table_args__
-    category_mood = Column(String)
+    # The user's own state (favorite, hidden, history, progress, own category) is
+    # not a column: core/user_state.py, wired onto this class at the bottom.
 
     added_at = Column(DateTime, default=datetime.now)
     updated_at = Column(DateTime, default=datetime.now, onupdate=datetime.now)
 
-    # Composite indexes for the channel list, which filters on two columns and
-    # sorts on a third — a shape no single-column index can serve, and there are
-    # 33 of those. The third is PARTIAL, and it is there to undo damage the
-    # second one does: why, on which SQLite builds, and every measurement,
-    # in streamselect/core/migrations/query_indexes.py.
+    # The channel list filters on type and sorts by name; "not hidden" is a
+    # NOT IN over the user's small hidden set (core/user_state.py), so no index
+    # carries it any more.
     __table_args__ = (
-        Index("ix_channels_hidden_type_name", "is_hidden", "media_type", "name"),
-        Index("ix_channels_hidden_name", "is_hidden", "name"),
-        Index("ix_channels_favorite_hidden_name", "is_hidden", "name",
-              sqlite_where=text("is_favorite = 1")),
+        Index("ix_channels_type_name", "media_type", "name"),
     ) + channel_index_policy.CHANNEL_PARTIAL_INDEXES  # STORAGE-1a
 
 
@@ -515,20 +495,8 @@ class EpisodeDB(Base):
     rating = Column(Float)     # Episode rating (typically 0-10); junk source values coerce to None, never raise
     still_url = Column(Text)   # Episode-specific still image, distinct from cover_url's movie_image fallback
 
-    # Playback tracking
-    is_watched = Column(Boolean, default=False, index=True)  # sticky "finished" flag
-    watch_progress = Column(Integer, default=0)  # resume position, seconds
-    watch_completed = Column(Boolean, default=False, index=True)  # sticky completion flag (mirrors ChannelDB)
-    watch_percent = Column(Integer, default=0)   # 0–100: % watched at last capture (graduated glyph)
-    furthest_position = Column(Integer, default=0)  # furthest point reached, seconds (History's measure)
-    last_played = Column(DateTime, index=True)
-    play_count = Column(Integer, default=0)
-    last_played_via = Column(String)             # how it was played: manual | queue | alert
-
-    # Episode-grain favorite (Wave 2 Slice 2B) — independent of the parent
-    # series' ChannelDB.is_favorite; toggled from the details-pane favorite
-    # button in episode mode and the series-tree row context menu.
-    is_favorite = Column(Boolean, default=False)
+    # Playback tracking and the episode-grain favorite are the user's own state:
+    # core/user_state.py, wired onto this class at the bottom.
 
     # Series info (denormalized for convenience)
     series_name = Column(String, index=True)
@@ -887,7 +855,7 @@ class Database:
         logger.info("Database tables created")
         self._migrate()
         self._ensure_auto_vacuum()
-        install_user_state_mirror(self.engine)   # triggers; UserStateSeedTask copies the rest
+        carry_user_state_columns(self.engine)   # an older library's state columns, once
         # Orphans of a removed provider are swept by OrphanSweepTask (DB-5), off the
         # startup path, so new orphans re-heal whenever they appear.
         self._clean_polluted_metadata_titles()
@@ -1314,6 +1282,9 @@ class Database:
 # Models beside their concern register on ``Base`` by these imports (so ``create_all`` sees them).
 from streamselect.core.games.models import GameDB, GameEndDB, GameFeedDB, GameFinderMemoryDB  # noqa: E402
 from streamselect.core.playback_models import PlaybackEventDB, PlaybackWeeklyDB, StreamInfoDB  # noqa: E402
-from streamselect.core.user_state import install_user_state_mirror  # noqa: E402
+from streamselect.core.user_state import wire_user_state  # noqa: E402
+from streamselect.core.migrations.user_state_columns import carry_user_state_columns  # noqa: E402
+
+wire_user_state(ChannelDB, EpisodeDB)
 __all__ = ["Base", "Database", "JSONEncoded", "GameDB", "GameEndDB", "GameFeedDB", "GameFinderMemoryDB",
            "PlaybackEventDB", "PlaybackWeeklyDB", "StreamInfoDB"]

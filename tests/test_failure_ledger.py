@@ -237,7 +237,7 @@ def test_dead_excluded_from_count_watched_matching(tmp_path):
     with db.session_scope() as session:
         _insert_provider(session)
         dead_id = _insert_channel(session, "prov-1", "Dead Watched Channel")
-        session.query(ChannelDB).filter_by(id=dead_id).update({"watch_completed": True})
+        session.get(ChannelDB, dead_id).watch_completed = True
         _insert_retry_row(session, dead_id, "dead")
         session.flush()
 

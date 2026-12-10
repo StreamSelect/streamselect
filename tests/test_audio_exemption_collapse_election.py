@@ -191,8 +191,8 @@ def test_page_n_queries_every_axis_page_one_does():
 
 def test_page_n_hides_watched_like_page_one(repos):
     watched = _copy(repos, "EN - Watched", "EN", "HD")
-    repos.session.query(ChannelDB).filter_by(id=watched).update(
-        {"content_key": "w|movie|", "watch_completed": True})
+    repos.session.query(ChannelDB).filter_by(id=watched).update({"content_key": "w|movie|"})
+    repos.session.get(ChannelDB, watched).watch_completed = True
     repos.session.commit()
     params = channel_query_params(hide_watched=True)
     dtos, _has_more, _raw = query_channels_page(

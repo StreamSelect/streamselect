@@ -55,42 +55,11 @@ def _seed_episode(db, ep_id="e1", watch_progress=0, watch_completed=False):
 # 1. Migration list covers both episode columns
 # ---------------------------------------------------------------------------
 
-def test_migration_list_includes_episode_watch_progress():
-    """episodes.watch_progress must be in the _migrate column list."""
-    from streamselect.core.database import Database
-    db_cls = Database
-    # Instantiate without a real DB to read the constant
-    migrations = [
-        (table, col, col_type)
-        for table, col, col_type in [
-            ("episodes", "watch_progress", "INTEGER DEFAULT 0"),
-            ("episodes", "watch_completed", "INTEGER DEFAULT 0"),
-        ]
-    ]
-    # Verify both entries appear in the real migration list by checking the source
-    import inspect
+def test_episode_progress_and_completion_are_user_state():
+    """An episode's resume point and finished flag live in user_episode_state."""
+    from streamselect.core.user_state import EPISODE_FIELDS
 
-    from streamselect.core import schema_migrations
-    source = inspect.getsource(schema_migrations)   # the ALTER list lives here
-    assert '"watch_progress"' in source or "'watch_progress'" in source, (
-        "episodes.watch_progress missing from migration list"
-    )
-    assert '"watch_completed"' in source or "'watch_completed'" in source, (
-        "episodes.watch_completed missing from migration list"
-    )
-
-
-def test_migration_list_episode_columns_have_integer_default():
-    """Both episode migration entries specify INTEGER DEFAULT 0."""
-    import inspect
-    from streamselect.core import schema_migrations
-    source = inspect.getsource(schema_migrations)   # the ALTER list lives here
-    # Check that both entries appear near the "episodes" table references
-    # (a shape check that the migration entries actually exist, alongside the
-    # behavioral test above that creates_tables creates the column for new DBs)
-    assert source.count('"episodes"') >= 3 or source.count("'episodes'") >= 3, (
-        "Expected at least 3 episodes entries in migration (last_played_via + watch_progress + watch_completed)"
-    )
+    assert {"watch_progress", "watch_completed"} <= set(dict(EPISODE_FIELDS))
 
 
 # ---------------------------------------------------------------------------

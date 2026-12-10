@@ -139,7 +139,7 @@ def test_run_prunes_nonengaged_orphans_preserves_engaged(db):
         _provider(session, "pid-a")
 
         _channel(session, "pid-a", fav_id)
-        session.query(ChannelDB).filter_by(id=fav_id).update({"is_favorite": True})
+        session.get(ChannelDB, fav_id).is_favorite = True
 
         _channel(session, "pid-a", queued_id)
         session.add(WatchQueueDB(

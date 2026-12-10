@@ -250,7 +250,7 @@ def _taste_signature(session, dials: "RecScoringSettings") -> tuple:
         text("SELECT COUNT(*), MAX(rated_at) FROM user_ratings")
     ).first()
     favorites = session.execute(
-        text("SELECT COUNT(*) FROM channels WHERE is_favorite = 1")
+        text("SELECT COUNT(*) FROM user_channel_state WHERE is_favorite = 1")
     ).first()
     return (tuple(ratings or ()), tuple(favorites or ()), dials)
 

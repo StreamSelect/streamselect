@@ -23,7 +23,7 @@ from streamselect.core.db_lock import retry_on_lock
 from streamselect.core.sql_batching import fetch_in_chunks
 from streamselect.providers.factory import get_provider
 from streamselect.core.title_years import apply_episode_years, span_text_column
-from streamselect.core.user_state_settle import settle_after_refresh, settle_episodes
+from streamselect.core.user_state_settle import settle_after_refresh
 from streamselect.data.conditions.user_state import engaged_channel
 
 # Columns written by the catalog loader on every channel upsert.
@@ -1261,7 +1261,7 @@ class SeriesLoadThread(QThread):
             session.flush()
             StreamInfoRepository(session).upsert_provider_records(provider_streams)
             apply_episode_years(session, self.provider.id, self.series_id, *self.year_settings)
-            settle_episodes(session, self.provider.id, self.series_id)   # commits
+            session.commit()
             logger.info(f"Stored {season_count} seasons and {total_episodes} episodes for {self.series_name}")
         finally:
             session.close()

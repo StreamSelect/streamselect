@@ -348,7 +348,7 @@ class TestUntaggedCounts:
         repos = RepositoryFactory(session)
         _tag(repos, _ch(session, "Visible"), ("genre", "Comedy"))
         hidden_id = _ch(session, "Hidden")
-        session.query(ChannelDB).filter_by(id=hidden_id).update({"is_hidden": True})
+        session.get(ChannelDB, hidden_id).is_hidden = True
         _ch(session, "Untagged Visible")
         session.commit()
 

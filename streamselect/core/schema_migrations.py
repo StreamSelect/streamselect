@@ -26,8 +26,6 @@ COLUMN_MIGRATIONS: list[tuple[str, str, str]] = [
     ("watch_queue",  "media_type",               "TEXT NOT NULL DEFAULT ''"),
     ("watch_queue",  "source_id",                "TEXT NOT NULL DEFAULT ''"),
     ("epg_programmes", "channel_name",           "TEXT NOT NULL DEFAULT ''"),
-    ("channels",     "is_rec_suppressed",        "INTEGER DEFAULT 0"),
-    ("channels",     "rec_shown_count",           "INTEGER DEFAULT 0"),
     ("channels",     "rec_last_shown",            "DATETIME"),
     ("channels",     "source_num",                "INTEGER"),
     ("channels",     "source_category",           "TEXT"),
@@ -35,8 +33,6 @@ COLUMN_MIGRATIONS: list[tuple[str, str, str]] = [
     ("channels",     "detected_region",            "TEXT"),
     ("channels",     "detected_title",             "TEXT"),
     ("channels",     "detected_year",              "TEXT"),
-    ("channels",     "user_category",              "TEXT"),
-    ("channels",     "category_mood",              "TEXT"),
     ("providers",    "epg_enabled",                "INTEGER DEFAULT 1"),
     ("providers",    "epg_refresh_interval",       "TEXT DEFAULT 'default'"),
     ("providers",    "epg_url_override",           "TEXT"),
@@ -45,18 +41,8 @@ COLUMN_MIGRATIONS: list[tuple[str, str, str]] = [
     ("providers",    "epg_unnamed_refetch_attempted", "INTEGER DEFAULT 0"),
     ("providers",    "epg_last_fetch_error",       "TEXT"),      # EPGF-1
     ("providers",    "epg_last_fetch_error_at",    "DATETIME"),  # EPGF-1
-    ("channels",     "watch_progress",             "INTEGER DEFAULT 0"),
-    ("channels",     "watch_completed",            "INTEGER DEFAULT 0"),
-    ("channels",     "last_played_via",            "TEXT"),
-    ("episodes",     "last_played_via",            "TEXT"),
-    ("episodes",     "watch_progress",             "INTEGER DEFAULT 0"),
-    ("episodes",     "watch_completed",            "INTEGER DEFAULT 0"),
-    ("channels",     "watch_percent",              "INTEGER DEFAULT 0"),
-    ("episodes",     "watch_percent",              "INTEGER DEFAULT 0"),
     # The furthest point a play reached: jumping back to rewatch the opening no
     # longer drops an episode from History (owner, 2026-11-23).
-    ("channels",     "furthest_position",          "INTEGER DEFAULT 0"),
-    ("episodes",     "furthest_position",          "INTEGER DEFAULT 0"),
     ("channels",     "tag_fingerprint",            "TEXT"),
     ("channels",     "content_key",                "TEXT"),
     ("channels",     "detected_audio",             "TEXT"),
@@ -64,7 +50,6 @@ COLUMN_MIGRATIONS: list[tuple[str, str, str]] = [
     ("channels",     "tmdb_enrich_state",          "TEXT"),
     ("channels",     "genre_enrich_state",         "TEXT"),
     # Wave 2 Slice 2B — episode-grain watch queue + episode/season favorites.
-    ("episodes",     "is_favorite",                "INTEGER DEFAULT 0"),
     ("seasons",      "is_favorite",                "INTEGER DEFAULT 0"),
     ("watch_queue",  "episode_id",                 "TEXT"),
     ("watch_queue",  "season_num",                 "INTEGER"),

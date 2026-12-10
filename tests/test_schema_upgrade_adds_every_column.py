@@ -278,6 +278,14 @@ def _migrated_columns() -> dict[str, set[str]]:
 
 ORM_TABLES = sorted(Base.metadata.tables)
 
+#: Original columns later DROPPED on purpose (not drift): the user's own state
+#: moved to user_channel_state / user_episode_state and the columns went
+#: (core/migrations/user_state_columns.py, 2026-12-11).
+DROPPED_COLUMNS: dict[str, frozenset[str]] = {
+    "channels": frozenset({"is_favorite", "is_hidden", "last_played", "play_count"}),
+    "episodes": frozenset({"is_watched", "last_played", "play_count"}),
+}
+
 
 @pytest.mark.parametrize("table", ORM_TABLES)
 def test_every_added_column_has_an_alter_table_entry(table):
@@ -310,7 +318,8 @@ def test_the_original_column_list_has_not_drifted(table):
     next real omission could hide behind it.
     """
     orm = {c.name for c in Base.metadata.tables[table].columns}
-    stale = sorted(ORIGINAL_COLUMNS.get(table, frozenset()) - orm)
+    stale = sorted(ORIGINAL_COLUMNS.get(table, frozenset()) - orm
+                   - DROPPED_COLUMNS.get(table, frozenset()))
     assert not stale, f"{table}: listed as original but no longer on the model: {stale}"
 
 

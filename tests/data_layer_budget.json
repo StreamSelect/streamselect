@@ -132,7 +132,8 @@
  },
  "streamselect/core/preference_candidates.py": {
   "query": 1,
-  "schema_import": 1
+  "schema_import": 1,
+  "sqlalchemy_import": 1
  },
  "streamselect/core/preference_engine.py": {
   "query": 12,
@@ -220,11 +221,12 @@
   "session": 7
  },
  "streamselect/core/user_state.py": {
+  "query": 1,
   "schema_import": 1,
-  "sqlalchemy_import": 1
+  "sqlalchemy_import": 3
  },
  "streamselect/core/user_state_settle.py": {
-  "query": 6,
+  "query": 3,
   "sqlalchemy_import": 1
  },
  "streamselect/core/vod_watch_alert_manager.py": {

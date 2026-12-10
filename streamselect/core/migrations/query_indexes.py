@@ -1,4 +1,10 @@
-"""Migration task: build every declared index (the channel list's included), then ANALYZE.
+"""**2026-12-11:** ``is_hidden``/``is_favorite`` left ``channels`` for the user-state
+tables (core/user_state.py). The three ``is_hidden`` composites described below
+went with them; the channel list's index is now ``ix_channels_type_name``
+(media_type, name), and "not hidden" is a ``NOT IN`` over the small hidden set.
+The history below is kept for why the planner needed steering at all.
+
+Migration task: build every declared index (the channel list's included), then ANALYZE.
 
 The indexes
 -----------
@@ -226,7 +232,7 @@ _CHANNEL_STATS_DRIFT_TOLERANCE = 0.20
 #: as false staleness (or false freshness) on every one of the 24 partial
 #: indexes STORAGE-1a added. This composite is always declared and always
 #: covers every row.
-_CHANNEL_ROW_ESTIMATE_INDEX = "ix_channels_hidden_type_name"
+_CHANNEL_ROW_ESTIMATE_INDEX = "ix_channels_type_name"
 
 
 def _all_declared_indexes() -> list[tuple[str, "Index"]]:

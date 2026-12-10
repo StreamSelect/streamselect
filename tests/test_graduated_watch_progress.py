@@ -50,31 +50,15 @@ def _seed_episode(db, ep_id: str = "e1"):
 
 
 # ---------------------------------------------------------------------------
-# 1. Migration list includes watch_percent for both tables
+# 1. watch_percent is user state for both tables
 # ---------------------------------------------------------------------------
 
-def test_migration_list_has_channels_watch_percent():
-    """channels.watch_percent must appear in the _migrate column list."""
-    import inspect
+def test_watch_percent_is_user_state_on_both_channels_and_episodes():
+    """watch_percent lives in the user-state tables for both grains (core/user_state.py)."""
+    from streamselect.core.user_state import CHANNEL_FIELDS, EPISODE_FIELDS
 
-    from streamselect.core import schema_migrations
-    src = inspect.getsource(schema_migrations)   # the ALTER list lives here
-    assert "watch_percent" in src, "watch_percent missing from _migrate"
-    # More specifically — check both table entries
-    assert '"channels"' in src or "'channels'" in src
-    assert '"episodes"' in src or "'episodes'" in src
-
-
-def test_migration_both_tables_have_watch_percent_entries():
-    """Both channels and episodes entries for watch_percent appear in the migration."""
-    import inspect
-    from streamselect.core import schema_migrations
-    src = inspect.getsource(schema_migrations)   # the ALTER list lives here
-    lines = src.split("\n")
-    ch_pct = any("channels" in ln and "watch_percent" in ln for ln in lines)
-    ep_pct = any("episodes" in ln and "watch_percent" in ln for ln in lines)
-    assert ch_pct, "channels.watch_percent missing from _migrate"
-    assert ep_pct, "episodes.watch_percent missing from _migrate"
+    assert "watch_percent" in dict(CHANNEL_FIELDS)
+    assert "watch_percent" in dict(EPISODE_FIELDS)
 
 
 # ---------------------------------------------------------------------------

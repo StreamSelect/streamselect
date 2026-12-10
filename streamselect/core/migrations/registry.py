@@ -55,7 +55,7 @@ from streamselect.core.migrations import (
     tmdb_id_backfill,
     tmdb_sibling_propagation,
     unknown_region_cleanup,
-    user_state_seed,
+    user_state_columns,
 )
 
 if TYPE_CHECKING:
@@ -100,7 +100,7 @@ _MODULES = {m.__name__.rsplit(".", 1)[-1]: m for m in (
     tmdb_id_backfill,
     tmdb_sibling_propagation,
     unknown_region_cleanup,
-    user_state_seed,
+    user_state_columns,
 )}
 
 #: ``(module, class, extra)`` in run order. ``extra`` names what the task's
@@ -110,8 +110,6 @@ TASKS: tuple[tuple[str, str, str], ...] = (
     # FIRST: every task below scans channels, and this one is what makes those
     # scans fast (and correctly planned — see its docstring).
     ("query_indexes", "QueryIndexTask", ""),
-    # Early: the user's own state, before anything else touches the catalog.
-    ("user_state_seed", "UserStateSeedTask", ""),
     ("offline_metadata_backfill", "OfflineMetadataBackfillTask", ""),
     ("poster_backfill", "PosterBackfillTask", ""),
     ("prefix_rescan", "PrefixRescanTask", ""),
@@ -139,6 +137,8 @@ TASKS: tuple[tuple[str, str, str], ...] = (
     ("genre_tags_backfill", "GenreTagsBackfillTask", ""),
     # Empties columns a field left behind when it moved to one home.
     ("retired_columns", "RetiredColumnsTask", ""),
+    # After retired_columns: it also drops the copies that task emptied.
+    ("user_state_columns", "UserStateColumnsDropTask", ""),
     # Each title's one year (and decade tags from it); after the reparse and the
     # metadata-year backfill it reads.
     ("title_year_backfill", "TitleYearBackfillTask", ""),

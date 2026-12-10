@@ -69,11 +69,11 @@ if TYPE_CHECKING:
 #: (column, sqlite_where) for the 24 columns converted from a FULL
 #: ``index=True`` index to a PARTIAL one — see the module docstring for the
 #: full safety argument and the naming trap.
+#: The five on the user's own state (is_rec_suppressed, last_played,
+#: watch_completed, rec_shown_count, user_category) left with their columns
+#: (core/migrations/user_state_columns.py).
 CHANNEL_PARTIAL_INDEX_SPECS: tuple[tuple[str, str], ...] = (
     ("detected_quality", "detected_quality IS NOT NULL"),
-    ("is_rec_suppressed", "is_rec_suppressed = 1"),
-    ("last_played", "last_played IS NOT NULL"),
-    ("watch_completed", "watch_completed = 1"),
     ("special_view", "special_view IS NOT NULL"),
     ("event_start_time", "event_start_time IS NOT NULL"),
     ("event_stop_time", "event_stop_time IS NOT NULL"),
@@ -82,7 +82,6 @@ CHANNEL_PARTIAL_INDEX_SPECS: tuple[tuple[str, str], ...] = (
     ("signal_checked_at", "signal_checked_at IS NOT NULL"),
     ("league_name", "league_name IS NOT NULL"),
     ("team_name", "team_name IS NOT NULL"),
-    ("rec_shown_count", "rec_shown_count > 0"),
     ("tmdb_enrich_state", "tmdb_enrich_state IS NOT NULL"),
     ("genre_enrich_state", "genre_enrich_state IS NOT NULL"),
     ("metadata_enrich_state", "metadata_enrich_state IS NOT NULL"),
@@ -90,7 +89,6 @@ CHANNEL_PARTIAL_INDEX_SPECS: tuple[tuple[str, str], ...] = (
     ("detected_name_collection", "detected_name_collection IS NOT NULL"),
     ("detected_episode", "detected_episode IS NOT NULL"),
     ("source_category", "source_category IS NOT NULL"),
-    ("user_category", "user_category IS NOT NULL"),
 )
 
 #: Four STORAGE-1a drops, NO replacement (the design notes D55/D58):

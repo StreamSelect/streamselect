@@ -125,7 +125,9 @@ def test_the_episode_is_laid_over_its_series_in_the_real_pane(db, qapp, owned_wi
     def show_channel(cid, on_shown=None):
         with db.session_scope() as s:
             ch = s.get(ChannelDB, cid)
-            pane.show_channel(SimpleNamespace(**{c.name: getattr(ch, c.name) for c in ChannelDB.__table__.columns}))
+            from streamselect.core.user_state import CHANNEL_FIELDS
+            fields = [c.name for c in ChannelDB.__table__.columns] + [f for f, _ in CHANNEL_FIELDS]
+            pane.show_channel(SimpleNamespace(**{f: getattr(ch, f) for f in fields}))
         if on_shown:
             on_shown()
 

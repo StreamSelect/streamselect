@@ -23,7 +23,7 @@ wearing a user-state name.
 """
 
 from __future__ import annotations
-from streamselect.data.conditions.user_state import has_user_category, hidden, in_user_categories, in_user_category, rec_suppressed
+from streamselect.data.conditions.user_state import has_user_category, hidden, in_user_categories, in_user_category, rec_suppressed, state_of
 
 from datetime import datetime
 from typing import List, Optional
@@ -34,6 +34,7 @@ from sqlalchemy import func, or_
 from streamselect.core.database import ChannelDB
 from streamselect.core.repositories.dtos import FavoriteDTO
 from streamselect.core.repositories.search_ranking import channel_text_search_predicate
+from streamselect.core.sql_batching import fetch_in_chunks
 
 
 class ChannelUserStateMixin:
@@ -299,15 +300,7 @@ class ChannelUserStateMixin:
         """
         if not channel_ids:
             return 0
-        updated = (
-            self.session.query(ChannelDB)
-            .filter(ChannelDB.id.in_(channel_ids))
-            .update(
-                {"user_category": category, "category_mood": mood,
-                 "updated_at": datetime.now()},
-                synchronize_session="fetch",
-            )
-        )
+        updated = self._set_category(channel_ids, category, mood)
         self.session.commit()
         logger.info(
             f"Assigned {updated} channels to user category {category!r} (mood={mood!r})"
@@ -318,17 +311,18 @@ class ChannelUserStateMixin:
         """Clear user_category and category_mood from a list of channels."""
         if not channel_ids:
             return 0
-        updated = (
-            self.session.query(ChannelDB)
-            .filter(ChannelDB.id.in_(channel_ids))
-            .update(
-                {"user_category": None, "category_mood": None,
-                 "updated_at": datetime.now()},
-                synchronize_session="fetch",
-            )
-        )
+        updated = self._set_category(channel_ids, None, None)
         self.session.commit()
         return updated
+
+    def _set_category(self, channel_ids: list[str], category, mood) -> int:
+        """Set (or clear) each channel's category and mood; how many channels exist."""
+        rows = fetch_in_chunks(
+            lambda chunk: self.session.query(ChannelDB).filter(ChannelDB.id.in_(chunk)).all(),
+            list(channel_ids))
+        for ch in rows:
+            ch.user_category, ch.category_mood = category, mood
+        return len(rows)
 
     def delete_user_category(self, category: str) -> int:
         """Delete a list: clear *category* (and its mood) from every title in it.
@@ -336,10 +330,11 @@ class ChannelUserStateMixin:
         The titles stay in the library; only the list goes. Returns how many rows
         carried it. The caller commits (``UserStateArea.delete_category``).
         """
+        state, _key = state_of(ChannelDB)
         return (
-            self.session.query(ChannelDB)
-            .filter(in_user_category(category))
-            .update({"user_category": None, "category_mood": None, "updated_at": datetime.now()},
+            self.session.query(state)
+            .filter(state.user_category == category)
+            .update({state.user_category: None, state.category_mood: None},
                     synchronize_session=False)
         )
 
