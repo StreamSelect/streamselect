@@ -32,12 +32,13 @@ from collections.abc import Callable
 from datetime import datetime  # noqa: F401 - used in type context by callers
 
 from loguru import logger
-from sqlalchemy import and_, func, or_
+from sqlalchemy import and_, func
 
 from streamselect.core.database import (AlertMatchDB, ChannelDB, ContentTagDB,
                                   EpgProgramDB, EpisodeDB, MetadataDB,
                                   SeasonDB, UserRatingDB)
 from streamselect.core.repositories.epg import delete_programmes_chunked
+from streamselect.core.user_state_filters import engaged_episode
 
 #: The stages of a source delete, in the order ``prune_provider_content`` runs
 #: them; ``progress(i)`` is called as stage *i* starts. A source delete took 70 s
@@ -361,15 +362,7 @@ class _ChannelPruningMixin:
             .filter(~self._series_channel_exists(EpisodeDB, kept_filter))
             # Floor: never delete an episode carrying user watch-state, even if its
             # series channel is already gone (pre-fix orphans).
-            .filter(
-                ~or_(
-                    EpisodeDB.is_watched == True,       # noqa: E712
-                    EpisodeDB.watch_completed == True,  # noqa: E712
-                    EpisodeDB.watch_progress > 0,
-                    EpisodeDB.last_played.isnot(None),
-                    EpisodeDB.play_count > 0,
-                )
-            )
+            .filter(~engaged_episode(EpisodeDB))
             .delete(synchronize_session=False)
         )
         counts["seasons"] += (

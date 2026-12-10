@@ -6,11 +6,10 @@ import time
 from datetime import datetime
 from PyQt6.QtCore import QThread, pyqtSignal
 from loguru import logger
-from sqlalchemy import or_
 
 from streamselect.core.models import Provider
 from streamselect.core.database import (
-    Database, ChannelDB, SeasonDB, EpisodeDB, UserRatingDB, WatchQueueDB,
+    Database, ChannelDB, SeasonDB, EpisodeDB,
 )
 from streamselect.core.episode_metadata_extract import extract_episode_metadata_fields
 from streamselect.core.repositories.stream_info import StreamInfoRepository
@@ -25,6 +24,7 @@ from streamselect.core.sql_batching import fetch_in_chunks
 from streamselect.providers.factory import get_provider
 from streamselect.core.title_years import apply_episode_years, span_text_column
 from streamselect.core.user_state_settle import settle_after_refresh, settle_episodes
+from streamselect.core.user_state_filters import engaged_channel
 
 # Columns written by the catalog loader on every channel upsert.
 # On conflict (same `id`), ONLY these columns are updated — derived fields
@@ -432,8 +432,7 @@ class ProviderLoadThread(QThread):
     def _snapshot_engaged_names(self, session) -> dict[str, str]:
         """Return ``{channel_id: name}`` for this provider's engaged channels.
 
-        "Engaged" = the user has done something to it: favorited, hidden,
-        suppressed, played, completed, rated, or queued it. Bounded by how much
+        "Engaged" = ``user_state_filters.engaged_channel``, the one definition. Bounded by how much
         the user has touched (hundreds), never by catalog size — this runs on
         every refresh of a 240k-row catalog.
 
@@ -443,26 +442,8 @@ class ProviderLoadThread(QThread):
         Returns:
             Mapping of channel id to the name stored BEFORE this refresh's upsert.
         """
-        rated = session.query(UserRatingDB.channel_id)
-        queued = session.query(WatchQueueDB.channel_id)
-        rows = (
-            session.query(ChannelDB.id, ChannelDB.name)
-            .filter(
-                ChannelDB.provider_id == self.provider.id,
-                or_(
-                    ChannelDB.is_favorite.is_(True),
-                    ChannelDB.is_hidden.is_(True),
-                    ChannelDB.is_rec_suppressed.is_(True),
-                    ChannelDB.play_count > 0,
-                    ChannelDB.last_played.isnot(None),
-                    ChannelDB.watch_completed.is_(True),
-                    ChannelDB.id.in_(rated),
-                    ChannelDB.id.in_(queued),
-                ),
-            )
-            .all()
-        )
-        return dict(rows)
+        return dict(session.query(ChannelDB.id, ChannelDB.name).filter(
+            ChannelDB.provider_id == self.provider.id, engaged_channel(ChannelDB)).all())
 
     def _report_recycled_ids(self, session, before: dict[str, str]) -> None:
         """Warn for every engaged channel whose title changed during this refresh.

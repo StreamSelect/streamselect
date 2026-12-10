@@ -80,6 +80,14 @@ def test_a_row_the_source_stopped_listing_is_removed(db):
     ("is_favorite", True),
     ("play_count", 3),
     ("last_played", NEW),
+    # D80: one "engaged" definition — these used to be deleted with the row, so the
+    # title left the user's category shelf and Not Interested stopped reaching its
+    # other copies.
+    ("user_category", "Mine"),
+    ("is_rec_suppressed", True),
+    ("is_hidden", True),
+    ("watch_completed", True),
+    ("watch_progress", 300),
 ])
 def test_an_engaged_row_survives_vanishing(db, field, value):
     """Flag engaged-unavailable, never delete it — the settled rule."""

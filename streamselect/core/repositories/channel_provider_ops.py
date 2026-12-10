@@ -30,11 +30,11 @@ from datetime import datetime
 from typing import Dict, List, Optional, Set
 
 from loguru import logger
-from sqlalchemy import and_, exists, or_
 
 from streamselect.core.quality_vocab import quality_tier_rank
-from streamselect.core.database import ChannelDB, EpisodeDB, ProviderDB, UserRatingDB, WatchQueueDB
+from streamselect.core.database import ChannelDB, ProviderDB, UserRatingDB, WatchQueueDB
 from streamselect.core.repositories.dtos import ReconnectCandidateDTO, ReconnectMatchDTO
+from streamselect.core.user_state_filters import engaged_channel
 
 
 class ChannelProviderOpsMixin:
@@ -42,34 +42,9 @@ class ChannelProviderOpsMixin:
 
     
     def _engaged_channel_predicate(self):
-        """Return the SQL predicate for an *engaged* channel (kept on provider delete).
-
-        A channel is engaged — and therefore preserved even when its provider is
-        removed — when it is favorited, has been played (``last_played`` set or
-        ``play_count > 0``), is currently queued, or has been rated
-        (``UserRatingDB``, 1:1 keyed by ``channel_id``).  This is the single
-        "flag engaged-unavailable, don't delete" gate reused by every doomed-set
-        delete below so the exclusion can never drift between statements.
-
-        A series also counts when any of its EPISODES was played, watched or
-        favourited: watched episode by episode, the series row itself never
-        records a play, so a source delete used to drop the series and strand
-        its watched episodes (ledger F60 — 13 such rows on a large library).
-        """
-        episode_engaged = exists().where(and_(
-            EpisodeDB.provider_id == ChannelDB.provider_id,
-            EpisodeDB.series_id == ChannelDB.source_id,
-            or_(EpisodeDB.play_count > 0, EpisodeDB.is_watched == True,   # noqa: E712
-                EpisodeDB.is_favorite == True),                           # noqa: E712
-        ))
-        return or_(
-            ChannelDB.is_favorite == True,           # noqa: E712
-            ChannelDB.last_played.isnot(None),
-            ChannelDB.play_count > 0,
-            ChannelDB.id.in_(self.session.query(WatchQueueDB.channel_id)),
-            ChannelDB.id.in_(self.session.query(UserRatingDB.channel_id)),
-            and_(ChannelDB.media_type == "series", episode_engaged),
-        )
+        """An *engaged* channel is kept when its source is deleted or stops listing it:
+        ``user_state_filters.engaged_channel``, the one definition (D80)."""
+        return engaged_channel(ChannelDB)
 
     def get_reconnect_candidates(
         self,
