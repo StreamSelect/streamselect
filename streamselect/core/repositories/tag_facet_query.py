@@ -15,6 +15,7 @@ from sqlalchemy import exists
 
 from streamselect.core.database import ChannelDB, ContentTagDB, TagDB
 from streamselect.core.tag_source import facet_match
+from streamselect.data.conditions.text import like_ci
 
 
 class FacetQueryMixin:
@@ -435,7 +436,7 @@ class FacetQueryMixin:
             .join(matching_subq, matching_subq.c.channel_key == ChannelDB.channel_key)
         )
         if name_filter:
-            inner_q = inner_q.filter(_title_expr.ilike(f"%{name_filter}%"))
+            inner_q = inner_q.filter(like_ci(_title_expr, f"%{name_filter}%", escaped=False))
         if search_text:
             inner_q = inner_q.filter(channel_text_search_predicate(search_text)).add_columns(
                 search_section_rank(search_text).label("_search_section"),
@@ -652,7 +653,7 @@ class FacetQueryMixin:
             # SQL-level filter: COALESCE(detected_title, name) LIKE '%<filter>%'.
             # Applied before OFFSET/LIMIT so every page respects the filter, not
             # just the already-loaded subset (Bug D fix).
-            q = q.filter(_title_expr.ilike(f"%{name_filter}%"))
+            q = q.filter(like_ci(_title_expr, f"%{name_filter}%", escaped=False))
         if media_types:
             q = q.filter(ChannelDB.media_type.in_(list(media_types)))
         _order = ([ChannelDB.detected_added.desc(), ChannelDB.id] if newest_first

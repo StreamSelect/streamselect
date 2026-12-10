@@ -45,6 +45,7 @@ from streamselect.core.database import ChannelDB, ContentTagDB, TagDB
 from streamselect.core.repositories.tag_content_tags import ContentTagCrudMixin
 from streamselect.core.repositories.tag_facet_query import FacetQueryMixin
 from streamselect.core.tag_source import ROLE_BITS, facet_match
+from streamselect.data.conditions.text import equals_ci, like_ci
 
 # ---------------------------------------------------------------------------
 # Process-level tag-id cache
@@ -90,8 +91,8 @@ def _value_matches(column, value: str):
     the SQL side matches Python's ``str.lower`` and "ŞAŞMAZ" finds "Şaşmaz"
     (F56). The exact test stays: it is the one the unique constraint applies.
     """
-    from sqlalchemy import func, or_
-    return or_(column == value, func.lower(column) == value.lower())
+    from sqlalchemy import or_
+    return or_(column == value, equals_ci(column, value))
 
 
 class TagRepository(ContentTagCrudMixin, FacetQueryMixin):
@@ -813,7 +814,7 @@ class TagRepository(ContentTagCrudMixin, FacetQueryMixin):
             )
             .join(ContentTagDB, ContentTagDB.tag_id == TagDB.id)
             # Lower-cased LIKE = portable case-insensitive substring match.
-            .filter(_func.lower(TagDB.value).like(pattern))
+            .filter(like_ci(TagDB.value, pattern, escaped=False))
         )
         if facet_types:
             from sqlalchemy import or_ as _or

@@ -21,7 +21,7 @@ from sqlalchemy import or_
 
 from streamselect.core.database import ChannelDB
 from streamselect.core.repositories.channel_lens import tag_value_exists
-from streamselect.core.watchlist_matching import _escape_like
+from streamselect.data.conditions.text import contains_ci, equals_ci, escape_like, like_ci
 
 
 #: Characters that end a word for the purposes of search ranking.
@@ -55,13 +55,13 @@ def _search_title_expr():
 
 
 def _word_padded(expr):
-    """``expr`` with separators flattened to spaces, space-padded and lowered.
+    """``expr`` with separators flattened to spaces and space-padded.
 
-    So ``'Tron: Legacy'`` becomes ``' tron  legacy '`` and a whole-word test is
-    a plain ``LIKE '% tron %'`` — the only way to ask the question without
-    ``REGEXP``.
+    So ``'Tron: Legacy'`` becomes ``' Tron Legacy '`` and a whole-word test is
+    a case-insensitive ``LIKE '% tron %'`` (``like_ci``) — the only way to ask
+    the question without ``REGEXP``.
     """
-    out = func.lower(expr)
+    out = expr
     for ch in _WORD_SEPARATORS:
         out = func.replace(out, ch, " ")
 
@@ -128,15 +128,15 @@ def search_relevance_tier(search_term: str):
     # the module that DEFINES it. Without this a search for "100%" ranks every
     # row as an exact match. (The search PREDICATE has the same gap; it is a
     # separate fix and is logged, not silently widened here.)
-    safe = _escape_like(term).lower()
-    title = func.lower(_search_title_expr())
-    padded = _word_padded(_search_title_expr())
+    safe = escape_like(term)
+    title = _search_title_expr()
+    padded = _word_padded(title)
 
     return case(
-        (title == term.lower(), 0),
-        (title.like(f"{safe}%", escape="\\"), 1),
-        (padded.like(f"% {safe} %", escape="\\"), 2),
-        (title.like(f"%{safe}%", escape="\\"), 3),
+        (equals_ci(title, term), 0),
+        (like_ci(title, f"{safe}%"), 1),
+        (like_ci(padded, f"% {safe} %"), 2),
+        (like_ci(title, f"%{safe}%"), 3),
         else_=4,
     )
 
@@ -171,9 +171,7 @@ def search_section_expr(search_term: str):
     term = (search_term or "").strip()
     if not term:
         return literal(SECTION_TITLE)
-    safe = _escape_like(term).lower()
-    title = func.lower(_search_title_expr())
-    return case((title.like(f"%{safe}%", escape="\\"), literal(SECTION_TITLE)),
+    return case((contains_ci(_search_title_expr(), term), literal(SECTION_TITLE)),
                 else_=literal(SECTION_CAST))
 
 
@@ -433,7 +431,7 @@ def matched_persons_map(session, channel_ids, search_term: str) -> dict:
     if not ids or not term:
         return {}
 
-    safe = _escape_like(term)
+    safe = escape_like(term)
     params = {"ids": ids, "exact": term,
               "padded": f"% {safe} %", "like": f"%{safe}%"}
 
@@ -518,7 +516,7 @@ def channel_text_search_predicate(search_term: str):
     # costs nothing when it does not match and is unambiguous when it does.
     term = search_term.strip()
     return or_(
-        ChannelDB.name.ilike(pattern),
+        like_ci(ChannelDB.name, pattern, escaped=False),
         # Credits and alternate titles as tags: "Oskyldigt blod" finds Innocent Blood.
         tag_value_exists(("title", "original_title", "cast", "director"), pattern),
         ChannelDB.id == term,

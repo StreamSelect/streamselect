@@ -32,6 +32,7 @@ from loguru import logger
 
 from streamselect.core.config import Config
 from streamselect.core.database import Database, ChannelDB
+from streamselect.data.conditions.text import like_ci
 
 
 def lookup_channels(
@@ -74,7 +75,7 @@ def search_channels(session, query: str, limit: int = 30) -> None:
     """Find channels matching a name fragment and print their source IDs."""
     rows = (
         session.query(ChannelDB)
-        .filter(ChannelDB.name.ilike(f"%{query}%"))
+        .filter(like_ci(ChannelDB.name, f"%{query}%", escaped=False))
         .order_by(ChannelDB.name)
         .limit(limit)
         .all()

@@ -5,6 +5,7 @@ import re
 from typing import Optional, Dict, List
 
 from streamselect.core.region_codes import exclusion_code
+from streamselect.data.conditions.text import like_ci
 
 
 # Bracket prefix at start of name: [SE], [UK], [4K], etc.
@@ -432,7 +433,7 @@ def keyword_exclusion_criterion(keywords: "list[str] | set[str] | None", channel
     if not cleaned:
         return true()
     title_expr = func.coalesce(channel_cls.detected_title, channel_cls.name)
-    return and_(*[~title_expr.ilike(f"%{kw}%") for kw in cleaned])
+    return and_(*[~like_ci(title_expr, f"%{kw}%", escaped=False) for kw in cleaned])
 
 
 # Normalises multilingual genre strings from Xtream providers to English canonical names.

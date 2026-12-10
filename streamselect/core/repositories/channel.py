@@ -38,6 +38,7 @@ from streamselect.core.repositories.channel_lens import (
     GENRE_MEDIA_TYPES, collapse_best_variant,
     genre_predicate, lens_channels, person_predicate,
 )
+from streamselect.data.conditions.text import like_ci
 
 
 # _GENRE_NORM and normalize_genre now live in streamselect.core.filter_utils (a dependency-free
@@ -1138,7 +1139,7 @@ class ChannelRepository(ChannelIngestionMixin, ChannelEnrichmentMixin,
             counts[cleaned] = (
                 self.session.query(_func.count(ChannelDB.id))
                 .filter(ChannelDB.media_type.in_(["movie", "series", "live"]))
-                .filter(title_expr.ilike(f"%{cleaned}%"))
+                .filter(like_ci(title_expr, f"%{cleaned}%", escaped=False))
                 .scalar()
             ) or 0
         return counts

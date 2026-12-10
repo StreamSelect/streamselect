@@ -23,6 +23,7 @@ from loguru import logger
 from streamselect.core.database import EpgProgramDB, ChannelDB
 from streamselect.core.epg_utils import now_utc as _now_utc
 from streamselect.core.watchlist_matching import as_rules, refine, sql_prefilter
+from streamselect.data.conditions.text import like_ci
 
 #: Prefilter candidates pulled before whole-word refinement. The prefilter is
 #: a superset, so the real 20-row limit is applied after matching; this bounds
@@ -65,7 +66,7 @@ def _scope_programmes(
             .filter(ChannelDB.provider_id.notin_(excluded_provider_ids))
         )
     if lang_code:
-        query = query.filter(EpgProgramDB.channel_epg_id.ilike(f"%.{lang_code}"))
+        query = query.filter(like_ci(EpgProgramDB.channel_epg_id, f"%.{lang_code}", escaped=False))
     return query
 
 

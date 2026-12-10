@@ -29,6 +29,7 @@ from streamselect.core.visibility_resolver import resolve_scope
 from sqlalchemy import or_
 
 from streamselect.core.database import ChannelDB, MetadataDB
+from streamselect.data.conditions.text import like_ci
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
     from sqlalchemy.orm import Session
@@ -58,7 +59,7 @@ def tag_value_exists(tag_types, pattern: str):
         .join(TagDB, TagDB.id == ContentTagDB.tag_id)
         .where(ContentTagDB.channel_key == ChannelDB.channel_key,
                TagDB.type.in_(list(tag_types)),
-               TagDB.value.ilike(pattern))
+               like_ci(TagDB.value, pattern, escaped=False))
         .correlate(ChannelDB)
     )
 
@@ -84,7 +85,7 @@ def person_predicate(name: str):
     pattern = f"%{name}%"
     return or_(
         tag_value_exists(("cast", "director"), pattern),
-        ChannelDB.name.ilike(pattern),
+        like_ci(ChannelDB.name, pattern, escaped=False),
         _text(
             "json_extract(raw_data, '$.cast') LIKE :_person_cast"
         ).bindparams(_person_cast=pattern),

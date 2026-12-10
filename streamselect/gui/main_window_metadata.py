@@ -22,6 +22,7 @@ from streamselect.core.repositories.provider import parse_provider_urls
 from streamselect.gui.details_actions import ChannelActionState
 from streamselect.gui.details_versions import ChannelVersion
 from streamselect.gui import deferred_config_save as _cfgsave
+from streamselect.data.conditions.text import like_ci
 
 # A user's log: one selection produced two full render+fetch
 # cycles for the same channel 185ms apart. an earlier change fixed the LIST's own
@@ -398,7 +399,7 @@ class _MetadataMixin:
                         .filter(
                             ChannelDB.media_type == "live",
                             ChannelDB.id != channel_id,
-                            ChannelDB.name.ilike(f"%{first_word}%"),
+                            like_ci(ChannelDB.name, f"%{first_word}%", escaped=False),
                         )
                         .all()
                     )
@@ -434,7 +435,7 @@ class _MetadataMixin:
                         .filter(
                             ChannelDB.media_type == channel.media_type,
                             ChannelDB.id != channel_id,
-                            ChannelDB.name.ilike(f"%{first_word}%"),
+                            like_ci(ChannelDB.name, f"%{first_word}%", escaped=False),
                         )
                         .all()
                     )

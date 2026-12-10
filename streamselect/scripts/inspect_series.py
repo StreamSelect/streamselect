@@ -17,6 +17,7 @@ from collections import Counter
 
 from streamselect.core.content_dedup import normalize_title
 from streamselect.core.database import ChannelDB, Database, EpisodeDB, ProviderDB, SeasonDB
+from streamselect.data.conditions.text import like_ci
 
 
 def _get_db() -> Database:
@@ -38,7 +39,7 @@ def inspect(title_fragment: str) -> None:
             session.query(ChannelDB)
             .filter(
                 ChannelDB.media_type == "series",
-                ChannelDB.name.ilike(f"%{title_fragment}%"),
+                like_ci(ChannelDB.name, f"%{title_fragment}%", escaped=False),
             )
             .order_by(ChannelDB.name)
             .all()
@@ -188,7 +189,7 @@ def dump_raw(title_fragment: str) -> None:
             session.query(ChannelDB)
             .filter(
                 ChannelDB.media_type == "series",
-                ChannelDB.name.ilike(f"%{title_fragment}%"),
+                like_ci(ChannelDB.name, f"%{title_fragment}%", escaped=False),
             )
             .order_by(ChannelDB.name)
             .all()

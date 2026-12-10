@@ -27,11 +27,11 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from sqlalchemy import func
 
 from streamselect.core.database import ChannelDB, ProviderDB, WatchQueueDB
 from streamselect.core.repositories.channel_live_copy import live_siblings
 from streamselect.core.repositories.queue import is_reused
+from streamselect.data.conditions.text import equals_ci
 
 #: Which unusable sources a scan covers.
 SCOPE_EXPIRED = "expired"
@@ -172,7 +172,7 @@ def _reused_item(repos, row, ch, hidden, queued, sources, config) -> Stranded:
                 .filter(ChannelDB.media_type == row.media_type, ChannelDB.id != row.channel_id,
                         ChannelDB.provider_id.notin_(list(hidden)),
                         ChannelDB.is_hidden.isnot(True),
-                        func.lower(ChannelDB.detected_title) == title.lower())
+                        equals_ci(ChannelDB.detected_title, title))
                 .all())
         found = [c for c in rows
                  if normalize_title_for_key(c.detected_title or "") == key

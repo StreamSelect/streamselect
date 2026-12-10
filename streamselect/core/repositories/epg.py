@@ -13,6 +13,7 @@ from streamselect.core.epg_utils import now_utc as _now_utc, local_day_window as
 from streamselect.core.epg_utils import contiguous_guide_end as _contiguous_guide_end
 from streamselect.core.epg_utils import _local_tz  # re-exported so test patches still work
 from streamselect.core.repositories.epg_watchlist import EpgWatchlistMixin, _scope_programmes
+from streamselect.data.conditions.text import like_ci
 
 
 # Browse time-slot windows — SINGLE SOURCE OF TRUTH shared by ``get_schedule`` (the
@@ -145,7 +146,7 @@ class EpgRepository(EpgWatchlistMixin):
 
         if hide_filler and filler_patterns:
             for pattern in filler_patterns:
-                query = query.filter(~EpgProgramDB.title.ilike(f"%{pattern}%"))
+                query = query.filter(~like_ci(EpgProgramDB.title, f"%{pattern}%", escaped=False))
 
         if dismissed_channel_ids:
             query = query.filter(
@@ -228,12 +229,12 @@ class EpgRepository(EpgWatchlistMixin):
         if search_query:
             like = f"%{search_query}%"
             query = query.filter(
-                EpgProgramDB.title.ilike(like) | EpgProgramDB.description.ilike(like)
+                like_ci(EpgProgramDB.title, like, escaped=False) | like_ci(EpgProgramDB.description, like, escaped=False)
             )
 
         if hide_filler and filler_patterns:
             for pattern in filler_patterns:
-                query = query.filter(~EpgProgramDB.title.ilike(f"%{pattern}%"))
+                query = query.filter(~like_ci(EpgProgramDB.title, f"%{pattern}%", escaped=False))
 
         return query.order_by(EpgProgramDB.start_time).all()
 
@@ -337,12 +338,12 @@ class EpgRepository(EpgWatchlistMixin):
         if search_query:
             like = f"%{search_query}%"
             query = query.filter(
-                EpgProgramDB.title.ilike(like) | EpgProgramDB.description.ilike(like)
+                like_ci(EpgProgramDB.title, like, escaped=False) | like_ci(EpgProgramDB.description, like, escaped=False)
             )
 
         if hide_filler and filler_patterns:
             for pattern in filler_patterns:
-                query = query.filter(~EpgProgramDB.title.ilike(f"%{pattern}%"))
+                query = query.filter(~like_ci(EpgProgramDB.title, f"%{pattern}%", escaped=False))
 
         if after is not None:
             from sqlalchemy import and_, or_
@@ -513,7 +514,7 @@ class EpgRepository(EpgWatchlistMixin):
                 EpgProgramDB.provider_id.in_(provider_ids),
                 EpgProgramDB.start_time >= now,
                 EpgProgramDB.start_time <= cutoff,
-                EpgProgramDB.title.ilike(like) | EpgProgramDB.description.ilike(like),
+                like_ci(EpgProgramDB.title, like, escaped=False) | like_ci(EpgProgramDB.description, like, escaped=False),
             )
         )
         query = _scope_programmes(
@@ -556,7 +557,7 @@ class EpgRepository(EpgWatchlistMixin):
 
         from sqlalchemy import or_
         pattern_conditions = [
-            EpgProgramDB.title.ilike(f"%{p}%") for p in patterns
+            like_ci(EpgProgramDB.title, f"%{p}%", escaped=False) for p in patterns
         ]
 
         query = (
@@ -633,7 +634,7 @@ class EpgRepository(EpgWatchlistMixin):
         cutoff = now + timedelta(hours=168)
 
         pattern_conditions = [
-            EpgProgramDB.title.ilike(f"%{p}%") for p in patterns
+            like_ci(EpgProgramDB.title, f"%{p}%", escaped=False) for p in patterns
         ]
 
         rows = (

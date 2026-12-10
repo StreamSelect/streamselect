@@ -32,6 +32,7 @@ from streamselect.core.games.teams import team_display
 from streamselect.core.playback_models import PlaybackEventDB
 from streamselect.core.repositories.provider import ProviderRepository
 from streamselect.core import sports_catalog
+from streamselect.data.conditions.text import like_ci
 
 
 def _league_words() -> tuple[sports_catalog.League, ...]:
@@ -157,7 +158,7 @@ def _guide_in_window(settings: SportSettings, now: datetime):
     """Guide programmes in the league's window naming one of its words."""
     return (EpgProgramDB.start_time.between(now - max(settings.window_back, settings.replay_within),
                                             now + settings.window_ahead),
-            or_(*(EpgProgramDB.title.ilike(f"%{w}%") for w in settings.words)))
+            or_(*(like_ci(EpgProgramDB.title, f"%{w}%", escaped=False) for w in settings.words)))
 
 
 def _leagues_named(session, leagues, now: datetime, plays) -> set[str]:
@@ -183,7 +184,7 @@ def _leagues_named(session, leagues, now: datetime, plays) -> set[str]:
     ahead = max(st.window_ahead for st in leagues)
     texts += session.execute(select(EpgProgramDB.title).where(
         EpgProgramDB.start_time.between(now - back, now + ahead),
-        or_(*(EpgProgramDB.title.ilike(f"%{w}%") for w in words)))).scalars()
+        or_(*(like_ci(EpgProgramDB.title, f"%{w}%", escaped=False) for w in words)))).scalars()
     texts = [norm(t) for t in texts if t] + [norm(p.title) for p in plays]
     named = set()
     for st in leagues:

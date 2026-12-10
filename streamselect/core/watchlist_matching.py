@@ -40,6 +40,8 @@ from dataclasses import dataclass, field
 from functools import lru_cache
 from typing import Iterable, Sequence, TypeVar
 
+from streamselect.data.conditions.text import contains_ci
+
 T = TypeVar("T")
 
 
@@ -200,7 +202,7 @@ def refine(
 def sql_prefilter(rule: WatchRule, title_col, description_col=None):
     """A SQL predicate matching a SUPERSET of what *rule* accepts.
 
-    Deliberately coarse — ``ilike('%term%')`` per term — because SQLite cannot
+    Deliberately coarse — a case-insensitive ``LIKE '%term%'`` per term — because SQLite cannot
     express a word boundary. Boundaries and exclude terms are applied by
     :func:`matches` afterwards. Never use this as the final answer: it is the
     half that talks to an index, not the half that decides.
@@ -226,10 +228,9 @@ def sql_prefilter(rule: WatchRule, title_col, description_col=None):
         return title_col.is_(None) & title_col.isnot(None)
 
     def _clause(term: str):
-        pattern = f"%{_escape_like(term)}%"
         if rule.search_description and description_col is not None:
-            return or_(title_col.ilike(pattern), description_col.ilike(pattern))
-        return title_col.ilike(pattern)
+            return or_(contains_ci(title_col, term), contains_ci(description_col, term))
+        return contains_ci(title_col, term)
 
     clauses = [_clause(t) for t in terms]
     if len(clauses) == 1:
@@ -297,12 +298,3 @@ def _term_re(needle_folded: str, whole_word: bool) -> re.Pattern[str]:
     return re.compile(rf"(?<!\w){body}(?!\w)" if whole_word else body)
 
 
-def _escape_like(term: str) -> str:
-    """Neutralise LIKE wildcards in a user's term.
-
-    A rule for "100%" must not become "match anything". The prefilter is only a
-    superset, so over-matching here is not a correctness bug — but a term
-    containing ``%`` would widen it to the whole table and make the Python pass
-    scan the guide.
-    """
-    return (term or "").replace("\\", "\\\\").replace("%", r"\%").replace("_", r"\_")

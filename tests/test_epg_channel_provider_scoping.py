@@ -396,7 +396,9 @@ class TestProgrammeScopingIsAChokepoint:
         return count
 
     def _count_lang_code_ilike_filters(self) -> int:
-        """Count ``EpgProgramDB.channel_epg_id.ilike(...)`` call sites across both modules."""
+        """Count case-insensitive matches on ``EpgProgramDB.channel_epg_id`` across both
+        modules: ``like_ci(EpgProgramDB.channel_epg_id, …)`` (data.conditions.text,
+        the one text matcher) or a stray ``.ilike``."""
         count = 0
         for module in self.MODULES:
             tree = ast.parse(module.read_text(encoding="utf-8"))
@@ -404,9 +406,12 @@ class TestProgrammeScopingIsAChokepoint:
                 if not isinstance(call, ast.Call):
                     continue
                 func = call.func
-                if not (isinstance(func, ast.Attribute) and func.attr == "ilike"):
+                if isinstance(func, ast.Attribute) and func.attr == "ilike":
+                    target = func.value  # "EpgProgramDB.channel_epg_id"
+                elif isinstance(func, ast.Name) and func.id == "like_ci" and call.args:
+                    target = call.args[0]
+                else:
                     continue
-                target = func.value  # "EpgProgramDB.channel_epg_id"
                 if (
                     isinstance(target, ast.Attribute)
                     and target.attr == "channel_epg_id"
