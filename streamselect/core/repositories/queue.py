@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 
 from streamselect.core.content_labels import EVENT_STATUS_PREFIXES
 from streamselect.core.database import WatchQueueDB, ChannelDB, EpisodeDB
+from streamselect.core.sql_batching import fetch_in_chunks
 
 
 _WORD_RE = re.compile(r"[a-z0-9]+")
@@ -181,8 +182,16 @@ class WatchQueueRepository:
         )
         hidden: set[str] = hidden_provider_ids or set()
         entries: list[QueueEntry] = []
+        # Every queued channel in one chunked IN, not one lookup per row (872
+        # queries per load on an 871-entry queue, at launch and on each refresh).
+        by_id = {ch.id: ch for ch in fetch_in_chunks(
+            lambda chunk: self.session.query(ChannelDB).filter(ChannelDB.id.in_(chunk)).all(),
+            [row.channel_id for row in rows])}
+        episodes = {ep.id: ep for ep in fetch_in_chunks(
+            lambda chunk: self.session.query(EpisodeDB).filter(EpisodeDB.id.in_(chunk)).all(),
+            [row.episode_id for row in rows if row.episode_id])}
         for row in rows:
-            ch = self.session.get(ChannelDB, row.channel_id)
+            ch = by_id.get(row.channel_id)
             if not ch and row.source_id:
                 # Fallback: channel was refreshed with a new primary key but same
                 # provider-native stream ID — try to relocate it (same provider only).
@@ -234,7 +243,7 @@ class WatchQueueRepository:
             # episode. season_num/episode_num/episode_title are denormalized on the
             # row itself (orphan-safe), so no EpisodeDB join is needed for those.
             if row.episode_id:
-                ep = self.session.get(EpisodeDB, row.episode_id)
+                ep = episodes.get(row.episode_id)
                 entry_last_played = ep.last_played if ep else None
             else:
                 entry_last_played = ch.last_played if ch else None
