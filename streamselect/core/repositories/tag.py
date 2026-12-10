@@ -241,8 +241,9 @@ class TagRepository(ContentTagCrudMixin, FacetQueryMixin):
                                    excluded_tag_content_types: Optional[Set[str]] = None,
                                    excluded_keywords: Optional[Set[str]] = None,
                                    dead_signal_streak_floor: Optional[int] = None,
-                                   *, join_channel: bool = True):
-        """Join ``ChannelDB`` and restrict a tag query to *visible* channels.
+                                   *, join_channel: bool = True, wide: bool = False):
+        """Restrict a tag query to *visible* channels (matched by key against the
+        visible set, decided once per channel).
 
         The single definition of "visible channel" for the tag repository's
         faceted queries: drop individually-hidden channels (``is_hidden``) and
@@ -318,7 +319,7 @@ class TagRepository(ContentTagCrudMixin, FacetQueryMixin):
                 into a recipe shelf. ``None`` → axis off.
 
         Returns:
-            The query with the visibility join + filters applied.
+            The query restricted to visible channels.
         """
         from streamselect.core import channel_visibility
         from streamselect.core.database import ChannelDB
@@ -328,31 +329,35 @@ class TagRepository(ContentTagCrudMixin, FacetQueryMixin):
         # "Don't know how to join to ChannelDB" — and because the only caller
         # that needed it ran inside a background worker, the exception surfaced
         # as an empty filter panel rather than a traceback.
-        if join_channel:
-            query = query.join(ChannelDB, ChannelDB.channel_key == channel_key_col)
-        query = query.filter(
-            ChannelDB.name.notlike("##%"),      # exclude provider category headers
+        scope = channel_visibility.VisibilityScope(
+            excluded_provider_ids=list(excluded_provider_ids or []),
+            excluded_prefixes=set(excluded_prefixes or []),
+            excluded_categories=set(excluded_categories or []),
+            excluded_content_types=set(excluded_tag_content_types or []),
+            excluded_keywords=set(excluded_keywords or []),
+            dead_signal_streak_floor=dead_signal_streak_floor,
         )
         # Single visibility chokepoint — owns is_hidden, provider scoping, and
-        # the prefix/category/content-type/keyword Global-Exclusion axes (the
-        # same predicates ``filter_utils.channel_exclusion_criterion`` /
-        # ``tag_content_type_exclusion_criterion`` / ``keyword_exclusion_
-        # criterion`` implement) in one call, so a facet/tag count never
-        # advertises a value the corresponding list can't actually show
+        # the prefix/category/content-type/keyword Global-Exclusion axes, so a
+        # facet/tag count never advertises a value the list can't show
         # (mirror-not-cage: counts and lists must agree).
-        query = channel_visibility.apply(
-            query,
-            channel_visibility.VisibilityScope(
-                excluded_provider_ids=list(excluded_provider_ids or []),
-                excluded_prefixes=set(excluded_prefixes or []),
-                excluded_categories=set(excluded_categories or []),
-                excluded_content_types=set(excluded_tag_content_types or []),
-                excluded_keywords=set(excluded_keywords or []),
-                dead_signal_streak_floor=dead_signal_streak_floor,
-            ),
-            channel_cls=ChannelDB,
-        )
-        return query
+        if not join_channel:
+            return channel_visibility.apply(
+                query.filter(ChannelDB.name.notlike("##%")), scope, channel_cls=ChannelDB)
+        if not wide:
+            return channel_visibility.apply(
+                query.join(ChannelDB, ChannelDB.channel_key == channel_key_col)
+                .filter(ChannelDB.name.notlike("##%")), scope, channel_cls=ChannelDB)
+        # wide=True (a query over EVERY tag type): decide the visible set ONCE per
+        # channel and match by key. Joining evaluates every axis once per TAG LINK
+        # (~6 per channel, 3M rows): Recipes overview 6.0 -> 3.3 s, untagged counts
+        # 4.1 -> 2.0 s, facet values 3.3 -> 1.9 s, identical counts (63,867 values).
+        # One narrow type (a genre cloud) stays a join: building the whole visible
+        # set first costs ~1 s, more than it saves there (0.4 s -> 1.3 s).
+        visible = channel_visibility.apply(
+            self.session.query(ChannelDB.channel_key).filter(ChannelDB.name.notlike("##%")),
+            scope, channel_cls=ChannelDB)
+        return query.filter(channel_key_col.in_(visible))
 
     def get_facet_value_counts(
         self,
@@ -409,6 +414,7 @@ class TagRepository(ContentTagCrudMixin, FacetQueryMixin):
             excluded_tag_content_types=excluded_tag_content_types,
             excluded_keywords=excluded_keywords,
             dead_signal_streak_floor=dead_signal_streak_floor,
+            wide=True,
         ).filter(TagDB.type.notin_(list((self.SEARCH_ONLY_TYPES | set(self.LIST_LIMITS))))).group_by(TagDB.type, TagDB.value)
 
         result: dict[str, dict[str, int]] = {}
@@ -486,6 +492,7 @@ class TagRepository(ContentTagCrudMixin, FacetQueryMixin):
             excluded_tag_content_types=excluded_tag_content_types,
             excluded_keywords=excluded_keywords,
             dead_signal_streak_floor=dead_signal_streak_floor,
+            wide=True,
         ).filter(TagDB.type.notin_(list((self.SEARCH_ONLY_TYPES | set(self.LIST_LIMITS))))).group_by(TagDB.type)
 
         out: dict[str, int] = {}
@@ -573,6 +580,7 @@ class TagRepository(ContentTagCrudMixin, FacetQueryMixin):
             excluded_prefixes, excluded_categories, excluded_tag_content_types,
             excluded_keywords=excluded_keywords,
             dead_signal_streak_floor=dead_signal_streak_floor,
+            wide=True,
         ).filter(TagDB.type.notin_(list(self.SEARCH_ONLY_TYPES))).group_by(TagDB.type)
 
         raw: dict[str, int] = {}
@@ -646,8 +654,9 @@ class TagRepository(ContentTagCrudMixin, FacetQueryMixin):
             excluded_prefixes, excluded_categories, excluded_tag_content_types,
             excluded_keywords=excluded_keywords,
             dead_signal_streak_floor=dead_signal_streak_floor,
+            wide=facet_type in ROLE_BITS,   # people: millions of links, like a wide query
         ).group_by(TagDB.value).order_by(
-            _func.count(_func.distinct(ContentTagDB.channel_key)).desc()
+            _func.count(_func.distinct(ContentTagDB.channel_key)).desc(), TagDB.value
         )
         if limit is None:
             limit = self.LIST_LIMITS.get(facet_type)   # people: the most common names only
@@ -735,6 +744,7 @@ class TagRepository(ContentTagCrudMixin, FacetQueryMixin):
             excluded_prefixes, excluded_categories, excluded_tag_content_types,
             excluded_keywords=excluded_keywords,
             dead_signal_streak_floor=dead_signal_streak_floor,
+            wide=True,
         ).filter(TagDB.type.notin_(list(self.SEARCH_ONLY_TYPES))).group_by(TagDB.type, TagDB.value)
         inner = inner_q.subquery()
 
@@ -743,7 +753,7 @@ class TagRepository(ContentTagCrudMixin, FacetQueryMixin):
         # subquery and filter ``rn <= limit`` in the outer query.
         _rn = _func.row_number().over(
             partition_by=inner.c.ftype,
-            order_by=inner.c.cnt.desc(),
+            order_by=(inner.c.cnt.desc(), inner.c.value),   # a tie at the cut is stable
         ).label("rn")
         windowed = self.session.query(
             inner.c.ftype, inner.c.value, inner.c.cnt, _rn
