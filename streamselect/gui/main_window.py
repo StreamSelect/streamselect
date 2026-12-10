@@ -549,7 +549,6 @@ class MainWindow(_HistoryMixin, _ProviderMixin, _SourceAddMixin, _EmptyStateMixi
 
         # Wire the serial refresh queue manager signals
         self.refresh_queue_manager.refresh_finished.connect(self._on_queue_refresh_finished)
-        self.refresh_queue_manager._request_epg_wire.connect(self._on_queue_epg_wire_requested)
         # When the whole refresh queue drains, re-run the no-network whole-library
         # title-sibling propagation so idless rows that only just became adoptable
         # (a later source brought in the id-bearing variant) fold onto one card.

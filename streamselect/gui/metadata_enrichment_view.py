@@ -77,9 +77,15 @@ class MetadataEnrichmentView(ToolView):
         self._progress_bar = QProgressBar()
         self._progress_bar.setMinimum(0)
         self._progress_bar.setMaximum(0)  # indeterminate until a total is known
-        self._progress_bar.setTextVisible(True)
+        # The count sits beside the bar, never on it (theme PROGRESS_PERCENT).
+        self._progress_bar.setTextVisible(False)
         _theme.style(self._progress_bar, "PROGRESS_BAR")
-        content_layout.addWidget(self._progress_bar)
+        bar_row = QHBoxLayout()
+        bar_row.addWidget(self._progress_bar, 1)
+        self._progress_count = QLabel("")
+        _theme.style(self._progress_count, "PROGRESS_PERCENT")
+        bar_row.addWidget(self._progress_count)
+        content_layout.addLayout(bar_row)
 
         self._current_label = QLabel("")
         _theme.style(self._current_label, "SECTION_HINT")
@@ -204,11 +210,11 @@ class MetadataEnrichmentView(ToolView):
         if total > 0:
             self._progress_bar.setMaximum(total)
             self._progress_bar.setValue(min(done, total))
-            self._progress_bar.setFormat(f"{done:,} / {total:,}")
+            self._progress_count.setText(f"{done:,} / {total:,}")
         else:
             self._progress_bar.setMaximum(0)  # indeterminate — total not yet known
             self._progress_bar.setValue(0)
-            self._progress_bar.setFormat("")
+            self._progress_count.setText("")
         self._current_label.setText(f"Now enriching: {current_title}" if current_title else "")
 
     def _render_failures(self, failed_count: int, recent_failures) -> None:

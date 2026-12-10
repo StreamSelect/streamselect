@@ -328,7 +328,7 @@ class TestTaggingProgressMessages:
         from streamselect.gui.main_window_providers import _advance_steps, _make_steps, _STEP_PARSE
 
         steps = _advance_steps(
-            _make_steps(epg=False), "Tagging 45,200 / 290,000 channels…", 95
+            _make_steps(), "Tagging 45,200 / 290,000 channels…", 95
         )
         step_map = dict(steps)
         assert step_map[_STEP_PARSE] == StepStatus.ACTIVE, (
@@ -343,7 +343,7 @@ class TestTaggingProgressMessages:
         )
 
         steps = _advance_steps(
-            _make_steps(epg=False), "Tagging 100,000 / 200,000 channels…", 94
+            _make_steps(), "Tagging 100,000 / 200,000 channels…", 94
         )
         step_map = dict(steps)
         assert step_map[_STEP_FETCH] == StepStatus.DONE
@@ -355,7 +355,7 @@ class TestTaggingProgressMessages:
         from streamselect.gui.main_window_providers import _advance_steps, _make_steps, _STEP_PARSE
 
         steps = _advance_steps(
-            _make_steps(epg=False), "Detecting prefixes (10,000 / 50,000 channels)…", 90
+            _make_steps(), "Detecting prefixes (10,000 / 50,000 channels)…", 90
         )
         step_map = dict(steps)
         assert step_map[_STEP_PARSE] == StepStatus.ACTIVE

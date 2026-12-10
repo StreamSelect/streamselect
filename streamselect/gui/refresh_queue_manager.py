@@ -266,9 +266,10 @@ class RefreshQueueManager(QObject):
         finally:
             session.close()
 
-        # Decide whether to show EPG steps
+        # Whether the guide follows this refresh. It shows on its own card, not
+        # as steps on this one.
         epg_enabled = self._provider_has_epg(entry.provider_id, entry.kind)
-        initial_steps = _make_steps(epg=epg_enabled)
+        initial_steps = _make_steps()
 
         # Show the active (step-checklist) notification for this source
         active_notif_id = self._nm.show_progress(
@@ -294,8 +295,7 @@ class RefreshQueueManager(QObject):
 
         def _on_finished(success: bool, message: str) -> None:
             self._on_thread_finished(
-                entry, active_notif_id, success, message,
-                current_steps, epg_enabled,
+                entry, active_notif_id, success, message, current_steps,
             )
 
         thread = ProviderLoadProcess(
@@ -323,12 +323,9 @@ class RefreshQueueManager(QObject):
         success: bool,
         message: str,
         current_steps: list[list],
-        epg_enabled: bool,
     ) -> None:
         """Called on the main thread when a ProviderLoadThread finishes."""
-        from streamselect.gui.main_window_providers import (
-            _advance_steps, _has_epg_steps,
-        )
+        from streamselect.gui.main_window_providers import _advance_steps
         from streamselect.core.notifications import NotificationType, condense_error
 
         logger.info(
@@ -341,16 +338,7 @@ class RefreshQueueManager(QObject):
             steps = _advance_steps(current_steps[0], "Loaded", 100)
             current_steps[0] = steps
             self._nm.set_steps(active_notif_id, steps)
-
-            if _has_epg_steps(steps):
-                # Wire EPG-manager signals to advance the EPG step pair on the
-                # active toast.  The manager will be wired via
-                # refresh_finished → MainWindow._on_queue_refresh_finished.
-                # We pass the notif_id + current_steps via the signal payload
-                # so MainWindow can call _wire_epg_step_signals itself.
-                pass  # EPG step wiring happens in MainWindow via the signal below
-            else:
-                self._nm.complete_progress(active_notif_id, message)
+            self._nm.complete_progress(active_notif_id, message)
         else:
             entry.pct = 0
             self._nm.update(
@@ -376,16 +364,6 @@ class RefreshQueueManager(QObject):
             message,
             entry.thread,
         )
-
-        # If EPG steps exist, we need to pass through the active_notif_id and
-        # current_steps so MainWindow can wire the EPG signals.  We emit a
-        # second specialised signal for this.
-        if success and _has_epg_steps(current_steps[0]):
-            self._emit_epg_step_wire(
-                active_notif_id, entry.provider_id, current_steps
-            )
-        elif not _has_epg_steps(current_steps[0]) or not success:
-            pass  # already completed above
 
         # Start next item in queue
         self._maybe_start_next()
@@ -492,23 +470,6 @@ class RefreshQueueManager(QObject):
         # Keep overview steps in sync
         if self._overview_notif_id is not None:
             self._nm.set_steps(self._overview_notif_id, self._build_overview_steps())
-
-    # ------------------------------------------------------------------
-    # EPG step wire signal — emitted so MainWindow can wire EPG signals
-    # without the manager needing a reference to epg_manager.
-    # ------------------------------------------------------------------
-
-    # (active_notif_id, provider_id, current_steps_container)
-    _request_epg_wire = pyqtSignal(str, str, object)
-
-    def _emit_epg_step_wire(
-        self,
-        active_notif_id: str,
-        provider_id: str,
-        current_steps: list[list],
-    ) -> None:
-        """Emit _request_epg_wire so MainWindow can call _wire_epg_step_signals."""
-        self._request_epg_wire.emit(active_notif_id, provider_id, current_steps)
 
     # ------------------------------------------------------------------
     # Helpers that probe the DB / config

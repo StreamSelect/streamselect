@@ -137,3 +137,22 @@ def test_the_overview_names_a_live_only_refresh():
                       _QueueEntry(provider_id="b", provider_name="Src B")]
     labels = [label for label, _status in manager._build_overview_steps()]
     assert labels == ["Src A  (live only)", "Src B"]
+
+
+def test_a_finished_refresh_completes_its_card_even_when_the_guide_follows():
+    """Owner, 2026-12-10: the card sat at 100% with 'Downloading EPG' still waiting
+    while the guide's own card showed the download. It now completes with the
+    channels, and carries no guide steps at all."""
+    from streamselect.gui.main_window_providers import _make_steps
+    from streamselect.gui.refresh_queue_manager import _QueueEntry
+
+    nm = MagicMock()
+    manager = RefreshQueueManager(MagicMock(), MagicMock(), nm, parent=None)
+    manager._maybe_start_next = MagicMock()
+    entry = _QueueEntry(provider_id=PID, provider_name="P")
+    manager._on_thread_finished(entry, "card-1", True, "Loaded 10 channels", [_make_steps()])
+
+    nm.complete_progress.assert_called_once_with("card-1", "Loaded 10 channels")
+    final_steps = nm.set_steps.call_args.args[1]
+    assert [label for label, _ in final_steps] == [
+        "Fetching channels", "Storing channels", "Parsing & detecting"]

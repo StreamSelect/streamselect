@@ -426,7 +426,7 @@ class TestStepChecklistMessage:
         )
 
         steps = _advance_steps(
-            _make_steps(epg=False), "Computing content tags…", 93
+            _make_steps(), "Computing content tags…", 93
         )
         step_map = dict(steps)
         assert step_map[_STEP_FETCH] == StepStatus.DONE

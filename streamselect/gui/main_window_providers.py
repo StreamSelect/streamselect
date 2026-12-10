@@ -25,33 +25,19 @@ from streamselect.core.repositories.channel_pruning import PROVIDER_DELETE_STAGE
 #
 # Fixed step labels shown in the "Refreshing {source}" toast.  The mapper
 # below advances these based on progress messages from ProviderLoadThread.
-#
-# EPG steps are optional: they are appended only when the source has
-# ``epg_enabled`` and a usable EPG URL.
+# The guide is not on this card: its own "EPG: <source>" card carries the
+# download and parsing (owner, 2026-12-10), so this card completes with the
+# channels instead of sitting at 100% with guide steps still waiting.
 
 _STEP_FETCH    = "Fetching channels"
 _STEP_STORE    = "Storing channels"
 _STEP_PARSE    = "Parsing & detecting"
-_STEP_EPG_DL   = "Downloading EPG"
-_STEP_EPG_PARSE = "Parsing EPG"
-
-# The base step list (without EPG steps).
 _BASE_STEPS: list[str] = [_STEP_FETCH, _STEP_STORE, _STEP_PARSE]
 
 
-def _make_steps(epg: bool) -> list[tuple[str, StepStatus]]:
-    """Return the initial step list with all steps pending.
-
-    Args:
-        epg: When True, append the two EPG steps.
-
-    Returns:
-        list of ``(label, StepStatus.PENDING)`` tuples.
-    """
-    labels = _BASE_STEPS.copy()
-    if epg:
-        labels += [_STEP_EPG_DL, _STEP_EPG_PARSE]
-    return [(lbl, StepStatus.PENDING) for lbl in labels]
+def _make_steps() -> list[tuple[str, StepStatus]]:
+    """Return the initial step list with all steps pending."""
+    return [(lbl, StepStatus.PENDING) for lbl in _BASE_STEPS]
 
 
 def _delete_steps(active: int) -> list[tuple[str, StepStatus]]:
@@ -87,8 +73,6 @@ def _advance_steps(
         all channel steps done.
     * pct 100, message "Loaded N channels":
         all channel steps done.
-
-    EPG steps (if present) are driven separately via ``_advance_epg_steps``.
 
     Args:
         steps:   Current step list.
@@ -131,42 +115,6 @@ def _advance_steps(
         return current_map.get(lbl, StepStatus.PENDING)
 
     return [(lbl, _compute(lbl)) for lbl in labels]
-
-
-def _advance_epg_steps(
-    steps: list[tuple[str, StepStatus]],
-    stage: str,
-) -> list[tuple[str, StepStatus]]:
-    """Advance the EPG step pair based on *stage*.
-
-    Args:
-        steps: Current step list (must contain EPG step labels).
-        stage: One of ``"started"`` (set Downloading→active, Parsing→pending)
-               or ``"finished"`` (set both EPG steps→done).
-
-    Returns:
-        New step list.
-    """
-    result = []
-    for lbl, status in steps:
-        if lbl == _STEP_EPG_DL:
-            if stage == "started":
-                status = StepStatus.ACTIVE
-            elif stage == "finished":
-                status = StepStatus.DONE
-        elif lbl == _STEP_EPG_PARSE:
-            if stage == "started":
-                status = StepStatus.PENDING
-            elif stage == "finished":
-                status = StepStatus.DONE
-        result.append((lbl, status))
-    return result
-
-
-def _has_epg_steps(steps: list[tuple[str, StepStatus]]) -> bool:
-    """Return True if *steps* includes the EPG step pair."""
-    labels = {lbl for lbl, _ in steps}
-    return _STEP_EPG_DL in labels
 
 
 class _ProviderMixin:
@@ -828,82 +776,6 @@ class _ProviderMixin:
         if adopted > 0:
             self._refresh_provider_dependent_views()
 
-    def _on_queue_epg_wire_requested(
-        self,
-        active_notif_id: str,
-        provider_id: str,
-        current_steps: list,
-    ) -> None:
-        """Connect EPG-manager signals to the active step-checklist toast.
-
-        Called via ``refresh_queue_manager._request_epg_wire`` signal when a
-        source refresh finished and its toast has EPG step rows.  Delegates to
-        the existing :meth:`_wire_epg_step_signals` helper.
-        """
-        if _has_epg_steps(current_steps[0]) and provider_id:
-            self._wire_epg_step_signals(active_notif_id, provider_id, current_steps)
-
-    def _wire_epg_step_signals(
-        self,
-        notif_id: str,
-        provider_id: str,
-        current_steps: list,
-    ) -> None:
-        """Connect EPG-manager signals to advance the EPG step pair in the toast.
-
-        Uses one-shot lambdas scoped to this notification so signal connections
-        don't accumulate across multiple refreshes.  Both handlers disconnect
-        themselves after firing so resources are freed even if only one fires
-        (e.g. an error fires refresh_error, not refresh_finished).
-
-        Args:
-            notif_id:      The notification to update.
-            provider_id:   The provider being refreshed.
-            current_steps: The mutable step-list container shared with the
-                           progress handler.
-        """
-        epg = self.epg_manager
-
-        def _on_epg_started(pid: str) -> None:
-            if pid != provider_id:
-                return
-            steps = _advance_epg_steps(current_steps[0], "started")
-            current_steps[0] = steps
-            self.notification_manager.set_steps(notif_id, steps)
-
-        def _on_epg_finished(pid: str, count: int) -> None:
-            if pid != provider_id:
-                return
-            steps = _advance_epg_steps(current_steps[0], "finished")
-            current_steps[0] = steps
-            self.notification_manager.set_steps(notif_id, steps)
-            # Complete the toast once EPG is done
-            self.notification_manager.complete_progress(
-                notif_id, f"{count:,} programmes loaded"
-            )
-            # Disconnect to avoid accumulating handlers on long-running sessions
-            try:
-                epg.refresh_started.disconnect(_on_epg_started)
-                epg.refresh_finished.disconnect(_on_epg_finished)
-                epg.refresh_error.disconnect(_on_epg_error)
-            except (TypeError, RuntimeError):
-                pass  # silent: already disconnected — which is the state we wanted
-
-        def _on_epg_error(pid: str, error: str) -> None:
-            if pid != provider_id:
-                return
-            # Complete the toast with a warning rather than leaving it spinning
-            self.notification_manager.complete_progress(notif_id, "EPG fetch failed")
-            try:
-                epg.refresh_started.disconnect(_on_epg_started)
-                epg.refresh_finished.disconnect(_on_epg_finished)
-                epg.refresh_error.disconnect(_on_epg_error)
-            except (TypeError, RuntimeError):
-                pass  # silent: already disconnected — which is the state we wanted
-
-        epg.refresh_started.connect(_on_epg_started)
-        epg.refresh_finished.connect(_on_epg_finished)
-        epg.refresh_error.connect(_on_epg_error)
 
     def refresh_all_providers(self) -> None:
         """Enqueue providers for serial refresh via the queue manager.

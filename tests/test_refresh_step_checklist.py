@@ -3,9 +3,8 @@
 Covers:
 - ``_advance_steps``: message→step-status mapper marks the right step active /
   prior steps done as the progress percentage increases.
-- ``_advance_epg_steps``: started/finished stages advance the EPG pair correctly.
 - ``NotificationCard`` with steps renders a row per step with the right glyph.
-- EPG steps absent when ``epg_enabled=False``, present when True.
+- The card never carries guide steps: the guide has its own card.
 - ``NotificationManager.set_steps`` updates the step list and notifies listeners.
 """
 
@@ -18,11 +17,7 @@ from streamselect.gui.main_window_providers import (
     _STEP_FETCH,
     _STEP_STORE,
     _STEP_PARSE,
-    _STEP_EPG_DL,
-    _STEP_EPG_PARSE,
     _advance_steps,
-    _advance_epg_steps,
-    _has_epg_steps,
     _make_steps,
 )
 
@@ -38,29 +33,19 @@ def _status(steps: list, label: str) -> StepStatus:
 
 class TestMakeSteps:
     def test_base_steps_no_epg(self):
-        steps = _make_steps(epg=False)
+        steps = _make_steps()
         labels = [lbl for lbl, _ in steps]
         assert labels == [_STEP_FETCH, _STEP_STORE, _STEP_PARSE]
 
-    def test_epg_steps_appended_when_enabled(self):
-        steps = _make_steps(epg=True)
-        labels = [lbl for lbl, _ in steps]
-        assert labels == [_STEP_FETCH, _STEP_STORE, _STEP_PARSE, _STEP_EPG_DL, _STEP_EPG_PARSE]
-
     def test_all_start_pending(self):
-        for _, status in _make_steps(epg=True):
+        for _, status in _make_steps():
             assert status == StepStatus.PENDING
 
-    def test_epg_false_has_no_epg_steps(self):
-        steps = _make_steps(epg=False)
-        assert not _has_epg_steps(steps)
+    def test_the_guide_is_not_a_step_on_this_card(self):
+        """The guide shows on its own card, so this one completes with the channels."""
+        labels = [lbl for lbl, _ in _make_steps()]
+        assert labels == [_STEP_FETCH, _STEP_STORE, _STEP_PARSE]
 
-    def test_epg_true_has_epg_steps(self):
-        steps = _make_steps(epg=True)
-        assert _has_epg_steps(steps)
-
-
-# ── _advance_steps ────────────────────────────────────────────────────────────
 
 class TestAdvanceSteps:
     """Tests execute the mapper and assert which step is active/done after each
@@ -68,7 +53,7 @@ class TestAdvanceSteps:
     """
 
     def _base(self) -> list:
-        return _make_steps(epg=False)
+        return _make_steps()
 
     def test_early_fetch_phase_fetch_is_active(self):
         steps = _advance_steps(self._base(), "Connecting…", 5)
@@ -119,41 +104,6 @@ class TestAdvanceSteps:
         assert _status(steps, _STEP_STORE) == StepStatus.DONE
         assert _status(steps, _STEP_PARSE) == StepStatus.DONE
 
-    def test_epg_steps_unaffected_by_channel_mapper(self):
-        """EPG steps must remain PENDING while channel phases run."""
-        steps = _make_steps(epg=True)
-        steps = _advance_steps(steps, "Loaded 10,000 channels", 100)
-        assert _status(steps, _STEP_EPG_DL) == StepStatus.PENDING
-        assert _status(steps, _STEP_EPG_PARSE) == StepStatus.PENDING
-
-
-# ── _advance_epg_steps ────────────────────────────────────────────────────────
-
-class TestAdvanceEpgSteps:
-    def _epg_steps(self) -> list:
-        steps = _make_steps(epg=True)
-        # Channel steps all done — simulate post-channel-load state.
-        return _advance_steps(steps, "Loaded 10,000 channels", 100)
-
-    def test_started_makes_dl_active(self):
-        steps = _advance_epg_steps(self._epg_steps(), "started")
-        assert _status(steps, _STEP_EPG_DL) == StepStatus.ACTIVE
-        assert _status(steps, _STEP_EPG_PARSE) == StepStatus.PENDING
-
-    def test_finished_marks_both_done(self):
-        steps = _advance_epg_steps(self._epg_steps(), "started")
-        steps = _advance_epg_steps(steps, "finished")
-        assert _status(steps, _STEP_EPG_DL) == StepStatus.DONE
-        assert _status(steps, _STEP_EPG_PARSE) == StepStatus.DONE
-
-    def test_channel_steps_unaffected_by_epg_mapper(self):
-        steps = _advance_epg_steps(self._epg_steps(), "finished")
-        assert _status(steps, _STEP_FETCH) == StepStatus.DONE
-        assert _status(steps, _STEP_STORE) == StepStatus.DONE
-        assert _status(steps, _STEP_PARSE) == StepStatus.DONE
-
-
-# ── NotificationManager.set_steps ────────────────────────────────────────────
 
 class TestNotificationManagerSetSteps:
     def test_set_steps_updates_notification_and_notifies(self):
@@ -164,11 +114,11 @@ class TestNotificationManagerSetSteps:
 
         notif_id = mgr.show_progress(
             title="Refreshing MySource",
-            steps=_make_steps(epg=False),
+            steps=_make_steps(),
         )
         received.clear()  # discard the show() notification
 
-        new_steps = _advance_steps(_make_steps(epg=False), "Fetching VOD content…", 10)
+        new_steps = _advance_steps(_make_steps(), "Fetching VOD content…", 10)
         mgr.set_steps(notif_id, new_steps)
 
         # Listener must have fired
@@ -202,6 +152,14 @@ class TestNotificationCardSteps:
     The card is the main-thread-only half — this is what regressions affect.
     """
 
+    @pytest.fixture(autouse=True)
+    def _destroy_parents(self):
+        from tests.conftest import destroy_widget
+
+        self._parents = []
+        yield
+        destroy_widget(*self._parents)
+
     def _make_card(self, qapp, steps):
         from PyQt6.QtWidgets import QWidget
         from streamselect.core.config import Config
@@ -215,30 +173,31 @@ class TestNotificationCardSteps:
         parent = QWidget()
         card = NotificationCard(notif, Config(), parent)
         card._parent_keepalive = parent
+        self._parents.append(parent)
         return card
 
     def test_step_rows_created_for_each_step(self, qapp):
         """One _StepRow widget per step label."""
-        steps = _make_steps(epg=False)
+        steps = _make_steps()
         card = self._make_card(qapp, steps)
         assert len(card._step_rows) == 3  # FETCH, STORE, PARSE
 
     def test_pending_step_has_pending_glyph(self, qapp):
         """A PENDING step row carries the migration_pending_icon glyph."""
-        steps = _make_steps(epg=False)
+        steps = _make_steps()
         card = self._make_card(qapp, steps)
         assert _is_step(card._step_rows[0], "PENDING")
 
     def test_active_step_has_progress_glyph(self, qapp):
         """An ACTIVE step row carries the notification_progress_icon glyph."""
-        steps = _advance_steps(_make_steps(epg=False), "Connecting…", 5)
+        steps = _advance_steps(_make_steps(), "Connecting…", 5)
         card = self._make_card(qapp, steps)
         # Step 0 = FETCH = ACTIVE at pct 5
         assert _is_step(card._step_rows[0], "ACTIVE")
 
     def test_done_step_has_done_glyph(self, qapp):
         """A DONE step row carries the migration_done_icon glyph."""
-        steps = _advance_steps(_make_steps(epg=False), "Stored 10,000 channels", 70)
+        steps = _advance_steps(_make_steps(), "Stored 10,000 channels", 70)
         card = self._make_card(qapp, steps)
         # Step 0 = FETCH = DONE at pct 70 (in_storing → True)
         assert _is_step(card._step_rows[0], "DONE")
@@ -266,7 +225,7 @@ class TestNotificationCardSteps:
         Regression: previously the ``if steps is not None`` branch skipped the
         progress bar entirely, so the overall percentage was hidden during refresh.
         """
-        steps = _make_steps(epg=False)
+        steps = _make_steps()
         card = self._make_card(qapp, steps)
 
         # Both must be present
@@ -287,7 +246,7 @@ class TestNotificationCardSteps:
             title="Refreshing MySource",
             type=NotificationType.PROGRESS,
             progress=0.0,
-            steps=_make_steps(epg=False),
+            steps=_make_steps(),
         )
         parent = QWidget()
         card = NotificationCard(notif, Config(), parent)
@@ -296,7 +255,7 @@ class TestNotificationCardSteps:
 
         # Simulate progress arriving mid-refresh
         notif.progress = 0.5
-        notif.steps = _advance_steps(_make_steps(epg=False), "Connecting…", 5)
+        notif.steps = _advance_steps(_make_steps(), "Connecting…", 5)
         card.update_notification(notif)
 
         assert card.progress_bar.value() == 50, (
@@ -304,22 +263,16 @@ class TestNotificationCardSteps:
             "that also has steps"
         )
 
-    def test_epg_steps_present_when_epg_true(self, qapp):
-        """Five step rows when EPG is enabled."""
-        steps = _make_steps(epg=True)
-        card = self._make_card(qapp, steps)
-        assert len(card._step_rows) == 5
-
-    def test_epg_steps_absent_when_epg_false(self, qapp):
-        """Three step rows when EPG is disabled."""
-        steps = _make_steps(epg=False)
+    def test_three_step_rows(self, qapp):
+        """Three step rows: the channel work only."""
+        steps = _make_steps()
         card = self._make_card(qapp, steps)
         assert len(card._step_rows) == 3
 
     def test_update_notification_advances_row_glyph(self, qapp):
         """update_notification transitions a PENDING row to ACTIVE in-place."""
 
-        steps = _make_steps(epg=False)
+        steps = _make_steps()
         card = self._make_card(qapp, steps)
 
         # Initially the FETCH row is PENDING
@@ -334,15 +287,15 @@ class TestNotificationCardSteps:
         assert _is_step(card._step_rows[0], "ACTIVE")
 
     def test_update_notification_rebuilds_rows_on_count_change(self, qapp):
-        """Adding EPG steps mid-refresh rebuilds the row list."""
-        steps_3 = _make_steps(epg=False)
+        """A step list of another length rebuilds the row list."""
+        steps_3 = _make_steps()
         card = self._make_card(qapp, steps_3)
         assert len(card._step_rows) == 3
 
-        steps_5 = _make_steps(epg=True)
-        card.notification.steps = steps_5
+        steps_4 = steps_3 + [("Extra", StepStatus.PENDING)]
+        card.notification.steps = steps_4
         card.update_notification(card.notification)
-        assert len(card._step_rows) == 5
+        assert len(card._step_rows) == 4
 
 
 def _is_step(row, status_name: str) -> bool:

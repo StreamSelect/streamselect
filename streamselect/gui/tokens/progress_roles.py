@@ -37,6 +37,8 @@ def build(t: Mapping[str, object]) -> dict[str, str | Callable[..., str]]:
     border = _("COLOR_BORDER")
     line = _("COLOR_LINE")
     text_hi = _("COLOR_TEXT_HI")
+    text = _("COLOR_TEXT")
+    font_xs = _("FONT_XS")
     accent_blue = _("COLOR_ACCENT_BLUE")
     font_sm = _("FONT_SM")
     radius_sm = _("RADIUS_SM")
@@ -87,4 +89,9 @@ def build(t: Mapping[str, object]) -> dict[str, str | Callable[..., str]]:
             )
         return sheet
 
-    return {"PROGRESS_BAR": base, "progress_bar": progress_bar}
+    # The percentage beside a bar, never inside it: centred text sits on the
+    # empty track below 50% and on the fill above it, and no one colour reads on
+    # both (owner, 2026-12-10: "white on white" past 50%).
+    percent = f"color: {text}; font-size: {font_xs};"
+
+    return {"PROGRESS_BAR": base, "progress_bar": progress_bar, "PROGRESS_PERCENT": percent}

@@ -218,15 +218,19 @@ class NotificationCard(QFrame):
             else:
                 # Indeterminate: busy/marquee animation — no fraction known yet
                 self.progress_bar.setRange(0, 0)
+            # The percentage sits beside the bar, never on it (PROGRESS_PERCENT
+            # says why); there is no "N / total" line either: a caller with real
+            # counts puts them in its message.
+            self.progress_bar.setTextVisible(False)
             _theme.style(self.progress_bar, "PROGRESS_BAR")
-            progress_layout.addWidget(self.progress_bar)
+            progress_layout.addWidget(self.progress_bar, 1)
+            self.progress_percent = QLabel("")
+            self.progress_percent.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+            _theme.style(self.progress_percent, "PROGRESS_PERCENT")
+            progress_layout.addWidget(self.progress_percent)
+            self._show_percent()
 
             layout.addLayout(progress_layout)
-
-            # Progress text — always created, shown once we have a total
-            self.progress_label = QLabel("")
-            self.progress_label.setVisible(False)
-            layout.addWidget(self.progress_label)
 
         # Steps checklist — shown beneath the progress bar when steps are present.
         if self.notification.steps is not None:
@@ -258,6 +262,12 @@ class NotificationCard(QFrame):
             self._step_rows.append(row)
             self._steps_container.addWidget(row)
 
+    def _show_percent(self) -> None:
+        """The bar's percentage beside it; blank while the bar is indeterminate."""
+        determinate = self.progress_bar.maximum() > 0
+        self.progress_percent.setText(f"{self.progress_bar.value()}%" if determinate else "")
+        self.progress_percent.setVisible(determinate)
+
     def update_notification(self, notification: Notification):
         """Update notification display"""
         self.notification = notification
@@ -280,14 +290,7 @@ class NotificationCard(QFrame):
                 # Switch to indeterminate/busy mode (animated marquee)
                 if self.progress_bar.maximum() != 0:
                     self.progress_bar.setRange(0, 0)
-
-        if hasattr(self, 'progress_label'):
-            if notification.progress_current is not None and notification.progress_total is not None:
-                progress_text = f"{notification.progress_current:,} / {notification.progress_total:,}"
-                percentage = int(notification.progress * 100) if notification.progress else 0
-                self.progress_label.setText(f"{progress_text} ({percentage}%)")
-                if not self.progress_label.isVisible():
-                    self.progress_label.setVisible(True)
+            self._show_percent()
 
         # Update steps checklist when present.
         if notification.steps is not None and self._steps_container is not None:
