@@ -180,11 +180,31 @@ class TestCollectTags:
         assert ("region", "US") in feeder_map
         assert "provider_category" in feeder_map[("region", "US")]
 
-    def test_provider_category_unrecognized_becomes_collection(self, cfg):
-        """An unrecognized compound category token becomes a collection tag."""
+    def test_the_collection_tag_is_the_rows_collection(self, cfg):
+        """The collection the row shows is the one collection tag (owner, 2026-12-09).
+
+        "|AR-SUB| AMAZON PRIME" used to give the tag "Ar-Sub" (the words left over
+        once language and platform were taken out) while the row said AMAZON PRIME.
+        """
         tags = _collect_tags(
             config=cfg,
-            category="Drama",
+            category="|AR-SUB| AMAZON PRIME",
+            source_category="##### MOVIES SUB #####",
+            detected_prefix=None,
+            detected_quality=None,
+            detected_region=None,
+            detected_year=None,
+            raw_data=None,
+            detected_collection="AMAZON PRIME",
+        )
+        collections = {v: feeders for t, v, feeders, *_ in tags if t == "collection"}
+        assert collections == {"AMAZON PRIME": "provider_category"}
+
+    def test_no_row_collection_means_no_collection_tag(self, cfg):
+        """Leftover category words ("Series", "Film") are not a collection on their own."""
+        tags = _collect_tags(
+            config=cfg,
+            category="|EN| SERIES",
             source_category=None,
             detected_prefix=None,
             detected_quality=None,
@@ -192,10 +212,7 @@ class TestCollectTags:
             detected_year=None,
             raw_data=None,
         )
-        feeder_map = {(t, v): feeders for t, v, feeders, *_ in tags}
-        # "Drama" as a raw category string → collection (not genre, since no genre feeder)
-        assert ("collection", "Drama") in feeder_map
-        assert "provider_category" in feeder_map[("collection", "Drama")]
+        assert not [v for t, v, *_ in tags if t == "collection"]
 
     def test_genre_feeder(self, cfg):
         """raw_data['genre'] produces a genre tag with feeder='genre'."""

@@ -23,6 +23,7 @@ from streamselect.core.migrations import (
     bad_region_cleanup,
     category_facet_refacet,
     category_marker_backfill,
+    collection_tags_from_row,
     collection_token_cleanup_backfill,
     company_person_cleanup,
     content_key_backfill,
@@ -66,6 +67,7 @@ _MODULES = {m.__name__.rsplit(".", 1)[-1]: m for m in (
     bad_region_cleanup,
     category_facet_refacet,
     category_marker_backfill,
+    collection_tags_from_row,
     collection_token_cleanup_backfill,
     company_person_cleanup,
     content_key_backfill,
@@ -161,6 +163,8 @@ TASKS: tuple[tuple[str, str, str], ...] = (
     ("tag_backfill", "TagBackfillTask", "config"),
     ("episode_metadata_backfill", "EpisodeMetadataBackfillTask", ""),
     ("category_facet_refacet", "CategoryFacetRefacetTask", "config"),
+    # AFTER the collection backfills above: tags from the row's finished collection.
+    ("collection_tags_from_row", "CollectionTagsFromRowTask", "config"),
 )
 
 

@@ -242,6 +242,7 @@ class CategoryFacetRefacetTask:
                     ChannelDB.media_type,
                     ChannelDB.detected_audio,
                     ChannelDB.detected_name_cast,
+                    ChannelDB.detected_collection,
                 )
                 .filter(ChannelDB.id.in_(channel_ids))
                 .yield_per(_YIELD_SIZE)
@@ -270,6 +271,7 @@ class CategoryFacetRefacetTask:
                     media_type,
                     detected_audio,
                     detected_name_cast,
+                    detected_collection,
                 ) = row
 
                 # Scrub only generated tags — user tags survive.
@@ -293,6 +295,7 @@ class CategoryFacetRefacetTask:
                     media_type=media_type,
                     detected_audio=detected_audio,
                     detected_name_cast=detected_name_cast,
+                    detected_collection=detected_collection,
                 )
 
                 if all_tags:

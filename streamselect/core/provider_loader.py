@@ -760,10 +760,8 @@ class ProviderLoadThread(QThread):
                 with self.db.session_scope() as session:
                     repos = RepositoryFactory(session)
 
-                    # Column-only projection — includes tag_fingerprint for skip logic
-                    # and name for the fingerprint computation (ingestion may change name).
-                    # media_type is required for content-descriptor facet routing.
-                    # detected_audio is required for the audio_annotation feeder (feeder 5).
+                    # Columns only: every _collect_tags feeder, plus tag_fingerprint
+                    # (and name, which ingestion may change) for the skip check.
                     rows = (
                         session.query(
                             ChannelDB.id,
@@ -779,6 +777,7 @@ class ProviderLoadThread(QThread):
                             ChannelDB.media_type,
                             ChannelDB.detected_audio,
                             ChannelDB.detected_name_cast,
+                            ChannelDB.detected_collection,
                         )
                         .filter(ChannelDB.id.in_(chunk))
                         .yield_per(_YIELD_SIZE)
@@ -806,6 +805,7 @@ class ProviderLoadThread(QThread):
                             media_type,
                             detected_audio,
                             detected_name_cast,
+                            detected_collection,
                         ) = row
 
                         genre = (raw_data or {}).get("genre") if raw_data else None
@@ -825,8 +825,7 @@ class ProviderLoadThread(QThread):
                             skipped += 1
                             continue
 
-                        # Non-destructive: scrub only generated tags; user tags
-                        # survive. Collected for ONE bulk DELETE after the loop.
+                        # Scrub only generated tags (one bulk DELETE after the loop).
                         retag_ids.append(channel_id)
 
                         all_tags = _collect_tags(
@@ -842,6 +841,7 @@ class ProviderLoadThread(QThread):
                             media_type=media_type,
                             detected_audio=detected_audio,
                             detected_name_cast=detected_name_cast,
+                            detected_collection=detected_collection,
                             category_headings=headings,
                         )
 

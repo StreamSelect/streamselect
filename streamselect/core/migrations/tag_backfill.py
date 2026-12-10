@@ -669,6 +669,7 @@ class TagBackfillTask:
                     ChannelDB.media_type,
                     ChannelDB.detected_audio,
                     ChannelDB.detected_name_cast,
+                    ChannelDB.detected_collection,
                     ChannelDB.provider_id,
                 )
                 .filter(ChannelDB.id.in_(channel_ids))
@@ -693,6 +694,7 @@ class TagBackfillTask:
                     media_type,
                     detected_audio,
                     detected_name_cast,
+                    detected_collection,
                     provider_id,
                 ) = row
 
@@ -709,6 +711,7 @@ class TagBackfillTask:
                     media_type=media_type,
                     detected_audio=detected_audio,
                     detected_name_cast=detected_name_cast,
+                    detected_collection=detected_collection,
                     category_headings=(headings or {}).get(provider_id, frozenset()),
                 )
                 # Include every channel (even empty) so channels with no tags
@@ -776,6 +779,7 @@ def _collect_tags(
     name: str | None = None,
     detected_name_cast: str | None = None,
     category_headings: frozenset[str] = frozenset(),
+    detected_collection: str | None = None,
 ) -> list[tuple]:
     """Run all feeders and return a merged ``(type, value, feeder)`` list.
 
@@ -813,6 +817,9 @@ def _collect_tags(
         name:             ``ChannelDB.name`` (ai_provenance feeder).  When a trailing
                           ``(AI Generated)`` / ``(AI)`` marker is present, adds a
                           ``content_type:`` tag (``ai_generated`` / ``ai_voiceover``).
+        detected_collection: ``ChannelDB.detected_collection``, the collection
+            the row shows: the one collection a category or header gives
+            (owner, 2026-12-09). The category's own leftover words are not one.
         category_headings: The row's source's category headings, so a
                           continent folder ("AM| CANADA HD") is not read as a
                           country (``category_headings``).
@@ -910,6 +917,14 @@ def _collect_tags(
     if detected_name_cast:
         for tag_type, tag_value, _conf in decompose_name_cast(detected_name_cast):
             feeder_map[(tag_type, tag_value)].add("name_cast")
+
+    # One collection home (owner, 2026-12-09): what the row shows. The words a
+    # category or header leaves over ("Ar-Sub", "Movies") are not a collection.
+    for key in [k for k, f in feeder_map.items()
+                if k[0] == "collection" and f <= {"provider_category", "header"}]:
+        del feeder_map[key]
+    if detected_collection and detected_collection.strip():
+        feeder_map[("collection", detected_collection.strip())].add("provider_category")
 
     # Re-facet content-descriptor groups by media_type.
     # Groups like "Sports", "Adult", "Kids" are placed in language/platform config
