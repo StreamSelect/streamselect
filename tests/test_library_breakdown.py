@@ -7,7 +7,7 @@ assertions are on what is laid out and what a click hands the host.
 
 from __future__ import annotations
 
-from tests.conftest import attach_data
+from tests.conftest import attach_data, inline_run_data
 
 from datetime import datetime
 from types import SimpleNamespace
@@ -21,7 +21,6 @@ from streamselect.core import library_breakdown as lb
 from streamselect.core import sports_catalog as sc
 from streamselect.core.database import ChannelDB, ProviderDB
 from streamselect.core.games.models import SportTeamDB
-from streamselect.core.repositories import RepositoryFactory
 
 NOW = datetime(2026, 11, 27, 20, 0)
 
@@ -105,13 +104,10 @@ def test_a_clicked_count_finds_exactly_its_visible_channels(library):
 def view(library, qapp, owned_widgets):
     from streamselect.gui.library_breakdown_view import LibraryBreakdownView
 
-    def run_query(fn, on_result, *, token_ref=None, on_error=None, commit=False):
-        with library.session_scope(commit=commit) as s:
-            result = fn(RepositoryFactory(s))
-        on_result(result)
+    run_query = inline_run_data(library)
 
     v = owned_widgets.own(LibraryBreakdownView(attach_data(
-        SimpleNamespace(config=None, _run_query=run_query), library)))
+        SimpleNamespace(config=None, _run_data=run_query), library)))
     v.resize(1400, 1000)
     v.show()
     v.on_activate()

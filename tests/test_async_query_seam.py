@@ -277,3 +277,22 @@ def test_a_query_after_the_window_started_closing_is_dropped_not_raised():
     called = []
     subject._run_query(lambda repos: called.append(1), called.append)   # must not raise
     assert called == [] and subject._query_result.emitted == []
+
+
+def test_run_data_hands_the_job_the_data_layer_off_thread_without_a_session():
+    """``_run_data`` passes ``self.data`` to fn on a worker and opens no session itself."""
+    subject = _make_subject()
+    subject.data = object()
+    seen: list = []
+
+    def fn(data):
+        seen.append((data, threading.get_ident()))
+        return "rows"
+
+    subject._run_data(fn, lambda d: None)
+    subject.executor.shutdown(wait=True)
+
+    assert seen and seen[0][0] is subject.data
+    assert seen[0][1] != threading.get_ident()
+    subject.db.session_scope.assert_not_called()
+    assert subject._query_result.emitted[0].data == "rows"

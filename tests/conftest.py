@@ -2335,6 +2335,35 @@ def attach_data(host, db=None):
     return host
 
 
+def inline_run_data(db, *, fail: bool = False):
+    """A synchronous stand-in for ``MainWindow._run_data``, for a view given the seam.
+
+    Bumps ``token_ref`` and calls ``fn(Data(db))`` in the calling thread, then
+    hands the result to ``on_result`` (or the exception to ``on_error``), so a
+    test sees the outcome as soon as the view's method returns. ``fail=True``
+    raises inside the job, to drive a view's error branch.
+    """
+    from streamselect.data.layer import Data
+
+    data = Data(db)
+
+    def run_data(fn, on_result, *, token_ref=None, on_error=None, lane=""):
+        if token_ref is not None:
+            token_ref[0] += 1
+        try:
+            if fail:
+                raise RuntimeError("boom")
+            result = fn(data)
+        except Exception as exc:
+            if on_error is None:
+                raise
+            on_error(exc)
+            return
+        on_result(result)
+
+    return run_data
+
+
 def wire_inline_run_query(host) -> None:
     """Give a test-double host a synchronous ``_AsyncMixin._run_query`` seam.
 
@@ -2371,6 +2400,8 @@ def wire_inline_run_query(host) -> None:
     host.list_executor = host.executor
     host._first_list_waiters = None   # launch is over for a test double
     host._run_query = _AsyncMixin._run_query.__get__(host)
+    host._run_data = _AsyncMixin._run_data.__get__(host)
+    host._submit_job = _AsyncMixin._submit_job.__get__(host)
     host._on_query_result = _AsyncMixin._on_query_result.__get__(host)
     host._query_result = _InlineQueryResultSignal(host._on_query_result)
 

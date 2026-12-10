@@ -1,7 +1,7 @@
 """Only the data layer talks to the database (docs/DB_LAYER_EVALUATION.md, E5).
 
 Owner, 2026-12-10: the app asks helpers for data and gets plain data back; only
-the layer knows tables, sessions and SQL. Outside it, this counts five kinds of
+the layer knows tables, sessions and SQL. Outside it, this counts six kinds of
 database access per file and holds each to ``data_layer_budget.json``:
 
 - ``sqlalchemy_import``: importing SQLAlchemy (type-checking imports excepted);
@@ -10,7 +10,9 @@ database access per file and holds each to ``data_layer_budget.json``:
   ``get_session``, ``engine.connect/begin``);
 - ``query``: building a query (``x.query(Model…)``, ``select``/``text``/
   ``update``/``delete``/``insert`` from SQLAlchemy);
-- ``repos_session``: reaching the raw session through ``repos.session``.
+- ``repos_session``: reaching the raw session through ``repos.session``;
+- ``run_query``: a ``_run_query`` call, which hands its job repositories;
+  ``_run_data`` hands it the data layer instead.
 
 The budget is today's count, pinned exactly like the code-health ratchet: a file
 that drops below its pin fails until the pin is lowered, so the numbers only go
@@ -56,7 +58,7 @@ def _type_checking_lines(tree: ast.AST) -> set[int]:
 
 
 def count_file(path: Path) -> Counter:
-    """The five counts for one source file."""
+    """The six counts for one source file."""
     tree = ast.parse(path.read_text(encoding="utf-8"))
     skip = _type_checking_lines(tree)
     counts: Counter = Counter()
@@ -79,7 +81,9 @@ def count_file(path: Path) -> Counter:
             continue
         f = node.func
         if isinstance(f, ast.Attribute):
-            if f.attr in ("session_scope", "get_session"):
+            if f.attr == "_run_query":
+                counts["run_query"] += 1
+            elif f.attr in ("session_scope", "get_session"):
                 counts["session"] += 1
             elif f.attr in ("connect", "begin") and isinstance(f.value, ast.Attribute) \
                     and f.value.attr == "engine":
@@ -132,9 +136,10 @@ def test_the_counter_sees_each_kind(tmp_path):
         "def f(self, repos):\n"
         "    with self.db.session_scope() as s:\n"
         "        s.query(ChannelDB).all(); s.execute(select(ChannelDB)); s.execute(text('x'))\n"
-        "    repos.session.flush(); self.db.engine.connect()\n")
+        "    repos.session.flush(); self.db.engine.connect()\n"
+        "    self._run_query(lambda repos: 1, print); self._run_data(lambda data: 1, print)\n")
     assert count_file(sample) == Counter(sqlalchemy_import=1, schema_import=1, session=2,
-                                         query=3, repos_session=1)
+                                         query=3, repos_session=1, run_query=1)
 
 
 if __name__ == "__main__":

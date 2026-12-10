@@ -31,7 +31,7 @@ from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 import pytest
-from tests.conftest import wire_nav_host, with_genres
+from tests.conftest import wire_nav_host, with_genres, inline_run_data
 from streamselect.gui import icons as _icons
 
 
@@ -325,23 +325,9 @@ def _cleanup(qapp):
 
 
 def _make_explore_view(db, qapp, key, *, fail=False):
-    from streamselect.core.repositories import RepositoryFactory
     from streamselect.gui.explore_view import EXPLORE_SOURCES, ExploreView
 
-    def _inline_run_query(query_fn, on_result, *, token_ref=None, on_error=None, **_kw):
-        """Mirror MainWindow._run_query inline (bump token, run query_fn(repos))."""
-        if token_ref is not None:
-            token_ref[0] += 1
-        try:
-            if fail:
-                raise RuntimeError("boom")
-            with db.session_scope(commit=False) as session:
-                data = query_fn(RepositoryFactory(session))
-        except Exception as exc:
-            if on_error:
-                on_error(exc)
-            return
-        on_result(data)
+    _inline_run_query = inline_run_data(db, fail=fail)
 
     view = ExploreView(
         None, _fake_config(), _FakeImageCache(), db, _FakeMetadataManager(),

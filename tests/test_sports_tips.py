@@ -9,8 +9,8 @@ import pytest
 from PyQt6.QtCore import QRect, QPoint
 from PyQt6.QtWidgets import QVBoxLayout, QWidget
 
-from streamselect.core.repositories import RepositoryFactory
 from streamselect.core.games.store import refresh_games
+from tests.conftest import inline_run_data
 from tests.test_game_finder import NOW, _seed_db
 from tests.test_sports_view import LIVE_AT, START
 
@@ -33,10 +33,7 @@ class _Host(QWidget):
         self.resize(1100, 900)
         self.config = Config(config_dir=str(config_dir))
 
-        def run_query(fn, on_result, *, token_ref=None, on_error=None, commit=False):
-            with db.session_scope(commit=commit) as s:
-                result = fn(RepositoryFactory(s))
-            on_result(result)
+        run_query = inline_run_data(db)
         lay = QVBoxLayout(self)
         self.sports_view = SportsView(db, self.config, run_query, clock=lambda: now)
         lay.addWidget(self.sports_view)

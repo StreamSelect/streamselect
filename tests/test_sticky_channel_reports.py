@@ -24,6 +24,7 @@ from streamselect.core.games.read import (
     game_key, reported_before,
 )
 from streamselect.core.games.store import refresh_games
+from tests.conftest import inline_run_data
 from tests.test_game_finder import NOW, START, _seed_db
 from tests.test_sports_view import HOCKEY, LIVE_AT, _card, _feed, _settle
 
@@ -159,14 +160,10 @@ class TestTheRow:
 def test_in_the_view_a_remembered_channel_sits_below_and_forget_reports_clears_it(
         games_db, qapp, owned_widgets):
     from streamselect.core.config import Config
-    from streamselect.core.repositories import RepositoryFactory
     from streamselect.gui.game_card import ChannelRow
     from streamselect.gui.sports_view import SportsView
 
-    def run_query(fn, on_result, *, token_ref=None, on_error=None, commit=False):
-        with games_db.session_scope(commit=commit) as s:
-            result = fn(RepositoryFactory(s))
-        on_result(result)
+    run_query = inline_run_data(games_db)
 
     cfg = Config()
     first = SportsView(games_db, cfg, run_query, clock=lambda: LIVE_AT)
@@ -247,12 +244,8 @@ def test_an_upcoming_games_channels_line_up_under_its_title_flag_or_not(games_db
     from streamselect.gui.game_card import ChannelRow
     from streamselect.gui.sports_view import SportsView
 
-    def run_query(fn, on_result, *, token_ref=None, on_error=None, commit=False):
-        with games_db.session_scope(commit=commit) as s:
-            result = fn(RepositoryFactory(s))
-        on_result(result)
+    run_query = inline_run_data(games_db)
 
-    from streamselect.core.repositories import RepositoryFactory
     cfg = Config()
     view = owned_widgets.own(SportsView(games_db, cfg, run_query, clock=lambda: START - timedelta(hours=3)))
     view.resize(1000, 900)

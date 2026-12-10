@@ -16,6 +16,7 @@ from streamselect.core.database import ChannelDB, EpgProgramDB
 from streamselect.core.games.broadcasts import load_broadcasts
 from streamselect.core.games.models import GameBroadcastDB
 from streamselect.core.games.store import refresh_games, sport_settings
+from tests.conftest import inline_run_data
 from tests.test_game_finder import NOW, START, _seed_db
 
 MATCHDAY_AT = START - timedelta(minutes=35)          # "01:30 CET" on Fri 13 Nov = 00:30 UTC
@@ -83,13 +84,9 @@ def test_the_more_specific_league_claims_a_listing_two_leagues_match(db):
 
 def _view(db, qapp, owned_widgets, now):
     from streamselect.core.config import Config
-    from streamselect.core.repositories import RepositoryFactory
     from streamselect.gui.sports_view import SportsView
 
-    def run_query(fn, on_result, *, token_ref=None, on_error=None, commit=False):
-        with db.session_scope(commit=commit) as s:
-            result = fn(RepositoryFactory(s))
-        on_result(result)
+    run_query = inline_run_data(db)
 
     cfg = Config()
     view = owned_widgets.own(SportsView(db, cfg, run_query, clock=lambda: now))

@@ -1,4 +1,4 @@
-"""Drift guard: every ``_run_query(...)`` call must pass ``on_error=``.
+"""Drift guard: every ``_run_query(...)`` or ``_run_data(...)`` call must pass ``on_error=``.
 
 The audit that produced this test: centre panels had no shared
 way to say "this failed to load", and 11 of the 37 ``_run_query`` call sites
@@ -52,7 +52,7 @@ def _find_run_query_calls(root: Path) -> list[tuple[str, int, bool]]:
             if (
                 isinstance(node, ast.Call)
                 and isinstance(node.func, ast.Attribute)
-                and node.func.attr == "_run_query"
+                and node.func.attr in ("_run_query", "_run_data")
             ):
                 has_on_error = any(kw.arg == "on_error" for kw in node.keywords)
                 results.append((rel, node.lineno, has_on_error))

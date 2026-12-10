@@ -97,6 +97,39 @@ class _AsyncMixin:
                   the user is looking at never waits behind launch work; its
                   first result also releases :meth:`_after_first_list` work.
 
+        New code uses :meth:`_run_data`, which hands ``fn`` the data layer
+        instead of repositories; callers move over area by area.
+        """
+        def _job():
+            from streamselect.core.repositories import RepositoryFactory
+            # commit=False (the default) is a read-only scope: query_fn
+            # returns plain data and must not write, so we never COMMIT.
+            # commit=True is for a query_fn that is itself the write.
+            with self.db.session_scope(commit=commit) as session:
+                return query_fn(RepositoryFactory(session))
+
+        self._submit_job(_job, on_result, token_ref, on_error, lane)
+
+    def _run_data(
+        self,
+        fn: Callable,
+        on_result: Callable[[Any], None],
+        *,
+        token_ref: list[int] | None = None,
+        on_error: Callable[[Exception], None] | None = None,
+        lane: str = "",
+    ) -> None:
+        """Run ``fn(self.data)`` off the UI thread; deliver its plain result on the main thread.
+
+        The data-layer form of :meth:`_run_query` (docs/DB_LAYER_EVALUATION.md):
+        no session is opened here, the area ``fn`` calls opens and commits its
+        own. Same ``token_ref`` / ``on_error`` / ``lane`` contract.
+        """
+        self._submit_job(lambda: fn(self.data), on_result, token_ref, on_error, lane)
+
+    def _submit_job(self, job, on_result, token_ref, on_error, lane) -> None:
+        """Run *job* on the pool and marshal its result or failure to the main thread.
+
         Once the window is closing (``_shutting_down``, set first in closeEvent)
         nothing is submitted: the executor is shut down during teardown, and a
         late caller (a background run finishing after close) would raise
@@ -111,13 +144,7 @@ class _AsyncMixin:
 
         def _worker() -> None:
             try:
-                from streamselect.core.repositories import RepositoryFactory
-                # commit=False (the default) is a read-only scope: query_fn
-                # returns plain data and must not write, so we never COMMIT.
-                # commit=True is for a query_fn that is itself the write.
-                with self.db.session_scope(commit=commit) as session:
-                    repos = RepositoryFactory(session)
-                    data = query_fn(repos)
+                data = job()
             except Exception as exc:
                 logger.exception("_run_query worker failed")
                 # Always marshal back to the main thread so callers can clear any

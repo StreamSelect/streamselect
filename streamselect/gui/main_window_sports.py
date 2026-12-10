@@ -21,7 +21,7 @@ class _SportsViewMixin:
     def _ensure_sports_view(self) -> SportsView:
         view = self.__dict__.get("sports_view")
         if view is None:
-            view = self.sports_view = SportsView(self.db, self.config, self._run_query, self,
+            view = self.sports_view = SportsView(self.db, self.config, self._run_data, self,
                                                  image_cache=self.image_cache)
             view.playRequested.connect(self.play_channel_by_id)
             view.recordGameRequested.connect(lambda *a: self.schedule_recording_from_programme(

@@ -25,7 +25,7 @@ drilled columns are ALWAYS forward-looking discovery and always go through the s
 ``get_similar_channels`` chokepoint, whichever entry point opened the view.
 
 Lifecycle (view-lifecycle rule): :meth:`ExploreView.on_activate` loads the ordered
-seed ids off the UI thread through the host ``_run_query`` seam, then seeds the
+seed ids off the UI thread through the host ``_run_data`` seam, then seeds the
 trail-map; :meth:`~ExploreView.on_deactivate` releases it (and drops any in-flight
 result); :meth:`~ExploreView.shutdown` stops the inner executor (registered in the
 host's cleanup registry).
@@ -68,7 +68,7 @@ class ExploreSource:
         view_mode: The host's ``view_mode`` while this view is active.  History keeps
             the original ``"history"`` value; the rest are ``explore_<key>``.
         ids_loader: ``(explore, config) -> list[str]`` — the ordered column-0 ids,
-            asked of the ``ExploreArea`` in the ``_run_query`` worker.
+            asked of the ``ExploreArea`` in the ``_run_data`` worker.
         seed_loader: ``(explore, ids) -> list[TrailRowDTO]`` — an ``ExploreArea``
             method that hydrates column 0,
             handed to the trail-map (it runs on the trail-map's own worker).
@@ -186,21 +186,20 @@ class ExploreView(QWidget):
         image_cache: "ImageCache",
         db: "Database",
         metadata_manager: "MetadataManager",
-        run_query: Callable,
+        run_data: Callable,
         *,
         source: ExploreSource,
     ) -> None:
         """Args:
-            run_query: The host's ``_run_query`` async-read seam.
+            run_data: The host's ``_run_data`` seam (``fn(data)`` off the UI thread).
             source: Which sidebar section seeds column 0 (see :data:`EXPLORE_SOURCES`).
         """
         super().__init__(parent)
         self._config = config
         self._db = db
-        self._explore = ExploreArea(db)
-        self._run_query = run_query
+        self._run_data = run_data
         self._source = source
-        self._token: list[int] = [0]  # stale-result guard (shared with _run_query)
+        self._token: list[int] = [0]  # stale-result guard (shared with _run_data)
 
         self.setObjectName("exploreView")
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
@@ -241,9 +240,8 @@ class ExploreView(QWidget):
         self._show_status(f"{_icon_utils.role_html('loading')}&nbsp; {self._source.loading_text}")
         config = self._config
         loader = self._source.ids_loader
-        explore = self._explore
-        self._run_query(
-            lambda _repos: loader(explore, config),
+        self._run_data(
+            lambda data: loader(data.explore, config),
             self._on_seed_ids,
             token_ref=self._token,
             on_error=self._on_seed_error,

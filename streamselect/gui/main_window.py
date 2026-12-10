@@ -1900,7 +1900,7 @@ class MainWindow(_HistoryMixin, _ProviderMixin, _SourceAddMixin, _EmptyStateMixi
             return view
         view = ExploreView(
             self, self.config, self.image_cache, self.db,
-            self.metadata_manager, self._run_query,
+            self.metadata_manager, self._run_data,
             source=EXPLORE_SOURCES[key],
         )
         self._connect_trail_map_signals(view.trail_map)

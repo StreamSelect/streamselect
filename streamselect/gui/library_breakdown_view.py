@@ -16,7 +16,7 @@ Analytics tab's parts (``gui/analytics_parts.py``, BV-Q3):
 
 A name selects; a count (or a tile) opens those channels in Search through the
 host's strict context filter (BV-Q4). Both reads run off the UI thread through
-the host's ``_run_query`` seam; the data is ``core/library_breakdown.py``'s.
+the host's ``_run_data`` seam; the data is ``core/library_breakdown.py``'s.
 """
 
 from __future__ import annotations
@@ -101,13 +101,12 @@ class LibraryBreakdownView(ToolView):
     # ── loading ──────────────────────────────────────────────────────────
 
     def on_activate(self) -> None:
-        run = self.main_window._run_query
+        run = self.main_window._run_data
         show_loading(self._sports_body)
         show_loading(self._catch_body)
-        data = self.main_window.data
-        run(lambda _repos: data.library.sports_breakdown(), self._on_sports,
+        run(lambda data: data.library.sports_breakdown(), self._on_sports,
             token_ref=self._tokens["sports"], on_error=lambda e: show_panel_error(self._sports_body, e))
-        run(lambda _repos: data.library.catch_all(), self._on_catch,
+        run(lambda data: data.library.catch_all(), self._on_catch,
             token_ref=self._tokens["catch"], on_error=lambda e: show_panel_error(self._catch_body, e))
 
     def on_deactivate(self) -> None:
@@ -115,12 +114,11 @@ class LibraryBreakdownView(ToolView):
             token[0] += 1
 
     def _browse(self, label: str, **where) -> None:
-        data = self.main_window.data
-        self.main_window._run_query(lambda _repos: data.library.channel_ids(**where),
-                                    lambda ids: self.browse_requested.emit(label, ids),
-                                    token_ref=self._tokens["browse"],
-                                    on_error=lambda e: self.main_window.status(
-                                        f"Couldn't list those channels: {e}", level="error"))
+        self.main_window._run_data(lambda data: data.library.channel_ids(**where),
+                                   lambda ids: self.browse_requested.emit(label, ids),
+                                   token_ref=self._tokens["browse"],
+                                   on_error=lambda e: self.main_window.status(
+                                       f"Couldn't list those channels: {e}", level="error"))
 
     def _tile(self, row: QHBoxLayout, figure: int, caption: str, label: str, *, warn: bool = False,
               **where) -> None:

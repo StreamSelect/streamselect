@@ -12,7 +12,7 @@ remembered (``Config.sports_view_state``). The user's preferred channel and
 hidden channels are kept per league (``Config.game_channel_prefs``).
 
 Reads only what the game finder stored (``core/games``) through the host's
-``_run_query`` seam; it never parses a channel name.
+``_run_data`` seam; it never parses a channel name.
 """
 
 from __future__ import annotations
@@ -39,7 +39,6 @@ from streamselect.core.games.read import (
 from streamselect.core.games.alerts import alerts_for, rule_for
 from streamselect.core.watchlist_matching import NOTIFY
 from streamselect.core.games.store import sport_settings
-from streamselect.data.layer import Data
 from streamselect.gui import cursor_affordance
 from streamselect.gui import deferred_config_save as _cfgsave
 from streamselect.gui import icon_utils as _icon_utils
@@ -111,7 +110,7 @@ class SportsView(SportsRecordingsMixin, SportsBroadcastsMixin, SportsHeadersMixi
     leagueHidden = pyqtSignal(str, str)       # sport, league: a chip hid its league
     listingsRefreshRequested = pyqtSignal()   # the listings line's Refresh (sports_freshness)
 
-    def __init__(self, db, config, run_query: Callable, parent=None, *,
+    def __init__(self, db, config, run_data: Callable, parent=None, *,
                  clock: Callable[[], datetime] = now_utc, image_cache=None):
         super().__init__(config, parent)
         self._clock = clock
@@ -119,8 +118,7 @@ class SportsView(SportsRecordingsMixin, SportsBroadcastsMixin, SportsHeadersMixi
         self._images = image_cache
         self._logo_waits: set[str] = set()
         self._db = db
-        self._data = Data(db)            # stateless; the app's way to stored data
-        self._run_query = run_query
+        self._run_data = run_data        # the host's _run_data: fn(data) off the UI thread
         self._token: list[int] = [0]
         self._raw: list[GameDTO] = []
         self._broadcasts: list = []         # other broadcasts on now (sports_view_broadcasts)
@@ -264,7 +262,7 @@ class SportsView(SportsRecordingsMixin, SportsBroadcastsMixin, SportsHeadersMixi
         top = 2 if self.less_certain else 1
 
         now = self._clock()
-        self._run_query(lambda _repos: self._data.sports.view_snapshot(self.sports, top, now),
+        self._run_data(lambda data: data.sports.view_snapshot(self.sports, top, now),
                         self._on_games, token_ref=self._token, on_error=self._on_error)
 
     def set_finding(self, on: bool) -> None:
@@ -910,12 +908,12 @@ class SportsView(SportsRecordingsMixin, SportsBroadcastsMixin, SportsHeadersMixi
         """Add or remove one event rule (SV-Q26; ``action=RECORD``: a record rule), off-thread."""
         rule = rule_for(kind, game, side)
 
-        def write(_repos):
-            self._data.sports.set_alert(rule, on, action)
+        def write(data):
+            data.sports.set_alert(rule, on, action)
         def done(_r) -> None:
             self.reload()
             self.alertsChanged.emit()
-        self._run_query(write, done, commit=True, on_error=lambda exc: self._write_failed("the alert", exc))
+        self._run_data(write, done, on_error=lambda exc: self._write_failed("the alert", exc))
 
     def _report(self, game: GameDTO, feed, kind: str) -> None:
         """Record a report against the channel, for this league (``CHANNEL_REPORTS``);
@@ -967,14 +965,14 @@ class SportsView(SportsRecordingsMixin, SportsBroadcastsMixin, SportsHeadersMixi
     def _mark_not_finished(self, game: GameDTO) -> None:
         now = self._clock()
         settings = self.sports.get(game.sport)
-        self._run_query(lambda _repos: self._data.sports.mark_not_finished(game, now, settings),
-                        lambda _r: self._state_written(), commit=True,
+        self._run_data(lambda data: data.sports.mark_not_finished(game, now, settings),
+                       lambda _r: self._state_written(),
                         on_error=lambda exc: self._write_failed("Not finished", exc))
 
     def _mark_finished(self, game: GameDTO) -> None:
         ended = self._clock()
-        self._run_query(lambda _repos: self._data.sports.mark_finished(game, ended),
-                        lambda _r: self._state_written(), commit=True,
+        self._run_data(lambda data: data.sports.mark_finished(game, ended),
+                       lambda _r: self._state_written(),
                         on_error=lambda exc: self._write_failed("Mark as finished", exc))
 
     def _state_written(self) -> None:

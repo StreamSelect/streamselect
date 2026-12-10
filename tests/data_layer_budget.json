@@ -241,6 +241,7 @@
   "sqlalchemy_import": 1
  },
  "streamselect/gui/catalog_refresh_tick.py": {
+  "run_query": 2,
   "session": 1
  },
  "streamselect/gui/categories_dialog.py": {
@@ -252,6 +253,7 @@
   "session": 1
  },
  "streamselect/gui/connection_wait.py": {
+  "run_query": 1,
   "session": 2
  },
  "streamselect/gui/details_pane.py": {
@@ -259,6 +261,9 @@
  },
  "streamselect/gui/discover_filter_dialog.py": {
   "schema_import": 1
+ },
+ "streamselect/gui/discover_shelf_menu.py": {
+  "run_query": 1
  },
  "streamselect/gui/discover_tiles.py": {
   "session": 1
@@ -297,6 +302,9 @@
   "schema_import": 1,
   "session": 2
  },
+ "streamselect/gui/event_alert_notifier.py": {
+  "run_query": 1
+ },
  "streamselect/gui/exclusion_sections.py": {
   "query": 3,
   "schema_import": 2,
@@ -317,30 +325,39 @@
   "session": 1
  },
  "streamselect/gui/main_window_channels.py": {
+  "run_query": 4,
   "session": 2
  },
  "streamselect/gui/main_window_downloads.py": {
+  "run_query": 1,
   "session": 4
+ },
+ "streamselect/gui/main_window_favorites.py": {
+  "run_query": 6
  },
  "streamselect/gui/main_window_history.py": {
   "session": 4
  },
  "streamselect/gui/main_window_menu_actions.py": {
   "query": 1,
+  "run_query": 4,
   "schema_import": 1,
   "session": 1
  },
  "streamselect/gui/main_window_metadata.py": {
   "query": 7,
+  "run_query": 9,
   "schema_import": 5,
   "session": 6
  },
  "streamselect/gui/main_window_nav.py": {
   "query": 1,
+  "run_query": 2,
   "schema_import": 1,
   "session": 2
  },
  "streamselect/gui/main_window_provider_connectivity.py": {
+  "run_query": 1,
   "session": 1
  },
  "streamselect/gui/main_window_providers.py": {
@@ -349,6 +366,7 @@
   "session": 8
  },
  "streamselect/gui/main_window_series.py": {
+  "run_query": 1,
   "schema_import": 1,
   "session": 6
  },
@@ -356,11 +374,21 @@
   "session": 5
  },
  "streamselect/gui/main_window_source_add.py": {
+  "run_query": 1,
   "schema_import": 1,
   "session": 4
  },
+ "streamselect/gui/main_window_sports.py": {
+  "run_query": 2
+ },
  "streamselect/gui/main_window_streaming.py": {
   "session": 11
+ },
+ "streamselect/gui/missing_tmdb_view.py": {
+  "run_query": 2
+ },
+ "streamselect/gui/playback_start_watch.py": {
+  "run_query": 1
  },
  "streamselect/gui/preferences_view.py": {
   "schema_import": 2,
@@ -387,9 +415,23 @@
   "session": 3
  },
  "streamselect/gui/queue_replace_dialog.py": {
+  "run_query": 1,
   "session": 2
  },
+ "streamselect/gui/recipe_browse_mixin.py": {
+  "run_query": 2
+ },
+ "streamselect/gui/recipe_cluster_mixin.py": {
+  "run_query": 1
+ },
+ "streamselect/gui/recipe_saved_mixin.py": {
+  "run_query": 1
+ },
+ "streamselect/gui/recipe_view.py": {
+  "run_query": 4
+ },
  "streamselect/gui/reconnect_engaged_view.py": {
+  "run_query": 1,
   "session": 1
  },
  "streamselect/gui/refresh_queue_manager.py": {
@@ -430,11 +472,23 @@
   "schema_import": 1,
   "session": 2
  },
+ "streamselect/gui/source_analytics_tab.py": {
+  "run_query": 9
+ },
  "streamselect/gui/sources_manager_view.py": {
   "session": 1
  },
  "streamselect/gui/stale_source_offer.py": {
   "session": 1
+ },
+ "streamselect/gui/stream_capture.py": {
+  "run_query": 1
+ },
+ "streamselect/gui/stream_probe_action.py": {
+  "run_query": 1
+ },
+ "streamselect/gui/tray.py": {
+  "run_query": 1
  },
  "streamselect/gui/watch_capture.py": {
   "session": 4

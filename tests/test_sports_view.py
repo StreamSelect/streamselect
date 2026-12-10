@@ -7,7 +7,7 @@ geometry, the colour of LIVE / PLAYING, which rows exist.
 
 from __future__ import annotations
 
-from tests.conftest import attach_data
+from tests.conftest import attach_data, inline_run_data
 
 from datetime import datetime, timedelta
 
@@ -23,6 +23,7 @@ from streamselect.core.games.read import (
 from streamselect.core.epg_utils import fmt_time, to_local
 from streamselect.core.games.store import enabled_leagues, refresh_games
 from streamselect.core.repositories import RepositoryFactory
+from streamselect.data.layer import Data
 from streamselect.gui.sidebar.base import GroupHeading
 from streamselect.gui.sports_view import RESTORE_SCROLL_MS
 from tests.test_game_finder import NOW, START, _seed_db
@@ -42,10 +43,7 @@ def _view(db, qapp, owned_widgets, now):
     from streamselect.core.config import Config
     from streamselect.gui.sports_view import SportsView
 
-    def run_query(fn, on_result, *, token_ref=None, on_error=None, commit=False):
-        with db.session_scope(commit=commit) as s:
-            result = fn(RepositoryFactory(s))
-        on_result(result)
+    run_query = inline_run_data(db)
 
     view = owned_widgets.own(SportsView(db, Config(), run_query, clock=lambda: now))
     view.resize(1000, 900)
@@ -543,8 +541,7 @@ def test_before_the_finder_has_looked_it_says_so_instead_of_zero(db, qapp, owned
     assert "Loading games…" in texts()
     view.set_finding(True)
     fn, cb = pending.pop()
-    with db.session_scope(commit=False) as s:
-        cb(fn(RepositoryFactory(s)))
+    cb(fn(Data(db)))
     qapp.processEvents()
     assert "Finding games in your channel listings…" in texts()
     assert not view.headers, "no 'On now 0'"
@@ -553,8 +550,7 @@ def test_before_the_finder_has_looked_it_says_so_instead_of_zero(db, qapp, owned
     view.finished_finding()
     assert "Finding games in your channel listings…" in texts(), "no flash of the old list"
     fn, cb = pending.pop()
-    with db.session_scope(commit=False) as s:
-        cb(fn(RepositoryFactory(s)))
+    cb(fn(Data(db)))
     qapp.processEvents()
     assert len(view.cards) == 2 and "Finding games in your channel listings…" not in texts()
 
