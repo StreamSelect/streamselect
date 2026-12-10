@@ -18,20 +18,17 @@ from __future__ import annotations
 
 import hashlib
 
-from sqlalchemy import func
 
 from streamselect.core.discovery_engine import ContentCard, _to_card
+from streamselect.data.library_marks import library_marks
 
 
 def fingerprint(session, config) -> str:
     """A short digest of every input the recommendations depend on."""
-    from streamselect.core.database import ChannelDB, UserRatingDB
     from streamselect.core.preference_engine import RecScoringSettings, recommendation_scope
 
-    ratings = session.query(func.count(UserRatingDB.channel_id), func.max(UserRatingDB.rated_at)).one()
-    channels = session.query(func.count(ChannelDB.id), func.max(ChannelDB.detected_added),
-                             func.max(ChannelDB.last_played)).one()
-    favourites = session.query(func.count(ChannelDB.id)).filter(ChannelDB.is_favorite.is_(True)).scalar()
+    ratings_n, rated_at, channels_n, added, played_at, favourites = library_marks(session)
+    ratings, channels = (ratings_n, rated_at), (channels_n, added, played_at)
     scope = sorted((k, repr(sorted(map(str, v)) if isinstance(v, (list, set, frozenset, tuple)) else v))
                    for k, v in recommendation_scope(session, config).items())
     raw = repr((tuple(map(str, ratings)), tuple(map(str, channels)), favourites, scope,

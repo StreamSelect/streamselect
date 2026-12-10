@@ -156,9 +156,8 @@
   "schema_import": 1
  },
  "streamselect/core/recommended_shelf.py": {
-  "query": 4,
-  "schema_import": 2,
-  "sqlalchemy_import": 1
+  "query": 1,
+  "schema_import": 1
  },
  "streamselect/core/recording_fallback.py": {
   "query": 3,
