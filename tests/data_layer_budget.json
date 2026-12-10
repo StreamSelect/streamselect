@@ -297,9 +297,6 @@
   "schema_import": 1,
   "session": 2
  },
- "streamselect/gui/event_alert_notifier.py": {
-  "run_query": 1
- },
  "streamselect/gui/exclusion_sections.py": {
   "query": 3,
   "schema_import": 2,
@@ -392,10 +389,6 @@
  "streamselect/gui/queue_end_prompt.py": {
   "session": 3
  },
- "streamselect/gui/queue_replace_dialog.py": {
-  "run_query": 1,
-  "session": 2
- },
  "streamselect/gui/reconnect_engaged_view.py": {
   "run_query": 1,
   "session": 1
@@ -443,9 +436,6 @@
  },
  "streamselect/gui/stale_source_offer.py": {
   "session": 1
- },
- "streamselect/gui/tray.py": {
-  "run_query": 1
  },
  "streamselect/gui/watch_capture.py": {
   "session": 4

@@ -39,7 +39,7 @@ from PyQt6.QtWidgets import (
 )
 
 from streamselect.core.queue_replacement import (
-    SCOPE_ALL, SCOPE_EXPIRED, Copy, Stranded, find_stranded, replace, undo,
+    SCOPE_ALL, SCOPE_EXPIRED, Copy, Stranded,
 )
 from streamselect.gui import icon_utils as _icon_utils
 from streamselect.gui import theme as _theme
@@ -367,13 +367,13 @@ class QueueReplaceDialog(QDialog):
 def open_queue_replace(host, section) -> None:
     """Read the unavailable items off the UI thread, then show the window.
 
-    *host* is the main window: ``_run_query``, ``db``, ``config``,
+    *host* is the main window: ``_run_data``, ``data``, ``config``,
     ``notification_manager``, ``status``, ``load_history``.
     """
     def scan(then) -> None:
-        host._run_query(lambda repos: find_stranded(repos, SCOPE_ALL, host.config), then,
-                        on_error=lambda e: host.status(f"Couldn't read the queue: {e}", ms=0,
-                                                       level="error"))
+        host._run_data(lambda data: data.queue.stranded(host.config), then,
+                       on_error=lambda e: host.status(f"Couldn't read the queue: {e}", ms=0,
+                                                      level="error"))
 
     def show(stranded) -> None:
         if not stranded:
@@ -402,9 +402,8 @@ def apply_replacements(host, section, choices: list[tuple[int, str]], after=None
     if not choices and not removals:
         return
     try:
-        with host.db.session_scope() as session:
-            outcome = replace(session, choices, removals)
-            done, skipped, snapshot = outcome.replaced, outcome.skipped, outcome.snapshot
+        outcome = host.data.queue.replace_stranded(choices, removals)
+        done, skipped, snapshot = outcome.replaced, outcome.skipped, outcome.snapshot
     except Exception as e:  # noqa: BLE001 — a failed swap must not crash the window
         logger.error(f"Replacing queue items failed: {e}")
         host.status(f"Couldn't replace queue items: {e}", ms=0, level="error")
@@ -428,8 +427,7 @@ def apply_replacements(host, section, choices: list[tuple[int, str]], after=None
 
 def undo_replacements(host, section, snapshot, after=None) -> None:
     try:
-        with host.db.session_scope() as session:
-            restored = undo(session, snapshot)
+        restored = host.data.queue.undo_replace(snapshot)
     except Exception as e:  # noqa: BLE001 — the toast's callback must not raise
         logger.error(f"Undoing queue replacement failed: {e}")
         host.status(f"Couldn't undo: {e}", ms=0, level="error")

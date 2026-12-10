@@ -57,16 +57,16 @@ class EventAlertNotifier(QObject):
         settings = sport_settings(getattr(self._host.config, "sport_settings_overrides", None))
         sports = list(settings)
 
-        def query(_repos):
-            games, alerts, history, records = self._host.data.sports.alert_check(
+        def query(data):
+            games, alerts, history, records = data.sports.alert_check(
                 sports, settings, lambda rules: expired_event_rules(rules, now, settings))
             manager = self._host.__dict__.get("recording_manager")
             due = (games_to_record(games, records, manager.history(), now, settings)
                    if records and manager is not None else [])
             return games, alerts, history, due
         # A failed read or rule clean-up is logged; the next poll (30 s) tries again.
-        self._host._run_query(query, self._on_data, commit=True,
-                              on_error=lambda exc: logger.warning("Event alerts: check failed: {}", exc))
+        self._host._run_data(query, self._on_data,
+                             on_error=lambda exc: logger.warning("Event alerts: check failed: {}", exc))
 
     def _on_data(self, result) -> None:
         games, alerts, history, due = (tuple(result) + ([],))[:4] if result else ([], [], {}, [])

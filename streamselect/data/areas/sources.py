@@ -47,7 +47,3 @@ class SourcesArea:
             RepositoryFactory(session).playback_events.record_hold(
                 provider_id, refused_at, seconds, ended_at=ended_at, freed_at=freed_at,
                 checks=checks, plays=plays)
-
-    def guide_programme_count(self, provider_ids: list) -> int:
-        """How many guide programmes these sources have stored."""
-        return self._read(lambda r: r.epg.count_by_providers(provider_ids))

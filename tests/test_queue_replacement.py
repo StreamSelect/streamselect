@@ -6,6 +6,8 @@ the user untick, keep no-match items, carry watch history over, offer Undo.
 
 from __future__ import annotations
 
+from tests.conftest import inline_run_data, attach_data
+
 from datetime import datetime, timedelta
 
 from PyQt6.QtCore import Qt
@@ -198,6 +200,7 @@ def test_replacing_from_the_window_offers_undo(db, qapp, owned_widgets):
     class Host:
         def __init__(self):
             self.db = db
+            attach_data(self)
             self.notification_manager = self
             self.load_history = lambda: refreshed.append("history")
 
@@ -233,10 +236,6 @@ def test_replace_keeps_the_window_open_and_the_doubtful_rows_move_up(
     _seed(db)
     opened, toasts = [], []
 
-    def run_query(fn, on_result, **_kw):
-        with db.session_scope(commit=False) as s:
-            on_result(fn(RepositoryFactory(s)))
-
     from PyQt6.QtWidgets import QWidget
 
     class Host(QWidget):
@@ -244,7 +243,9 @@ def test_replace_keeps_the_window_open_and_the_doubtful_rows_move_up(
 
         def __init__(self):
             super().__init__()
-            self.db, self._run_query, self.notification_manager = db, run_query, self
+            self.db, self.notification_manager = db, self
+            self._run_data = inline_run_data(db)
+            attach_data(self)
             self.load_history = lambda: None
 
         def show(self, **kw):

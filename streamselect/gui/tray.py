@@ -244,30 +244,13 @@ class TrayController(QObject):
             return
         hours = int(tray_state.HORIZON.total_seconds() // 3600)
 
-        def query(repos):
-            providers = repos.providers.get_epg_active_provider_ids()
-            if not providers:
-                return []
-            hidden = set(repos.providers.get_hidden_provider_ids())
-            repo = repos.epg
-            found = []
-            for live, data in (
-                (True, repo.get_live_for_watchlist(
-                    rules, provider_ids=providers, excluded_channel_provider_ids=hidden)),
-                (False, repo.get_upcoming_for_watchlist(
-                    rules, hours_ahead=hours, provider_ids=providers,
-                    excluded_channel_provider_ids=hidden)),
-            ):
-                for progs in data.values():
-                    found.extend((live, p.title, p.start_time, p.channel_db_id) for p in progs)
-            ids = {cid for *_, cid in found if cid}
-            names = repos.channels.detected_titles(ids) if ids else {}
-            return [tray_state.TrayItem(start, title, names.get(cid) or "", "view:epg",
+        def query(data):
+            return [tray_state.TrayItem(start, title, channel, "view:epg",
                                         live=live, channel_id=cid or None)
-                    for live, title, start, cid in found]
+                    for live, title, start, cid, channel in data.guide.watch_matches(rules, hours)]
 
-        self._host._run_query(query, self._on_watch_items,
-                              on_error=lambda exc: logger.warning("Tray: guide read failed: {}", exc))
+        self._host._run_data(query, self._on_watch_items,
+                             on_error=lambda exc: logger.warning("Tray: guide read failed: {}", exc))
 
     def _on_watch_items(self, items) -> None:
         self._watch_items = list(items or [])

@@ -22,7 +22,6 @@ from streamselect.core.games.read import (
 )
 from streamselect.core.epg_utils import fmt_time, to_local
 from streamselect.core.games.store import enabled_leagues, refresh_games
-from streamselect.core.repositories import RepositoryFactory
 from streamselect.data.layer import Data
 from streamselect.gui.sidebar.base import GroupHeading
 from streamselect.gui.sports_view import RESTORE_SCROLL_MS
@@ -946,12 +945,7 @@ def test_the_notifier_shows_the_notice_with_play_on_the_cards_channel(games_db, 
         sabres = next(g for g in load_games(s, "hockey", set(), 1, 1) if g.team_a == "Buffalo Sabres")
         add_alert(s, rule_for(THIS_EVENT, sabres))
 
-    def run_query(fn, cb, **_):
-        with games_db.session_scope(commit=False) as s:
-            res = fn(RepositoryFactory(s))
-        cb(res)
-
-    host = attach_data(SimpleNamespace(_run_query=run_query, config=Config(),
+    host = attach_data(SimpleNamespace(_run_data=inline_run_data(games_db), config=Config(),
                                        notification_manager=MagicMock()), games_db)
     played = []
     notifier = EventAlertNotifier(host, played.append, clock=lambda: START - timedelta(minutes=10))
@@ -979,12 +973,7 @@ def test_the_alert_check_runs_at_start_not_one_poll_later(games_db, qapp):
         sabres = next(g for g in load_games(s, "hockey", set(), 1, 1) if g.team_a == "Buffalo Sabres")
         add_alert(s, rule_for(THIS_EVENT, sabres))
 
-    def run_query(fn, cb, **_):
-        with games_db.session_scope(commit=False) as s:
-            res = fn(RepositoryFactory(s))
-        cb(res)
-
-    host = attach_data(SimpleNamespace(_run_query=run_query, config=Config(),
+    host = attach_data(SimpleNamespace(_run_data=inline_run_data(games_db), config=Config(),
                                        notification_manager=MagicMock()), games_db)
     notifier = EventAlertNotifier(host, lambda _cid: None, clock=lambda: LIVE_AT)
     updates = []

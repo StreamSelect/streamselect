@@ -277,7 +277,7 @@ class _NavMixin:
         self.stats_label.setText("EPG — counting…")
         provider_ids = list(self.epg_view._provider_ids)
         self._run_data(
-            lambda data: data.sources.guide_programme_count(provider_ids),
+            lambda data: data.guide.programme_count(provider_ids),
             self._on_epg_count_loaded,
             token_ref=self._epg_count_token,
             on_error=self._on_epg_count_failed,
