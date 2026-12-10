@@ -591,6 +591,7 @@ class SettingsDialog(SettingsTabsMixin, SettingsMetadataTabMixin, SettingsDownlo
             int(round(c.recording_pad_start_seconds / 60)))
         self._rec_pad_end_spin.setValue(int(round(c.recording_pad_end_seconds / 60)))
         self._rec_failover_spin.setValue(int(c.recording_failover_seconds))
+        self._rec_prefer_games_combo.setCurrentIndex(int(bool(c.recording_clash_prefer_games)))
 
         buf_idx = self._buffer_combo.findData(c.buffer_profile)
         self._buffer_combo.setCurrentIndex(buf_idx if buf_idx >= 0 else self._buffer_combo.findData("modest"))
@@ -803,6 +804,7 @@ class SettingsDialog(SettingsTabsMixin, SettingsMetadataTabMixin, SettingsDownlo
         c.recording_pad_start_seconds = self._rec_pad_start_spin.value() * 60
         c.recording_pad_end_seconds = self._rec_pad_end_spin.value() * 60
         c.recording_failover_seconds = self._rec_failover_spin.value()
+        c.recording_clash_prefer_games = bool(self._rec_prefer_games_combo.currentData())
         c.buffer_profile = self._buffer_combo.currentData()
         # Reset to "auto" so the buffer_profile (now the sole buffer control) takes effect;
         # an explicit byte size in default_cache_size would bypass the profile entirely.

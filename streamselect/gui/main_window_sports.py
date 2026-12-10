@@ -24,7 +24,8 @@ class _SportsViewMixin:
             view = self.sports_view = SportsView(self.db, self.config, self._run_query, self,
                                                  image_cache=self.image_cache)
             view.playRequested.connect(self.play_channel_by_id)
-            view.recordGameRequested.connect(self.schedule_recording_from_programme)
+            view.recordGameRequested.connect(lambda *a: self.schedule_recording_from_programme(
+                *a, is_game=True))
             view.recordingPlayRequested.connect(self._watch_recording)
             view.recordingCancelRequested.connect(self._cancel_recording)
             view.channelSelected.connect(self.show_channel_details_by_id)

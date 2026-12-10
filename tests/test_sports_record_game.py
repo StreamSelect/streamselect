@@ -73,4 +73,4 @@ def test_the_main_window_records_a_requested_game(qapp, tmp_path):
     _DownloadsMixin.schedule_recording_from_programme(host, "ch1", START, START + timedelta(hours=2), "Game")
     host._schedule_and_announce.assert_called_once()
     args = host._schedule_and_announce.call_args
-    assert args.args[1:4] == (START, START + timedelta(hours=2), "Game") and args.kwargs == {"pad": True, "auto": False}
+    assert args.args[1:4] == (START, START + timedelta(hours=2), "Game") and args.kwargs == {"pad": True, "auto": False, "is_game": False}

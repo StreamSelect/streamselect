@@ -621,9 +621,7 @@ class RecordingDB(Base):
     Offsets are **signed**, not "record extra": someone skipping a pregame hour
     wants ``-20 min`` on the start as legitimately as ``+20`` on the end. The
     shipped defaults are 2 minutes early and 15 minutes late, because sport
-    overruns, always.
-
-    Times are **UTC-naive**, matching EPG ``start_time``/``stop_time``
+    overruns, always. Times are **UTC-naive**, matching EPG ``start_time``/``stop_time``
     (the project rules: convert for display via ``epg_utils.to_local``, never store a
     local time).
     """
@@ -652,9 +650,10 @@ class RecordingDB(Base):
     #: field "extend a running recording in real time" writes to.
     extend_seconds    = Column(Integer, nullable=False, default=0)
 
-    #: Whether this recording may take the connection off playback. Per-recording
-    #: because "warn and take" is the default but not a law.
+    #: May take the connection off playback: "warn and take" is a default, not a law.
     preempt_playback = Column(Boolean, nullable=False, default=True)
+    #: A sports game (Sports view or a record rule): "Prefer games" lets it win a clash.
+    is_game = Column(Boolean, nullable=False, default=False)
 
     recorded_bytes = Column(Integer, nullable=False, default=0)
     error          = Column(Text, nullable=True)

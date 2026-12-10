@@ -20,7 +20,7 @@ fresh on every call, so nothing here needs an entry in
 
 from __future__ import annotations
 
-from PyQt6.QtWidgets import QFormLayout, QGroupBox, QSpinBox, QVBoxLayout, QWidget
+from PyQt6.QtWidgets import QComboBox, QFormLayout, QGroupBox, QSpinBox, QVBoxLayout, QWidget
 
 
 class SettingsRecordingTabMixin:
@@ -90,6 +90,15 @@ class SettingsRecordingTabMixin:
             "the same channel on your other sources. Never keeps waiting on the first channel."
         )
         form.addRow("Try another channel after:", self._rec_failover_spin)
+        self._rec_prefer_games_combo = QComboBox()
+        self._rec_prefer_games_combo.addItem("Keep the one set first", False)
+        self._rec_prefer_games_combo.addItem("Prefer games", True)
+        self._rec_prefer_games_combo.setToolTip(
+            "Two recordings on one source at the same time: a source with one connection "
+            "can record only one. Prefer games lets a sports game replace a recording that "
+            "isn't a game, with an Undo on the notice."
+        )
+        form.addRow("When two recordings clash:", self._rec_prefer_games_combo)
         return group
 
     def _recordings_folder_group(self) -> QGroupBox:

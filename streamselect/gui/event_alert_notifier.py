@@ -125,7 +125,8 @@ class EventAlertNotifier(QObject):
                 continue
             start, end = record_window(game, settings.get(game.sport))
             logger.info("Record rule: scheduling {} ({})", game.title, game.league)
-            self._host.schedule_recording_from_programme(feed.channel_id, start, end, game.matchup, auto=True)
+            self._host.schedule_recording_from_programme(feed.channel_id, start, end, game.matchup, auto=True,
+                                                         is_game=True)
 
 
 def alerted_items(games, alerts, now, arranged=lambda g: g, settings=None) -> list[TrayItem]:

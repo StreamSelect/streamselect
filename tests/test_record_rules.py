@@ -76,15 +76,17 @@ def test_a_rule_schedules_on_the_card_channel_once(qapp):
     n._record([g, g], lambda x: x, HOCKEY)
     host.schedule_recording_from_programme.assert_called_once()
     args, kw = host.schedule_recording_from_programme.call_args
-    assert args[0] == "ch1" and args[1] == g.start_utc and kw == {"auto": True}
+    assert args[0] == "ch1" and args[1] == g.start_utc and kw == {"auto": True, "is_game": True}
 
 
 def test_an_automatic_clash_cancels_with_a_notice_never_a_dialog():
     from streamselect.gui.main_window_downloads import _DownloadsMixin
     host = SimpleNamespace(recording_manager=MagicMock(), notification_manager=MagicMock(),
-                           _resolve_recording_conflict=MagicMock())
+                           _resolve_recording_conflict=MagicMock(),
+                           config=SimpleNamespace(recording_clash_prefer_games=False))
     host.recording_manager.schedule.return_value = SimpleNamespace(
-        scheduled=True, recording_id="new", conflicts=[("old", "Other game")])
+        scheduled=True, recording_id="new", conflicts=[("old", "Other game")],
+        game_conflicts=frozenset())
     ch = SimpleNamespace(id="ch1", provider_id="p1", name="C", stream_url="u")
     _DownloadsMixin._schedule_and_announce(host, ch, NOW, NOW + timedelta(hours=3), "Wild", pad=True, auto=True)
     host.recording_manager.cancel.assert_called_once_with("new")

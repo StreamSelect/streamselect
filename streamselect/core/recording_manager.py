@@ -123,6 +123,8 @@ class ScheduleOutcome:
     recording_id: "str | None"
     conflicts: "list[tuple[str, str]]" = field(default_factory=list)
     reason: str = ""
+    #: Which of ``conflicts`` are sports games (``RecordingDB.is_game``).
+    game_conflicts: "frozenset[str]" = frozenset()
 
     @property
     def scheduled(self) -> bool:
@@ -253,7 +255,7 @@ class RecordingManager:
                  *, programme_title: str = "",
                  pad_start_seconds: "int | None" = None,
                  pad_end_seconds: "int | None" = None,
-                 preempt_playback: bool = True) -> "ScheduleOutcome":
+                 preempt_playback: bool = True, is_game: bool = False) -> "ScheduleOutcome":
         """Schedule a recording of a guide programme.
 
         Args:
@@ -266,6 +268,7 @@ class RecordingManager:
             pad_end_seconds: Signed offset on the end. Positive runs over.
             preempt_playback: Whether this one may take the connection off
                 playback after its countdown.
+            is_game: A sports game, which "Prefer games" lets win a clash.
 
         Returns:
             A :class:`ScheduleOutcome`. ``conflicts`` is non-empty when another
@@ -310,13 +313,12 @@ class RecordingManager:
             # A conflict is same SOURCE (one connection) and overlapping window.
             # A different source is not a conflict at all — its connection is
             # its own.
-            conflicts = [
-                (row.id, row.programme_title or row.channel_name)
-                for row in live
-                if row.provider_id == provider_id
-                and row.effective_start < window_end
-                and window_start < row.effective_end
-            ]
+            clashing = [row for row in live
+                        if row.provider_id == provider_id
+                        and row.effective_start < window_end
+                        and window_start < row.effective_end]
+            conflicts = [(row.id, row.programme_title or row.channel_name) for row in clashing]
+            game_conflicts = frozenset(row.id for row in clashing if row.is_game)
 
             recording_id = str(uuid.uuid4())
             session.add(RecordingDB(
@@ -326,12 +328,13 @@ class RecordingManager:
                 programme_start=starts_at, programme_end=ends_at,
                 pad_start_seconds=pad_start_seconds,
                 pad_end_seconds=pad_end_seconds,
-                preempt_playback=preempt_playback,
+                preempt_playback=preempt_playback, is_game=is_game,
                 state="scheduled"))
         self._wake.set()
         logger.info("Recording scheduled: {} {} .. {} ({} conflict(s))",
                     title, window_start, window_end, len(conflicts))
-        return ScheduleOutcome(recording_id=recording_id, conflicts=conflicts)
+        return ScheduleOutcome(recording_id=recording_id, conflicts=conflicts,
+                               game_conflicts=game_conflicts)
 
     def extend(self, recording_id: str, seconds: int) -> "datetime | None":
         """Push a recording's stop time out (or in) while it runs.
@@ -434,6 +437,23 @@ class RecordingManager:
         """
         self._set_state(recording_id, "cancelled")
         self._wake.set()
+
+    def restore(self, recording_id: str) -> bool:
+        """Put back a recording cancelled moments ago (an Undo), unless its window is over.
+
+        Only a cancelled one that never started: a running one that was stopped
+        keeps its file, and restarting it would write a second one.
+        """
+        from streamselect.core.database import RecordingDB
+
+        with self.db.session_scope(background=True) as session:
+            row = session.get(RecordingDB, recording_id)
+            if (row is None or row.state != "cancelled" or row.recorded_bytes
+                    or row.effective_end <= now_utc()):
+                return False
+            row.state = "scheduled"
+        self._wake.set()
+        return True
 
     def progress(self) -> list[RecordingProgress]:
         """Every non-terminal recording, newest window first. Safe from any thread.

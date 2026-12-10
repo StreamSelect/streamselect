@@ -3402,8 +3402,11 @@ def wire_settings_recording_widgets(dlg) -> None:
     Args:
         dlg: A ``SettingsDialog.__new__`` skeleton.
     """
-    from PyQt6.QtWidgets import QSpinBox
+    from PyQt6.QtWidgets import QComboBox, QSpinBox
 
+    dlg._rec_prefer_games_combo = QComboBox()
+    dlg._rec_prefer_games_combo.addItem("Keep the one set first", False)
+    dlg._rec_prefer_games_combo.addItem("Prefer games", True)
     dlg._rec_pad_start_spin = QSpinBox()
     dlg._rec_pad_start_spin.setRange(-120, 120)
     dlg._rec_pad_end_spin = QSpinBox()
@@ -3430,6 +3433,8 @@ def mock_settings_recording_widgets(dlg) -> None:
     dlg._rec_pad_end_spin.value.return_value = 15
     dlg._rec_failover_spin = MagicMock()
     dlg._rec_failover_spin.value.return_value = 30
+    dlg._rec_prefer_games_combo = MagicMock()
+    dlg._rec_prefer_games_combo.currentData.return_value = False
 
 
 def wire_settings_sports_widgets(dlg) -> None:

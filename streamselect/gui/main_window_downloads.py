@@ -34,6 +34,7 @@ from streamselect.gui import theme as _theme
 from streamselect.core.repositories import RepositoryFactory
 from streamselect.gui.file_reveal import open_folder, reveal_file
 from streamselect.gui.main_thread_call import MainThreadCall
+from streamselect.gui.recording_clash import settle_clash_without_asking
 from streamselect.gui.sidebar.transfer_rows import ROLE_ITEM_ID
 from streamselect.gui.source_label import source_label
 
@@ -723,9 +724,10 @@ class _DownloadsMixin:
 
     def schedule_recording_from_programme(
             self, channel_id: str, starts_at: datetime, ends_at: datetime,
-            title: str, auto: bool = False) -> None:
+            title: str, auto: bool = False, is_game: bool = False) -> None:
         """Record a SPECIFIC guide programme (REC-3), not "what's on now". ``auto``: a
         record rule scheduled it, so a clash cancels it with a notice instead of asking.
+        ``is_game``: a sports game, which "games come first" lets win a clash.
 
         Reached from "record_programme" (Watch Alerts, On Now, Browse) with the row's own
         window, so unlike ``record_channel_by_id`` it is right for a later programme.
@@ -739,7 +741,8 @@ class _DownloadsMixin:
         channel = self._resolve_playable_channel(channel_id)
         if not channel:
             return
-        self._schedule_and_announce(channel, starts_at, ends_at, title, pad=True, auto=auto)
+        self._schedule_and_announce(channel, starts_at, ends_at, title, pad=True, auto=auto,
+                                    is_game=is_game)
 
     def _on_alert_programme_context_menu(
             self, channel_db_id: str, starts_at: datetime, ends_at: datetime,
@@ -759,7 +762,8 @@ class _DownloadsMixin:
             self, channel: "PlayableChannelDTO", starts_at: datetime,
             ends_at: datetime, title: str, *, pad: bool,
             pad_start_seconds: "int | None" = None,
-            pad_end_seconds: "int | None" = None, auto: bool = False) -> None:
+            pad_end_seconds: "int | None" = None, auto: bool = False,
+            is_game: bool = False) -> None:
         """Schedule a recording and tell the user what happened.
 
         The one chokepoint ``record_channel_by_id`` (a live channel's "now"),
@@ -796,7 +800,7 @@ class _DownloadsMixin:
             channel_id=channel.id, provider_id=channel.provider_id,
             channel_name=channel.name, source_url=channel.stream_url,
             starts_at=starts_at, ends_at=ends_at, programme_title=title,
-            **pad_kwargs)
+            is_game=is_game, **pad_kwargs)
 
         if not outcome.scheduled:
             self.notification_manager.show(
@@ -804,13 +808,8 @@ class _DownloadsMixin:
                 message="", type="info", dismissible=True)
             return
 
-        if outcome.conflicts and auto:     # a record rule: the one scheduled first wins (AR5)
-            self.recording_manager.cancel(outcome.recording_id)
-            self.notification_manager.show(
-                title=f"Not recording {title or channel.name}: it clashes",
-                message=(f"This source allows one connection and "
-                         f"{', '.join(n for _r, n in outcome.conflicts)} is recording then. "
-                         f"Record it by hand to choose which one."), type="warning", dismissible=True)
+        if outcome.conflicts and settle_clash_without_asking(
+                self, outcome, title or channel.name, auto=auto, is_game=is_game):
             return
         if outcome.conflicts:
             # Surfaced now rather than at start time, which is the whole point

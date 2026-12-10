@@ -779,6 +779,9 @@ class Config(_WatchStateMixin, _ConfigMigrationsMixin, BaseModel):
     #: to the next channel carrying the same game or guide channel
     #: (core/recording_fallback.py; owner, 2026-12-03). 0 = never switch.
     recording_failover_seconds: int = Field(default=30, json_schema_extra=PROFILE)
+    #: Two recordings on one source at once (one connection): False keeps the one
+    #: set first; True lets a sports game replace one that isn't (owner, 2026-12-09).
+    recording_clash_prefer_games: bool = Field(default=False, json_schema_extra=PROFILE)
     deep_cache_max_gb: int = 20  # soft cap; oldest files purged before it's exceeded
     network_timeout: int = 30  # seconds
     reconnect_attempts: int = 3

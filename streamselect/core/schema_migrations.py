@@ -158,4 +158,5 @@ COLUMN_MIGRATIONS: list[tuple[str, str, str]] = [
     ("connection_holds", "freed_at",                  "DATETIME"),
     ("connection_holds", "checks",                    "INTEGER"),
     ("connection_holds", "plays",                     "INTEGER"),
+    ("recordings",   "is_game",                       "BOOLEAN NOT NULL DEFAULT 0"),
 ]
