@@ -1652,7 +1652,7 @@ class MainWindow(_HistoryMixin, _ProviderMixin, _SourceAddMixin, _EmptyStateMixi
         # (unparented) so its existing save/delete/refresh/account-info plumbing
         # stays exactly as-is; SourcesManagerView.__init__ reparents it.
         self.provider_editor = ProviderEditorView(self.db, self.config, self.epg_manager,
-                                                  run_query=self._run_query)
+                                                  run_data=self._run_data)
         # Analytics tab "Browse them": the source's only-here titles as a strict
         # context filter, through the one chokepoint every chip uses.
         self.provider_editor.browse_ids_requested.connect(

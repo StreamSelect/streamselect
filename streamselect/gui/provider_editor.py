@@ -95,10 +95,10 @@ class ProviderEditorView(_NewSourceMixin, _ConnectionTestMixin, _AccountInfoMixi
     provider_added = pyqtSignal(str, bool)      # provider_id, epg_enabled — a NEW source was added
     new_source_cancelled = pyqtSignal()         # Cancel pressed on a new, unsaved source
 
-    def __init__(self, db: Database, config=None, epg_manager=None, parent=None, run_query=None):
+    def __init__(self, db: Database, config=None, epg_manager=None, parent=None, run_data=None):
         super().__init__(parent)
         self.db = db
-        self._run_query_fn = run_query  # MainWindow._run_query — the Analytics tab's async seam
+        self._run_data_fn = run_data  # MainWindow._run_data — the Analytics tab's async seam
         self.config = config
         self._epg_manager = epg_manager
         self._provider_id: Optional[str] = None

@@ -144,9 +144,9 @@ class SourceAnalyticsTab(QWidget):
     #: ("Only on <source>", channel ids) — the host opens Search on them (Q5).
     browse_requested = pyqtSignal(str, object)
 
-    def __init__(self, run_query: Callable, parent=None) -> None:
+    def __init__(self, run_data: Callable, parent=None) -> None:
         super().__init__(parent)
-        self._run_query = run_query
+        self._run_data = run_data
         self._provider_id: str | None = None
         self._overlap: TitleOverlapDTO | None = None
         self._mix: CatalogueMixDTO | None = None
@@ -258,30 +258,28 @@ class SourceAnalyticsTab(QWidget):
         if self._overlap is not None:
             self._render_overlap(self._overlap)
         else:
-            self._run_query(lambda repos: repos.analytics.title_overlap(), self._on_overlap,
-                            token_ref=self._tokens["overlap"],
-                            on_error=lambda e: show_panel_error(self._shared.body, e))
+            self._run_data(lambda data: data.analytics.title_overlap(), self._on_overlap,
+                           token_ref=self._tokens["overlap"],
+                           on_error=lambda e: show_panel_error(self._shared.body, e))
         pid = provider_id
-        self._run_query(lambda repos: repos.analytics.viewing(pid), self._on_viewing,
-                        token_ref=self._tokens["viewing"],
-                        on_error=lambda e: show_panel_error(self._viewing.body, e))
-        self._run_query(lambda repos: repos.playback_events.summary(pid), self._on_playback,
-                        token_ref=self._tokens["playback"],
-                        on_error=lambda e: show_panel_error(self._playback.body, e))
-        self._run_query(lambda repos: repos.playback_events.connections(pid), self._on_connections,
-                        token_ref=self._tokens["connections"],
-                        on_error=lambda e: show_panel_error(self._connections.body, e))
-        self._run_query(lambda repos: (repos.analytics.guide_coverage(pid),
-                                       repos.providers.get_by_id(pid).account_exp_date,
-                                       repos.analytics.catalogue_mix(pid)),
-                        self._on_catalogue, token_ref=self._tokens["catalogue"],
-                        on_error=lambda e: show_panel_error(self._catalogue.body, e))
-        self._run_query(lambda repos: repos.analytics.server_addresses(pid), self._on_addresses,
-                        token_ref=self._tokens["addresses"],
-                        on_error=lambda e: show_panel_error(self._addresses.body, e))
-        self._run_query(lambda repos: repos.analytics.unrecognized_prefixes(pid), self._on_prefixes,
-                        token_ref=self._tokens["prefixes"],
-                        on_error=lambda e: show_panel_error(self._prefixes.body, e))
+        self._run_data(lambda data: data.analytics.viewing(pid), self._on_viewing,
+                       token_ref=self._tokens["viewing"],
+                       on_error=lambda e: show_panel_error(self._viewing.body, e))
+        self._run_data(lambda data: data.analytics.playback(pid), self._on_playback,
+                       token_ref=self._tokens["playback"],
+                       on_error=lambda e: show_panel_error(self._playback.body, e))
+        self._run_data(lambda data: data.analytics.connections(pid), self._on_connections,
+                       token_ref=self._tokens["connections"],
+                       on_error=lambda e: show_panel_error(self._connections.body, e))
+        self._run_data(lambda data: data.analytics.catalogue(pid),
+                       self._on_catalogue, token_ref=self._tokens["catalogue"],
+                       on_error=lambda e: show_panel_error(self._catalogue.body, e))
+        self._run_data(lambda data: data.analytics.server_addresses(pid), self._on_addresses,
+                       token_ref=self._tokens["addresses"],
+                       on_error=lambda e: show_panel_error(self._addresses.body, e))
+        self._run_data(lambda data: data.analytics.unrecognized_prefixes(pid), self._on_prefixes,
+                       token_ref=self._tokens["prefixes"],
+                       on_error=lambda e: show_panel_error(self._prefixes.body, e))
 
     def _sections(self) -> tuple[AnalyticsCard, ...]:
         """Reading order: left column (what it carries), right column (how it
@@ -419,20 +417,20 @@ class SourceAnalyticsTab(QWidget):
         pid = self._provider_id
         if pid is None:
             return
-        self._run_query(lambda repos: repos.analytics.title_channel_ids(pid, key),
-                        lambda ids: self.browse_requested.emit(title, ids),
-                        token_ref=self._tokens["region"],
-                        on_error=lambda e: show_panel_error(self._viewing.body, e))
+        self._run_data(lambda data: data.analytics.title_channel_ids(pid, key),
+                       lambda ids: self.browse_requested.emit(title, ids),
+                       token_ref=self._tokens["region"],
+                       on_error=lambda e: show_panel_error(self._viewing.body, e))
 
     def _browse_region(self, code: str, name: str) -> None:
         """A region was clicked: hand its channels on this source to Search (Q18)."""
         pid, source = self._provider_id, self._source_name or "this source"
         if pid is None:
             return
-        self._run_query(lambda repos: repos.analytics.region_channel_ids(pid, code),
-                        lambda ids: self.browse_requested.emit(f"{name} on {source}", ids),
-                        token_ref=self._tokens["region"],
-                        on_error=lambda e: show_panel_error(self._catalogue.body, e))
+        self._run_data(lambda data: data.analytics.region_channel_ids(pid, code),
+                       lambda ids: self.browse_requested.emit(f"{name} on {source}", ids),
+                       token_ref=self._tokens["region"],
+                       on_error=lambda e: show_panel_error(self._catalogue.body, e))
 
     # ── Cards ───────────────────────────────────────────────────────────────
 

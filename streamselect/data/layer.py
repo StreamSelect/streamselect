@@ -8,6 +8,7 @@ Database, so a view built with ``db`` may make its own ``Data(db)``.
 
 from __future__ import annotations
 
+from streamselect.data.areas.analytics import AnalyticsArea
 from streamselect.data.areas.channels import ChannelsArea
 from streamselect.data.areas.explore import ExploreArea
 from streamselect.data.areas.library import LibraryArea
@@ -19,6 +20,7 @@ from streamselect.data.areas.user_state import UserStateArea
 
 class Data:
     def __init__(self, db) -> None:
+        self.analytics = AnalyticsArea(db)
         self.channels = ChannelsArea(db)
         self.explore = ExploreArea(db)
         self.library = LibraryArea(db)

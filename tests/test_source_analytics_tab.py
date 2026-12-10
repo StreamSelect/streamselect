@@ -5,7 +5,7 @@ Analytics tab and asserts what is ON SCREEN: the only-here counts, a Shared
 bar per source and type whose PAINTED fill matches the share, a disabled or
 expired source greyed AND labelled, the redundancy hint, and "Browse them"
 handing the only-here channel ids to the host. The editor runs its queries
-synchronously here (no MainWindow seam); the app passes ``_run_query``.
+synchronously here (no MainWindow seam); the app passes ``_run_data``.
 """
 
 from __future__ import annotations
