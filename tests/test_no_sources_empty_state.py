@@ -133,7 +133,7 @@ def _make_channel_load_host(qapp, db: Database):
     win._enqueue_tmdb_enrichment = MagicMock()
     win._clear_provider_busy = MagicMock()
 
-    def _inline_run_query(query_fn, on_result, *, token_ref=None, on_error=None):
+    def _inline_run_query(query_fn, on_result, *, token_ref=None, on_error=None, **_kw):
         """Mirror MainWindow._run_query inline against the REAL file db."""
         if token_ref is not None:
             token_ref[0] += 1

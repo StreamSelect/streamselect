@@ -460,7 +460,7 @@ class _ChannelListMixin:
                 repos, params, excluded_ids=excluded_ids, default_icon=_default_icon)),
             self._on_channels_loaded,
             token_ref=self._load_channels_token,
-            on_error=self._on_channels_load_error,
+            on_error=self._on_channels_load_error, lane="list",
         )
 
     #: Rendered prefix for a count that only knows a lower bound. Aliases the
@@ -1956,7 +1956,7 @@ class _ChannelListMixin:
             lambda result: self._on_channel_page_loaded(result, generation),
             # No token_ref: we want ALL page results (older pages are guarded by
             # the generation int, not by a supersede token).
-            on_error=self._on_channel_page_error,
+            on_error=self._on_channel_page_error, lane="list",
         )
 
     def _on_channel_page_error(self, exc: Exception) -> None:

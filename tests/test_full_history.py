@@ -221,7 +221,7 @@ def _make_full_history_view(db, qapp):
     from streamselect.core.repositories import RepositoryFactory
     from streamselect.gui.explore_view import EXPLORE_SOURCES, ExploreView
 
-    def _inline_run_query(query_fn, on_result, *, token_ref=None, on_error=None):
+    def _inline_run_query(query_fn, on_result, *, token_ref=None, on_error=None, **_kw):
         """Mirror MainWindow._run_query inline (bump token, run query_fn(repos))."""
         if token_ref is not None:
             token_ref[0] += 1

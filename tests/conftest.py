@@ -2346,6 +2346,8 @@ def wire_inline_run_query(host) -> None:
             self._slot(value)
 
     host.executor = _InlineExecutor()
+    host.list_executor = host.executor
+    host._first_list_waiters = None   # launch is over for a test double
     host._run_query = _AsyncMixin._run_query.__get__(host)
     host._on_query_result = _AsyncMixin._on_query_result.__get__(host)
     host._query_result = _InlineQueryResultSignal(host._on_query_result)

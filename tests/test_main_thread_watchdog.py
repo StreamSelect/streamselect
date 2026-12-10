@@ -190,3 +190,34 @@ def test_report_includes_and_clears_capture(qapp) -> None:
     assert stall_lines, f"no stall was reported: {lines}"
     assert any("bogus_marker_frame" in line for line in lines)
     assert watchdog._stall_capture is None
+
+
+def test_a_worker_stuck_in_a_library_still_names_our_call() -> None:
+    """A pool worker deep in SQLAlchemy keeps the app frame that called it.
+
+    The 2026-12-09 startup log showed three query workers whose last six
+    frames were all library code, so it could not say which query held them.
+    """
+    import os
+    from traceback import FrameSummary
+
+    from streamselect.gui import main_thread_watchdog as wd
+
+    own = os.path.join(wd._PACKAGE_DIR, "gui", "main_window_async.py")
+    lib = os.path.join(wd._PACKAGE_DIR, "..", "venv", "lib", "python3.14",
+                       "site-packages", "sqlalchemy", "engine", "base.py")
+    stack = (
+        [FrameSummary("/usr/lib/python3.14/threading.py", 1, "run")]
+        + [FrameSummary(own, 10, "_run_query")]
+        + [FrameSummary(own, 20, "load_channel_list_query")]
+        + [FrameSummary(lib, n, f"lib_{n}") for n in range(10)]
+    )
+
+    kept = [entry.name for entry in wd._other_thread_frames(stack)]
+
+    assert "load_channel_list_query" in kept
+    assert "_run_query" in kept
+    assert kept[-1] == "lib_9"
+    assert "run" not in kept
+    assert not wd._is_own(lib)
+    assert wd._is_own(own)

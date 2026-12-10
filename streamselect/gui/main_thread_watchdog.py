@@ -40,6 +40,7 @@ it happens, so the next report arrives with evidence instead of a description.
 
 from __future__ import annotations
 
+import os
 import sys
 import threading
 import time
@@ -69,8 +70,37 @@ _SAMPLER_POLL_S = 0.1
 
 #: How many trailing frames to keep for a non-main thread's stack. The main
 #: thread's stack is kept in full; a background thread only matters when our
-#: own code shows up in it, and the last few frames are enough to see that.
+#: own code shows up in it.
 _OTHER_THREAD_FRAMES = 6
+
+#: How many of the app's OWN frames to keep above that tail. A worker blocked
+#: in a query spends its last six frames inside SQLAlchemy and the driver, so
+#: the tail alone never says which query it was: the 2026-12-09 startup stall
+#: showed three pool workers in ``execute`` and nothing to name them.
+_OWN_FRAMES = 4
+
+#: The installed package's own directory. "streamselect" in a path is not
+#: enough: the virtualenv lives under the project, so every library frame
+#: matched and every thread counted as ours.
+_PACKAGE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__))) + os.sep
+
+
+def _is_own(filename: str) -> bool:
+    """True for a frame in the app's own code, not a library under the venv."""
+    return filename.startswith(_PACKAGE_DIR) and "site-packages" not in filename
+
+
+def _other_thread_frames(stack: list) -> list:
+    """The frames worth logging for a non-main thread, in stack order.
+
+    The last :data:`_OTHER_THREAD_FRAMES` frames, plus the last
+    :data:`_OWN_FRAMES` of the app's own frames above them, so a worker stuck
+    in library code still says which of our calls put it there.
+    """
+    tail = stack[-_OTHER_THREAD_FRAMES:]
+    head = stack[:-_OTHER_THREAD_FRAMES]
+    own = [entry for entry in head if _is_own(entry.filename)][-_OWN_FRAMES:]
+    return own + tail
 
 
 def _repo_relative(filename: str) -> str:
@@ -160,8 +190,8 @@ class MainThreadWatchdog(QObject):
         """Snapshot every thread's Python stack, main thread in full.
 
         A non-main thread is included only when our own code appears
-        somewhere in it — that is the GIL-hog signature — and then only its
-        last :data:`_OTHER_THREAD_FRAMES` frames.
+        somewhere in it — that is the GIL-hog signature — and then only the
+        frames :func:`_other_thread_frames` picks.
         """
         frames = sys._current_frames()
         main_ident = threading.main_thread().ident
@@ -183,10 +213,10 @@ class MainThreadWatchdog(QObject):
             if ident == main_ident or ident == sampler_ident:
                 continue
             stack = traceback.extract_stack(frame)
-            if not any("streamselect" in entry.filename for entry in stack):
+            if not any(_is_own(entry.filename) for entry in stack):
                 continue
             lines.append(f"thread {names.get(ident, f'thread-{ident}')}:")
-            for entry in stack[-_OTHER_THREAD_FRAMES:]:
+            for entry in _other_thread_frames(stack):
                 lines.append(
                     f"  {_repo_relative(entry.filename)}:{entry.lineno} "
                     f"in {entry.name}"

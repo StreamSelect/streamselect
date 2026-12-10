@@ -15,7 +15,7 @@ from loguru import logger
 
 from streamselect.core.games.store import refresh_games
 
-#: The first run waits this long after launch, off the start-up path.
+#: The first run waits this long after the first channel list, off the start-up path.
 GAME_TRACKER_LAUNCH_DELAY_MS = 15_000
 
 

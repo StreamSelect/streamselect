@@ -508,7 +508,13 @@ class MainWindow(_HistoryMixin, _ProviderMixin, _SourceAddMixin, _EmptyStateMixi
         self._register_cleanable(
             "executor", lambda: self.executor.shutdown(wait=False, cancel_futures=True)
         )
+        # The visible channel list and its pages get their own lane, so launch
+        # work filling the pool above never queues them (2026-12-09: 30 s).
+        self.list_executor = ThreadPoolExecutor(max_workers=2, thread_name_prefix="channel-list")
+        self._register_cleanable("list_executor", lambda: self.list_executor.shutdown(
+            wait=False, cancel_futures=True))
         self._load_channels_token: list[int] = [0]
+        self._first_list_waiters: list | None = []   # _AsyncMixin._after_first_list
         self._epg_count_token: list[int] = [0]
         self._filter_stats_token: list[int] = [0]
         self._channel_tags_token: list[int] = [0]
@@ -696,15 +702,12 @@ class MainWindow(_HistoryMixin, _ProviderMixin, _SourceAddMixin, _EmptyStateMixi
         # VOD watch-alert startup check — after launch settles (_BACKGROUND_SETTLE_MS).
         self._after_settle(self.vod_watch_alert_manager.check_all)
 
-        # EPG startup refresh check — run after the event loop settles (2 s) so
-        # the channel list is loaded and the match map can be built correctly.
-        # The per-provider needs_refresh() throttle handles all gating; this is
-        # the first poke so the app honors the configured interval from launch
-        # without requiring the user to open the EPG view.
-        QTimer.singleShot(2000, self.epg_manager.refresh_all_if_needed)
-
+        # EPG startup refresh check — 2 s after the first channel list is on
+        # screen: at the same time, its 284k-programme write held up a restored
+        # search for 30 s (2026-12-09). needs_refresh() does the gating.
+        self._after_first_list(self.epg_manager.refresh_all_if_needed, 2000)
         # SPORT-7 — the one-time "On App Launch" catalog-refresh check.
-        QTimer.singleShot(2500, lambda: self._maybe_auto_refresh_catalogs(at_launch=True))
+        self._after_first_list(lambda: self._maybe_auto_refresh_catalogs(at_launch=True), 2500)
 
     def setup_ui(self):
         """Set up the user interface"""
@@ -2291,19 +2294,15 @@ class MainWindow(_HistoryMixin, _ProviderMixin, _SourceAddMixin, _EmptyStateMixi
         queued work there is what makes this join short, because only genuinely
         in-flight work is left to wait for.
         """
-        executor = vars(self).get("executor")
-        if executor is None:
-            return
+        threads = [t for name in ("executor", "list_executor")
+                   for t in getattr(vars(self).get(name), "_threads", ()) or ()]
         deadline = time.monotonic() + _SHUTDOWN_POOL_WAIT_S
-        for thread in list(getattr(executor, "_threads", ()) or ()):
+        for thread in threads:
             remaining = deadline - time.monotonic()
             if remaining <= 0:
                 break
             thread.join(remaining)
-
-        stragglers = [
-            t.name for t in (getattr(executor, "_threads", ()) or ()) if t.is_alive()
-        ]
+        stragglers = [t.name for t in threads if t.is_alive()]
         if stragglers:
             logger.warning(
                 "Background pool still running at close after {}s: {}",
