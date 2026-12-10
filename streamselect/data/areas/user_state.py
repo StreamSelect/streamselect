@@ -96,6 +96,12 @@ class UserStateArea:
         with self._db.session_scope() as session:
             return RepositoryFactory(session).channels.delete_user_category(name)
 
+    def reconnect(self, orphan_id: str, live_id: str) -> None:
+        """Move what the user did with a title on a hidden source onto its live copy,
+        in one transaction."""
+        with self._db.session_scope() as session:
+            RepositoryFactory(session).channels.reconnect_engaged_content(orphan_id, live_id)
+
     def remove_from_history(self, channel_id: str) -> "str | None":
         """Take a channel out of History; its name, or None when it does not exist."""
         with self._db.session_scope() as session:

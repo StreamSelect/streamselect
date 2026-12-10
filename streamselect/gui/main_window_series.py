@@ -906,22 +906,6 @@ class _SeriesMixin:
             self._refresh_vod_alerts_section()
             return
 
-        def _query(repos) -> dict:
-            # Plain-string fields only (no ORM escapes the session boundary).
-            out: dict[str, dict] = {}
-            for cid in missing:
-                ch = repos.channels.get_by_id(cid)
-                if ch is None:
-                    continue
-                provider = repos.providers.get_by_id(ch.provider_id) if ch.provider_id else None
-                out[cid] = {
-                    "display_title": ch.detected_title or ch.name or "",
-                    "region": ch.detected_region or "",
-                    "language": ch.detected_prefix or "",
-                    "source": (provider.name if provider else "") or "",
-                }
-            return out
-
         def _apply(rows) -> None:
             updates: dict[str, dict] = {}   # ONE save; see ..._many's docstring
             for cid, f in (rows or {}).items():
@@ -932,7 +916,8 @@ class _SeriesMixin:
             self.config.update_monitored_series_many(updates)
             self._refresh_vod_alerts_section()
 
-        self._run_query(_query, _apply, on_error=lambda _e: self._refresh_vod_alerts_section())
+        self._run_data(lambda data: data.channels.series_alert_fields(missing), _apply,
+                       on_error=lambda _e: self._refresh_vod_alerts_section())
 
     def _monitor_series(self, channel_id: str) -> None:
         """Start a new-episode alert for a series.

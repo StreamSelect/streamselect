@@ -107,28 +107,18 @@ class MissingTmdbView(ToolView):
     # ── Data loading ────────────────────────────────────────────────────────
 
     def _load(self) -> None:
-        self.main_window._run_query(
-            self._query_funnel,
+        self.main_window._run_data(
+            lambda data: data.library.tmdb_funnel(),
             self._on_funnel_loaded,
             token_ref=self._funnel_token,
             on_error=lambda e: self.show_panel_error(self._funnel_layout, e),
         )
-        self.main_window._run_query(
-            self._query_sources,
+        self.main_window._run_data(
+            lambda data: data.library.missing_tmdb_by_source(),
             self._on_sources_loaded,
             token_ref=self._sources_token,
             on_error=lambda e: self.show_panel_error(self._sources_layout, e),
         )
-
-    @staticmethod
-    def _query_funnel(repos) -> TmdbFunnelDTO:
-        excluded = set(repos.providers.get_hidden_provider_ids())
-        return repos.channels.tmdb_enrichment_funnel(excluded)
-
-    @staticmethod
-    def _query_sources(repos) -> list[MissingTmdbSourceDTO]:
-        excluded = set(repos.providers.get_hidden_provider_ids())
-        return repos.channels.missing_tmdb_by_source(excluded)
 
     # ── Render: funnel / analytics (Part 6) ─────────────────────────────────
 

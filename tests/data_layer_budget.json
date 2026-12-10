@@ -321,7 +321,6 @@
   "session": 2
  },
  "streamselect/gui/main_window_downloads.py": {
-  "run_query": 1,
   "session": 4
  },
  "streamselect/gui/main_window_history.py": {
@@ -351,7 +350,6 @@
   "session": 8
  },
  "streamselect/gui/main_window_series.py": {
-  "run_query": 1,
   "schema_import": 1,
   "session": 6
  },
@@ -364,9 +362,6 @@
  },
  "streamselect/gui/main_window_streaming.py": {
   "session": 11
- },
- "streamselect/gui/missing_tmdb_view.py": {
-  "run_query": 2
  },
  "streamselect/gui/preferences_view.py": {
   "schema_import": 2,
@@ -388,10 +383,6 @@
  },
  "streamselect/gui/queue_end_prompt.py": {
   "session": 3
- },
- "streamselect/gui/reconnect_engaged_view.py": {
-  "run_query": 1,
-  "session": 1
  },
  "streamselect/gui/refresh_queue_manager.py": {
   "query": 1,

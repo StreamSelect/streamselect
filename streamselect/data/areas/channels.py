@@ -20,6 +20,25 @@ class ChannelsArea:
         with self._db.session_scope(commit=False) as session:
             return RepositoryFactory(session).channels.get_sample_channel_id(kind)
 
+    def series_alert_fields(self, channel_ids) -> dict:
+        """``{channel_id: {display_title, region, language, source}}`` for the series a
+        new-episode alert names (plain strings; missing channels left out)."""
+        out: dict[str, dict] = {}
+        with self._db.session_scope(commit=False) as session:
+            repos = RepositoryFactory(session)
+            for cid in channel_ids:
+                ch = repos.channels.get_by_id(cid)
+                if ch is None:
+                    continue
+                provider = repos.providers.get_by_id(ch.provider_id) if ch.provider_id else None
+                out[cid] = {
+                    "display_title": ch.detected_title or ch.name or "",
+                    "region": ch.detected_region or "",
+                    "language": ch.detected_prefix or "",
+                    "source": (provider.name if provider else "") or "",
+                }
+        return out
+
     def titles_by_id(self, channel_ids) -> dict:
         """``{channel_id: detected_title}`` for *channel_ids* (one chunked read)."""
         ids = list(channel_ids)

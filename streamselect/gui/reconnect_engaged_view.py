@@ -31,7 +31,6 @@ from PyQt6.QtWidgets import (
 )
 from loguru import logger
 
-from streamselect.core.repositories import RepositoryFactory
 from streamselect.core.repositories.dtos import ReconnectCandidateDTO
 from streamselect.gui import icon_utils as _icon_utils
 from streamselect.gui import theme as _theme
@@ -108,17 +107,12 @@ class ReconnectEngagedView(ToolView):
     # ── Data loading ────────────────────────────────────────────────────────
 
     def _load(self) -> None:
-        self.main_window._run_query(
-            self._query_candidates,
+        self.main_window._run_data(
+            lambda data: data.library.reconnect_candidates(),
             self._on_candidates_loaded,
             token_ref=self._token,
             on_error=self._on_load_error,
         )
-
-    @staticmethod
-    def _query_candidates(repos) -> list[ReconnectCandidateDTO]:
-        hidden = set(repos.providers.get_hidden_provider_ids())
-        return repos.channels.get_reconnect_candidates(hidden)
 
     # ── Render ──────────────────────────────────────────────────────────────
 
@@ -245,8 +239,7 @@ class ReconnectEngagedView(ToolView):
     def _reconnect_one(self, orphan_id: str, live_id: str) -> bool:
         """Run one reconnect in its own transaction. Returns True on success."""
         try:
-            with self.main_window.db.session_scope() as session:
-                RepositoryFactory(session).channels.reconnect_engaged_content(orphan_id, live_id)
+            self.main_window.data.user_state.reconnect(orphan_id, live_id)
             return True
         except Exception as exc:  # noqa: BLE001 — surfaced as a toast, not a crash
             logger.error(f"Reconnect failed ({orphan_id!r} -> {live_id!r}): {exc}")

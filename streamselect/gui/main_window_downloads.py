@@ -915,10 +915,9 @@ class _DownloadsMixin:
         """REC-5: after every completed EPG refresh, re-check the guide.
 
         ``resync_from_guide`` opens its own DB session, so it must not run on
-        the UI thread — routed through the ``_run_query`` async seam like any
-        other background DB work, even though this one writes rather than
-        reads (``RecordingManager`` manages its own session and commit; the
-        outer read-only session ``_run_query`` opens is simply unused).
+        the UI thread — routed through the ``_run_data`` async seam like any
+        other background DB work (``RecordingManager`` manages its own
+        session and commit).
 
         Args:
             provider_id: Unused — every scheduled recording is re-checked
@@ -928,11 +927,8 @@ class _DownloadsMixin:
             count: Unused — signature matched to
                 ``EpgManager.refresh_finished``.
         """
-        def _query(_repos):
-            return self.recording_manager.resync_from_guide()
-
-        self._run_query(_query, self._on_recordings_resynced,
-                         on_error=self._on_recordings_resync_failed)
+        self._run_data(lambda _data: self.recording_manager.resync_from_guide(),
+                       self._on_recordings_resynced, on_error=self._on_recordings_resync_failed)
 
     def _on_recordings_resync_failed(self, exc: Exception) -> None:
         """The recording schedule may now be stale until the NEXT EPG refresh
