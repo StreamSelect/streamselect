@@ -26,7 +26,7 @@ from streamselect.gui import icon_utils as _icon_utils
 from streamselect.gui import theme as _theme
 from streamselect.gui.cursor_affordance import set_clickable
 from streamselect.gui.sentiment_bar import SentimentBar
-from streamselect.gui.trail_map_data import TrailRowDTO
+from streamselect.data.explore_rows import TrailRowDTO
 
 _DPOSTER_W, _DPOSTER_H = 104, 156
 

@@ -158,12 +158,11 @@ class TestTheThreshold:
 
     def test_full_history_follows_the_same_rule(self, db):
         """The trail map reads the same query, so the two lists cannot disagree."""
-        from streamselect.gui.trail_map_data import load_history_ids
+        from streamselect.data.layer import Data
 
         kept = _channel(db, "Long", "movie", progress=900)
         _channel(db, "Short", "movie", progress=30)
-        with db.session_scope() as session:
-            assert load_history_ids(session, min_seconds=FIVE_MIN) == [kept]
+        assert Data(db).explore.history_ids(min_seconds=FIVE_MIN) == [kept]
 
     def test_the_setting_is_read_in_minutes(self):
         from streamselect.core.config import Config

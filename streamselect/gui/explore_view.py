@@ -41,16 +41,8 @@ from PyQt6.QtWidgets import QLabel, QVBoxLayout, QWidget
 from streamselect.core.history_buckets import history_min_seconds
 from streamselect.gui import icon_utils as _icon_utils
 from streamselect.gui import theme as _theme
-from streamselect.gui.trail_map_data import (
-    EXPLORE_SEED_LIMIT,
-    load_engaged_seed_rows,
-    load_favorite_ids,
-    load_history_ids,
-    load_history_seed_rows,
-    load_queue_ids,
-    load_recommended_ids,
-    load_seed_rows,
-)
+from streamselect.data.areas.explore import ExploreArea
+from streamselect.data.explore_rows import EXPLORE_SEED_LIMIT
 from streamselect.gui.trail_map_view import TrailMapView
 
 if TYPE_CHECKING:
@@ -75,9 +67,10 @@ class ExploreSource:
         icon: Header glyph, from ``icons.py``.
         view_mode: The host's ``view_mode`` while this view is active.  History keeps
             the original ``"history"`` value; the rest are ``explore_<key>``.
-        ids_loader: ``(repos, config) -> list[str]`` — the ordered column-0 ids.
-            Runs in the ``_run_query`` worker, returns plain strings.
-        seed_loader: ``(session, ids) -> list[TrailRowDTO]`` — hydration for column 0,
+        ids_loader: ``(explore, config) -> list[str]`` — the ordered column-0 ids,
+            asked of the ``ExploreArea`` in the ``_run_query`` worker.
+        seed_loader: ``(explore, ids) -> list[TrailRowDTO]`` — an ``ExploreArea``
+            method that hydrates column 0,
             handed to the trail-map (it runs on the trail-map's own worker).
         loading_text / empty_text / error_text: The three transient status states.
         link_tooltip: Tooltip for the sidebar section's "Explore →" header link.
@@ -99,25 +92,23 @@ def _adult_mode(config) -> str:
     return getattr(config, "filter_adult_mode", "all")
 
 
-def _history_ids(repos, config) -> list[str]:
-    return load_history_ids(
-        repos.session, limit=EXPLORE_SEED_LIMIT, adult_mode=_adult_mode(config),
+def _history_ids(explore: ExploreArea, config) -> list[str]:
+    return explore.history_ids(
+        limit=EXPLORE_SEED_LIMIT, adult_mode=_adult_mode(config),
         min_seconds=history_min_seconds(config),
     )
 
 
-def _favorite_ids(repos, config) -> list[str]:
-    return load_favorite_ids(
-        repos.session, limit=EXPLORE_SEED_LIMIT, adult_mode=_adult_mode(config)
-    )
+def _favorite_ids(explore: ExploreArea, config) -> list[str]:
+    return explore.favorite_ids(limit=EXPLORE_SEED_LIMIT, adult_mode=_adult_mode(config))
 
 
-def _queue_ids(repos, _config) -> list[str]:
-    return load_queue_ids(repos.session, limit=EXPLORE_SEED_LIMIT)
+def _queue_ids(explore: ExploreArea, _config) -> list[str]:
+    return explore.queue_ids(limit=EXPLORE_SEED_LIMIT)
 
 
-def _recommended_ids(repos, config) -> list[str]:
-    return load_recommended_ids(repos.session, config)
+def _recommended_ids(explore: ExploreArea, config) -> list[str]:
+    return explore.recommended_ids(config)
 
 
 EXPLORE_SOURCES: dict[str, ExploreSource] = {
@@ -127,7 +118,7 @@ EXPLORE_SOURCES: dict[str, ExploreSource] = {
         icon="history",   # an icon role
         view_mode="history",
         ids_loader=_history_ids,
-        seed_loader=load_history_seed_rows,
+        seed_loader=ExploreArea.history_seed_rows,
         loading_text="Loading your watch history…",
         empty_text="No watch history yet.\nPlay something and it will show up here.",
         error_text="Couldn't load your watch history.",
@@ -139,7 +130,7 @@ EXPLORE_SOURCES: dict[str, ExploreSource] = {
         icon="favorite",   # an icon role
         view_mode="explore_favorites",
         ids_loader=_favorite_ids,
-        seed_loader=load_engaged_seed_rows,
+        seed_loader=ExploreArea.engaged_seed_rows,
         loading_text="Loading your favorites…",
         empty_text=(
             "No favorites yet.\nRight-click any title and add it to favorites."
@@ -153,7 +144,7 @@ EXPLORE_SOURCES: dict[str, ExploreSource] = {
         icon="queue",   # an icon role
         view_mode="explore_queue",
         ids_loader=_queue_ids,
-        seed_loader=load_engaged_seed_rows,
+        seed_loader=ExploreArea.engaged_seed_rows,
         loading_text="Loading your watch queue…",
         empty_text="Your watch queue is empty.\nRight-click any title to queue it.",
         error_text="Couldn't load your watch queue.",
@@ -167,7 +158,7 @@ EXPLORE_SOURCES: dict[str, ExploreSource] = {
         ids_loader=_recommended_ids,
         # Recommendations are forward-looking, so the engaged extras ("watched N×")
         # would always be empty — the plain seed rows are the honest shape.
-        seed_loader=load_seed_rows,
+        seed_loader=ExploreArea.seed_rows,
         loading_text="Loading your recommendations…",
         empty_text=(
             "No recommendations yet.\nRate a few movies or series to seed your taste."
@@ -206,6 +197,7 @@ class ExploreView(QWidget):
         super().__init__(parent)
         self._config = config
         self._db = db
+        self._explore = ExploreArea(db)
         self._run_query = run_query
         self._source = source
         self._token: list[int] = [0]  # stale-result guard (shared with _run_query)
@@ -249,8 +241,9 @@ class ExploreView(QWidget):
         self._show_status(f"{_icon_utils.role_html('loading')}&nbsp; {self._source.loading_text}")
         config = self._config
         loader = self._source.ids_loader
+        explore = self._explore
         self._run_query(
-            lambda repos: loader(repos, config),
+            lambda _repos: loader(explore, config),
             self._on_seed_ids,
             token_ref=self._token,
             on_error=self._on_seed_error,

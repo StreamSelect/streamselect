@@ -137,22 +137,20 @@ def _history_seed_db(path: Path):
 
 class TestHistoryDataLayer:
     def test_history_ids_ordered_and_ungated(self, tmp_path):
-        from streamselect.gui.trail_map_data import load_history_ids
+        from streamselect.data.layer import Data
 
         db = _history_seed_db(tmp_path / "ids.db")
-        with db.session_scope(commit=False) as session:
-            ids = load_history_ids(session)
+        ids = Data(db).explore.history_ids()
         assert ids == ["o", "s1", "s2", "sx"], "last_played desc; never-played dropped"
         assert "sx" in ids, "record view — inactive-provider history still appears"
         assert "n1" not in ids, "a never-played channel is not history"
         db.close()
 
     def test_history_seed_rows_populate_extras_and_watch_state(self, tmp_path):
-        from streamselect.gui.trail_map_data import load_history_seed_rows
+        from streamselect.data.layer import Data
 
         db = _history_seed_db(tmp_path / "rows.db")
-        with db.session_scope(commit=False) as session:
-            rows = load_history_seed_rows(session)         # ids=None → self-seeds
+        rows = Data(db).explore.history_seed_rows()        # ids=None → self-seeds
         assert [r.id for r in rows] == ["o", "s1", "s2", "sx"], "order preserved"
         by_id = {r.id: r for r in rows}
         # watch_count = play_count; last_watched is a friendly non-empty string.
@@ -167,17 +165,16 @@ class TestHistoryDataLayer:
         db.close()
 
     def test_seed_rows_hydrate_given_ids_in_order(self, tmp_path):
-        from streamselect.gui.trail_map_data import load_history_seed_rows
+        from streamselect.data.layer import Data
 
         db = _history_seed_db(tmp_path / "given.db")
-        with db.session_scope(commit=False) as session:
-            rows = load_history_seed_rows(session, ["s2", "o"])   # explicit order
+        rows = Data(db).explore.history_seed_rows(["s2", "o"])   # explicit order
         assert [r.id for r in rows] == ["s2", "o"], "given ids hydrated in that order"
         assert rows[1].watch_count == 3, "extras populated on the given-ids path too"
         db.close()
 
     def test_fmt_last_watched_buckets(self):
-        from streamselect.gui.trail_map_data import _fmt_last_watched
+        from streamselect.data.explore_rows import _fmt_last_watched
 
         now = datetime.now()
         assert _fmt_last_watched(now) == "just now"
@@ -293,12 +290,12 @@ class TestFullHistoryView:
 
 class TestHistoryDrill:
     def test_expanding_a_history_stop_drills_scoped_similars(self, tmp_path, qapp):
-        from streamselect.gui.trail_map_data import load_similar_rows
+        from streamselect.data.areas.explore import ExploreArea
 
         db = _history_seed_db(tmp_path / "drill.db")
         view = _make_full_history_view(db, qapp)
         # The embedded view uses the SHARED, provider-scoped similars chokepoint.
-        assert view.trail_map._similars_loader is load_similar_rows
+        assert view.trail_map._similars_loader is ExploreArea.similar_rows
         view.on_activate()
         view.trail_map._select_seed_row("o")     # expand the origin (fetch runs inline)
         drilled = {r.id for r in view.trail_map._similars_cache["o"]}

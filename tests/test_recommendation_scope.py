@@ -6,7 +6,7 @@ wrong when this was written:
 
     sidebar/recommended.py   12 args to score_candidates
     preferences_view.py      10   — no adult_mode, no excluded_content_types
-    trail_map_data.py         9   — those, plus excluded_prefixes without the
+    explore_rows.py           9   — those, plus excluded_prefixes without the
                                     per-prefix union, plus no settings
 
 ``score_candidates`` defaults ``adult_mode="all"``. A caller that omits it does

@@ -138,7 +138,7 @@ def _seed_db(path: Path):
 
 class TestDataLayer:
     def test_seed_rows_hydrate_and_preserve_order(self, tmp_path):
-        from streamselect.gui.trail_map_data import load_seed_rows
+        from streamselect.data.explore_rows import load_seed_rows
 
         db = _seed_db(tmp_path / "seed.db")
         with db.session_scope(commit=False) as session:
@@ -156,7 +156,7 @@ class TestDataLayer:
         db.close()
 
     def test_similar_rows_scoped_and_gated(self, tmp_path):
-        from streamselect.gui.trail_map_data import load_similar_rows
+        from streamselect.data.explore_rows import load_similar_rows
 
         db = _seed_db(tmp_path / "sim.db")
         with db.session_scope(commit=False) as session:
@@ -269,7 +269,7 @@ class TestColumnsAndExpand:
         shown = tm._filter_path(raw, upto_index=0)
         assert all(r.id != "o" for r in shown), "the origin (on the path) is filtered"
         # A candidate sharing the origin's dedup_key would also be filtered.
-        from streamselect.gui.trail_map_data import TrailRowDTO
+        from streamselect.data.explore_rows import TrailRowDTO
         dupe = TrailRowDTO(
             id="dupe", title="Alt", year=None, poster_url=None, media_type="movie",
             provider_id="pa", lang="", rating=None, user_rating=0, in_queue=False,
@@ -414,10 +414,10 @@ class TestPathAwareHighlight:
             "C": [_dto(id="D", title="D", dedup_key="D")],
         }
 
-        def fake_seed(session, ids):
+        def fake_seed(explore, ids):
             return [_dto(id="R", title="Root", dedup_key="R")]
 
-        def fake_sim(session, parent_id, *, excluded_provider_ids=None, config=None, limit=20):
+        def fake_sim(explore, parent_id, *, config=None, limit=20):
             return list(adj.get(parent_id, []))
 
         tm = _make_view(db, qapp, seed_loader=fake_seed, similars_loader=fake_sim)
@@ -540,7 +540,7 @@ class TestSharedLangChip:
 # ---------------------------------------------------------------------------
 
 def _dto(**kw):
-    from streamselect.gui.trail_map_data import TrailRowDTO
+    from streamselect.data.explore_rows import TrailRowDTO
     base = {
         "id": "x", "title": "X", "year": 2000, "poster_url": None, "media_type": "movie",
         "provider_id": "pa", "lang": "EN", "rating": None, "user_rating": 0, "in_queue": False,
@@ -699,11 +699,11 @@ class TestInjectableLoaders:
         db = _seed_db(tmp_path / "inject.db")
         calls = {"seed": 0, "sim": []}
 
-        def fake_seed(session, ids):
+        def fake_seed(explore, ids):
             calls["seed"] += 1
             return [_dto(id="h1", title="Watched One"), _dto(id="h2", title="Watched Two")]
 
-        def fake_sim(session, parent_id, *, excluded_provider_ids=None, config=None, limit=20):
+        def fake_sim(explore, parent_id, *, config=None, limit=20):
             calls["sim"].append(parent_id)
             return [_dto(id=f"{parent_id}-a", title="Neighbour A", dedup_key="na")]
 

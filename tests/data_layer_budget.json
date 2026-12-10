@@ -303,9 +303,6 @@
   "session": 3,
   "sqlalchemy_import": 2
  },
- "streamselect/gui/explore_view.py": {
-  "repos_session": 4
- },
  "streamselect/gui/global_filter_dialog.py": {
   "query": 2,
   "schema_import": 2,
@@ -438,13 +435,6 @@
  },
  "streamselect/gui/stale_source_offer.py": {
   "session": 1
- },
- "streamselect/gui/trail_map_data.py": {
-  "query": 2,
-  "schema_import": 3
- },
- "streamselect/gui/trail_map_view.py": {
-  "session": 3
  },
  "streamselect/gui/watch_capture.py": {
   "session": 4

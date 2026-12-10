@@ -5,7 +5,7 @@ Three call sites read this chokepoint and two of them pass
 
     sidebar/queue.py:168            get_all(hidden_provider_ids=hidden)
     main_window_favorites.py:318    get_all(hidden_provider_ids=hidden)
-    gui/trail_map_data.py:330       get_all()
+    data/explore_rows.py            get_all()
 
 That reads like drift, and reviewing it is how it was found — but it is correct:
 the argument only sets ``available``, and the trail-map seed consumes ids. The
@@ -106,7 +106,7 @@ def test_the_trail_map_seed_matches_the_sidebars_id_set(seeded):
     If they ever diverge, Explore's queue column and the sidebar are showing
     different queues — which is the failure the differing signatures suggested.
     """
-    from streamselect.gui.trail_map_data import load_queue_ids
+    from streamselect.data.layer import Data
 
     with seeded.session_scope() as session:
         repos = RepositoryFactory(session)
@@ -115,9 +115,8 @@ def test_the_trail_map_seed_matches_the_sidebars_id_set(seeded):
             e.channel_id for e in repos.queue.get_all(hidden_provider_ids=hidden)
             if e.channel_id
         ]
-        seed_ids = load_queue_ids(session)
 
-    assert seed_ids == sidebar_ids
+    assert Data(seeded).explore.queue_ids() == sidebar_ids
 
 
 def test_orphan_relocation_never_crosses_providers(db):

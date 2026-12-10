@@ -12,13 +12,13 @@ Architecture (mirrors ``similar_lightbox.py``):
   executor, the per-parent similars cache and the ImageCache wiring.  It is a *thin
   orchestrator*: user intents are relayed up as signals with the channel id attached,
   to the SAME host handlers the lightbox/details pane already use.
-- All DB reads run off the UI thread through ``trail_map_data`` and marshal back via
+- All DB reads run off the UI thread through the data layer's ``ExploreArea`` and marshal back via
   private signals (never a worker-thread QTimer); QPixmaps are built only on the main
   thread.  Per-parent similars are cached so re-expanding is instant and never fires
   N queries on the UI thread.
 
 Data-source-agnostic: :meth:`open` takes a *seed id list*; the seed and similars
-loaders are injectable (default = the lightbox trail via ``trail_map_data``), so a
+loaders are injectable (default = the lightbox trail via ``ExploreArea``), so a
 later Watch-History view seeds the SAME component with history instead.
 """
 from __future__ import annotations
@@ -42,9 +42,9 @@ from streamselect.gui import theme as _theme
 from streamselect.gui.cursor_affordance import set_clickable
 from streamselect.gui.sentiment_bar import SentimentBar
 from streamselect.gui.sim_badges import make_sim_badges
-from streamselect.gui.trail_map_data import (
-    TrailRowDTO, load_seed_rows, load_similar_rows, metadata_to_detail,
-)
+from streamselect.data.areas.explore import ExploreArea
+from streamselect.data.explore_rows import TrailRowDTO
+from streamselect.gui.trail_map_data import metadata_to_detail
 from streamselect.gui.trail_map_detail import TrailDetailStrip
 
 if TYPE_CHECKING:
@@ -361,10 +361,12 @@ class TrailMapView(QWidget):
         embedded: bool = False,
     ) -> None:
         """Args:
-            seed_loader: ``(session, ids) -> list[TrailRowDTO]`` for column 0.  The
-                Full Watch-History view swaps this for a history-backed loader.
-            similars_loader: ``(session, parent_id, *, excluded_provider_ids, config,
-                limit) -> list[TrailRowDTO]`` for the drilled columns.
+            seed_loader: ``(explore, ids) -> list[TrailRowDTO]`` for column 0, where
+                ``explore`` is the view's ``ExploreArea`` (default
+                ``ExploreArea.seed_rows``). Explore's entry points swap this.
+            similars_loader: ``(explore, parent_id, *, config, limit) ->
+                list[TrailRowDTO]`` for the drilled columns (default
+                ``ExploreArea.similar_rows``, which drops hidden sources).
             embedded: When True, mount as a fill-the-host content view (no scrim, no
                 outside-click / Esc dismissal); ``_close`` emits ``close_requested``.
         """
@@ -373,8 +375,9 @@ class TrailMapView(QWidget):
         self._image_cache = image_cache
         self._db = db
         self._metadata_manager = metadata_manager
-        self._seed_loader = seed_loader or load_seed_rows
-        self._similars_loader = similars_loader or load_similar_rows
+        self._explore = ExploreArea(db)
+        self._seed_loader = seed_loader or ExploreArea.seed_rows
+        self._similars_loader = similars_loader or ExploreArea.similar_rows
         self._embedded = embedded
         self._executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="trailmap")
 
@@ -552,8 +555,7 @@ class TrailMapView(QWidget):
 
     def _bg_load_seed(self, ids: list[str]) -> None:
         try:
-            with self._db.session_scope(commit=False) as session:
-                rows = self._seed_loader(session, ids)
+            rows = self._seed_loader(self._explore, ids)
             self._seed_ready.emit(rows)
         except Exception:
             logger.exception("TrailMap seed load failed")
@@ -561,13 +563,9 @@ class TrailMapView(QWidget):
 
     def _bg_load_similars(self, parent_id: str) -> None:
         try:
-            from streamselect.core.repositories import RepositoryFactory
-            with self._db.session_scope(commit=False) as session:
-                excluded = set(RepositoryFactory(session).providers.get_hidden_provider_ids())
-                rows = self._similars_loader(
-                    session, parent_id, excluded_provider_ids=excluded,
-                    config=self._config, limit=_SIMILAR_LIMIT,
-                )
+            rows = self._similars_loader(
+                self._explore, parent_id, config=self._config, limit=_SIMILAR_LIMIT,
+            )
             self._similars_ready.emit(parent_id, rows)
         except Exception:
             logger.exception("TrailMap similars load failed for %s", parent_id)
@@ -586,9 +584,7 @@ class TrailMapView(QWidget):
             finally:
                 loop.close()
             detail = metadata_to_detail(meta)
-            from streamselect.core.genres import genres_of
-            with self._db.session_scope(commit=False) as session:
-                detail["genres"] = list(genres_of(session, channel_id))
+            detail["genres"] = self._explore.genres(channel_id)
         except Exception:
             logger.exception("TrailMap detail metadata fetch failed for %s", channel_id)
         self._detail_ready.emit(channel_id, detail)

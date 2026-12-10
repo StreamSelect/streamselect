@@ -192,11 +192,10 @@ def _recommended_seed_db(path: Path):
 
 class TestFavoritesSeed:
     def test_ids_follow_the_rail_order_and_are_not_provider_gated(self, tmp_path):
-        from streamselect.gui.trail_map_data import load_favorite_ids
+        from streamselect.data.layer import Data
 
         db = _engaged_seed_db(tmp_path / "fav.db")
-        with db.session_scope(commit=False) as session:
-            ids = load_favorite_ids(session)
+        ids = Data(db).explore.favorite_ids()
         assert ids == ["f_recent", "f_old", "f_alpha", "f_zulu"], (
             "Continue Watching (last_played desc) then Never Watched (by name) — the "
             "same order the Favorites rail renders"
@@ -207,53 +206,49 @@ class TestFavoritesSeed:
         db.close()
 
     def test_limit_bounds_the_seed(self, tmp_path):
-        from streamselect.gui.trail_map_data import load_favorite_ids
+        from streamselect.data.layer import Data
 
         db = _engaged_seed_db(tmp_path / "fav_limit.db")
-        with db.session_scope(commit=False) as session:
-            ids = load_favorite_ids(session, limit=2)
+        ids = Data(db).explore.favorite_ids(limit=2)
         assert ids == ["f_recent", "f_old"], "limit trims the tail, keeps rail order"
         db.close()
 
 
 class TestQueueSeed:
     def test_ids_follow_queue_position_and_keep_inactive_sources(self, tmp_path):
-        from streamselect.gui.trail_map_data import load_queue_ids
+        from streamselect.data.layer import Data
 
         db = _engaged_seed_db(tmp_path / "queue.db")
-        with db.session_scope(commit=False) as session:
-            ids = load_queue_ids(session)
+        ids = Data(db).explore.queue_ids()
         assert ids == ["q1", "q2", "q_dead"], "the user's own queue order (position)"
         assert "q2" in ids, "record view — a queued title on an inactive source stays"
         db.close()
 
     def test_orphaned_entry_is_dropped_at_hydration(self, tmp_path):
         """The queue keeps orphans visible; the trail-map can only walk real rows."""
-        from streamselect.gui.trail_map_data import load_engaged_seed_rows, load_queue_ids
+        from streamselect.data.layer import Data
 
         db = _engaged_seed_db(tmp_path / "queue_orphan.db")
-        with db.session_scope(commit=False) as session:
-            rows = load_engaged_seed_rows(session, load_queue_ids(session))
+        explore = Data(db).explore
+        rows = explore.engaged_seed_rows(explore.queue_ids())
         assert [r.id for r in rows] == ["q1", "q2"], "orphan dropped, order preserved"
         db.close()
 
 
 class TestRecommendedSeed:
     def test_no_taste_yet_returns_empty(self, tmp_path):
-        from streamselect.gui.trail_map_data import load_recommended_ids
+        from streamselect.data.layer import Data
 
         db = _engaged_seed_db(tmp_path / "rec_empty.db")  # ratings-free corpus
-        with db.session_scope(commit=False) as session:
-            ids = load_recommended_ids(session, _fake_config())
+        ids = Data(db).explore.recommended_ids(_fake_config())
         assert ids == [], "no weights → no recommendations to explore"
         db.close()
 
     def test_scored_ids_returned_and_hidden_providers_gated(self, tmp_path):
-        from streamselect.gui.trail_map_data import load_recommended_ids
+        from streamselect.data.layer import Data
 
         db = _recommended_seed_db(tmp_path / "rec.db")
-        with db.session_scope(commit=False) as session:
-            ids = load_recommended_ids(session, _fake_config())
+        ids = Data(db).explore.recommended_ids(_fake_config())
         assert "good" in ids, "an unrated title matching the user's taste is recommended"
         assert "dead" not in ids, (
             "forward-looking view — a candidate on an inactive source is gated out"
@@ -264,11 +259,10 @@ class TestRecommendedSeed:
     def test_does_not_record_impressions(self, tmp_path):
         """Opening Explore must not double-count what the rail already showed."""
         from streamselect.core.database import ChannelDB
-        from streamselect.gui.trail_map_data import load_recommended_ids
+        from streamselect.data.layer import Data
 
         db = _recommended_seed_db(tmp_path / "rec_impr.db")
-        with db.session_scope(commit=False) as session:
-            load_recommended_ids(session, _fake_config())
+        Data(db).explore.recommended_ids(_fake_config())
         with db.session_scope(commit=False) as session:
             shown = session.get(ChannelDB, "good").rec_shown_count
         assert not shown, "Explore reads the engine; only the rail records impressions"
@@ -277,11 +271,10 @@ class TestRecommendedSeed:
 
 class TestEngagedHydration:
     def test_rows_carry_watch_extras_in_the_given_order(self, tmp_path):
-        from streamselect.gui.trail_map_data import load_engaged_seed_rows
+        from streamselect.data.layer import Data
 
         db = _engaged_seed_db(tmp_path / "hydrate.db")
-        with db.session_scope(commit=False) as session:
-            rows = load_engaged_seed_rows(session, ["f_alpha", "f_recent"])
+        rows = Data(db).explore.engaged_seed_rows(["f_alpha", "f_recent"])
         assert [r.id for r in rows] == ["f_alpha", "f_recent"], "given order preserved"
         by_id = {r.id: r for r in rows}
         assert by_id["f_recent"].watch_count == 4
@@ -291,12 +284,12 @@ class TestEngagedHydration:
         db.close()
 
     def test_empty_ids_is_a_no_op(self, tmp_path):
-        from streamselect.gui.trail_map_data import load_engaged_seed_rows
+        from streamselect.data.layer import Data
 
         db = _engaged_seed_db(tmp_path / "hydrate_empty.db")
-        with db.session_scope(commit=False) as session:
-            assert load_engaged_seed_rows(session, []) == []
-            assert load_engaged_seed_rows(session) == []
+        explore = Data(db).explore
+        assert explore.engaged_seed_rows([]) == []
+        assert explore.engaged_seed_rows() == []
         db.close()
 
 
@@ -403,7 +396,7 @@ class TestExploreViewPerSource:
 
     def test_every_source_shares_one_view_class_and_the_scoped_drill(self, tmp_path, qapp):
         from streamselect.gui.explore_view import EXPLORE_SOURCES, ExploreView
-        from streamselect.gui.trail_map_data import load_similar_rows
+        from streamselect.data.areas.explore import ExploreArea
 
         db = _engaged_seed_db(tmp_path / "v_shared.db")
         views = [
@@ -413,7 +406,7 @@ class TestExploreViewPerSource:
         assert {v.source.key for v in views} == set(EXPLORE_SOURCES)
         # Whichever entry point opened it, drilling is the SAME provider-scoped
         # similars chokepoint (forward-looking discovery keeps its gate).
-        assert all(v.trail_map._similars_loader is load_similar_rows for v in views)
+        assert all(v.trail_map._similars_loader is ExploreArea.similar_rows for v in views)
         db.close()
 
     @pytest.mark.parametrize(
