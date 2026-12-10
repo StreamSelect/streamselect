@@ -104,9 +104,10 @@ class LibraryBreakdownView(ToolView):
         run = self.main_window._run_query
         show_loading(self._sports_body)
         show_loading(self._catch_body)
-        run(lambda repos: lb.sports_breakdown(repos.session), self._on_sports,
+        data = self.main_window.data
+        run(lambda _repos: data.library.sports_breakdown(), self._on_sports,
             token_ref=self._tokens["sports"], on_error=lambda e: show_panel_error(self._sports_body, e))
-        run(lambda repos: lb.catch_all(repos.session), self._on_catch,
+        run(lambda _repos: data.library.catch_all(), self._on_catch,
             token_ref=self._tokens["catch"], on_error=lambda e: show_panel_error(self._catch_body, e))
 
     def on_deactivate(self) -> None:
@@ -114,7 +115,8 @@ class LibraryBreakdownView(ToolView):
             token[0] += 1
 
     def _browse(self, label: str, **where) -> None:
-        self.main_window._run_query(lambda repos: lb.channel_ids(repos.session, **where),
+        data = self.main_window.data
+        self.main_window._run_query(lambda _repos: data.library.channel_ids(**where),
                                     lambda ids: self.browse_requested.emit(label, ids),
                                     token_ref=self._tokens["browse"],
                                     on_error=lambda e: self.main_window.status(

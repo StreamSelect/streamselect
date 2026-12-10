@@ -527,7 +527,6 @@ class _ChannelListMixin:
         Receives the seam's RepositoryFactory; reads only. Maps the surviving
         ChannelDB rows to ChannelListDTOs so no ORM object crosses the boundary.
         """
-        from streamselect.core.database import ChannelDB
 
         force_adult_ids = params['force_adult_ids']
         hidden_only = params.get('hidden_only', False)
@@ -652,9 +651,7 @@ class _ChannelListMixin:
         # short (has_more=False → list dead-ends early) and would overlap rows.
         params['raw_fetched'] = len(channels)
         total = repos.channels.count(provider_id=params['provider_id'])
-        has_adult = bool(force_adult_ids) or repos.session.query(ChannelDB).filter(
-            ChannelDB.detected_restricted == True
-        ).limit(1).count() > 0
+        has_adult = bool(force_adult_ids) or repos.channels.has_restricted()
         # ── Filter layer 1 — Global Exclusions (Python-side) ───────────────────────
         # Capture a before/after count so the gold bar can report exactly how many
         # results THIS layer hides for THIS view.  Skipped entirely when the user has

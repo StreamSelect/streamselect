@@ -245,14 +245,11 @@ class TrayController(QObject):
         hours = int(tray_state.HORIZON.total_seconds() // 3600)
 
         def query(repos):
-            from streamselect.core.repositories.epg import EpgRepository
-            from streamselect.core.database import ChannelDB
-
             providers = repos.providers.get_epg_active_provider_ids()
             if not providers:
                 return []
             hidden = set(repos.providers.get_hidden_provider_ids())
-            repo = EpgRepository(repos.session)
+            repo = repos.epg
             found = []
             for live, data in (
                 (True, repo.get_live_for_watchlist(
@@ -264,8 +261,7 @@ class TrayController(QObject):
                 for progs in data.values():
                     found.extend((live, p.title, p.start_time, p.channel_db_id) for p in progs)
             ids = {cid for *_, cid in found if cid}
-            names = dict(repos.session.query(ChannelDB.id, ChannelDB.detected_title)
-                         .filter(ChannelDB.id.in_(ids)).all()) if ids else {}
+            names = repos.channels.detected_titles(ids) if ids else {}
             return [tray_state.TrayItem(start, title, names.get(cid) or "", "view:epg",
                                         live=live, channel_id=cid or None)
                     for live, title, start, cid in found]

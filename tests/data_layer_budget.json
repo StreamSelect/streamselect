@@ -312,9 +312,6 @@
   "session": 4,
   "sqlalchemy_import": 1
  },
- "streamselect/gui/library_breakdown_view.py": {
-  "repos_session": 3
- },
  "streamselect/gui/main_window.py": {
   "schema_import": 1,
   "session": 2
@@ -323,9 +320,6 @@
   "session": 1
  },
  "streamselect/gui/main_window_channels.py": {
-  "query": 1,
-  "repos_session": 1,
-  "schema_import": 1,
   "session": 2
  },
  "streamselect/gui/main_window_downloads.py": {
@@ -341,8 +335,7 @@
  },
  "streamselect/gui/main_window_metadata.py": {
   "query": 7,
-  "repos_session": 2,
-  "schema_import": 6,
+  "schema_import": 5,
   "session": 6
  },
  "streamselect/gui/main_window_nav.py": {
@@ -452,11 +445,6 @@
  },
  "streamselect/gui/trail_map_view.py": {
   "session": 3
- },
- "streamselect/gui/tray.py": {
-  "query": 1,
-  "repos_session": 2,
-  "schema_import": 1
  },
  "streamselect/gui/watch_capture.py": {
   "session": 4

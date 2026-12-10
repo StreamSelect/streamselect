@@ -7,6 +7,8 @@ assertions are on what is laid out and what a click hands the host.
 
 from __future__ import annotations
 
+from tests.conftest import attach_data
+
 from datetime import datetime
 from types import SimpleNamespace
 
@@ -108,7 +110,8 @@ def view(library, qapp, owned_widgets):
             result = fn(RepositoryFactory(s))
         on_result(result)
 
-    v = owned_widgets.own(LibraryBreakdownView(SimpleNamespace(config=None, _run_query=run_query)))
+    v = owned_widgets.own(LibraryBreakdownView(attach_data(
+        SimpleNamespace(config=None, _run_query=run_query), library)))
     v.resize(1400, 1000)
     v.show()
     v.on_activate()

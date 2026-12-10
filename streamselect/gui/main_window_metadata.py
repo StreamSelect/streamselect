@@ -179,10 +179,9 @@ class _MetadataMixin:
         done.add(channel_id)
 
         def query(repos):
-            from streamselect.core.database import ChannelDB
             from streamselect.metadata_providers.raw_parse import harvest_detail_metadata
             from streamselect.providers.factory import get_provider
-            ch = repos.session.get(ChannelDB, channel_id)
+            ch = repos.channels.get_by_id(channel_id)
             if ch is None or ch.media_type not in ("movie", "series"):
                 return None
             provider_db = repos.providers.get_by_id(ch.provider_id)
@@ -225,15 +224,13 @@ class _MetadataMixin:
         28,731 ms freeze doing exactly that. Same seam as every other pane read
         — by the time this lands the pane has long since painted un-annotated.
         """
-        from streamselect.core.preference_engine import RecScoringSettings, compute_weights
+        from streamselect.core.preference_engine import RecScoringSettings
 
         settings = RecScoringSettings.from_config(self.config)
 
-        def _query(repos):
-            weights = compute_weights(repos.session, settings=settings)
-            # AttributeWeights is plain data (dicts + counters), never ORM, so it
-            # crosses the thread boundary as-is. None = no taste signal yet.
-            return None if weights.is_empty() else weights
+        def _query(_repos):
+            # Plain data (dicts + counters), never ORM. None = no taste signal yet.
+            return self.data.recommendations.taste_weights(settings)
 
         self._run_query(
             _query,

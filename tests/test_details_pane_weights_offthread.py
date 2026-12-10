@@ -37,7 +37,7 @@ from loguru import logger
 
 from streamselect.core.models import MediaType
 from streamselect.metadata_providers.base import MetadataResult
-from tests.conftest import destroy_widget, wire_inline_run_query
+from tests.conftest import attach_data, destroy_widget, wire_inline_run_query
 
 
 CHANNEL_A = "prov_a"
@@ -191,6 +191,7 @@ def _host(db, tmp_path):
         _details_weights_token=[0],
     )
     wire_inline_run_query(host)
+    attach_data(host)
     host._on_weights_requested = _MetadataMixin._on_weights_requested.__get__(host)
     host._on_weights_loaded = _MetadataMixin._on_weights_loaded.__get__(host)
 

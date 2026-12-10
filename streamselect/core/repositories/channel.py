@@ -40,6 +40,7 @@ from streamselect.core.repositories.channel_lens import (
     genre_predicate, lens_channels, person_predicate,
 )
 from streamselect.data.conditions.text import like_ci
+from streamselect.core.sql_batching import fetch_in_chunks
 
 
 # _GENRE_NORM and normalize_genre now live in streamselect.core.filter_utils (a dependency-free
@@ -207,6 +208,17 @@ class ChannelRepository(ChannelIngestionMixin, ChannelEnrichmentMixin,
     def __init__(self, session: Session):
         self.session = session
     
+    def has_restricted(self) -> bool:
+        """Whether any channel is marked restricted (adult)."""
+        return self.session.query(ChannelDB.id).filter(
+            ChannelDB.detected_restricted == True).limit(1).first() is not None  # noqa: E712 (partial index form)
+
+    def detected_titles(self, channel_ids) -> dict:
+        """``{channel_id: detected_title}`` for *channel_ids*, chunked."""
+        return dict(fetch_in_chunks(
+            lambda chunk: self.session.query(ChannelDB.id, ChannelDB.detected_title)
+            .filter(ChannelDB.id.in_(chunk)).all(), list(channel_ids)))
+
     def get_by_id(self, channel_id: str) -> Optional[ChannelDB]:
         """Get channel by ID"""
         return self.session.query(ChannelDB).filter_by(id=channel_id).first()
