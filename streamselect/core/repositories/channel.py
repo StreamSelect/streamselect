@@ -1,5 +1,6 @@
 """Channel repository for data access"""
 
+from streamselect.data.conditions.user_state import finished, hidden, in_progress, in_user_categories, not_hidden, unfinished
 import inspect
 import re
 from functools import lru_cache
@@ -179,7 +180,7 @@ def _collapse_rank_penalty(
                 set(excluded_prefixes), channel_cls, keep_ids=exclusion_exempt_ids))
         )
     if excluded_user_categories:
-        drop.append(channel_cls.user_category.in_(list(excluded_user_categories)))
+        drop.append(in_user_categories(excluded_user_categories, channel_cls))
     if excluded_channel_ids:
         drop.append(channel_cls.id.in_(list(excluded_channel_ids)))
 
@@ -273,7 +274,7 @@ class ChannelRepository(ChannelIngestionMixin, ChannelEnrichmentMixin,
         from streamselect.core.models import MediaType
 
         kind = (kind or "").strip().lower()
-        q = self.session.query(ChannelDB.id).filter(ChannelDB.is_hidden == False)  # noqa: E712
+        q = self.session.query(ChannelDB.id).filter(not_hidden(ChannelDB))
         if kind in ("vod", "movie"):
             q = q.filter(ChannelDB.media_type == MediaType.MOVIE)
         elif kind == "live":
@@ -282,8 +283,7 @@ class ChannelRepository(ChannelIngestionMixin, ChannelEnrichmentMixin,
             q = q.filter(ChannelDB.media_type == MediaType.SERIES)
         elif kind == "partial":
             q = q.filter(
-                ChannelDB.watch_progress > 0,
-                ChannelDB.watch_completed == False,  # noqa: E712
+                in_progress(ChannelDB),
             )
         else:
             logger.warning("get_sample_channel_id: unknown kind '{}'", kind)
@@ -771,7 +771,7 @@ class ChannelRepository(ChannelIngestionMixin, ChannelEnrichmentMixin,
         )
 
         if hidden_only:
-            query = query.filter(ChannelDB.is_hidden == True)  # noqa: E712
+            query = query.filter(hidden(ChannelDB))
         elif downloaded_only:
             query = query.filter(channel_downloads.predicate(self.session))  # DL-2: verifies the file on disk; also skips the dead-stream gate below
         elif not include_hidden:
@@ -998,10 +998,7 @@ class ChannelRepository(ChannelIngestionMixin, ChannelEnrichmentMixin,
         # Uses NOT (watch_completed == True) to safely pass NULL rows (never watched).
         if exclude_watched:
             query = query.filter(
-                or_(
-                    ChannelDB.watch_completed.is_(None),
-                    ChannelDB.watch_completed == False,  # noqa: E712
-                )
+                unfinished(ChannelDB)
             )
 
         return query
@@ -1058,9 +1055,9 @@ class ChannelRepository(ChannelIngestionMixin, ChannelEnrichmentMixin,
                excluded_provider_ids: Optional[List[str]] = None) -> List[ChannelDB]:
         """Search channels by name"""
         if hidden_only:
-            hidden_filter = (ChannelDB.is_hidden == True)  # noqa: E712
+            hidden_filter = (hidden(ChannelDB))
         else:
-            hidden_filter = (ChannelDB.is_hidden == False)  # noqa: E712
+            hidden_filter = (not_hidden(ChannelDB))
         db_query = self.session.query(ChannelDB).filter(
             channel_text_search_predicate(query),
             hidden_filter,
@@ -1172,7 +1169,7 @@ class ChannelRepository(ChannelIngestionMixin, ChannelEnrichmentMixin,
         query = (
             self.session.query(ChannelDB.id)
             .filter(ChannelDB.id.in_(list(ids)))
-            .filter(ChannelDB.is_hidden.isnot(True))
+            .filter(not_hidden(ChannelDB))
         )
         if excluded_provider_ids:
             query = query.filter(~ChannelDB.provider_id.in_(list(excluded_provider_ids)))
@@ -1250,7 +1247,7 @@ class ChannelRepository(ChannelIngestionMixin, ChannelEnrichmentMixin,
 
         # Watched-only constraint — the whole point of this method.  exclude_watched
         # is omitted (see _COUNT_WATCHED_OMITS) so this NARROWS to the watched rows.
-        query = query.filter(ChannelDB.watch_completed == True)  # noqa: E712
+        query = query.filter(finished(ChannelDB))
 
         return query.count()
 
@@ -1606,7 +1603,7 @@ class ChannelRepository(ChannelIngestionMixin, ChannelEnrichmentMixin,
             self.session.query(ChannelDB)
             .filter(
                 ChannelDB.special_view == "live_event",
-                ChannelDB.is_hidden == False,  # noqa: E712
+                not_hidden(ChannelDB),
             )
         )
         if excluded_provider_ids:

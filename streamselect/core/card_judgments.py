@@ -9,6 +9,7 @@ One query for a page of cards, at the card dispatcher.
 """
 
 from __future__ import annotations
+from streamselect.data.conditions.user_state import rec_suppressed
 
 from dataclasses import replace
 
@@ -28,7 +29,7 @@ def with_judgments(session, cards: list) -> list:
     rows = (session.query(ChannelDB.id, ChannelDB.content_key, UserRatingDB.rating, ChannelDB.is_rec_suppressed)
             .outerjoin(UserRatingDB, UserRatingDB.channel_id == ChannelDB.id)
             .filter(or_(ChannelDB.content_key.in_(keys), ChannelDB.id.in_(ids)))
-            .filter(or_(UserRatingDB.rating.isnot(None), ChannelDB.is_rec_suppressed.is_(True)))
+            .filter(or_(UserRatingDB.rating.isnot(None), rec_suppressed(ChannelDB)))
             .all())
     rating: dict[str, int] = {}
     suppressed: set[str] = set()

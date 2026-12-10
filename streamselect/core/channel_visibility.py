@@ -68,6 +68,7 @@ call sites move):
 """
 
 from __future__ import annotations
+from streamselect.data.conditions.user_state import not_hidden, outside_user_categories
 
 from dataclasses import dataclass, field
 from typing import Any
@@ -179,7 +180,7 @@ def apply(query: Any, scope: VisibilityScope, *, channel_cls: type = ChannelDB) 
     # channels) and the dead-stream-reliability gate are NOT part of this
     # scope (no field for them) and stay in ``_apply_channel_filters``. ────
     if not scope.include_hidden:
-        query = query.filter(channel_cls.is_hidden == False)  # noqa: E712
+        query = query.filter(not_hidden(channel_cls))
 
     # ── Keyword axis — moved verbatim from ``_apply_channel_filters``
     # (pre-refactor: ``if excluded_keywords: query = query.filter(keyword_
@@ -213,10 +214,7 @@ def apply(query: Any, scope: VisibilityScope, *, channel_cls: type = ChannelDB) 
     # helper (none exists for this axis today). ────────────────────────────
     if scope.excluded_categories:
         query = query.filter(
-            or_(
-                channel_cls.user_category.is_(None),
-                channel_cls.user_category.notin_(list(scope.excluded_categories)),
-            )
+            outside_user_categories(scope.excluded_categories, channel_cls)
         )
 
     # ── Content-type (provenance) axis — NOT present in

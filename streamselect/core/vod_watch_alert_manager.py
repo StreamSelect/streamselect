@@ -7,6 +7,7 @@ on the Qt main thread via private signals (same pattern as ``EpgManager`` and
 """
 
 from __future__ import annotations
+from streamselect.data.conditions.user_state import not_hidden
 
 from concurrent.futures import ThreadPoolExecutor
 from typing import TYPE_CHECKING
@@ -197,7 +198,7 @@ class VodWatchAlertManager(QObject):
                     ChannelDB.provider_id,
                 ).filter(
                     ChannelDB.media_type.in_(["movie", "series"]),
-                    ChannelDB.is_hidden.is_(False),
+                    not_hidden(ChannelDB),
                 )
                 if provider_id is not None:
                     q = q.filter(ChannelDB.provider_id == provider_id)

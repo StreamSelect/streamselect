@@ -7,6 +7,8 @@
     "ChannelDB.source_quality_flags",
     "Config.accent_color",
     "Config.age_rating_region_cleanup_version",
+    "Config.collection_tags_version",
+    "Config.user_state_seed_version",
     "Config.company_person_cleanup_version",
     "Config.unknown_region_cleanup_version",
     "Config.exclusion_code_backfill_version",

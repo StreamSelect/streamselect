@@ -33,6 +33,7 @@ satisfied without an ``__all__`` re-export.
 """
 
 from __future__ import annotations
+from streamselect.data.conditions.user_state import not_hidden
 
 import re
 from datetime import datetime
@@ -1291,7 +1292,7 @@ class ChannelIngestionMixin:
             )
             .join(MetadataDB, ChannelDB.metadata_id == MetadataDB.id)
             .filter(ChannelDB.media_type == "movie")
-            .filter(ChannelDB.is_hidden.is_(False))
+            .filter(not_hidden(ChannelDB))
             .filter(ChannelDB.genre_enrich_state.is_(None))
             .filter(~has_any_genre())
         )

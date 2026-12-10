@@ -7,6 +7,7 @@ user could open instead, each with what is known about that season there.
 It never switches on its own: this module only reports.
 """
 from __future__ import annotations
+from streamselect.data.conditions.user_state import not_hidden
 
 from dataclasses import dataclass, field
 
@@ -47,7 +48,7 @@ def other_copies(session, channel_id: str, hidden_provider_ids) -> list[SeriesCo
             .filter(ChannelDB.content_key == me.content_key,
                     ChannelDB.id != channel_id,
                     ChannelDB.media_type == "series",
-                    ChannelDB.is_hidden == False,  # noqa: E712
+                    not_hidden(ChannelDB),
                     ChannelDB.provider_id.notin_(list(hidden_provider_ids or [])))
             .all())
     copies = []

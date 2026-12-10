@@ -11,6 +11,7 @@ own first four, through the one card dispatcher, with no count.
 """
 
 from __future__ import annotations
+from streamselect.data.conditions.user_state import not_hidden
 
 from sqlalchemy import func
 
@@ -64,7 +65,7 @@ def shelf_preview(session, config, shelf_key: str, *, fk: dict, af: dict, ek: di
         return fetch_cards_for_key(session, config, shelf_key, n, sk={}, fk=fk, af=af, ek=ek)[:n], None
 
     def scoped(q):
-        q = q.filter(ChannelDB.is_hidden == False, *pred)  # noqa: E712
+        q = q.filter(not_hidden(ChannelDB), *pred)
         q = _apply_prefix_filter(q, fk.get("excluded_prefixes"), fk.get("include_uncategorized", True),
                                  fk.get("excluded_content_types"), fk.get("excluded_keywords"),
                                  fk.get("excluded_categories"))

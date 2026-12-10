@@ -5,6 +5,7 @@ Feeds the Sources editor's Analytics tab. "The same title" is the stored
 collapse on (DR-0009/DR-0011) — for live channels, films and series alike.
 """
 
+from streamselect.data.conditions.user_state import favorite, not_hidden
 from collections import defaultdict
 from datetime import datetime, timedelta
 
@@ -206,7 +207,7 @@ class AnalyticsRepository:
         cutoff = now_utc() - timedelta(days=RECENT_DAYS)
         ranked = sorted(groups.values(), key=lambda g: (-g[2], -g[3].timestamp()))
         favourites = self.session.query(func.count(func.distinct(_TITLE_KEY))).filter(
-            ChannelDB.provider_id == provider_id, ChannelDB.is_favorite.is_(True)).scalar()
+            ChannelDB.provider_id == provider_id, favorite(ChannelDB)).scalar()
         played_episodes = ids & set(series)
         return ViewingDTO(
             titles=len(groups), plays=len(events),
@@ -255,7 +256,7 @@ class AnalyticsRepository:
         windowed query, both scoped to *provider_id* (None = every source).
         """
         scope = [ChannelDB.detected_prefix.isnot(None), ChannelDB.detected_prefix != "",
-                 ChannelDB.is_hidden.is_(False)]
+                 not_hidden(ChannelDB)]
         if provider_id:
             scope.append(ChannelDB.provider_id == provider_id)
         counts = [

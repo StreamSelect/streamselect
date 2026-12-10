@@ -25,6 +25,7 @@ OFF, so every child table is pruned by hand — ``content_tags`` once leaked
 """
 
 from __future__ import annotations
+from streamselect.data.conditions.user_state import engaged_channel, not_hidden
 
 from datetime import datetime
 from typing import Dict, List, Optional, Set
@@ -34,7 +35,6 @@ from loguru import logger
 from streamselect.core.quality_vocab import quality_tier_rank
 from streamselect.core.database import ChannelDB, ProviderDB, UserRatingDB, WatchQueueDB
 from streamselect.core.repositories.dtos import ReconnectCandidateDTO, ReconnectMatchDTO
-from streamselect.data.conditions.user_state import engaged_channel
 
 
 class ChannelProviderOpsMixin:
@@ -110,7 +110,7 @@ class ChannelProviderOpsMixin:
                 self.session.query(ChannelDB)
                 .filter(ChannelDB.content_key.in_(keys))
                 .filter(~ChannelDB.provider_id.in_(hidden))
-                .filter(ChannelDB.is_hidden.is_(False))
+                .filter(not_hidden(ChannelDB))
                 .all()
             )
             for row in live_rows:

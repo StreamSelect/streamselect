@@ -14,6 +14,7 @@ excluded prefix codes, e.g. ["AR", "KU"]).
 """
 
 from __future__ import annotations
+from streamselect.data.conditions.user_state import outside_user_categories
 
 from dataclasses import dataclass, field
 
@@ -97,8 +98,7 @@ def _load_prefix_counts(db: Database, excluded_user_categories: set[str] | None 
             )
         )
         if excluded_user_categories:
-            q = q.filter(or_(ChannelDB.user_category.is_(None),
-                             ~ChannelDB.user_category.in_(excluded_user_categories)))
+            q = q.filter(outside_user_categories(excluded_user_categories, ChannelDB))
         prefix_rows = (
             q.group_by(ChannelDB.detected_prefix)
             .order_by(ChannelDB.detected_prefix)
@@ -120,8 +120,7 @@ def _load_prefix_counts(db: Database, excluded_user_categories: set[str] | None 
             )
         )
         if excluded_user_categories:
-            region_q = region_q.filter(or_(ChannelDB.user_category.is_(None),
-                                           ~ChannelDB.user_category.in_(excluded_user_categories)))
+            region_q = region_q.filter(outside_user_categories(excluded_user_categories, ChannelDB))
         region_rows = (
             region_q.group_by(ChannelDB.detected_region)
             .order_by(ChannelDB.detected_region)

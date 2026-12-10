@@ -28,6 +28,7 @@ originally) — this statement has no such list at all.
 """
 
 from __future__ import annotations
+from streamselect.data.conditions.user_state import not_rec_suppressed
 
 from dataclasses import dataclass
 from datetime import datetime
@@ -176,7 +177,7 @@ def _build_candidates_query(session, scope: "VisibilityScope"):
         .join(MetadataDB, ChannelDB.metadata_id == MetadataDB.id)
         .filter(
             ChannelDB.media_type.in_(["movie", "series"]),
-            ChannelDB.is_rec_suppressed == False,  # noqa: E712
+            not_rec_suppressed(ChannelDB),
         )
     )
     return channel_visibility.apply(query, scope, channel_cls=ChannelDB)

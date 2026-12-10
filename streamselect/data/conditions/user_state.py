@@ -71,8 +71,40 @@ def forget_plays(model=ChannelDB) -> dict:
     return {model.last_played: None, model.play_count: 0}
 
 
+def never_played(model=ChannelDB):
+    return model.last_played.is_(None)
+
+
+def played_before(when, model=ChannelDB):
+    return model.last_played < when
+
+
+def played_since(when, model=ChannelDB):
+    return model.last_played >= when
+
+
+def played_via(kind: str, model=ChannelDB):
+    """How it was last played: ``manual`` | ``queue`` | ``alert``."""
+    return model.last_played_via == kind
+
+
+def counts_in_history(model, min_seconds: int):
+    """Whether a played movie or episode row was watched long enough for History:
+    finished, or played at least ``min_seconds`` (Settings ▸ Sidebar "Show in History
+    after"), judged by the FURTHEST point a play reached, so jumping back to rewatch
+    the opening keeps it (owner, 2026-11-23). A finished one has its resume point
+    cleared to 0, so ``watch_completed`` keeps it."""
+    return and_(played(model),
+                or_(finished(model), model.watch_progress >= min_seconds,
+                    model.furthest_position >= min_seconds))
+
+
 def in_user_category(name: str, model=ChannelDB):
     return model.user_category == name
+
+
+def in_user_categories(names, model=ChannelDB):
+    return model.user_category.in_(list(names))
 
 
 def has_user_category(model=ChannelDB):
@@ -81,7 +113,7 @@ def has_user_category(model=ChannelDB):
 
 def outside_user_categories(excluded, model=ChannelDB):
     """Not in any of the user's *excluded* categories (uncategorized passes)."""
-    return or_(model.user_category.is_(None), ~model.user_category.in_(excluded))
+    return or_(model.user_category.is_(None), ~model.user_category.in_(list(excluded)))
 
 
 def engaged_episode(model=EpisodeDB):

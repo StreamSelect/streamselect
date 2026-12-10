@@ -21,6 +21,7 @@ action, exclusions panel section) are permanent and should be kept.
 """
 
 from __future__ import annotations
+from streamselect.data.conditions.user_state import played
 
 import re
 
@@ -263,7 +264,7 @@ def build_engaged_normalized(
         )
         .outerjoin(MetadataDB, ChannelDB.metadata_id == MetadataDB.id)
         .filter(
-            ChannelDB.last_played.isnot(None),
+            played(ChannelDB),
             ChannelDB.media_type.in_(["movie", "series"]),
         )
         .all()

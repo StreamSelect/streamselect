@@ -1564,17 +1564,7 @@ class _ChannelListMixin:
                     )
         else:
             # Multi-select: watch state for the bulk-toggle label (all watched?).
-            from streamselect.core.database import ChannelDB as _ChannelDB
-            with self.db.session_scope(commit=False) as session:
-                watched_count = (
-                    session.query(_ChannelDB)
-                    .filter(
-                        _ChannelDB.id.in_(channel_ids),
-                        _ChannelDB.watch_completed == True,  # noqa: E712
-                    )
-                    .count()
-                )
-            all_watched = len(channel_ids) > 0 and watched_count == len(channel_ids)
+            all_watched = self.data.user_state.all_watched(channel_ids)
             ctx = ChannelMenuContext(
                 channel_ids=channel_ids,
                 surface=surface,

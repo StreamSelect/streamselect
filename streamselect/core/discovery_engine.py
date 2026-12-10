@@ -10,6 +10,7 @@ raw_data directly via SQLAlchemy text() to avoid pulling 300K+ rows into Python.
 """
 
 from __future__ import annotations
+from streamselect.data.conditions.user_state import favorite, finished, has_user_category, in_progress, in_user_category, not_hidden
 
 import re
 from collections import Counter, defaultdict
@@ -227,7 +228,7 @@ def _apply_prefix_filter(query, excluded_prefixes, include_uncategorized,
         excluded_keywords=set(excluded_keywords or []),
         excluded_categories=set(excluded_categories or []),
         # The base query already applies its own is_hidden gate directly
-        # (every shelf query filters ChannelDB.is_hidden == False) — this
+        # (every shelf query filters not_hidden(ChannelDB)) — this
         # helper only owns the prefix/content-type/keyword/category axes, so
         # it must not re-derive (or accidentally narrow) the hidden gate itself.
         include_hidden=True,
@@ -292,14 +293,14 @@ def build_status_sets(session) -> StatusSets:
     from streamselect.core.repositories import RepositoryFactory
     repos = RepositoryFactory(session)
     # Column-only queries: only need ids, not full ORM objects (avoids loading raw_data JSON)
-    fav_ids     = {cid for (cid,) in session.query(ChannelDB.id).filter(ChannelDB.is_favorite == True).all()}  # noqa: E712
+    fav_ids     = {cid for (cid,) in session.query(ChannelDB.id).filter(favorite(ChannelDB)).all()}
     queue_ids   = repos.queue.get_queued_ids()
     # watched_ids: channels that have been fully watched (watch_completed=True).
     # This is intentionally different from "ever played" (last_played) — the Discover
     # view shows a ✓ badge only on genuinely completed titles, not merely started ones.
     watched_ids = {
         cid for (cid,) in session.query(ChannelDB.id)
-        .filter(ChannelDB.watch_completed == True)  # noqa: E712
+        .filter(finished(ChannelDB))
         .all()
     }
     # progress_map: partially-watched channels (watch_progress > 0, not completed).
@@ -310,8 +311,7 @@ def build_status_sets(session) -> StatusSets:
     partial_rows = (
         session.query(ChannelDB.id, ChannelDB.watch_progress, ChannelDB.metadata_id)
         .filter(
-            ChannelDB.watch_progress > 0,
-            ChannelDB.watch_completed == False,  # noqa: E712
+            in_progress(ChannelDB),
             ChannelDB.media_type == "movie",
         )
         .all()
@@ -355,7 +355,7 @@ def get_recently_added(session, limit: int = 30, fav_ids=None, queue_ids=None,
         .outerjoin(MetadataDB, ChannelDB.metadata_id == MetadataDB.id)
         .filter(
             ChannelDB.media_type.in_(["movie", "series"]),
-            ChannelDB.is_hidden == False,  # noqa: E712
+            not_hidden(ChannelDB),
             ChannelDB.raw_data.isnot(None),
         )
     )
@@ -386,7 +386,7 @@ def get_top_rated(session, media_type: str = "movie", limit: int = 30,
         .outerjoin(MetadataDB, ChannelDB.metadata_id == MetadataDB.id)
         .filter(
             ChannelDB.media_type == media_type,
-            ChannelDB.is_hidden == False,  # noqa: E712
+            not_hidden(ChannelDB),
             ChannelDB.raw_data.isnot(None),
             ChannelDB.detected_rating >= min_rating,
             ChannelDB.detected_rating < 10,
@@ -427,7 +427,7 @@ def get_by_genre(session, genre: str, limit: int = 30, fav_ids=None,
         .outerjoin(MetadataDB, ChannelDB.metadata_id == MetadataDB.id)
         .filter(
             ChannelDB.media_type.in_(["movie", "series"]),
-            ChannelDB.is_hidden == False,  # noqa: E712
+            not_hidden(ChannelDB),
             has_genre(genre),
         )
     )
@@ -460,7 +460,7 @@ def get_by_decade(session, decade: int, limit: int = 30, fav_ids=None, years: in
         .outerjoin(MetadataDB, ChannelDB.metadata_id == MetadataDB.id)
         .filter(
             ChannelDB.media_type.in_(["movie", "series"]),
-            ChannelDB.is_hidden == False,  # noqa: E712
+            not_hidden(ChannelDB),
             overlaps(ChannelDB, decade, decade + years - 1),   # any year of its span
             ChannelDB.detected_rating >= 5,
             ChannelDB.detected_rating < 10,
@@ -501,7 +501,7 @@ def get_featured_actor(session, weights=None, fav_ids=None, queue_ids=None,
             .select_from(ChannelDB)
             .filter(
                 ChannelDB.media_type == "series",
-                ChannelDB.is_hidden == False,  # noqa: E712
+                not_hidden(ChannelDB),
                 ChannelDB.raw_data.isnot(None),
                 ChannelDB.detected_rating >= 7.5,
                 text("json_extract(channels.raw_data, '$.cast') IS NOT NULL"),
@@ -558,7 +558,7 @@ def get_by_actor(session, actor: str, limit: int = 30, fav_ids=None,
         .outerjoin(MetadataDB, ChannelDB.metadata_id == MetadataDB.id)
         .filter(
             ChannelDB.media_type.in_(["movie", "series"]),
-            ChannelDB.is_hidden == False,  # noqa: E712
+            not_hidden(ChannelDB),
             person_predicate(actor),
         )
     )
@@ -591,7 +591,7 @@ def get_all_genres(session, min_count: int = 10,
         session.query(ChannelDB.channel_key)
         .filter(
             ChannelDB.media_type.in_(["movie", "series"]),
-            ChannelDB.is_hidden == False,  # noqa: E712
+            not_hidden(ChannelDB),
         )
     )
     q = _apply_prefix_filter(q, excluded_prefixes, include_uncategorized, excluded_content_types, excluded_keywords, excluded_categories)
@@ -620,7 +620,7 @@ def get_year_counts(session,
         session.query(ChannelDB.detected_release_year, last, func.count(ChannelDB.id))
         .filter(
             ChannelDB.media_type.in_(["movie", "series"]),
-            ChannelDB.is_hidden == False,  # noqa: E712
+            not_hidden(ChannelDB),
             ChannelDB.detected_release_year.isnot(None),
         )
     )
@@ -691,7 +691,7 @@ def get_all_user_categories(session, excluded_user_categories: list[str] | None 
             ChannelDB.category_mood,
             func.count().label("cnt"),
         )
-        .filter(ChannelDB.user_category.isnot(None))
+        .filter(has_user_category(ChannelDB))
         .group_by(ChannelDB.user_category, ChannelDB.category_mood)
         .all()
     )
@@ -737,22 +737,22 @@ def get_by_user_category(session, category: str, limit: int = 30,
     # source with it — joined on the stored content_key (user report).
     filed_works = (
         session.query(ChannelDB.content_key)
-        .filter(ChannelDB.user_category == category, ChannelDB.content_key.isnot(None))
+        .filter(in_user_category(category), ChannelDB.content_key.isnot(None))
     )
     q = (
         session.query(ChannelDB, MetadataDB)
         .outerjoin(MetadataDB, ChannelDB.metadata_id == MetadataDB.id)
         .filter(
-            or_(ChannelDB.user_category == category,
+            or_(in_user_category(category),
                 ChannelDB.content_key.in_(filed_works.scalar_subquery())),
-            ChannelDB.is_hidden == False,  # noqa: E712
+            not_hidden(ChannelDB),
         )
     )
     q = _apply_prefix_filter(q, excluded_prefixes, include_uncategorized, excluded_content_types, excluded_keywords)
     q = _apply_adult_filter(q, adult_mode, force_adult_provider_ids)
     q = _apply_provider_exclusion(q, excluded_provider_ids, dead_signal_streak_floor)
     # One card per work: the copy filed under the category first, then by name.
-    rows = q.order_by((ChannelDB.user_category == category).desc(), ChannelDB.name).all()
+    rows = q.order_by((in_user_category(category)).desc(), ChannelDB.name).all()
     seen: set = set()
     cards = []
     for ch, meta in rows:
@@ -804,7 +804,7 @@ def get_all_collections(session, min_count: int = MIN_COLLECTION_SHELF_MEMBERS,
     from streamselect.core.platform_shelves import PLATFORM_SHELF_MEDIA_TYPES
     group = func.coalesce(ChannelDB.detected_collection_group, ChannelDB.detected_collection)
     q = (session.query(group, ChannelDB.detected_collection, ChannelDB.detected_region)
-         .filter(ChannelDB.is_hidden == False, ChannelDB.detected_collection.isnot(None)))  # noqa: E712
+         .filter(not_hidden(ChannelDB), ChannelDB.detected_collection.isnot(None)))
     if not include_live:
         q = q.filter(ChannelDB.media_type.in_(PLATFORM_SHELF_MEDIA_TYPES))
     q = _apply_prefix_filter(q, excluded_prefixes, include_uncategorized, excluded_content_types, excluded_keywords, excluded_categories)
@@ -844,7 +844,7 @@ def get_by_collection(session, collection: str, limit: int = 30, fav_ids=None,
     from streamselect.core.platform_shelves import PLATFORM_SHELF_MEDIA_TYPES
     group = func.coalesce(ChannelDB.detected_collection_group, ChannelDB.detected_collection)
     q = (session.query(ChannelDB, MetadataDB).outerjoin(MetadataDB, ChannelDB.metadata_id == MetadataDB.id)
-         .filter(group == collection, ChannelDB.is_hidden == False))  # noqa: E712
+         .filter(group == collection, not_hidden(ChannelDB)))
     if not include_live:
         q = q.filter(ChannelDB.media_type.in_(PLATFORM_SHELF_MEDIA_TYPES))
     q = _apply_prefix_filter(q, excluded_prefixes, include_uncategorized, excluded_content_types, excluded_keywords, excluded_categories)

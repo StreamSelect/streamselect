@@ -5,6 +5,7 @@ Level 2: TF-IDF plot keywords extracted from MetadataDB.plot.
 """
 
 from __future__ import annotations
+from streamselect.data.conditions.user_state import favorite, played
 
 import json
 import re
@@ -331,7 +332,7 @@ def compute_weights(session, settings: RecScoringSettings | None = None) -> Attr
 
     favorites = [
         ch for ch in session.query(ChannelDB)
-        .filter(ChannelDB.is_favorite == True, ChannelDB.metadata_id.isnot(None)).all()  # noqa: E712
+        .filter(favorite(ChannelDB), ChannelDB.metadata_id.isnot(None)).all()
         if ch.id not in rated_channel_ids
     ]
 
@@ -596,7 +597,7 @@ def score_candidates(session, weights: AttributeWeights, limit: int = 30,
     # Column-only query: only need ids, not full ORM objects
     favorite_ids: set[str] = {
         cid for (cid,) in session.query(ChannelDB.id)
-        .filter(ChannelDB.is_favorite == True).all()  # noqa: E712
+        .filter(favorite(ChannelDB)).all()
     }
     queued_ids: set[str] = {
         row.channel_id for row in session.query(WatchQueueDB).all()
@@ -669,7 +670,7 @@ def score_candidates(session, weights: AttributeWeights, limit: int = 30,
         ).all():
             _implicit_prefix[prefix] += 1
     for (prefix,) in session.query(ChannelDB.detected_prefix).filter(
-        ChannelDB.last_played.isnot(None),
+        played(ChannelDB),
         ChannelDB.media_type.in_(["movie", "series"]),
         ChannelDB.detected_prefix.isnot(None),
     ).all():

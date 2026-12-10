@@ -26,6 +26,7 @@ in dead-code sweep B; see the design notes
 """
 
 from __future__ import annotations
+from streamselect.data.conditions.user_state import not_hidden
 
 import re
 from datetime import datetime
@@ -118,7 +119,7 @@ class ChannelEnrichmentMixin:
             .filter(ChannelDB.detected_tmdb_id.is_(None))
             .filter(ChannelDB.tmdb_enrich_state.is_(None))
             .filter(ChannelDB.media_type.in_(("movie", "series")))
-            .filter(ChannelDB.is_hidden.is_(False))
+            .filter(not_hidden(ChannelDB))
         )
         if excluded_provider_ids:
             query = query.filter(ChannelDB.provider_id.notin_(excluded_provider_ids))
@@ -192,7 +193,7 @@ class ChannelEnrichmentMixin:
                 func.count(),
             )
             .filter(ChannelDB.media_type.in_(("movie", "series")))
-            .filter(ChannelDB.is_hidden.is_(False))
+            .filter(not_hidden(ChannelDB))
         )
         if excluded_provider_ids:
             q = q.filter(ChannelDB.provider_id.notin_(excluded_provider_ids))
@@ -254,7 +255,7 @@ class ChannelEnrichmentMixin:
             self.session.query(ChannelDB)
             .filter(ChannelDB.detected_tmdb_id.is_(None))
             .filter(ChannelDB.media_type.in_(("movie", "series")))
-            .filter(ChannelDB.is_hidden.is_(False))
+            .filter(not_hidden(ChannelDB))
         )
         if excluded_provider_ids:
             base = base.filter(ChannelDB.provider_id.notin_(excluded_provider_ids))
@@ -525,7 +526,7 @@ class ChannelEnrichmentMixin:
         query = (
             query
             .outerjoin(MetadataDB, ChannelDB.metadata_id == MetadataDB.id)
-            .filter(ChannelDB.is_hidden.is_(False))
+            .filter(not_hidden(ChannelDB))
             .filter(ChannelDB.media_type.in_(("movie", "series")))
             .filter(ChannelDB.metadata_enrich_state.is_(None))
             .filter(

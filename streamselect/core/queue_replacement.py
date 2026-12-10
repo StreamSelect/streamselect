@@ -24,6 +24,7 @@ or a match on the name alone) is offered for checking, never pre-ticked.
 """
 
 from __future__ import annotations
+from streamselect.data.conditions.user_state import not_hidden
 
 from dataclasses import dataclass
 
@@ -171,7 +172,7 @@ def _reused_item(repos, row, ch, hidden, queued, sources, config) -> Stranded:
         rows = (repos.session.query(ChannelDB)
                 .filter(ChannelDB.media_type == row.media_type, ChannelDB.id != row.channel_id,
                         ChannelDB.provider_id.notin_(list(hidden)),
-                        ChannelDB.is_hidden.isnot(True),
+                        not_hidden(ChannelDB),
                         equals_ci(ChannelDB.detected_title, title))
                 .all())
         found = [c for c in rows

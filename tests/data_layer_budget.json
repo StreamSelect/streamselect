@@ -326,10 +326,10 @@
   "session": 1
  },
  "streamselect/gui/main_window_channels.py": {
-  "query": 2,
+  "query": 1,
   "repos_session": 1,
-  "schema_import": 2,
-  "session": 3
+  "schema_import": 1,
+  "session": 2
  },
  "streamselect/gui/main_window_downloads.py": {
   "session": 4

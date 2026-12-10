@@ -12,6 +12,7 @@ cohesion rather than arithmetic.
 """
 
 from __future__ import annotations
+from streamselect.data.conditions.user_state import counts_in_history, forget_plays, never_played, newest_played_first, played, played_before, played_since
 
 from datetime import datetime
 from typing import List, Optional
@@ -21,17 +22,6 @@ from sqlalchemy import and_, or_, select
 
 from streamselect.core.database import ChannelDB, EpisodeDB
 from streamselect.core.models import MediaType
-
-
-def counts_in_history(model, min_seconds: int):
-    """Whether a played movie or episode row (``ChannelDB`` / ``EpisodeDB``) was
-    watched long enough for History: finished, or played at least ``min_seconds``
-    (Settings ▸ Sidebar "Show in History after"), judged by the FURTHEST point a play
-    reached, so jumping back to rewatch the opening keeps it (owner, 2026-11-23). A
-    finished one has its resume point cleared to 0, so ``watch_completed`` keeps it."""
-    return and_(model.last_played.isnot(None),
-                or_(model.watch_completed.is_(True), model.watch_progress >= min_seconds,
-                    model.furthest_position >= min_seconds))
 
 
 class _ChannelHistoryMixin:
@@ -54,21 +44,18 @@ class _ChannelHistoryMixin:
                                   EpisodeDB.provider_id == ChannelDB.provider_id,
                                   counts_in_history(EpisodeDB, min_seconds))
                            .correlate(ChannelDB).exists())
-        q = self.session.query(ChannelDB).filter(ChannelDB.last_played.isnot(None), or_(
+        q = self.session.query(ChannelDB).filter(played(ChannelDB), or_(
             ChannelDB.media_type.notin_((MediaType.MOVIE, MediaType.SERIES)),
             and_(ChannelDB.media_type == MediaType.SERIES, counted_episode),
             and_(ChannelDB.media_type == MediaType.MOVIE, counts_in_history(ChannelDB, min_seconds))))
         q = self._apply_adult_filter(q, adult_mode, force_adult_provider_ids)
-        return q.order_by(ChannelDB.last_played.desc()).limit(limit).all()
+        return q.order_by(newest_played_first(ChannelDB)).limit(limit).all()
 
     def clear_history(self):
         """Clear all playback history"""
         count = self.session.query(ChannelDB).filter(
-            ChannelDB.last_played.isnot(None)
-        ).update({
-            ChannelDB.last_played: None,
-            ChannelDB.play_count: 0
-        })
+            played(ChannelDB)
+        ).update(forget_plays())
         self.session.commit()
         logger.info(f"Cleared history for {count} channels")
         return count
@@ -101,12 +88,9 @@ class _ChannelHistoryMixin:
         # history than was asked for, irreversibly.
         cutoff = (now or datetime.now()) - timedelta(days=days)
         count = self.session.query(ChannelDB).filter(
-            ChannelDB.last_played.isnot(None),
-            ChannelDB.last_played < cutoff,
-        ).update({
-            ChannelDB.last_played: None,
-            ChannelDB.play_count: 0,
-        }, synchronize_session=False)
+            played(ChannelDB),
+            played_before(cutoff),
+        ).update(forget_plays(), synchronize_session=False)
         self.session.commit()
         logger.info(f"Cleared history older than {days}d for {count} channels")
         return count
@@ -138,21 +122,18 @@ class _ChannelHistoryMixin:
             clear.
         """
         query = self.session.query(ChannelDB).filter(
-            ChannelDB.last_played.isnot(None)
+            played(ChannelDB)
         )
         if not_before is not None:
-            query = query.filter(ChannelDB.last_played >= not_before)
+            query = query.filter(played_since(not_before))
         if not_after is not None:
-            query = query.filter(ChannelDB.last_played < not_after)
+            query = query.filter(played_before(not_after))
 
         snapshot = [
             (row.id, row.last_played, row.play_count) for row in query.all()
         ]
 
-        count = query.update({
-            ChannelDB.last_played: None,
-            ChannelDB.play_count: 0,
-        }, synchronize_session=False)
+        count = query.update(forget_plays(), synchronize_session=False)
         self.session.commit()
         logger.info(
             f"Cleared history in [{not_before}, {not_after}) for {count} channels"
@@ -184,7 +165,7 @@ class _ChannelHistoryMixin:
         for channel_id, last_played, play_count in snapshot:
             restored += self.session.query(ChannelDB).filter(
                 ChannelDB.id == channel_id,
-                ChannelDB.last_played.is_(None),
+                never_played(ChannelDB),
             ).update({
                 ChannelDB.last_played: last_played,
                 ChannelDB.play_count: play_count,

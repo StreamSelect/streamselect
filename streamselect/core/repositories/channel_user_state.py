@@ -23,6 +23,7 @@ wearing a user-state name.
 """
 
 from __future__ import annotations
+from streamselect.data.conditions.user_state import has_user_category, hidden, in_user_categories, in_user_category, rec_suppressed
 
 from datetime import datetime
 from typing import List, Optional
@@ -254,7 +255,7 @@ class ChannelUserStateMixin:
         """Return all channels suppressed from recommendations, ordered by name."""
         return (
             self.session.query(ChannelDB)
-            .filter(ChannelDB.is_rec_suppressed == True)  # noqa: E712
+            .filter(rec_suppressed(ChannelDB))
             .order_by(ChannelDB.name)
             .all()
         )
@@ -273,7 +274,7 @@ class ChannelUserStateMixin:
                 ChannelDB.category_mood,
                 func.count().label("cnt"),
             )
-            .filter(ChannelDB.user_category.isnot(None))
+            .filter(has_user_category(ChannelDB))
             .group_by(ChannelDB.user_category, ChannelDB.category_mood)
             .order_by(func.count().desc())
             .all()
@@ -337,7 +338,7 @@ class ChannelUserStateMixin:
         """
         return (
             self.session.query(ChannelDB)
-            .filter(ChannelDB.user_category == category)
+            .filter(in_user_category(category))
             .update({"user_category": None, "category_mood": None, "updated_at": datetime.now()},
                     synchronize_session=False)
         )
@@ -346,7 +347,7 @@ class ChannelUserStateMixin:
         """Return all channels assigned to a user category, sorted by name."""
         return (
             self.session.query(ChannelDB)
-            .filter(ChannelDB.user_category == category)
+            .filter(in_user_category(category))
             .order_by(ChannelDB.name)
             .all()
         )
@@ -362,12 +363,12 @@ class ChannelUserStateMixin:
         if excluded_user_categories:
             q = self.session.query(ChannelDB).filter(
                 or_(
-                    ChannelDB.is_hidden == True,  # noqa: E712
-                    ChannelDB.user_category.in_(excluded_user_categories),
+                    hidden(ChannelDB),
+                    in_user_categories(excluded_user_categories),
                 )
             )
         else:
-            q = self.session.query(ChannelDB).filter(ChannelDB.is_hidden == True)  # noqa: E712
+            q = self.session.query(ChannelDB).filter(hidden(ChannelDB))
 
         if isinstance(provider_id, list):
             if provider_id:

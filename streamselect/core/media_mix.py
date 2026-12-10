@@ -20,6 +20,7 @@ already ranked by :mod:`streamselect.core.preference_engine`.
 """
 
 from __future__ import annotations
+from streamselect.data.conditions.user_state import favorite, played
 
 import math
 
@@ -90,11 +91,11 @@ def media_engagement_counts(session) -> tuple[int, int]:
         )
 
     _tally(
-        _base().filter(ChannelDB.is_favorite == True)  # noqa: E712
+        _base().filter(favorite(ChannelDB))
         .group_by(ChannelDB.media_type).all()
     )
     _tally(
-        _base().filter(ChannelDB.last_played.isnot(None))
+        _base().filter(played(ChannelDB))
         .group_by(ChannelDB.media_type).all()
     )
     _tally(

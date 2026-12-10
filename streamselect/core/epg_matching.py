@@ -11,6 +11,7 @@ the method's only tie to ``self``.
 """
 
 from __future__ import annotations
+from streamselect.data.conditions.user_state import not_hidden
 
 import re
 
@@ -87,7 +88,7 @@ def build_match_map(
         ChannelDB.id, ChannelDB.epg_channel_id, ChannelDB.provider_id,
     ).filter(
         ChannelDB.epg_channel_id.isnot(None),
-        ChannelDB.is_hidden == False,
+        not_hidden(ChannelDB),
     ).all()
     exact: dict[str, str] = {}
     exact_is_own: set[str] = set()
@@ -113,7 +114,7 @@ def build_match_map(
         ChannelDB.detected_prefix, ChannelDB.detected_region,
     ).filter(
         ChannelDB.media_type == "live",
-        ChannelDB.is_hidden == False,
+        not_hidden(ChannelDB),
     ).yield_per(10000)
 
     same_provider: dict[str, tuple[str, str | None, str | None]] = {}

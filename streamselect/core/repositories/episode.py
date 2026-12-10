@@ -1,12 +1,12 @@
 """Episode repository for data access"""
 
+from streamselect.data.conditions.user_state import counts_in_history, newest_played_first, played, played_via
 from typing import Optional, List, Dict
 from datetime import datetime
 from sqlalchemy.orm import Session
 from loguru import logger
 
 from streamselect.core.database import EpisodeDB
-from streamselect.core.repositories.channel_history import counts_in_history
 from streamselect.core.repositories.dtos import EpisodeDTO
 
 
@@ -164,8 +164,8 @@ class EpisodeRepository:
         return self.session.query(EpisodeDB).filter(
             EpisodeDB.series_id == series_id,
             EpisodeDB.provider_id == provider_id,
-            EpisodeDB.last_played.isnot(None)
-        ).order_by(EpisodeDB.last_played.desc()).first()
+            played(EpisodeDB)
+        ).order_by(newest_played_first(EpisodeDB)).first()
 
     def get_last_engaged(self, series_id: str, provider_id: str) -> Optional[EpisodeDB]:
         """Get the most-recent episode that the user deliberately started (last_played_via='manual').
@@ -180,9 +180,9 @@ class EpisodeRepository:
         return self.session.query(EpisodeDB).filter(
             EpisodeDB.series_id == series_id,
             EpisodeDB.provider_id == provider_id,
-            EpisodeDB.last_played.isnot(None),
-            EpisodeDB.last_played_via == "manual",
-        ).order_by(EpisodeDB.last_played.desc()).first()
+            played(EpisodeDB),
+            played_via("manual", EpisodeDB),
+        ).order_by(newest_played_first(EpisodeDB)).first()
 
     def get_next_after(self, series_id: str, provider_id: str, season_num: int, episode_num: int) -> Optional[EpisodeDB]:
         """Return the next episode in air order after (season_num, episode_num).
@@ -366,7 +366,7 @@ class EpisodeRepository:
             EpisodeDB.series_id.in_(series_ids),
             EpisodeDB.provider_id.in_(provider_ids),
             counts_in_history(EpisodeDB, min_seconds),
-        ).order_by(EpisodeDB.last_played.desc()).all()
+        ).order_by(newest_played_first(EpisodeDB)).all()
         out: Dict[tuple[str, str], tuple[str, str]] = {}
         for ep in rows:
             key = (ep.series_id, ep.provider_id)

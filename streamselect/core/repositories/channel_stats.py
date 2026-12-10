@@ -12,9 +12,10 @@ The special-content (sports/events) query methods this mixin used to carry
 dead-code sweep B: the Sports and Events VIEWS that called them were retired in
 an earlier change and nothing else ever gained a caller. See the design notes row D43.
 """
+from streamselect.data.conditions.user_state import not_hidden, outside_user_categories
 from typing import Optional, List, Dict
 
-from sqlalchemy import func, or_
+from sqlalchemy import func
 
 from streamselect.core.database import ChannelDB
 from streamselect.core.filter_utils import categorize_prefix
@@ -68,8 +69,7 @@ class _ChannelStatsMixin:
         if excluded_user_categories:
             # Must explicitly allow NULL user_category — SQL NOT IN excludes NULLs
             query = query.filter(
-                or_(ChannelDB.user_category.is_(None),
-                    ~ChannelDB.user_category.in_(excluded_user_categories))
+                outside_user_categories(excluded_user_categories, ChannelDB)
             )
 
         # Get unique prefixes with counts
@@ -80,8 +80,7 @@ class _ChannelStatsMixin:
         prefix_query = _apply_provider_exclusion(prefix_query)
         if excluded_user_categories:
             prefix_query = prefix_query.filter(
-                or_(ChannelDB.user_category.is_(None),
-                    ~ChannelDB.user_category.in_(excluded_user_categories))
+                outside_user_categories(excluded_user_categories, ChannelDB)
             )
 
         if provider_id:
@@ -106,7 +105,7 @@ class _ChannelStatsMixin:
         quality_counts: dict[str, int] = {}
         dq_rows = (
             self.session.query(ChannelDB.detected_quality, func.count(ChannelDB.id))
-            .filter(ChannelDB.is_hidden == False,  # noqa: E712
+            .filter(not_hidden(ChannelDB),
                     ChannelDB.detected_quality.isnot(None))
         )
         if provider_id:
@@ -170,7 +169,7 @@ class _ChannelStatsMixin:
         total_channels = query.count()
 
         no_quality_query = self.session.query(func.count(ChannelDB.id)).filter(
-            ChannelDB.is_hidden == False,  # noqa: E712
+            not_hidden(ChannelDB),
             ChannelDB.detected_quality.is_(None),
         )
         if provider_id:
@@ -179,8 +178,7 @@ class _ChannelStatsMixin:
         no_quality_query = _apply_provider_exclusion(no_quality_query)
         if excluded_user_categories:
             no_quality_query = no_quality_query.filter(
-                or_(ChannelDB.user_category.is_(None),
-                    ~ChannelDB.user_category.in_(excluded_user_categories)))
+                outside_user_categories(excluded_user_categories, ChannelDB))
         no_quality_count = no_quality_query.scalar() or 0
 
         return {
