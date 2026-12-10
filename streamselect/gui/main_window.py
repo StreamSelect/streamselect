@@ -53,6 +53,7 @@ from streamselect.gui.main_window_alerts import _AlertsMixin
 from streamselect.gui.main_window_style_menu import _StyleMenuMixin
 from streamselect.gui.main_window_status import _StatusMixin
 from streamselect.core.database import Database
+from streamselect.data.layer import Data
 from streamselect.core.notifications import NotificationManager
 from streamselect.core.player_manager import PlayerManager
 from streamselect.gui.notification_widget import NotificationWidget
@@ -330,9 +331,9 @@ class MainWindow(_HistoryMixin, _ProviderMixin, _SourceAddMixin, _EmptyStateMixi
         self.view_mode = "list"  # "list" or "series"
         self.current_series = None  # Current series being viewed (channel object)
         self.series_data = None  # Loaded series data (seasons/episodes)
-        
         self.db = Database(config.database_url)
         self.db.create_tables()
+        self.data = Data(self.db)   # the app's way to stored data (streamselect/data)
         config.attach_profile_store(self.db)
         # Text size lives in the database profile, so it applies here — after
         # attach, before any widget exists (theme is the one owner of sizes).

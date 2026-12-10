@@ -14,6 +14,7 @@ from __future__ import annotations
 import uuid
 
 import pytest
+from tests.conftest import attach_data
 
 
 # ---------------------------------------------------------------------------
@@ -321,6 +322,7 @@ def test_bulk_mark_watched_persists_to_db(tmp_path):
     class _FakeHost(_FavoritesMixin):
         def __init__(self, database):
             self.db = database
+            attach_data(self)
             self._load_channels_calls = 0
 
         def load_channels(self):

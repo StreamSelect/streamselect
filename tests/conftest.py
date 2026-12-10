@@ -2313,6 +2313,28 @@ def attach_channel_state_bus(host, reread=None):
     return host
 
 
+def attach_data(host, db=None):
+    """Give a ``MainWindow`` test double the ``data`` object the app asks for stored data.
+
+    The window builds ``self.data = Data(self.db)`` in ``__init__``
+    (streamselect/data, docs/DB_LAYER_EVALUATION.md); handlers moved into the
+    data layer call ``self.data.<area>.<method>`` instead of opening a session,
+    so a double that drives one needs it — repaired here, at the shared factory,
+    never with a fallback in production.
+
+    Args:
+        host: The test double to wire.
+        db: The Database to read; defaults to ``host.db``.
+
+    Returns:
+        The same host, so callers can chain.
+    """
+    from streamselect.data.layer import Data
+
+    host.data = Data(db if db is not None else host.db)
+    return host
+
+
 def wire_inline_run_query(host) -> None:
     """Give a test-double host a synchronous ``_AsyncMixin._run_query`` seam.
 
@@ -2437,6 +2459,7 @@ def make_channel_state_bus_host(db_obj):
 
     host = _Host()
     host.db = db_obj
+    attach_data(host)   # handlers moved into the data layer (streamselect/data)
     wire_inline_run_query(host)   # host.executor + the _run_query seam (DEBT-3)
     host.view_mode = "channels"
     host.config = SimpleNamespace(epg_link_blocklist=[])

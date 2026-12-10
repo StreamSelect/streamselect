@@ -16,7 +16,7 @@ from PyQt6.QtWidgets import QApplication, QPushButton
 from streamselect.core.database import Database, ChannelDB, EpisodeDB, SeasonDB
 from streamselect.core.models import MediaType
 from streamselect.gui.diagnostics_dialog import StreamDiagnosticsDialog
-from streamselect.gui.main_window_favorites import _FavoritesMixin
+from streamselect.data.layer import Data
 
 
 @pytest.fixture
@@ -30,20 +30,13 @@ def tmp_db(tmp_path: Path) -> Database:
     return db
 
 
-class _MinimalHost(_FavoritesMixin):
-    """Minimal host for testing _FavoritesMixin methods."""
-
-    def __init__(self, db: Database):
-        self.db = db
-
-
 class TestSeriesDiagnosticUrl:
     """Test suite for series diagnostics URL resolution."""
 
     def test_series_resolves_to_episode_url(self, tmp_db: Database) -> None:
         """Test 1: A series channel resolves to the episode's stream_url, not the series' stored one.
 
-        This test calls the production _resolve_diagnostic_target() directly and
+        This test calls the production Data.channels.diagnostic_target() directly and
         MUST FAIL against the pre-fix code (which used channel.stream_url for all
         channel types, never checking episodes).
         """
@@ -87,9 +80,7 @@ class TestSeriesDiagnosticUrl:
             session.commit()
 
         # Test: Call the production method directly
-        host = _MinimalHost(tmp_db)
-        with tmp_db.session_scope() as session:
-            stream_url, name, episode_label = host._resolve_diagnostic_target(session, "ch_series_1")
+        stream_url, name, episode_label = Data(tmp_db).channels.diagnostic_target("ch_series_1")
 
         # Assert: the URL should be the episode's URL, not the series' stored URL
         assert stream_url == "http://server/series/user/pass/1485215.mp4", \
@@ -151,9 +142,7 @@ class TestSeriesDiagnosticUrl:
             session.commit()
 
         # Test: Call the production method
-        host = _MinimalHost(tmp_db)
-        with tmp_db.session_scope() as session:
-            stream_url, name, episode_label = host._resolve_diagnostic_target(session, "ch_series_2")
+        stream_url, name, episode_label = Data(tmp_db).channels.diagnostic_target("ch_series_2")
 
         # Assert: should resolve to the last-played episode
         assert stream_url == "http://server/series/user/pass/2003.mp4", \
@@ -213,9 +202,7 @@ class TestSeriesDiagnosticUrl:
             session.commit()
 
         # Test: Call the production method
-        host = _MinimalHost(tmp_db)
-        with tmp_db.session_scope() as session:
-            stream_url, name, episode_label = host._resolve_diagnostic_target(session, "ch_series_3")
+        stream_url, name, episode_label = Data(tmp_db).channels.diagnostic_target("ch_series_3")
 
         # Assert: should resolve to the first episode by season/episode order
         assert stream_url == "http://server/series/user/pass/3001.mp4", \
@@ -238,9 +225,7 @@ class TestSeriesDiagnosticUrl:
             session.commit()
 
         # Test: Call the production method
-        host = _MinimalHost(tmp_db)
-        with tmp_db.session_scope() as session:
-            stream_url, name, episode_label = host._resolve_diagnostic_target(session, "ch_series_empty")
+        stream_url, name, episode_label = Data(tmp_db).channels.diagnostic_target("ch_series_empty")
 
         # Assert: falls back to channel URL
         assert stream_url == "http://server/series/user/pass/empty.ts"
@@ -262,9 +247,7 @@ class TestSeriesDiagnosticUrl:
             session.commit()
 
         # Test: Call the production method
-        host = _MinimalHost(tmp_db)
-        with tmp_db.session_scope() as session:
-            stream_url, name, episode_label = host._resolve_diagnostic_target(session, "ch_movie_1")
+        stream_url, name, episode_label = Data(tmp_db).channels.diagnostic_target("ch_movie_1")
 
         # Assert: MOVIE channels should not trigger episode resolution
         assert stream_url == "http://server/movie/user/pass/123.mp4"

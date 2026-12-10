@@ -18,7 +18,7 @@ import uuid
 from unittest.mock import MagicMock
 
 from streamselect.core.database import ChannelDB, EpisodeDB
-from tests.conftest import destroy_widget
+from tests.conftest import attach_data, destroy_widget
 from tests.test_episode_grain_queue_favorites import _episode_dto, _fake_channel, _make_details_pane
 
 
@@ -95,6 +95,7 @@ def test_favouriting_an_episode_from_the_pane_re_reads_the_pane_and_the_tree(db)
     eid = _seed_episode(db)
     host = _FavoritesMixin.__new__(_FavoritesMixin)
     host.db = db
+    attach_data(host)
     host.status_bar = MagicMock()
     wire_status_method(host)
     host.load_favorites = MagicMock()
@@ -109,6 +110,7 @@ def test_queueing_an_episode_from_the_pane_re_reads_its_buttons(db):
     eid = _seed_episode(db)
     host = _FavoritesMixin.__new__(_FavoritesMixin)
     host.db = db
+    attach_data(host)
     host.status_bar = MagicMock()
     wire_status_method(host)
     host.sidebar_sections = {}

@@ -38,6 +38,7 @@ from pathlib import Path
 import pytest
 
 from streamselect.core.database import Database
+from tests.conftest import attach_data
 
 
 def _make_channel(db_obj, channel_id: str, **kw) -> None:
@@ -290,6 +291,7 @@ def offthread_host(db, order_log):
 
     h = _Host()
     h.db = db
+    attach_data(h)
     h.executor = _CapturingExecutor()
     h._query_result = _FakeSignal()
     h._processed = 0

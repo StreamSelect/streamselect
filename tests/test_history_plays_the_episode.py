@@ -22,6 +22,7 @@ import uuid
 from datetime import datetime, timedelta
 
 import pytest
+from tests.conftest import attach_data
 
 
 @pytest.fixture
@@ -84,6 +85,7 @@ def _host(db):
     class _Host(_FavoritesMixin):
         def __init__(self, database):
             self.db = database
+            attach_data(self)
             self.played_ids: list[str] = []
             self.played_episodes: list[str] = []
             self.drilled: list[str] = []

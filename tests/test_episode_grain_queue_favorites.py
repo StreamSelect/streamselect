@@ -45,6 +45,7 @@ from PyQt6.QtCore import Qt
 from streamselect.core.database import Database, ChannelDB, EpisodeDB, SeasonDB
 from streamselect.core.repositories import RepositoryFactory
 from streamselect.core.repositories.dtos import EpisodeDTO, EpisodeFavoriteDTO
+from tests.conftest import attach_data
 
 
 # ---------------------------------------------------------------------------
@@ -480,10 +481,11 @@ class TestDetailsPaneEpisodeQueueFavorite:
 
 def _build_favorites_host(db):
     from streamselect.gui.main_window_favorites import _FavoritesMixin
-    from tests.conftest import wire_status_method
+    from tests.conftest import attach_data, wire_status_method
 
     host = _FavoritesMixin.__new__(_FavoritesMixin)
     host.db = db
+    attach_data(host)
     host.status_bar = MagicMock()
     wire_status_method(host)   # STATUS-1: the toggle handlers call self.status(...)
     host.sidebar_sections = {}
@@ -549,6 +551,7 @@ class TestPlayEpisodeById:
 
         host = _SeriesPlaybackMixin.__new__(_SeriesPlaybackMixin)
         host.db = db
+        attach_data(host)
         host.status_bar = MagicMock()
         wire_status_method(host)   # STATUS-1: play_episode_by_id calls self.status(...)
         played = []
@@ -568,6 +571,7 @@ class TestPlayEpisodeById:
 
         host = _SeriesPlaybackMixin.__new__(_SeriesPlaybackMixin)
         host.db = db
+        attach_data(host)
         host.status_bar = MagicMock()
         wire_status_method(host)   # STATUS-1: the missing-episode branch calls self.status(...)
         host.play_episode = MagicMock()
@@ -595,6 +599,7 @@ class TestSeriesTreeFavoriteEpisodeAction:
 
         host = _SeriesMixin.__new__(_SeriesMixin)
         host.db = db
+        attach_data(host)
         host.status_bar = MagicMock()
         wire_status_method(host)   # STATUS-1: _toggle_episode_favorite calls self.status(...)
         host.load_favorites = MagicMock()

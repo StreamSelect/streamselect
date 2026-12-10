@@ -17,6 +17,7 @@ from __future__ import annotations
 import uuid
 
 import pytest
+from tests.conftest import attach_data
 
 
 # ---------------------------------------------------------------------------
@@ -99,6 +100,7 @@ def test_bulk_handler_all_watched_unmarks_all(tmp_path):
     from streamselect.gui.main_window import MainWindow
     host = MainWindow.__new__(MainWindow)
     host.db = db
+    attach_data(host)
     host._stats_hide_watched = False
 
     # Stub _apply_mark_watched_ui to capture args rather than touching widgets.
@@ -156,6 +158,7 @@ def test_bulk_handler_mixed_watched_marks_all(tmp_path):
     from streamselect.gui.main_window import MainWindow
     host = MainWindow.__new__(MainWindow)
     host.db = db
+    attach_data(host)
     host._stats_hide_watched = False
 
     apply_calls: list[tuple[list[str], bool]] = []
@@ -192,6 +195,7 @@ def test_bulk_handler_none_watched_marks_all(tmp_path):
     from streamselect.gui.main_window import MainWindow
     host = MainWindow.__new__(MainWindow)
     host.db = db
+    attach_data(host)
     host._stats_hide_watched = False
 
     apply_calls: list[tuple[list[str], bool]] = []

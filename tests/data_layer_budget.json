@@ -334,12 +334,6 @@
  "streamselect/gui/main_window_downloads.py": {
   "session": 4
  },
- "streamselect/gui/main_window_favorites.py": {
-  "query": 1,
-  "repos_session": 1,
-  "schema_import": 7,
-  "session": 31
- },
  "streamselect/gui/main_window_history.py": {
   "session": 4
  },

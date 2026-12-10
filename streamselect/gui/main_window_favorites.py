@@ -13,7 +13,6 @@ from dataclasses import replace
 from loguru import logger
 from PyQt6.QtCore import Qt, QTimer
 
-from streamselect.core.repositories import RepositoryFactory
 from streamselect.gui import deferred_config_save as _cfgsave
 
 
@@ -98,13 +97,7 @@ class _FavoritesMixin:
         Turning suppression on is mutually exclusive with a like/dislike — the
         rating is cleared so the sentiment buttons stay consistent.
         """
-        from streamselect.core.database import UserRatingDB
-        with self.db.session_scope() as session:
-            RepositoryFactory(session).channels.set_rec_suppressed(channel_id, suppressed)
-            if suppressed:
-                current = session.get(UserRatingDB, channel_id)
-                if current:
-                    session.delete(current)
+        self.data.user_state.set_not_interested(channel_id, suppressed)
         if suppressed and hasattr(self, "channel_model"):
             self.channel_model.update_rating(channel_id, 0)
         self.preferences_view.refresh()
@@ -132,14 +125,12 @@ class _FavoritesMixin:
         immediately (no full reload).  When the filter is OFF, the row's watch
         indicator updates in place via ``update_watch_completed``.
         """
-        with self.db.session_scope() as session:
-            RepositoryFactory(session).channels.mark_watched(channel_id, watched=True)
+        self.data.user_state.mark_watched([channel_id], watched=True)
         self._apply_mark_watched_ui([channel_id], watched=True)
 
     def _mark_channel_unwatched(self, channel_id: str) -> None:
         """Mark a movie or series channel as unwatched and update the row in place."""
-        with self.db.session_scope() as session:
-            RepositoryFactory(session).channels.mark_watched(channel_id, watched=False)
+        self.data.user_state.mark_watched([channel_id], watched=False)
         self._apply_mark_watched_ui([channel_id], watched=False)
 
     def _on_details_watched_toggled(self, channel_id: str, watched: bool) -> None:
@@ -167,21 +158,8 @@ class _FavoritesMixin:
         Args:
             channel_ids: IDs of the channels whose watched state should be toggled.
         """
-        from streamselect.core.database import ChannelDB
-        with self.db.session_scope(commit=False) as session:
-            watched_count = (
-                session.query(ChannelDB)
-                .filter(
-                    ChannelDB.id.in_(channel_ids),
-                    ChannelDB.watch_completed == True,  # noqa: E712
-                )
-                .count()
-            )
-        all_watched = len(channel_ids) > 0 and watched_count == len(channel_ids)
-        target_watched = not all_watched  # all watched → unmark; otherwise mark
-
-        with self.db.session_scope() as session:
-            RepositoryFactory(session).channels.mark_watched_bulk(channel_ids, watched=target_watched)
+        target_watched = not self.data.user_state.all_watched(channel_ids)  # all watched → unmark
+        self.data.user_state.mark_watched(channel_ids, watched=target_watched)
         self._apply_mark_watched_ui(channel_ids, watched=target_watched)
 
     def _apply_mark_watched_ui(self, channel_ids: list[str], watched: bool) -> None:
@@ -243,14 +221,13 @@ class _FavoritesMixin:
         channel_state_bus.py): DEBT-3 async write; each channel publishes
         in_queue=True once the batch commits (queue.add no-ops if already
         queued); the two section refreshes stay one call each."""
-        from streamselect.core.database import ChannelDB
         def _write(repos):
+            # One transaction on the worker's own repositories (no raw session).
             for cid in channel_ids:
-                ch = repos.session.get(ChannelDB, cid)
-                repos.queue.add(
-                    cid, channel_name=ch.name if ch else "",
-                    media_type=ch.media_type if ch else "", source_id=ch.source_id if ch else "",
-                )
+                ch = repos.channels.get_by_id(cid)
+                repos.queue.add(cid, channel_name=ch.name if ch else "",
+                                media_type=ch.media_type if ch else "",
+                                source_id=ch.source_id if ch else "")
             return list(channel_ids)
         def _on_result(ids):
             self._refresh_queue_section()
@@ -262,23 +239,13 @@ class _FavoritesMixin:
     # --- Watch Queue helpers ---
 
     def _add_to_queue(self, channel_id: str) -> None:
-        from streamselect.core.database import ChannelDB
-        with self.db.session_scope() as session:
-            repos = RepositoryFactory(session)
-            ch = session.get(ChannelDB, channel_id)
-            repos.queue.add(
-                channel_id,
-                channel_name=ch.name if ch else "",
-                media_type=ch.media_type if ch else "",
-                source_id=ch.source_id if ch else "",
-            )
+        self.data.queue.add(channel_id)
         self._refresh_queue_section()
         self._refresh_recommended_section()
         self.channel_state_bus.publish(channel_id, in_queue=True)
 
     def _remove_from_queue(self, channel_id: str) -> None:
-        with self.db.session_scope() as session:
-            RepositoryFactory(session).queue.remove(channel_id)
+        self.data.queue.remove(channel_id)
         # One row left the queue — take that row out, don't rebuild 600.
         self._remove_sidebar_row("queue", channel_id)
         self._refresh_recommended_section()
@@ -356,9 +323,7 @@ class _FavoritesMixin:
 
     def _on_retry_play_requested(self, channel_id: str, stream_url: str, channel_name: str) -> None:
         """Double-click on a Stream Monitoring item — try launching the stream again."""
-        channel = None
-        with self.db.session_scope() as session:
-            channel = RepositoryFactory(session).channels.get_playable_dto(channel_id)
+        channel = self.data.channels.playable(channel_id)
         if channel:
             self.play_media(channel)
         else:
@@ -412,14 +377,7 @@ class _FavoritesMixin:
     def _clear_unavailable_queue(self, section) -> None:
         """Confirm then remove all unavailable entries from the watch queue."""
         from PyQt6.QtWidgets import QMessageBox
-        # Count without modifying; get hidden ids on a read-only pass.
-        count = 0
-        hidden: set[str] = set()
-        with self.db.session_scope() as session:
-            repos = RepositoryFactory(session)
-            hidden = set(repos.providers.get_hidden_provider_ids())
-            entries = repos.queue.get_all(hidden_provider_ids=hidden)
-            count = sum(1 for e in entries if not e.available)
+        count = self.data.queue.unavailable_count()
 
         if count == 0:
             return
@@ -434,10 +392,7 @@ class _FavoritesMixin:
         if reply != QMessageBox.StandardButton.Yes:
             return
 
-        with self.db.session_scope() as session:
-            repos = RepositoryFactory(session)
-            hidden = set(repos.providers.get_hidden_provider_ids())
-            repos.queue.clear_unavailable(hidden)
+        self.data.queue.clear_unavailable()
 
         section.refresh()
         self.status(
@@ -447,13 +402,7 @@ class _FavoritesMixin:
     def _clear_unavailable_favorites(self, section) -> None:
         """Confirm then un-favorite all channels on unavailable sources."""
         from PyQt6.QtWidgets import QMessageBox
-        count = 0
-        hidden: set[str] = set()
-        with self.db.session_scope() as session:
-            repos = RepositoryFactory(session)
-            hidden = set(repos.providers.get_hidden_provider_ids())
-            dtos = repos.channels.get_favorites_dto(hidden_provider_ids=hidden)
-            count = sum(1 for d in dtos if not d.available)
+        count = self.data.user_state.unavailable_favorites_count()
 
         if count == 0:
             return
@@ -468,10 +417,7 @@ class _FavoritesMixin:
         if reply != QMessageBox.StandardButton.Yes:
             return
 
-        with self.db.session_scope() as session:
-            repos = RepositoryFactory(session)
-            hidden = set(repos.providers.get_hidden_provider_ids())
-            repos.channels.clear_unavailable_favorites(hidden)
+        self.data.user_state.clear_unavailable_favorites()
 
         section.refresh()
         self.status(
@@ -487,8 +433,7 @@ class _FavoritesMixin:
             QMessageBox.StandardButton.No,
         )
         if reply == QMessageBox.StandardButton.Yes:
-            with self.db.session_scope() as session:
-                RepositoryFactory(session).queue.clear()
+            self.data.queue.clear()
             self._refresh_queue_section()
 
     def _clear_watched_queue(self) -> None:
@@ -508,9 +453,7 @@ class _FavoritesMixin:
         if reply != QMessageBox.StandardButton.Yes:
             return
 
-        count = 0
-        with self.db.session_scope() as session:
-            count = RepositoryFactory(session).queue.clear_watched()
+        count = self.data.queue.clear_watched()
         self._refresh_queue_section()
         if count:
             self.status(f"Removed {count} watched item(s) from queue", ms=0)
@@ -518,9 +461,7 @@ class _FavoritesMixin:
     def play_queue_item_id(self, channel_id: str) -> None:
         """Play a queue item — series opens the season view, others play directly."""
         from streamselect.core.models import MediaType
-        channel = None
-        with self.db.session_scope() as session:
-            channel = RepositoryFactory(session).channels.get_playable_dto(channel_id)
+        channel = self.data.channels.playable(channel_id)
         if not channel:
             return
         if channel.media_type == MediaType.SERIES:
@@ -530,21 +471,7 @@ class _FavoritesMixin:
 
     def _on_details_queue_toggle(self, channel_id: str) -> None:
         """Handle queue toggle from the details pane button."""
-        from streamselect.core.database import ChannelDB
-        removed = False
-        with self.db.session_scope() as session:
-            repos = RepositoryFactory(session)
-            if repos.queue.is_queued(channel_id):
-                repos.queue.remove(channel_id)
-                removed = True
-            else:
-                ch = session.get(ChannelDB, channel_id)
-                repos.queue.add(
-                    channel_id,
-                    channel_name=ch.name if ch else "",
-                    media_type=ch.media_type if ch else "",
-                    source_id=ch.source_id if ch else "",
-                )
+        removed = not self.data.queue.toggle(channel_id)
         # Removing is one row leaving; ADDING has to place the row in the right
         # group in the right order, which is the full render's job.
         if removed:
@@ -562,28 +489,7 @@ class _FavoritesMixin:
         entry survives an orphaned episode (same rationale as channel_name on
         channel-grain rows — see WatchQueueDB's docstring).
         """
-        from streamselect.core.database import EpisodeDB
-        removed = False
-        with self.db.session_scope() as session:
-            repos = RepositoryFactory(session)
-            if repos.queue.is_episode_queued(episode_id):
-                repos.queue.remove_episode(episode_id)
-                removed = True
-            else:
-                ep = session.get(EpisodeDB, episode_id)
-                if ep is not None:
-                    series = repos.channels.get_by_source_id(
-                        provider_id=ep.provider_id, source_id=ep.series_id
-                    )
-                    repos.queue.add_episode(
-                        episode_id,
-                        channel_id=series.id if series else ep.series_id,
-                        channel_name=(series.name if series else ep.series_name) or "",
-                        season_num=ep.season_num,
-                        episode_num=ep.episode_num,
-                        episode_title=ep.title or "",
-                        source_id=series.source_id if series else "",
-                    )
+        removed = not self.data.queue.toggle_episode(episode_id)
         # Episode-grain rows key on episode_id (see WatchQueueSection._row_matches).
         if removed:
             self._remove_sidebar_row("queue", episode_id)
@@ -597,16 +503,10 @@ class _FavoritesMixin:
         The new status is read back INSIDE the session block, so no ORM object
         crosses the boundary (mirrors _toggle_favorite_by_id for channels).
         """
-        from streamselect.core.database import EpisodeDB
-        new_status = None
-        title = ""
-        with self.db.session_scope() as session:
-            ep = session.get(EpisodeDB, episode_id)
-            if ep is None:
-                return
-            ep.is_favorite = not bool(ep.is_favorite)
-            new_status = ep.is_favorite
-            title = ep.title or "Episode"
+        toggled = self.data.user_state.toggle_episode_favorite(episode_id)
+        if toggled is None:
+            return
+        new_status, title = toggled
         self.status(f"{title} {'added to' if new_status else 'removed from'} favorites", ms=0)
         self.load_favorites()
         self.refresh_episode_watch_state([episode_id])   # D60: tree menu + the pane
@@ -644,8 +544,7 @@ class _FavoritesMixin:
             self.sidebar_sections["favorites"].refresh()
 
     def _hide_channel_from_history(self, channel_id: str) -> None:
-        with self.db.session_scope() as session:
-            RepositoryFactory(session).channels.set_hidden(channel_id, True)
+        self.data.user_state.set_hidden(channel_id, True)
         self.load_history()
         self.load_channels()
         self.channel_state_bus.publish(channel_id, is_hidden=True)
@@ -678,18 +577,11 @@ class _FavoritesMixin:
         if episode_id:
             self.play_episode_by_id(episode_id)
             return
-        channel = None
-        with self.db.session_scope() as session:
-            channel = RepositoryFactory(session).channels.get_playable_dto(channel_id)
+        channel = self.data.channels.playable(channel_id)
         if not channel:
             return
         if channel.media_type == MediaType.SERIES:
-            resume_ep = None
-            with self.db.session_scope() as session:
-                resume_ep = RepositoryFactory(session).episodes.get_resume_dto(
-                    series_id=channel.source_id,
-                    provider_id=channel.provider_id,
-                )
+            resume_ep = self.data.channels.series_resume(channel.source_id, channel.provider_id)
             if resume_ep:
                 logger.info(f"Smart-resuming series from: {resume_ep.title}")
                 self.play_episode(resume_ep)
@@ -701,13 +593,7 @@ class _FavoritesMixin:
 
     def remove_from_history(self, channel_id: str):
         """Remove a single channel from history"""
-        channel_name = None
-        with self.db.session_scope() as session:
-            repos = RepositoryFactory(session)
-            channel = repos.channels.get_by_id(channel_id)
-            if channel:
-                channel_name = channel.name
-                repos.channels.remove_from_history(channel_id)
+        channel_name = self.data.user_state.remove_from_history(channel_id)
         if channel_name:
             self.status(f"Removed {channel_name} from history", ms=0)
             logger.info(f"Removed {channel_name} from history")
@@ -773,8 +659,7 @@ class _FavoritesMixin:
             self._update_filter_btn_state()
 
         def _do_assign():
-            with self.db.session_scope() as session:
-                RepositoryFactory(session).channels.assign_user_category(channel_ids, category, mood)
+            self.data.user_state.assign_category(channel_ids, category, mood)
             self._category_assigned.emit(bool(exclude))
 
         self.executor.submit(_do_assign)
@@ -818,9 +703,7 @@ class _FavoritesMixin:
     def play_favorite_id(self, channel_id: str):
         """Play a favorite channel by ID"""
         from streamselect.core.models import MediaType
-        channel = None
-        with self.db.session_scope() as session:
-            channel = RepositoryFactory(session).channels.get_playable_dto(channel_id)
+        channel = self.data.channels.playable(channel_id)
         if not channel:
             return
         if channel.media_type == MediaType.SERIES:
@@ -883,9 +766,7 @@ class _FavoritesMixin:
     def play_channel_by_id(self, channel_id: str):
         """Play channel by ID (for details pane Play button)"""
         from streamselect.core.models import MediaType
-        channel = None
-        with self.db.session_scope() as session:
-            channel = RepositoryFactory(session).channels.get_playable_dto(channel_id)
+        channel = self.data.channels.playable(channel_id)
         if not channel:
             return
         if channel.media_type == MediaType.SERIES:
@@ -905,9 +786,7 @@ class _FavoritesMixin:
             channel_id: The channel's unique ID string.
         """
         from streamselect.core.models import MediaType
-        channel = None
-        with self.db.session_scope() as session:
-            channel = RepositoryFactory(session).channels.get_playable_dto(channel_id)
+        channel = self.data.channels.playable(channel_id)
         if not channel:
             return
         if channel.media_type == MediaType.SERIES:
@@ -928,9 +807,7 @@ class _FavoritesMixin:
             channel_id: The channel's unique ID string.
         """
         from streamselect.core.models import MediaType
-        channel = None
-        with self.db.session_scope() as session:
-            channel = RepositoryFactory(session).channels.get_playable_dto(channel_id)
+        channel = self.data.channels.playable(channel_id)
         if not channel:
             return
         if channel.media_type == MediaType.SERIES:
@@ -953,9 +830,7 @@ class _FavoritesMixin:
             channel_id: The channel's unique ID string.
         """
         from streamselect.core.models import MediaType
-        channel = None
-        with self.db.session_scope() as session:
-            channel = RepositoryFactory(session).channels.get_playable_dto(channel_id)
+        channel = self.data.channels.playable(channel_id)
         if not channel:
             return
         if channel.media_type == MediaType.SERIES:
@@ -974,9 +849,7 @@ class _FavoritesMixin:
             channel_id: The channel's unique ID string.
         """
         from streamselect.core.models import MediaType
-        channel = None
-        with self.db.session_scope() as session:
-            channel = RepositoryFactory(session).channels.get_playable_dto(channel_id)
+        channel = self.data.channels.playable(channel_id)
         if not channel:
             return
         if channel.media_type == MediaType.SERIES:
@@ -995,9 +868,7 @@ class _FavoritesMixin:
             channel_id: The channel's unique ID string.
         """
         from streamselect.core.models import MediaType
-        channel = None
-        with self.db.session_scope() as session:
-            channel = RepositoryFactory(session).channels.get_playable_dto(channel_id)
+        channel = self.data.channels.playable(channel_id)
         if not channel:
             return
         if channel.media_type == MediaType.SERIES:
@@ -1005,51 +876,6 @@ class _FavoritesMixin:
         else:
             watch_progress = int(getattr(channel, "watch_progress", 0) or 0)
             self.play_media(channel, start_override=watch_progress)
-
-    def _resolve_diagnostic_target(self, session, channel_id: str) -> tuple[str, str, str]:
-        """Resolve (stream_url, channel_name, episode_label) for the diagnostics dialog.
-
-        For a SERIES channel this returns a representative EPISODE's stream_url —
-        the series' own stored URL is synthetic and never streamed. Picks the
-        last-played episode if one exists, else the first by season/episode order.
-        Falls back to the channel URL if no episodes exist.
-
-        Args:
-            session: An active database session (from session_scope).
-            channel_id: The channel ID to resolve.
-
-        Returns:
-            A tuple (stream_url, channel_name, episode_label) as plain strings.
-            If the channel is not found, returns ("", "", "").
-        """
-        from streamselect.core.models import MediaType
-
-        channel = RepositoryFactory(session).channels.get_by_id(channel_id)
-        if not channel:
-            return "", "", ""
-
-        name = channel.name
-        stream_url = channel.stream_url
-        episode_label = ""
-
-        # For series channels, resolve a representative episode's stream URL
-        if channel.media_type == MediaType.SERIES:
-            repos = RepositoryFactory(session)
-
-            # Try last-played episode first
-            ep = repos.episodes.get_last_played(channel.source_id, channel.provider_id)
-
-            # Fall back to first episode if no last-played
-            if ep is None:
-                episodes = repos.episodes.get_by_series(channel.source_id, channel.provider_id)
-                ep = episodes[0] if episodes else None
-
-            # Use episode's stream URL and extract SxxExx code if found
-            if ep:
-                stream_url = ep.stream_url
-                episode_label = f"S{ep.season_num:02d}E{ep.episode_num:02d}"
-
-        return stream_url, name, episode_label
 
     def diagnose_channel_by_id(self, channel_id: str) -> None:
         """Open the stream-diagnostics dialog for a channel (bottom-nav Diagnose button).
@@ -1060,11 +886,7 @@ class _FavoritesMixin:
         """
         from streamselect.gui.diagnostics_dialog import StreamDiagnosticsDialog
 
-        stream_url = None
-        name = ""
-        episode_label = ""
-        with self.db.session_scope() as session:
-            stream_url, name, episode_label = self._resolve_diagnostic_target(session, channel_id)
+        stream_url, name, episode_label = self.data.channels.diagnostic_target(channel_id)
 
         if not stream_url:
             return

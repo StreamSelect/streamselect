@@ -21,6 +21,7 @@ import uuid
 from pathlib import Path
 
 import pytest
+from tests.conftest import attach_data
 
 ROOT = Path(__file__).parent.parent / "streamselect" / "gui"
 
@@ -94,6 +95,11 @@ def _uses_session_scope(funcname: str, filename: str = "main_window_favorites.py
     """
     if _method_contains(filename, funcname, "session_scope"):
         return True
+    # Moved into the data layer: the handler opens no session at all; the layer's
+    # area opens and closes its own (streamselect/data, the stronger form of this rule).
+    if _method_contains(filename, funcname, "self.data."):
+        body = _func_source(filename, funcname) if _has(filename, funcname) else _find(funcname)
+        return "get_session" not in body
     import re as _re
 
     body = _func_source(filename, funcname) if _has(filename, funcname) else _find(funcname)
@@ -222,8 +228,9 @@ def test_play_handlers_use_session_scope():
     """Play-by-id handlers must use session_scope."""
     for fn in ("play_queue_item_id", "play_favorite_id", "play_channel_by_id",
                "play_from_history_id"):
-        assert _method_contains("main_window_favorites.py", fn, "session_scope"), (
-            f"{fn} must use session_scope()"
+        assert (_method_contains("main_window_favorites.py", fn, "session_scope")
+                or _method_contains("main_window_favorites.py", fn, "self.data.channels.playable")), (
+            f"{fn} must use session_scope() or the data layer"
         )
 
 
@@ -295,9 +302,10 @@ def test_play_handlers_use_dto_not_expunge():
     for fn in ("play_queue_item_id", "play_favorite_id", "play_channel_by_id",
                "play_channel_new_window_by_id"):
         src = _func_source("main_window_favorites.py", fn)
-        assert "get_playable_dto" in src, (
-            f"{fn} must use get_playable_dto() (B10-1 DTO pattern)"
+        assert "get_playable_dto" in src or "self.data.channels.playable" in src, (
+            f"{fn} must use get_playable_dto() or data.channels.playable (B10-1 DTO pattern)"
         )
+        assert "expunge" not in src
         assert "session.expunge" not in src, (
             f"{fn} must not call session.expunge — ORM boundary is now enforced by DTO"
         )
@@ -555,6 +563,7 @@ def test_play_channel_by_id_dto_is_readable_after_session(db):
     class _FavHost(_FavoritesMixin):
         def __init__(self, db):
             self.db = db
+            attach_data(self)
             self.played = []
             self.drilled = []
 
@@ -596,6 +605,7 @@ def test_show_channel_details_by_id_dto_is_readable_after_session(db):
     class _MetaHost(_MetadataMixin, _AsyncMixin):
         def __init__(self, db):
             self.db = db
+            attach_data(self)
             self.executor = ThreadPoolExecutor(max_workers=2)
             self._query_result = _FakeSignal()
             self._details_channel_token = [0]
@@ -623,6 +633,7 @@ def test_play_from_history_id_series_opens_last_episode(db):
     class _FavHost(_FavoritesMixin):
         def __init__(self, db):
             self.db = db
+            attach_data(self)
             self.episodes_played = []
             self.drilled = []
 

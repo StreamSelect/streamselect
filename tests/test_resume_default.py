@@ -36,6 +36,7 @@ SURFACE_LAYOUTS:
 
 from __future__ import annotations
 
+from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 import pytest
@@ -687,25 +688,16 @@ def test_double_click_routes_to_resume_aware_play_by_id(qapp):
 def test_double_click_resumes_partially_watched_movie(qapp):
     """End-to-end: double-click → play_channel_by_id → play_media resumes a
     partially-watched movie at the saved position under the default resume mode."""
-    import contextlib
-    from unittest.mock import patch
     from streamselect.gui.main_window_favorites import _FavoritesMixin
 
     host = _make_streaming_host(resume_mode="resume")
     # Bind the real play_channel_by_id (resume-aware default play path).
     host.play_channel_by_id = _FavoritesMixin.play_channel_by_id.__get__(host)
 
-    @contextlib.contextmanager
-    def _scope(*a, **k):
-        yield MagicMock()
-
-    host.db = MagicMock()
-    host.db.session_scope.side_effect = _scope
-
     dto = _make_channel_dto("movie", watch_progress=300, watch_completed=False)
-    with patch("streamselect.gui.main_window_favorites.RepositoryFactory") as RF:
-        RF.return_value.channels.get_playable_dto.return_value = dto
-        host.play_channel_by_id("ch1")
+    # The play path asks the data layer for the channel (streamselect/data).
+    host.data = SimpleNamespace(channels=SimpleNamespace(playable=lambda cid: dto))
+    host.play_channel_by_id("ch1")
 
     assert _submitted_start_seconds(host) == 300, (
         "double-click default play must resume a partially-watched movie at its saved position"

@@ -38,7 +38,7 @@ from pathlib import Path
 from unittest.mock import MagicMock
 
 import pytest
-from tests.conftest import sidebar_config
+from tests.conftest import attach_data, sidebar_config
 
 
 @pytest.fixture(scope="module")
@@ -414,6 +414,7 @@ class TestPlayQueueItemIdBranching:
             drill_into_series=MagicMock(),
             play_media=MagicMock(),
         )
+        attach_data(host)
         # Bind the real unbound method so `self` resolves via the stub.
         host.play_queue_item_id = types.MethodType(
             _FavoritesMixin.play_queue_item_id, host
