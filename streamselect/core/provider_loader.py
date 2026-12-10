@@ -24,6 +24,7 @@ from streamselect.core.db_lock import retry_on_lock
 from streamselect.core.sql_batching import fetch_in_chunks
 from streamselect.providers.factory import get_provider
 from streamselect.core.title_years import apply_episode_years, span_text_column
+from streamselect.core.user_state_settle import settle_after_refresh, settle_episodes
 
 # Columns written by the catalog loader on every channel upsert.
 # On conflict (same `id`), ONLY these columns are updated — derived fields
@@ -423,9 +424,9 @@ class ProviderLoadThread(QThread):
                 _diff_and_flush(batch)
                 batch.clear()
 
-        # Report after the last flush so the comparison sees committed
-        # post-upsert names.
+        # After the last flush, so both see the committed post-upsert names.
         self._report_recycled_ids(session, engaged_before)
+        settle_after_refresh(session, self.provider.id)
         return changed_ids
 
     def _snapshot_engaged_names(self, session) -> dict[str, str]:
@@ -495,9 +496,8 @@ class ProviderLoadThread(QThread):
 
         for cid, old, new in changed:
             logger.warning(
-                "STREAM-ID REUSE: provider={!r} channel_id={!r} kept its user state "
-                "(favorite/queue/rating/history) but its title CHANGED on this "
-                "refresh: {!r} -> {!r}",
+                "STREAM-ID REUSE: provider={!r} channel_id={!r} title CHANGED on this refresh "
+                "(queue and rating follow the id; user_state_settle decides the rest): {!r} -> {!r}",
                 self.provider.name, cid, old, new,
             )
 
@@ -1280,7 +1280,7 @@ class SeriesLoadThread(QThread):
             session.flush()
             StreamInfoRepository(session).upsert_provider_records(provider_streams)
             apply_episode_years(session, self.provider.id, self.series_id, *self.year_settings)
-            session.commit()
+            settle_episodes(session, self.provider.id, self.series_id)   # commits
             logger.info(f"Stored {season_count} seasons and {total_episodes} episodes for {self.series_name}")
         finally:
             session.close()

@@ -124,7 +124,7 @@ _MIRRORS = (
 )
 
 #: Fields whose state-table column is NOT NULL: a NULL on the source row is stored as 0.
-_NOT_NULL = {"is_favorite", "is_hidden", "is_rec_suppressed", "is_watched", "play_count",
+NOT_NULL_FIELDS = {"is_favorite", "is_hidden", "is_rec_suppressed", "is_watched", "play_count",
              "watch_progress", "watch_completed", "watch_percent", "furthest_position",
              "rec_shown_count"}
 
@@ -133,7 +133,7 @@ def _row(key: str, snapshot: dict, fields, r: str) -> tuple[list[str], list[str]
     """The state table's columns and their values read from source row *r*."""
     cols = [key, *snapshot, *(f for f, _ in fields)]
     values = [f"{r}.id", *(e.format(r=r) for e in snapshot.values()),
-              *(f"COALESCE({r}.{f}, 0)" if f in _NOT_NULL else f"{r}.{f}" for f, _ in fields)]
+              *(f"COALESCE({r}.{f}, 0)" if f in NOT_NULL_FIELDS else f"{r}.{f}" for f, _ in fields)]
     return cols, values
 
 
