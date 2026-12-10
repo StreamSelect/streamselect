@@ -22,6 +22,43 @@ class UserStateArea:
                 if current:
                     session.delete(current)
 
+    def toggle_rating(self, channel_id: str, rating: int) -> int:
+        """Set a like (1) or dislike (-1); the rating already set clears it. Returns the
+        rating now stored (0 = none). A rating clears Not Interested."""
+        with self._db.session_scope() as session:
+            repos = RepositoryFactory(session)
+            if repos.ratings.get(channel_id) == rating:
+                repos.ratings.clear(channel_id)
+                return 0
+            repos.ratings.set(channel_id, rating)
+            repos.channels.set_rec_suppressed(channel_id, False)
+            return rating
+
+    def set_favorite(self, channel_id: str, favorite: bool) -> bool:
+        """Favourite (or unfavourite) one channel; False when it does not exist."""
+        return bool(self.set_favorite_many([channel_id], favorite))
+
+    def set_favorite_many(self, channel_ids, favorite: bool) -> list:
+        """Favourite (or unfavourite) each channel in one transaction; returns the ids found."""
+        found = []
+        with self._db.session_scope() as session:
+            channels = RepositoryFactory(session).channels
+            for cid in channel_ids:
+                ch = channels.get_by_id(cid)
+                if ch:
+                    ch.is_favorite = favorite
+                    found.append(cid)
+        return found
+
+    def toggle_favorite(self, channel_id: str) -> "tuple[str, bool] | None":
+        """Flip a channel's favourite; ``(name, now_favorite)``, or None when it does not exist."""
+        with self._db.session_scope() as session:
+            channels = RepositoryFactory(session).channels
+            channel = channels.get_by_id(channel_id)
+            if not channel:
+                return None
+            return channel.name, channels.toggle_favorite(channel_id)
+
     def all_watched(self, channel_ids) -> bool:
         """True when every one of *channel_ids* is marked watched (and there is one)."""
         ids = list(channel_ids)

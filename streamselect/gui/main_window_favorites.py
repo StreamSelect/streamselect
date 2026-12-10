@@ -40,36 +40,22 @@ class _FavoritesMixin:
     def _toggle_rating(self, channel_id: str, rating: int) -> None:
         """Toggle a like/dislike; clicking the active rating clears it.
 
-        DEBT-3: write runs off the UI thread via ``_run_query``; publish fires
-        only once it lands.
+        DEBT-3: write runs off the UI thread via ``_run_data``; publish fires
+        only once it lands. A like/dislike clears "not interested", so the
+        sentiment buttons stay consistent.
         """
-        def _write(repos):
-            current = repos.ratings.get(channel_id)
-            if current == rating:
-                repos.ratings.clear(channel_id)
-                return 0
-            repos.ratings.set(channel_id, rating)
-            # A like/dislike is mutually exclusive with "not interested" —
-            # clear any suppression so the sentiment buttons stay consistent.
-            repos.channels.set_rec_suppressed(channel_id, False)
-            return rating
         def _on_result(new_rating):
             if self.view_mode == "preferences":
                 self.preferences_view.refresh()
             self._refresh_recommended_section()
             self.channel_state_bus.publish(channel_id, rating=new_rating)
-        self._run_query(_write, _on_result, commit=True, on_error=lambda e: self._write_failed("your rating"))
+        self._run_data(lambda data: data.user_state.toggle_rating(channel_id, rating), _on_result,
+                       on_error=lambda e: self._write_failed("your rating"))
 
     def _toggle_favorite_by_id(self, channel_id: str, make_favorite: bool) -> None:
         """Set favorite status explicitly (context-menu path). DEBT-3: async write."""
-        def _write(repos):
-            channel = repos.channels.get_by_id(channel_id)
-            if not channel:
-                return None
-            channel.is_favorite = make_favorite
-            return True
-        def _on_result(result):
-            if result is None:
+        def _on_result(found):
+            if not found:
                 return
             # Un-favoriting removes one row; favoriting needs the full render.
             if make_favorite:
@@ -77,19 +63,18 @@ class _FavoritesMixin:
             else:
                 self._remove_sidebar_row("favorites", channel_id)
             self.channel_state_bus.publish(channel_id, is_favorite=make_favorite)
-        self._run_query(_write, _on_result, commit=True, on_error=lambda e: self._write_failed("favorite"))
+        self._run_data(lambda data: data.user_state.set_favorite(channel_id, make_favorite),
+                       _on_result, on_error=lambda e: self._write_failed("favorite"))
 
     def _hide_channel_from_alerts(self, channel_id: str) -> None:
         """Hide a channel from Watch Alerts. DEBT-3: async write."""
-        def _write(repos):
-            repos.channels.set_hidden(channel_id, True)
-            return True
         def _on_result(_result):
             self._refresh_watch_alerts()
             self.load_history()
             self.load_channels()
             self.channel_state_bus.publish(channel_id, is_hidden=True)
-        self._run_query(_write, _on_result, commit=True, on_error=lambda e: self._write_failed("hiding this channel"))
+        self._run_data(lambda data: data.user_state.set_hidden(channel_id, True), _on_result,
+                       on_error=lambda e: self._write_failed("hiding this channel"))
 
     def _not_interested(self, channel_id: str, suppressed: bool = True) -> None:
         """Suppress (or un-suppress) channel from recommendations only.
@@ -202,39 +187,25 @@ class _FavoritesMixin:
         """Add multiple channels to Favorites, then refresh. BUS-2 (see
         channel_state_bus.py): DEBT-3 async write; each found channel
         publishes once the batch commits; load_favorites() stays one call."""
-        def _write(repos):
-            favorited = []
-            for cid in channel_ids:
-                ch = repos.channels.get_by_id(cid)
-                if ch:
-                    ch.is_favorite = True
-                    favorited.append(cid)
-            return favorited
         def _on_result(favorited):
             self.load_favorites()
             for cid in favorited:
                 self.channel_state_bus.publish(cid, is_favorite=True)
-        self._run_query(_write, _on_result, commit=True, on_error=lambda e: self._write_failed("favoriting these channels"))
+        self._run_data(lambda data: data.user_state.set_favorite_many(channel_ids, True), _on_result,
+                       on_error=lambda e: self._write_failed("favoriting these channels"))
 
     def _bulk_add_to_queue(self, channel_ids: list[str]) -> None:
         """Add multiple channels to the Watch Queue, then refresh. BUS-2 (see
         channel_state_bus.py): DEBT-3 async write; each channel publishes
         in_queue=True once the batch commits (queue.add no-ops if already
         queued); the two section refreshes stay one call each."""
-        def _write(repos):
-            # One transaction on the worker's own repositories (no raw session).
-            for cid in channel_ids:
-                ch = repos.channels.get_by_id(cid)
-                repos.queue.add(cid, channel_name=ch.name if ch else "",
-                                media_type=ch.media_type if ch else "",
-                                source_id=ch.source_id if ch else "")
-            return list(channel_ids)
         def _on_result(ids):
             self._refresh_queue_section()
             self._refresh_recommended_section()
             for cid in ids:
                 self.channel_state_bus.publish(cid, in_queue=True)
-        self._run_query(_write, _on_result, commit=True, on_error=lambda e: self._write_failed("adding these channels to the queue"))
+        self._run_data(lambda data: data.queue.add_many(channel_ids), _on_result,   # one transaction
+                       on_error=lambda e: self._write_failed("adding these channels to the queue"))
 
     # --- Watch Queue helpers ---
 
@@ -714,17 +685,10 @@ class _FavoritesMixin:
     def _apply_favorite_toggle(self, channel_id: str) -> None:
         """Toggle favorite in DB, show status bar message, refresh sidebar.
 
-        DEBT-3: write runs off the UI thread via ``_run_query``, returning
-        plain data — the legacy get_session()/try-finally dance (working
-        around toggle_favorite()'s internal commit) is gone. ``toggle_favorite``'s
+        DEBT-3: write runs off the UI thread via ``_run_data``, returning
+        plain data; the data layer owns the transaction. ``toggle_favorite``'s
         icon echo derives its value from what's on screen, not this return.
         """
-        def _write(repos):
-            channel = repos.channels.get_by_id(channel_id)
-            if not channel:
-                return None
-            new_status = repos.channels.toggle_favorite(channel_id)
-            return channel.name, new_status
         def _on_result(result):
             if result is None:
                 return
@@ -734,7 +698,8 @@ class _FavoritesMixin:
             logger.info(f"Toggled favorite for {name}: {new_status}")
             self.load_favorites()
             self.channel_state_bus.publish(channel_id, is_favorite=new_status)
-        self._run_query(_write, _on_result, commit=True, on_error=lambda e: self._write_failed("favorite"))
+        self._run_data(lambda data: data.user_state.toggle_favorite(channel_id), _on_result,
+                       on_error=lambda e: self._write_failed("favorite"))
 
     def toggle_favorite(self, item):
         """Toggle favorite status: an optimistic icon/cache echo, confirmed

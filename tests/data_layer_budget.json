@@ -332,9 +332,6 @@
   "run_query": 1,
   "session": 4
  },
- "streamselect/gui/main_window_favorites.py": {
-  "run_query": 6
- },
  "streamselect/gui/main_window_history.py": {
   "session": 4
  },

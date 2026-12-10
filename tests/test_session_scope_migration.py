@@ -97,7 +97,8 @@ def _uses_session_scope(funcname: str, filename: str = "main_window_favorites.py
         return True
     # Moved into the data layer: the handler opens no session at all; the layer's
     # area opens and closes its own (streamselect/data, the stronger form of this rule).
-    if _method_contains(filename, funcname, "self.data."):
+    if _method_contains(filename, funcname, "self.data.") \
+            or _method_contains(filename, funcname, "lambda data: data."):
         body = _func_source(filename, funcname) if _has(filename, funcname) else _find(funcname)
         return "get_session" not in body
     import re as _re
@@ -359,8 +360,8 @@ def test_no_expunge_in_metadata_mixin():
 # ---------------------------------------------------------------------------
 
 def test_apply_favorite_toggle_retired_legacy_get_session():
-    """DEBT-3: _apply_favorite_toggle's write moved onto the async _run_query
-    seam, retiring the get_session()/try-finally pattern this test used to
+    """DEBT-3: _apply_favorite_toggle's write moved onto the async seam (now
+    _run_data), retiring the get_session()/try-finally pattern this test used to
     require a docstring justification for. The DetachedInstanceError concern
     that pattern worked around can no longer arise — the ORM object never
     leaves the session; only plain data crosses the _run_query boundary.
@@ -368,10 +369,10 @@ def test_apply_favorite_toggle_retired_legacy_get_session():
     src = _func_source("main_window_favorites.py", "_apply_favorite_toggle")
     assert "self.db.get_session()" not in src, (
         "_apply_favorite_toggle must not open a raw get_session() anymore — "
-        "route the write through _run_query like every other mutation handler"
+        "route the write through _run_data like every other mutation handler"
     )
     assert _uses_session_scope("_apply_favorite_toggle"), (
-        "_apply_favorite_toggle must use session_scope() (now via _run_query)"
+        "_apply_favorite_toggle must reach the database through the data layer"
     )
 
 

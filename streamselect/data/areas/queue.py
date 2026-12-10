@@ -19,12 +19,15 @@ class QueueArea:
     def add(self, channel_id: str) -> None:
         self.add_many([channel_id])
 
-    def add_many(self, channel_ids) -> None:
-        """Queue each channel (an already queued one is left as it is)."""
+    def add_many(self, channel_ids) -> list:
+        """Queue each channel in one transaction (an already queued one is left as
+        it is); returns the ids."""
+        ids = list(channel_ids)
         with self._db.session_scope() as session:
             repos = RepositoryFactory(session)
-            for cid in channel_ids:
+            for cid in ids:
                 _add(repos, session, cid)
+        return ids
 
     def remove(self, channel_id: str) -> None:
         with self._db.session_scope() as session:
