@@ -330,13 +330,6 @@
   "schema_import": 3,
   "session": 8
  },
- "streamselect/gui/main_window_series.py": {
-  "schema_import": 1,
-  "session": 6
- },
- "streamselect/gui/main_window_series_playback.py": {
-  "session": 5
- },
  "streamselect/gui/main_window_source_add.py": {
   "schema_import": 1,
   "session": 4

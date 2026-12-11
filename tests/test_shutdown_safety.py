@@ -305,6 +305,8 @@ def _make_series_host(shutting_down: bool, db):
     obj = _SeriesPlaybackMixin.__new__(_SeriesPlaybackMixin)
     obj._shutting_down = shutting_down
     obj.db = db
+    from tests.conftest import attach_data
+    attach_data(obj)
     obj.executor = _ImmediateExecutor()
     obj.player_manager = MagicMock()
     obj.player_manager.is_available.return_value = True

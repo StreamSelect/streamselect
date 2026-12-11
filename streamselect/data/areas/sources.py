@@ -24,6 +24,13 @@ class SourcesArea:
         return self._read(lambda r: [r.providers.to_model(p)
                                      for p in r.providers.get_all(active_only=True)])
 
+    def model(self, provider_id: str):
+        """One source as the plain ``Provider`` model, or None."""
+        def read(r):
+            row = r.providers.get_by_id(provider_id)
+            return r.providers.to_model(row) if row else None
+        return self._read(read)
+
     def field_values(self, fields) -> list[dict]:
         """``{field: value}`` for every source (fresh start keeps sources this way)."""
         return self._read(lambda r: [{f: getattr(p, f, None) for f in fields}

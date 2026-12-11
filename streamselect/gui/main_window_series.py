@@ -26,8 +26,6 @@ from PyQt6.QtGui import QColor
 from PyQt6.QtWidgets import QTreeWidgetItem
 from loguru import logger
 
-from streamselect.core.repositories import RepositoryFactory
-from streamselect.core.series_copies import other_copies
 from streamselect.core.stream_diagnostics import explain_stream_error
 from streamselect.gui.detail_chips import display_code
 from streamselect.core.provider_loader import SeriesLoadThread
@@ -96,19 +94,10 @@ class _SeriesMixin:
         logger.info(f"Drilling into series: {channel.name}")
         self.current_series = channel
 
-        # Get provider info
-        session = self.db.get_session()
-        try:
-            repos = RepositoryFactory(session)
-            provider_db = repos.providers.get_by_id(channel.provider_id)
-
-            if not provider_db:
-                self.status("Error: Source not found", ms=0, level="error")
-                return
-
-            provider = repos.providers.to_model(provider_db)
-        finally:
-            session.close()
+        provider = self.data.sources.model(channel.provider_id)
+        if provider is None:
+            self.status("Error: Source not found", ms=0, level="error")
+            return
 
         # Start loading series in background
         load_thread = SeriesLoadThread(
@@ -325,95 +314,80 @@ class _SeriesMixin:
             logger.warning("No series data available for tree population")
             return
 
-        # Get seasons and episodes from database.
-        # Note: series_id in SeasonDB is the provider's source_id, not the database UUID.
-        session = self.db.get_session()
-        try:
-            repos = RepositoryFactory(session)
-            # Use get_seasons_dto so no live ORM object crosses the session boundary —
-            # the returned SeasonDTOs are plain frozen dataclasses, safe post-session.
-            seasons = repos.seasons.get_seasons_dto(
-                series_id=self.current_series.source_id,
-                provider_id=self.current_series.provider_id
+        # Seasons and episodes as DTOs. The series id a season stores is the
+        # provider's source_id, not the database id.
+        series = self.current_series
+        tree, copies = self.data.series.tree(series.id, series.source_id, series.provider_id)
+        seasons = [season for season, _eps in tree]
+        logger.info(f"Found {len(seasons)} seasons in database for series {self.current_series.source_id}")
+
+        # Non-contiguous season numbers (e.g. 1-4 then jumps to 10) are genuine
+        # provider catalog gaps — verified via `inspect_series --live`, not a load
+        # error. Surface a muted note so the jump isn't mysterious to the user.
+        _nums = sorted({s.season_num for s in seasons})
+        _missing = [n for n in range(_nums[0], _nums[-1] + 1) if n not in set(_nums)] if _nums else []
+        if _missing:
+            gap_item = QTreeWidgetItem(self.series_tree)
+            gap_item.setFirstColumnSpanned(True)
+            gap_item.setText(
+                0, f"Seasons {_fmt_missing_ranges(_missing)} not provided by this source")
+            gap_item.setIcon(0, _icon_utils.role_icon("warning", _theme.COLOR_WARN))
+            gap_item.setForeground(0, QColor(_theme.COLOR_MUTED))
+            gap_item.setFlags(gap_item.flags() & ~Qt.ItemFlag.ItemIsSelectable)
+
+        total_episodes = 0
+
+        for season, episode_dtos in tree:
+            total_episodes += len(episode_dtos)
+
+            # Create season item with derived watch rollup glyph.
+            season_item = QTreeWidgetItem(self.series_tree)
+            season_item.setText(0, self._season_label(season.name, episode_dtos))
+            season_item.setIcon(0, self._season_icon(episode_dtos))
+            season_item.setText(1, f"{season.episode_count} episodes")
+
+            # Pre-extracted rating lives directly on the DTO (no raw_data access needed).
+            if season.rating:
+                season_item.setText(3, f"{season.rating}")
+                season_item.setIcon(3, _icon_utils.role_icon("rating_star", _theme.COLOR_GOLD))
+
+            # Store the SeasonDTO directly — no live ORM object in UserRole data.
+            season_item.setData(
+                0, Qt.ItemDataRole.UserRole,
+                {"type": "season", "data": season}
             )
 
-            logger.info(f"Found {len(seasons)} seasons in database for series {self.current_series.source_id}")
+            logger.debug(f"Added season: {season.name} ({season.episode_count} episodes)")
+            logger.debug(f"Found {len(episode_dtos)} episodes for {season.name}")
 
-            # Non-contiguous season numbers (e.g. 1-4 then jumps to 10) are genuine
-            # provider catalog gaps — verified via `inspect_series --live`, not a load
-            # error. Surface a muted note so the jump isn't mysterious to the user.
-            _nums = sorted({s.season_num for s in seasons})
-            _missing = [n for n in range(_nums[0], _nums[-1] + 1) if n not in set(_nums)] if _nums else []
-            if _missing:
-                gap_item = QTreeWidgetItem(self.series_tree)
-                gap_item.setFirstColumnSpanned(True)
-                gap_item.setText(
-                    0, f"Seasons {_fmt_missing_ranges(_missing)} not provided by this source")
-                gap_item.setIcon(0, _icon_utils.role_icon("warning", _theme.COLOR_WARN))
-                gap_item.setForeground(0, QColor(_theme.COLOR_MUTED))
-                gap_item.setFlags(gap_item.flags() & ~Qt.ItemFlag.ItemIsSelectable)
+            for episode in episode_dtos:
+                episode_item = QTreeWidgetItem(season_item)
+                episode_item.setText(0, self._episode_icon_text(episode))
+                episode_item.setIcon(0, self._episode_watch_icon(episode))
+                episode_item.setToolTip(0, episode.title)
+                episode_item.setText(1, f"E{episode.episode_num}")
+                if episode.duration:
+                    episode_item.setText(2, _format_episode_duration(episode.duration))
+                if episode.rating:
+                    episode_item.setText(3, f"{episode.rating}")
+                    episode_item.setIcon(3, _icon_utils.role_icon("rating_star", _theme.COLOR_GOLD))
+                episode_item.setData(0, Qt.ItemDataRole.UserRole, {"type": "episode", "data": episode})
 
-            total_episodes = 0
-            copies = None          # other copies, looked up once, only if a season is empty
+            if not episode_dtos:
+                # Listed by the provider but empty in THIS copy: say so, and
+                # offer the other copies — the user decides; nothing switches.
+                self._mark_season_not_in_copy(season_item, season, copies)
 
-            for season in seasons:
-                # Get episodes as DTOs first — they're needed for the season glyph.
-                episode_dtos = repos.episodes.get_episodes_dto_by_season(season_id=season.id)
-                total_episodes += len(episode_dtos)
+            # Initially collapse seasons.
+            season_item.setExpanded(False)
 
-                # Create season item with derived watch rollup glyph.
-                season_item = QTreeWidgetItem(self.series_tree)
-                season_item.setText(0, self._season_label(season.name, episode_dtos))
-                season_item.setIcon(0, self._season_icon(episode_dtos))
-                season_item.setText(1, f"{season.episode_count} episodes")
-
-                # Pre-extracted rating lives directly on the DTO (no raw_data access needed).
-                if season.rating:
-                    season_item.setText(3, f"{season.rating}")
-                    season_item.setIcon(3, _icon_utils.role_icon("rating_star", _theme.COLOR_GOLD))
-
-                # Store the SeasonDTO directly — no live ORM object in UserRole data.
-                season_item.setData(
-                    0, Qt.ItemDataRole.UserRole,
-                    {"type": "season", "data": season}
-                )
-
-                logger.debug(f"Added season: {season.name} ({season.episode_count} episodes)")
-                logger.debug(f"Found {len(episode_dtos)} episodes for {season.name}")
-
-                for episode in episode_dtos:
-                    episode_item = QTreeWidgetItem(season_item)
-                    episode_item.setText(0, self._episode_icon_text(episode))
-                    episode_item.setIcon(0, self._episode_watch_icon(episode))
-                    episode_item.setToolTip(0, episode.title)
-                    episode_item.setText(1, f"E{episode.episode_num}")
-                    if episode.duration:
-                        episode_item.setText(2, _format_episode_duration(episode.duration))
-                    if episode.rating:
-                        episode_item.setText(3, f"{episode.rating}")
-                        episode_item.setIcon(3, _icon_utils.role_icon("rating_star", _theme.COLOR_GOLD))
-                    episode_item.setData(0, Qt.ItemDataRole.UserRole, {"type": "episode", "data": episode})
-
-                if not episode_dtos:
-                    # Listed by the provider but empty in THIS copy: say so, and
-                    # offer the other copies — the user decides; nothing switches.
-                    if copies is None:
-                        copies = other_copies(session, self.current_series.id,
-                                              repos.providers.get_hidden_provider_ids())
-                    self._mark_season_not_in_copy(season_item, season, copies)
-
-                # Initially collapse seasons.
-                season_item.setExpanded(False)
-
-            # Update stats label with season/episode counts.
-            if len(seasons) == 0:
-                self.stats_label.setText("No items to display")
-            else:
-                season_word = "item" if len(seasons) == 1 else "items"
-                episode_word = "episode" if total_episodes == 1 else "episodes"
-                self.stats_label.setText(f"Showing {len(seasons)} {season_word} · {total_episodes} {episode_word}")
-        finally:
-            session.close()
+        # Update stats label with season/episode counts.
+        if len(seasons) == 0:
+            self.stats_label.setText("No items to display")
+        else:
+            season_word = "item" if len(seasons) == 1 else "items"
+            episode_word = "episode" if total_episodes == 1 else "episodes"
+            self.stats_label.setText(f"Showing {len(seasons)} {season_word} · {total_episodes} {episode_word}")
 
     def _on_series_tree_selection(self, item, previous=None):
         """Single-click / keyboard selection in the series tree → fill the details pane.
@@ -725,22 +699,14 @@ class _SeriesMixin:
         """Flip a single episode's favorite flag; patch the tree UserRole in-place
         (so a re-opened context menu shows the correct label) and refresh Favorites.
 
-        Direct session_scope() attribute write — the new status is read back INSIDE
-        the block (before commit/expire), so no ORM object crosses the boundary
-        (mirrors _FavoritesMixin._toggle_favorite_by_id's shape for channels).
+        The data layer flips it and answers with the new state.
         """
         from dataclasses import replace as _replace
-        from streamselect.core.database import EpisodeDB
 
-        new_status = None
-        with self.db.session_scope() as session:
-            ep = session.get(EpisodeDB, episode.id)
-            if ep is None:
-                return
-            ep.is_favorite = not bool(ep.is_favorite)
-            new_status = ep.is_favorite
-        if new_status is None:
+        flipped = self.data.user_state.toggle_episode_favorite(episode.id)
+        if flipped is None:
             return
+        new_status = flipped[0]
 
         new_dto = _replace(episode, is_favorite=new_status)
         item.setData(0, Qt.ItemDataRole.UserRole, {"type": "episode", "data": new_dto})
@@ -780,8 +746,7 @@ class _SeriesMixin:
         # branch cleared last_played_via while mark_watched_bulk left it), and a
         # freshly constructed EpisodeDTO silently defaulted any field nobody
         # remembered to carry across.
-        with self.db.session_scope() as session:
-            RepositoryFactory(session).episodes.mark_watched_bulk(episode_ids, watched)
+        self.data.series.mark_watched(episode_ids, watched)
         # Repaint the very items handed in — not whatever the tree can be
         # searched for. The context menu already holds them, and a re-find would
         # silently skip an item that is not currently under the tree's root.
@@ -833,29 +798,22 @@ class _SeriesMixin:
             pairs: ``(season_item_or_None, episode_item)`` tuples to repaint.
         """
         touched_seasons: list[QTreeWidgetItem] = []
-        with self.db.session_scope() as session:
-            repo = RepositoryFactory(session).episodes
-            for season_item, ep_item in pairs:
-                data = ep_item.data(0, Qt.ItemDataRole.UserRole)
-                if not data or data.get("type") != "episode":
-                    continue
-                old_dto: EpisodeDTO = data["data"]
-                row = repo.get_by_id(old_dto.id)
-                if row is None:
-                    continue
-                # dataclasses.replace carries every field the row does not own
-                # (title, rating, favorite, …) across untouched by construction.
-                new_dto = dataclasses.replace(
-                    old_dto,
-                    is_watched=bool(row.is_watched),
-                    watch_completed=bool(row.watch_completed),
-                    watch_percent=int(row.watch_percent or 0),
-                    watch_progress=int(row.watch_progress or 0),
-                    last_played_via=row.last_played_via, is_favorite=bool(row.is_favorite),
-                )
-                ep_item.setData(0, Qt.ItemDataRole.UserRole, {"type": "episode", "data": new_dto})
-                self._update_episode_item_icon(ep_item, new_dto)
-                touched_seasons.append(season_item)
+        episodes = []
+        for season_item, ep_item in pairs:
+            data = ep_item.data(0, Qt.ItemDataRole.UserRole)
+            if data and data.get("type") == "episode":
+                episodes.append((season_item, ep_item, data["data"]))
+        stored = self.data.series.watch_states([dto.id for _s, _i, dto in episodes])
+        for season_item, ep_item, old_dto in episodes:
+            state = stored.get(old_dto.id)
+            if state is None:
+                continue
+            # dataclasses.replace carries every field the row does not own
+            # (title, rating, …) across untouched by construction.
+            new_dto = dataclasses.replace(old_dto, **state)
+            ep_item.setData(0, Qt.ItemDataRole.UserRole, {"type": "episode", "data": new_dto})
+            self._update_episode_item_icon(ep_item, new_dto)
+            touched_seasons.append(season_item)
 
         # Season rollup glyphs are derived from the child items just rewritten.
         for season_item in {id(s): s for s in touched_seasons if s is not None}.values():
@@ -925,40 +883,26 @@ class _SeriesMixin:
         Reads the channel from the DB to populate the config entry, then
         tells SeriesMonitorManager to compute and store the baseline episode count.
         """
-        with self.db.session_scope(commit=False) as session:
-            from streamselect.core.repositories import RepositoryFactory
-            repos = RepositoryFactory(session)
-            channel = repos.channels.get_by_id(channel_id)
-            if not channel:
-                logger.warning(f"_monitor_series: channel {channel_id} not found")
-                return
-            provider = (
-                repos.providers.get_by_id(channel.provider_id)
-                if channel.provider_id else None
-            )
-            entry = {
-                "series_channel_id": channel_id,
-                "source_id": channel.source_id or "",
-                "provider_id": channel.provider_id or "",
-                "title": channel.name or "",
-                # Cleaned title read from the ingestion-computed detected_title, stored
-                # so the sidebar/manage-dialog render never re-parses the raw name.
-                "display_title": channel.detected_title or channel.name or "",
-                # Identity fields (also ingestion-computed) — disambiguate two series
-                # that share a cleaned title; read at render, never re-parsed.
-                "region": channel.detected_region or "",
-                "language": channel.detected_prefix or "",
-                "source": (provider.name if provider else "") or "",
-                # {} = no provider baseline established yet; set_baseline() below
-                # fills in this (primary) provider's entry. Any OTHER provider
-                # mirroring this series gets baselined silently on its first
-                # check_all()/timer pass.
-                "baselines": {},
-                "unseen_new": 0,
-                "unseen_by_mirror": {},
-                "growth_providers": [],
-                "last_checked": None,
-            }
+        fields = self.data.channels.series_alert_fields([channel_id]).get(channel_id)
+        if fields is None:
+            logger.warning(f"_monitor_series: channel {channel_id} not found")
+            return
+        entry = {
+            "series_channel_id": channel_id,
+            # The cleaned title and identity fields are stored at ingestion, kept
+            # so the sidebar/manage-dialog render never re-parses the raw name, and
+            # two series sharing a cleaned title stay apart.
+            **fields,
+            # {} = no provider baseline established yet; set_baseline() below
+            # fills in this (primary) provider's entry. Any OTHER provider
+            # mirroring this series gets baselined silently on its first
+            # check_all()/timer pass.
+            "baselines": {},
+            "unseen_new": 0,
+            "unseen_by_mirror": {},
+            "growth_providers": [],
+            "last_checked": None,
+        }
 
         self.config.add_monitored_series(entry)
         self.series_monitor.set_baseline(channel_id)

@@ -1858,6 +1858,9 @@ def wire_episode_state_refresh(host) -> list:
     # load_history lives on MainWindow's history mixin, which these doubles lack.
     if not callable(getattr(type(host), "load_history", None)):
         host.load_history = lambda: None
+    # The repaint and the writers read the stored state through the data layer.
+    if "data" not in vars(host) and vars(host).get("db") is not None:
+        attach_data(host)
     return told
 
 

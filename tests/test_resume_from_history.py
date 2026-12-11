@@ -66,6 +66,8 @@ def _player(db, mode="resume"):
 
     host = _SeriesPlaybackMixin.__new__(_SeriesPlaybackMixin)
     host.db = db
+    from tests.conftest import attach_data
+    attach_data(host)
     host.status_bar = None
     wire_status_method(host)
     host.config = SimpleNamespace(playback_resume_mode=mode)

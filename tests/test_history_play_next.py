@@ -407,6 +407,8 @@ class TestPlayNextRoutesThroughPlayEpisodeById:
 
         host = _SeriesPlaybackMixin.__new__(_SeriesPlaybackMixin)
         host.db = db
+        from tests.conftest import attach_data
+        attach_data(host)
         host.status_bar = MagicMock()
         wire_status_method(host)
         played = []

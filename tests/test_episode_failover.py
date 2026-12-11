@@ -68,6 +68,8 @@ def _make_mixin(db=None, failover_return=None):
     from streamselect.gui.main_window_series_playback import _SeriesPlaybackMixin
     obj = wire_shutdown_flag(_SeriesPlaybackMixin.__new__(_SeriesPlaybackMixin))
     obj.db = db
+    from tests.conftest import attach_data
+    attach_data(obj)
     obj.executor = _ImmediateExecutor()
     obj.player_manager = MagicMock()
     obj.player_manager.is_available.return_value = True

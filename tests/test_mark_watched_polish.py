@@ -328,6 +328,8 @@ def test_toggle_episodes_watched_dto_carries_manual_provenance(tmp_path, qapp, o
     from streamselect.gui.main_window import MainWindow
     host = MainWindow.__new__(MainWindow)
     host.db = db
+    from tests.conftest import attach_data
+    attach_data(host)
     host.config = type("C", (), {"watch_partial_threshold": 0.10})()
     from tests.conftest import wire_episode_state_refresh
     wire_episode_state_refresh(host)

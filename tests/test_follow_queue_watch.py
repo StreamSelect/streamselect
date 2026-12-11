@@ -89,6 +89,8 @@ def _make_series_host_queued(db):
     from streamselect.gui.main_window_series_playback import _SeriesPlaybackMixin
     host = _SeriesPlaybackMixin.__new__(_SeriesPlaybackMixin)
     host.db = db
+    from tests.conftest import attach_data
+    attach_data(host)
     host.config = MagicMock(
         autoplay_season_episodes=True,
         watch_complete_threshold=0.9,

@@ -35,7 +35,6 @@ from PyQt6.QtWidgets import QTreeWidgetItem
 from loguru import logger
 
 from streamselect.core.playback_resume import default_start_seconds
-from streamselect.core.repositories import RepositoryFactory
 from streamselect.core.repositories.dtos import EpisodeDTO
 from streamselect.gui import playback_start_watch as _startwatch
 
@@ -96,12 +95,10 @@ class _SeriesPlaybackMixin:
             return
 
         # Get channel from database to check media type
-        session = self.db.get_session()
         try:
             from streamselect.core.models import MediaType
 
-            repos = RepositoryFactory(session)
-            channel = repos.channels.get_by_id(channel_id)
+            channel = self.data.channels.playable(channel_id)
 
             if not channel:
                 logger.error(f"Channel not found: {channel_id}")
@@ -120,8 +117,6 @@ class _SeriesPlaybackMixin:
         except Exception as e:
             logger.error(f"Error in play_channel: {e}")
             self.status(f"Error: {e}", ms=0, level="error")
-        finally:
-            session.close()
 
     def play_series_item(self, item, column):
         """Handle double-click on series tree item"""
@@ -167,9 +162,7 @@ class _SeriesPlaybackMixin:
         playback never grows a second play path (play_episode already threads
         provider_id through to player_manager for Split-Streams keying).
         """
-        episode = None
-        with self.db.session_scope() as session:
-            episode = RepositoryFactory(session).episodes.get_playable_dto(episode_id)
+        episode = self.data.series.playable_episode(episode_id)
         if episode is None:
             self.status("This episode is no longer available", ms=0, level="warn")
             return
@@ -228,19 +221,14 @@ class _SeriesPlaybackMixin:
         episodes_to_queue: list = []
         if _should_queue and episode.season_id:
             try:
-                with self.db.session_scope(commit=False) as session:
-                    repos = RepositoryFactory(session)
-                    # Use DTOs — no ORM objects escape the session boundary
-                    all_episode_dtos = repos.episodes.get_episodes_dto_by_season(season_id=episode.season_id)
-                    episodes_to_queue = [
-                        ep for ep in all_episode_dtos
-                        if ep.episode_num > episode.episode_num
-                    ]
-                    episodes_to_queue.sort(key=lambda ep: ep.episode_num)
-                    if episodes_to_queue:
-                        episode_range = f"E{episodes_to_queue[0].episode_num}-E{episodes_to_queue[-1].episode_num}"
-                        logger.info(f"Will queue {len(episodes_to_queue)} subsequent episodes: {episode_range}")
-                        logger.debug(f"Queue list: {[f'E{ep.episode_num}: {ep.title}' for ep in episodes_to_queue]}")
+                episodes_to_queue = sorted(
+                    (ep for ep in self.data.series.season_episodes(episode.season_id)
+                     if ep.episode_num > episode.episode_num),
+                    key=lambda ep: ep.episode_num)
+                if episodes_to_queue:
+                    episode_range = f"E{episodes_to_queue[0].episode_num}-E{episodes_to_queue[-1].episode_num}"
+                    logger.info(f"Will queue {len(episodes_to_queue)} subsequent episodes: {episode_range}")
+                    logger.debug(f"Queue list: {[f'E{ep.episode_num}: {ep.title}' for ep in episodes_to_queue]}")
             except Exception as exc:
                 # Degraded, not fatal: play proceeds without the season queue.
                 logger.error("Could not read season queue for episode {}: {}", episode.title, exc)
@@ -404,8 +392,7 @@ class _SeriesPlaybackMixin:
             # correct, this is a DB write, not a widget access.
             if final_url != stream_url and episode_id:
                 try:
-                    with self.db.session_scope() as session:
-                        RepositoryFactory(session).episodes.update_stream_url(episode_id, final_url)
+                    self.data.series.keep_stream_url(episode_id, final_url)
                     logger.info(f"Failover stuck for episode {episode_id}")
                 except Exception as e:
                     logger.warning(f"Failed to persist failover URL for episode {episode_id}: {e}")
@@ -630,19 +617,11 @@ class _SeriesPlaybackMixin:
         """
         def _write() -> None:
             try:
-                with self.db.session_scope() as session:
-                    repos = RepositoryFactory(session)
-                    repos.episodes.mark_played(episode_id)
-                    parent_channel = repos.channels.get_by_source_id(
-                        provider_id=provider_id, source_id=series_id
+                if not self.data.series.record_play(episode_id, provider_id, series_id):
+                    logger.warning(
+                        f"Could not find parent channel for episode. "
+                        f"series_id={series_id}, provider_id={provider_id}"
                     )
-                    if parent_channel:
-                        repos.channels.mark_played(parent_channel.id)
-                    else:
-                        logger.warning(
-                            f"Could not find parent channel for episode. "
-                            f"series_id={series_id}, provider_id={provider_id}"
-                        )
             except Exception:
                 # BOOKKEEPING MUST NOT COST THE USER THE EPISODE THEY JUST
                 # STARTED — mpv is already playing by the time we get here.

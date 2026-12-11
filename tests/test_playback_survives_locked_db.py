@@ -100,6 +100,8 @@ def _host(failure: Exception | None = None):
     db.session_scope.return_value.__enter__.return_value = session
     db.session_scope.return_value.__exit__.return_value = False
     obj.db = db
+    from tests.conftest import attach_data
+    attach_data(obj)
 
     obj.player_manager = MagicMock()
     obj.player_manager.resolve_key.return_value = "prov1"
@@ -136,7 +138,7 @@ def test_a_locked_database_does_not_kill_the_app(monkeypatch):
     """THE assertion. Pre-fix this propagates and PyQt aborts the process."""
     obj, repos, _session = _host(failure=_locked())
 
-    with patch("streamselect.gui.main_window_series_playback.RepositoryFactory", return_value=repos):
+    with patch("streamselect.data.areas.series.RepositoryFactory", return_value=repos):
         obj.play_episode(_Episode())
         obj.launch_player_for_episode.assert_called_once()
         _drive_do_launch_episode(obj)  # must not raise
@@ -149,7 +151,7 @@ def test_the_episode_still_plays_when_bookkeeping_fails(monkeypatch):
     """Degraded, not broken — the stream is what the user asked for."""
     obj, repos, _session = _host(failure=_locked())
 
-    with patch("streamselect.gui.main_window_series_playback.RepositoryFactory", return_value=repos):
+    with patch("streamselect.data.areas.series.RepositoryFactory", return_value=repos):
         obj.play_episode(_Episode(title="The Gang Gets Tested"))
         _drive_do_launch_episode(obj)
 
@@ -164,7 +166,7 @@ def test_the_context_manager_still_exits_when_bookkeeping_fails():
     """
     obj, repos, _session = _host(failure=_locked())
 
-    with patch("streamselect.gui.main_window_series_playback.RepositoryFactory", return_value=repos):
+    with patch("streamselect.data.areas.series.RepositoryFactory", return_value=repos):
         obj.play_episode(_Episode())
         _drive_do_launch_episode(obj)
         # PLAY-15: session_scope() isn't entered until the deferred write runs.
@@ -186,7 +188,7 @@ def test_the_failure_is_logged_not_swallowed():
     monkey.debug.side_effect = lambda *a, **k: None
 
     with patch.object(main_window_series_playback, "logger", monkey), \
-            patch("streamselect.gui.main_window_series_playback.RepositoryFactory", return_value=repos):
+            patch("streamselect.data.areas.series.RepositoryFactory", return_value=repos):
         obj.play_episode(_Episode())
         _drive_do_launch_episode(obj)
         # PLAY-15: the write — and its try/except — only run once deferred.
@@ -209,7 +211,7 @@ def test_any_bookkeeping_failure_is_survivable(failure):
     """
     obj, repos, _session = _host(failure=failure)
 
-    with patch("streamselect.gui.main_window_series_playback.RepositoryFactory", return_value=repos):
+    with patch("streamselect.data.areas.series.RepositoryFactory", return_value=repos):
         obj.play_episode(_Episode())
         _drive_do_launch_episode(obj)  # must not raise
         obj._pending_play_record()  # must not raise (PLAY-15: the deferred write)
@@ -221,7 +223,7 @@ def test_the_normal_path_is_unchanged():
     """The guard must not swallow a working play."""
     obj, repos, session = _host()
 
-    with patch("streamselect.gui.main_window_series_playback.RepositoryFactory", return_value=repos):
+    with patch("streamselect.data.areas.series.RepositoryFactory", return_value=repos):
         obj.play_episode(_Episode())
         obj.launch_player_for_episode.assert_called_once()
         _drive_do_launch_episode(obj)
@@ -236,7 +238,7 @@ def test_the_episode_write_waits_for_progress():
     just because mpv accepted the file — only once the deferred write runs."""
     obj, repos, _session = _host()
 
-    with patch("streamselect.gui.main_window_series_playback.RepositoryFactory", return_value=repos):
+    with patch("streamselect.data.areas.series.RepositoryFactory", return_value=repos):
         obj.play_episode(_Episode())
         _drive_do_launch_episode(obj)
         repos.episodes.mark_played.assert_not_called()
