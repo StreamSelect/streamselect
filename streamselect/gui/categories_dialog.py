@@ -7,6 +7,8 @@ Change Category (reassigns via CategoryPickerDialog) actions.
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 import html as _html
 
 from PyQt6.QtCore import Qt, pyqtSignal
@@ -16,11 +18,14 @@ from PyQt6.QtWidgets import (
 )
 from loguru import logger
 
+from streamselect.data.layer import Data
 from streamselect.gui.dialog_chrome import dialog_buttons
 from streamselect.core.config import Config
-from streamselect.core.database import Database
 from streamselect.gui import icon_utils as _icon_utils
 from streamselect.gui import theme as _theme
+
+if TYPE_CHECKING:
+    from streamselect.core.database import Database
 
 
 class _CategorySection(QWidget):
@@ -122,13 +127,7 @@ class _CategorySection(QWidget):
 
     def _load_channels(self) -> None:
         self._channels_loaded = True
-        from streamselect.core.repositories import RepositoryFactory
-        session = self._db.get_session()
-        try:
-            repos = RepositoryFactory(session)
-            channels = repos.channels.get_by_user_category(self._name)
-        finally:
-            session.close()
+        channels = Data(self._db).user_state.category_members(self._name)
 
         if not channels:
             lbl = QLabel("No channels in this category.")
@@ -173,19 +172,12 @@ class _CategorySection(QWidget):
     # ── Actions ────────────────────────────────────────────────────────────────
 
     def _remove(self, channel_id: str) -> None:
-        from streamselect.core.repositories import RepositoryFactory
-        session = self._db.get_session()
-        try:
-            repos = RepositoryFactory(session)
-            repos.channels.remove_user_category([channel_id])
-        finally:
-            session.close()
+        Data(self._db).user_state.remove_from_category([channel_id])
         logger.info(f"Removed channel {channel_id} from category {self._name!r}")
         self.changed.emit()
 
     def _change_category(self, channel_id: str) -> None:
         from streamselect.gui.category_picker_dialog import CategoryPickerDialog
-        from streamselect.core.repositories import RepositoryFactory
         dlg = CategoryPickerDialog(self._db, self._config, 1, self)
         if dlg.exec() != CategoryPickerDialog.DialogCode.Accepted:
             return
@@ -194,12 +186,7 @@ class _CategorySection(QWidget):
         exclude  = dlg.add_to_exclusions()
         if not category:
             return
-        session = self._db.get_session()
-        try:
-            repos = RepositoryFactory(session)
-            repos.channels.assign_user_category([channel_id], category, mood)
-        finally:
-            session.close()
+        Data(self._db).user_state.assign_category([channel_id], category, mood)
         if exclude and category not in self._config.global_filter_excluded_user_categories:
             self._config.global_filter_excluded_user_categories.append(category)
             self._config.save()
@@ -263,13 +250,7 @@ class CategoriesDialog(QDialog):
             if w := item.widget():
                 w.deleteLater()
 
-        from streamselect.core.repositories import RepositoryFactory
-        session = self._db.get_session()
-        try:
-            repos = RepositoryFactory(session)
-            cats = repos.channels.get_all_user_categories()
-        finally:
-            session.close()
+        cats = Data(self._db).user_state.categories()
 
         excluded = set(getattr(self._config, "global_filter_excluded_user_categories", []))
 

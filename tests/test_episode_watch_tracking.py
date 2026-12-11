@@ -350,6 +350,8 @@ def _make_series_mixin_host(db):
 
     host = _SeriesPlaybackMixin.__new__(_SeriesPlaybackMixin)
     host.db = db
+    from tests.conftest import attach_data
+    attach_data(host)
     host.config = MagicMock(
         autoplay_season_episodes=False,
         watch_complete_threshold=0.9,
@@ -525,6 +527,8 @@ def test_watch_capture_writes_episode_progress(db):
     from streamselect.gui.main_window_streaming import _StreamingMixin
     host = _StreamingMixin.__new__(_StreamingMixin)
     host.db = db
+    from tests.conftest import attach_data
+    attach_data(host)
     host.config = MagicMock(watch_complete_threshold=0.9)
     host.player_manager = MagicMock()
     host.player_manager.get_properties.return_value = {"time-pos": 1350, "duration": 1500}  # 90%

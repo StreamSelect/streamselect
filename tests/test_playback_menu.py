@@ -311,6 +311,8 @@ def _jump_host(db):
     jump = Host.__new__(Host)
     wire_episode_watch_signal(jump)
     jump.db = db
+    from tests.conftest import attach_data
+    attach_data(jump)
     jump.executor = SimpleNamespace(submit=lambda fn, *a, **k: fn(*a, **k))
     jump.config = SimpleNamespace(watch_complete_threshold=0.9, prompt_after_autoplay=True)
     jump.player_manager = MagicMock()

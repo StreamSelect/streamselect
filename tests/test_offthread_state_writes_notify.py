@@ -40,6 +40,10 @@ STATE_WRITES = frozenset({
     "mark_series_seen", "set_hidden", "hide_channel", "unhide_channel",
     "add_to_queue", "remove_from_queue", "set_suppressed", "update_progress",
     "mark_not_interested", "set_user_rating",
+    # The same writes asked of the data layer (``self.data.<area>.<method>``).
+    "record_progress", "finish_queued", "unmark_if_finished", "keep_queue_watched",
+    "undo_queue_watched", "record_play", "set_hidden_many", "set_favorite_many",
+    "toggle_episode_favorite", "toggle_rating", "set_not_interested",
 })
 
 #: How a worker is allowed to hand the change back to the main thread. Direct

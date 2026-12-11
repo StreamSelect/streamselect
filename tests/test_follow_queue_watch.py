@@ -272,6 +272,8 @@ def _make_streaming_host(db):
     from tests.conftest import wire_episode_watch_signal
     wire_episode_watch_signal(host)
     host.db = db
+    from tests.conftest import attach_data
+    attach_data(host)
     host.config = MagicMock(watch_complete_threshold=0.9)
     host._watch_tracking = {}
     return host
@@ -518,6 +520,8 @@ def test_bg_finalise_episode_marks_completed(db):
     from tests.conftest import wire_episode_watch_signal
     wire_episode_watch_signal(host)
     host.db = db
+    from tests.conftest import attach_data
+    attach_data(host)
     host.config = MagicMock(watch_complete_threshold=0.9)
 
     host._bg_finalise_episode("ef", "queue")
@@ -535,6 +539,8 @@ def test_bg_finalise_episode_manual_via(db):
     from tests.conftest import wire_episode_watch_signal
     wire_episode_watch_signal(host)
     host.db = db
+    from tests.conftest import attach_data
+    attach_data(host)
     host.config = MagicMock(watch_complete_threshold=0.9)
 
     host._bg_finalise_episode("ef2", "manual")

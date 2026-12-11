@@ -119,6 +119,23 @@ class UserStateArea:
             return RepositoryFactory(session).channels.assign_user_category(
                 list(channel_ids), category, mood)
 
+    def categories(self) -> list:
+        """The user's own lists (``get_all_user_categories``)."""
+        with self._db.session_scope(commit=False) as session:
+            return RepositoryFactory(session).channels.get_all_user_categories()
+
+    def category_members(self, name: str) -> list:
+        """The channels in one of the user's own lists, as plain rows."""
+        from streamselect.data.plain import plain_row
+        with self._db.session_scope(commit=False) as session:
+            return [plain_row(ch) for ch in
+                    RepositoryFactory(session).channels.get_by_user_category(name)]
+
+    def remove_from_category(self, channel_ids) -> None:
+        """Take channels out of whichever of the user's lists they are in."""
+        with self._db.session_scope() as session:
+            RepositoryFactory(session).channels.remove_user_category(list(channel_ids))
+
     def toggle_episode_favorite(self, episode_id: str) -> "tuple[bool, str] | None":
         """Flip one episode's favourite; ``(now_favourite, title)``, None when it is gone."""
         with self._db.session_scope() as session:

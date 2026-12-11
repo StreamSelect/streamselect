@@ -45,6 +45,8 @@ def _host(db, *, ours=()):
                            stream_retry_manager=MagicMock(),
                            _provider_display_name=lambda pid: "Delta")
     host.notification_manager.show.return_value = "notif-wait"
+    from tests.conftest import attach_data
+    attach_data(host)
     host.player_manager = MagicMock()
     host.player_manager.resolve_key.return_value = "delta-key"
     host.player_manager.connection_accountant.holders.return_value = [

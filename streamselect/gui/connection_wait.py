@@ -36,7 +36,6 @@ from typing import Any
 from PyQt6.QtCore import QObject, QTimer
 from loguru import logger
 
-from streamselect.core.repositories import RepositoryFactory
 
 #: How often the account endpoint is checked while waiting (user report, Q7: 30 s).
 POLL_MS = 30_000
@@ -158,11 +157,12 @@ class _Wait(QObject):
             return
         from streamselect.gui.provider_editor_workers import FetchAccountInfoThread
         try:
-            with self.host.db.session_scope(commit=False) as session:
-                repos = RepositoryFactory(session)
-                provider = repos.providers.to_model(repos.providers.get_by_id(self.attempt.provider_id))
+            provider = self.host.data.sources.model(self.attempt.provider_id)
         except Exception:
             logger.opt(exception=True).warning("connection wait: could not load the source")
+            return
+        if provider is None:
+            logger.warning("connection wait: the source is gone")
             return
         self._thread = FetchAccountInfoThread(provider)
         self._thread.finished.connect(self.on_checked)
@@ -258,8 +258,7 @@ def begin(host: Any, attempt: Any) -> bool:
 def _typical_hold(host: Any, provider_id: str) -> int | None:
     """This source's recorded end-to-free median; a tiny table, read in place."""
     try:
-        with host.db.session_scope(commit=False) as session:
-            return RepositoryFactory(session).playback_events.typical_hold_after_end(provider_id)
+        return host.data.sources.typical_hold_after_end(provider_id)
     except Exception:
         logger.opt(exception=True).warning("connection wait: could not read past holds")
         return None

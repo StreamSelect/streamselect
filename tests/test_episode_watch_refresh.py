@@ -213,6 +213,8 @@ class _PromptHost:
 
     def __init__(self, db):
         self.db = db
+        from tests.conftest import attach_data
+        attach_data(self)
         self.emitted: list[list[str]] = []
 
         class _Sig:

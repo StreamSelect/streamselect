@@ -9,6 +9,8 @@ Workflow:
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 from PyQt6.QtCore import Qt, QSize, pyqtSignal
 from PyQt6.QtGui import QIcon
 from PyQt6.QtWidgets import (
@@ -18,9 +20,11 @@ from PyQt6.QtWidgets import (
 
 from streamselect.gui.dialog_chrome import dialog_buttons
 from streamselect.core.config import Config
-from streamselect.core.database import Database
 from streamselect.gui import icon_utils as _icon_utils
 from streamselect.gui import theme as _theme
+
+if TYPE_CHECKING:
+    from streamselect.core.database import Database
 
 
 # ── Mood constants ─────────────────────────────────────────────────────────────
@@ -251,13 +255,8 @@ class CategoryPickerDialog(QDialog):
     # ── Data loading ───────────────────────────────────────────────────────────
 
     def _load_categories(self) -> None:
-        from streamselect.core.repositories import RepositoryFactory
-        session = self._db.get_session()
-        try:
-            repos = RepositoryFactory(session)
-            self._categories = repos.channels.get_all_user_categories()
-        finally:
-            session.close()
+        from streamselect.data.layer import Data
+        self._categories = Data(self._db).user_state.categories()
         self._rebuild_list("")
 
     def _rebuild_list(self, query: str) -> None:

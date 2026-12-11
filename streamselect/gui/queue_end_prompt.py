@@ -28,7 +28,6 @@ from datetime import datetime, time, timedelta
 from loguru import logger
 from PyQt6.QtWidgets import QDialog, QLabel, QVBoxLayout
 
-from streamselect.core.repositories import RepositoryFactory
 from streamselect.gui.dialog_chrome import action_button, dialog_buttons
 
 #: Where the prompt's link opens Settings: the row that says when it is asked.
@@ -169,12 +168,8 @@ class _QueueEndPromptMixin:
         Only a completed episode is touched; anything else has no mark to undo.
         """
         try:
-            with self.db.session_scope() as session:
-                repos = RepositoryFactory(session)
-                ep = repos.episodes.get_by_id(episode_id)
-                if ep is not None and ep.watch_completed:
-                    repos.episodes.mark_watched_bulk([episode_id], False, forget_play=True)
-                    logger.info("Unmarked the run's first episode — the viewer did not watch it")
+            if self.data.watch.unmark_if_finished(episode_id):
+                logger.info("Unmarked the run's first episode — the viewer did not watch it")
         except Exception as exc:
             logger.warning(f"Failed to unmark the run's first episode: {exc}")
         self._episode_watch_state_changed.emit([episode_id])
@@ -189,13 +184,11 @@ class _QueueEndPromptMixin:
             episode_ids: DB ids of the episodes to promote.
         """
         try:
-            with self.db.session_scope() as session:
-                repos = RepositoryFactory(session)
-                updated = repos.episodes.mark_episodes_as_engaged(episode_ids)
-                logger.info(
-                    f"Promoted {updated}/{len(episode_ids)} queue-watched episode(s) "
-                    "to manual engagement after user confirmation"
-                )
+            updated = self.data.watch.keep_queue_watched(episode_ids)
+            logger.info(
+                f"Promoted {updated}/{len(episode_ids)} queue-watched episode(s) "
+                "to manual engagement after user confirmation"
+            )
         except Exception as exc:
             logger.warning(f"Failed to promote queue-watched episodes: {exc}")
         self._episode_watch_state_changed.emit(list(episode_ids))
@@ -217,23 +210,13 @@ class _QueueEndPromptMixin:
             episode_ids: DB ids of the episodes to unmark.
         """
         try:
-            with self.db.session_scope() as session:
-                repos = RepositoryFactory(session)
-                to_clear = []
-                skipped = 0
-                for episode_id in episode_ids:
-                    ep = repos.episodes.get_by_id(episode_id)
-                    if ep is not None and ep.watch_completed and ep.last_played_via == "queue":
-                        to_clear.append(episode_id)
-                    else:
-                        skipped += 1
-                updated = repos.episodes.mark_watched_bulk(to_clear, False, forget_play=True)
-                logger.info(
-                    f"Unmarked {updated}/{len(to_clear)} queue-watched episode(s) — "
-                    "user answered No to the queue-end prompt"
-                )
-                if skipped:
-                    logger.info(f"{skipped} left alone: not marked by the queue")
+            updated, marked, skipped = self.data.watch.undo_queue_watched(episode_ids)
+            logger.info(
+                f"Unmarked {updated}/{marked} queue-watched episode(s) — "
+                "user answered No to the queue-end prompt"
+            )
+            if skipped:
+                logger.info(f"{skipped} left alone: not marked by the queue")
         except Exception as exc:
             logger.warning(f"Failed to unmark queue-watched episodes: {exc}")
         self._episode_watch_state_changed.emit(list(episode_ids))

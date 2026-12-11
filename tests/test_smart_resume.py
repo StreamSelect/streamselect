@@ -353,6 +353,8 @@ def test_bg_promote_writes_to_db(db):
     from streamselect.gui.queue_end_prompt import _QueueEndPromptMixin
     host = _QueueEndPromptMixin.__new__(_QueueEndPromptMixin)
     host.db = db
+    from tests.conftest import attach_data
+    attach_data(host)
     emitted = wire_episode_watch_signal(host)
 
     host._bg_promote_queue_episodes(["ep1", "ep2"])

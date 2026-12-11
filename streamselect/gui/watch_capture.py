@@ -55,7 +55,6 @@ from datetime import datetime
 from loguru import logger
 from PyQt6.QtCore import QObject, QTimer, pyqtSignal
 
-from streamselect.core.repositories import RepositoryFactory
 from streamselect.gui.queue_end_prompt import asks_now
 
 
@@ -220,27 +219,9 @@ class _WatchCaptureMixin:
         is_episode = media_type == "episode"
         try:
             threshold = getattr(self.config, "watch_complete_threshold", 0.9)
-            with self.db.session_scope() as session:
-                repos = RepositoryFactory(session)
-                store = repos.episodes if is_episode else repos.channels
-                if require_seen:
-                    ep = store.get_by_id(content_id)
-                    if (
-                        ep is not None
-                        and int(ep.watch_percent or 0) == 0
-                        and int(ep.watch_progress or 0) == 0
-                        and not ep.watch_completed
-                    ):
-                        logger.info(
-                            "queued item {!r} was skipped by the player "
-                            "(never played) — not marked watched", ep.title,
-                        )
-                        return
-                # Synthesise a 100%-complete read so record_watch_progress sets
-                # watch_completed=True (any dur > 0 with pos==dur crosses threshold).
-                store.record_watch_progress(
-                    content_id, 1.0, 1.0, threshold, played_via
-                )
+            if not self.data.watch.finish_queued(media_type, content_id, threshold,
+                                                 played_via, require_seen=require_seen):
+                return      # the player skipped it: nothing written, nothing to tell
         except Exception as exc:
             logger.debug(f"Queue finalise failed for {content_id!r}: {exc}")
         self._notify_watch_written(content_id, media_type)
@@ -270,16 +251,8 @@ class _WatchCaptureMixin:
         """
         try:
             threshold = getattr(self.config, "watch_complete_threshold", 0.9)
-            with self.db.session_scope() as session:
-                repos = RepositoryFactory(session)
-                if media_type == "episode":
-                    repos.episodes.record_watch_progress(
-                        content_id, pos_s, dur_s, threshold, played_via
-                    )
-                else:
-                    repos.channels.record_watch_progress(
-                        content_id, pos_s, dur_s, threshold, played_via
-                    )
+            self.data.watch.record_progress(media_type, content_id, pos_s, dur_s,
+                                            threshold, played_via)
             notifier = self.__dict__.get("_watch_notifier")
             if notifier is not None:
                 notifier.history_changed.emit(content_id)
@@ -359,13 +332,8 @@ class _WatchCaptureMixin:
                     current = queue[pl_pos]
                     via = "manual" if pl_pos == 0 else "queue"
                     current_type = _entry_media_type(current, info)
-                    with self.db.session_scope() as session:
-                        repos = RepositoryFactory(session)
-                        store = (repos.episodes if current_type == "episode"
-                                 else repos.channels)
-                        store.record_watch_progress(
-                            current["content_id"], pos_s, dur_s, threshold, via
-                        )
+                    self.data.watch.record_progress(current_type, current["content_id"],
+                                                    pos_s, dur_s, threshold, via)
                     self._notify_watch_written(current["content_id"], current_type)
             else:
                 # Single-episode / movie branch: unchanged behaviour.
@@ -376,18 +344,11 @@ class _WatchCaptureMixin:
                     return
                 self._update_last_sample(key, pos_s, dur_s)
                 threshold = getattr(self.config, "watch_complete_threshold", 0.9)
-                with self.db.session_scope() as session:
-                    repos = RepositoryFactory(session)
-                    played_via = info.get("played_via", "manual")
-                    if info.get("media_type") == "episode":
-                        repos.episodes.record_watch_progress(
-                            info["content_id"], pos_s, dur_s, threshold, played_via
-                        )
-                        self._notify_episode_watch_state([info["content_id"]])
-                    else:
-                        repos.channels.record_watch_progress(
-                            info["content_id"], pos_s, dur_s, threshold, played_via
-                        )
+                media_type = info.get("media_type")
+                self.data.watch.record_progress(media_type, info["content_id"], pos_s, dur_s,
+                                                threshold, info.get("played_via", "manual"))
+                if media_type == "episode":
+                    self._notify_episode_watch_state([info["content_id"]])
         except Exception as e:
             logger.debug(f"Watch-progress capture failed for {key}: {e}")
 

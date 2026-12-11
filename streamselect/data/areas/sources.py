@@ -148,6 +148,11 @@ class SourcesArea:
                          for facet in ("region", "language"))
         return self._read(counts)
 
+    def typical_hold_after_end(self, provider_id: str):
+        """How long this source usually keeps its one connection after a stream
+        ends (``typical_hold_after_end``), or None with too little history."""
+        return self._read(lambda r: r.playback_events.typical_hold_after_end(provider_id))
+
     def record_connection_hold(self, provider_id: str, refused_at: datetime, seconds: int, *,
                                ended_at, freed_at, checks: int, plays: int) -> None:
         """Store how long a source held its one connection after our stream ended."""

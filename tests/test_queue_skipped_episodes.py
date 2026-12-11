@@ -67,6 +67,8 @@ def _streaming_host(db):
     host = _StreamingMixin.__new__(_StreamingMixin)
     wire_episode_watch_signal(host)
     host.db = db
+    from tests.conftest import attach_data
+    attach_data(host)
     host.executor = SimpleNamespace(submit=lambda fn, *a, **k: fn(*a, **k))
     host.config = SimpleNamespace(watch_complete_threshold=0.9, prompt_after_autoplay=True,
                                   autoplay_prompt_night_only=False, autoplay_prompt_hours="21:00-05:00")
@@ -80,6 +82,8 @@ def _prompt_host(db):
     host = _QueueEndPromptMixin.__new__(_QueueEndPromptMixin)
     wire_episode_watch_signal(host)
     host.db = db
+    from tests.conftest import attach_data
+    attach_data(host)
     host.executor = SimpleNamespace(submit=lambda fn, *a, **k: fn(*a, **k))
     return host
 
