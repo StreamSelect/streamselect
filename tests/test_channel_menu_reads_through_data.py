@@ -91,3 +91,19 @@ def test_assigning_a_category_stores_it_then_signals(tmp_path):
         got = {c.id: c.user_category for c in s.query(ChannelDB).order_by(ChannelDB.id)}
     assert got == {"p1_5": "Classics", "p2_9": "Classics"}
     assert host.said and "Classics" in host.said[0]
+
+
+def test_the_window_s_small_reads_answer_from_the_library(tmp_path):
+    """Make-recipe's genre, a collection chip's category, the alert re-check and the
+    sources fresh start keeps."""
+    db = _db(tmp_path)
+    with db.session_scope() as s:
+        RepositoryFactory(s).tags.set_content_tags("p1_5", [("genre", "Drama", "genre")])
+        s.get(ChannelDB, "p1_5").category = "Crime HD"
+        s.get(ProviderDB, "p2").is_active = False
+    data = Data(db)
+    assert data.channels.primary_genre("p1_5") == "Drama"
+    assert data.channels.source_category("p1_5") == "Crime HD"
+    assert data.channels.source_category("p2_9") is None and data.channels.source_category("x") is None
+    assert data.channels.available_ids({"p1_5", "p2_9", "x"}) == {"p1_5"}
+    assert sorted(r["id"] for r in data.sources.field_values(("id", "name"))) == ["p1", "p2"]

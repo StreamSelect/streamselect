@@ -956,10 +956,7 @@ class _NavMixin:
             if overlay is not None and overlay.isVisible():
                 overlay.hide()
 
-        from streamselect.core.repositories import RepositoryFactory   # local, as elsewhere here
-
-        with self.db.session_scope(commit=False) as session:
-            genre = RepositoryFactory(session).channels.get_primary_genre(channel_id)
+        genre = self.data.channels.primary_genre(channel_id)
         if genre:
             self._on_tag_discover_requested("genre", genre)
             return
@@ -973,19 +970,11 @@ class _NavMixin:
         Single-row PK lookup (the details-pane DTO does not carry category).  Used
         to resolve a COLLECTION chip click to the human-curated provider grouping.
         """
-        from streamselect.core.database import ChannelDB
-
         ch = getattr(self.details_pane, "current_channel", None)
         cid = getattr(ch, "id", None)
         if not cid:
             return None
-        with self.db.session_scope() as session:
-            row = (
-                session.query(ChannelDB.category)
-                .filter(ChannelDB.id == cid)
-                .first()
-            )
-        return row[0] if row and row[0] else None
+        return self.data.channels.source_category(cid)
 
     def _clear_context_filter(self) -> None:
         """Dismiss the details-pane context filter and restore normal results."""

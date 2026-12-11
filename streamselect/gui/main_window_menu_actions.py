@@ -355,13 +355,7 @@ class _MenuActionsMixin:
         from PyQt6.QtWidgets import QMessageBox
 
         from streamselect.core import fresh_start
-        from streamselect.core.database import ProviderDB
-
-        sources = None
-        if keep_sources:
-            with self.db.session_scope(commit=False) as session:
-                sources = [{f: getattr(p, f, None) for f in fresh_start.SOURCE_FIELDS}
-                           for p in session.query(ProviderDB).all()]
+        sources = self.data.sources.field_values(fresh_start.SOURCE_FIELDS) if keep_sources else None
         kept = (f"Your {len(sources)} source(s) are kept and load again as if just added."
                 if sources is not None else "Your sources are deleted too.")
         answer = QMessageBox.question(

@@ -19,6 +19,7 @@ import uuid
 import pytest
 
 from streamselect.core.database import ChannelDB, Database, ProviderDB
+from streamselect.data.layer import Data
 from streamselect.gui.main_window import MainWindow
 
 
@@ -44,7 +45,7 @@ def host(tmp_path):
         RepositoryFactory(session).tags.set_content_tags("with-genre", [("genre", "Drama", "genre")])
 
     win = MainWindow.__new__(MainWindow)
-    win.db = db  # the read goes through ChannelRepository.get_primary_genre
+    win.data = Data(db)  # the read goes through Data.channels.primary_genre
     seeded: list[tuple[str, str]] = []
     switched: list[bool] = []
     win._on_tag_discover_requested = lambda ft, v: seeded.append((ft, v))

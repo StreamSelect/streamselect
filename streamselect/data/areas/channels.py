@@ -75,6 +75,27 @@ class ChannelsArea:
                     [channel_id, *(v["id"] for v in versions)]),
             }
 
+    def available_ids(self, channel_ids) -> set:
+        """The ids still on a shown source and not hidden by the user."""
+        ids = set(channel_ids)
+        if not ids:
+            return set()
+        with self._db.session_scope(commit=False) as session:
+            repos = RepositoryFactory(session)
+            excluded = set(repos.providers.get_hidden_provider_ids())
+            return repos.channels.filter_available_ids(ids, excluded)
+
+    def primary_genre(self, channel_id: str):
+        """The title's main genre (from its tags), or None."""
+        with self._db.session_scope(commit=False) as session:
+            return RepositoryFactory(session).channels.get_primary_genre(channel_id)
+
+    def source_category(self, channel_id: str):
+        """The category the source files the channel under, or None."""
+        with self._db.session_scope(commit=False) as session:
+            ch = RepositoryFactory(session).channels.get_by_id(channel_id)
+            return (ch.category or None) if ch is not None else None
+
     def titles_by_id(self, channel_ids) -> dict:
         """``{channel_id: detected_title}`` for *channel_ids* (one chunked read)."""
         ids = list(channel_ids)

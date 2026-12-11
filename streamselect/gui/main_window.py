@@ -1127,10 +1127,7 @@ class MainWindow(_HistoryMixin, _ProviderMixin, _SourceAddMixin, _EmptyStateMixi
         object; a context menu has only the id, so this is the one-line fetch
         they all do inline — kept here rather than as a tenth copy of it.
         """
-        from streamselect.core.repositories import RepositoryFactory   # local, as elsewhere here
-
-        with self.db.session_scope() as session:
-            channel = RepositoryFactory(session).channels.get_playable_dto(channel_id)
+        channel = self.data.channels.playable(channel_id)
         if channel is not None:
             self.drill_into_series(channel)
 
@@ -1184,13 +1181,7 @@ class MainWindow(_HistoryMixin, _ProviderMixin, _SourceAddMixin, _EmptyStateMixi
         channels are a top-level gate — their content is never shown or counted, so
         a stored match on such a source is dropped here before it reaches the list.
         """
-        if not ids:
-            return set()
-        from streamselect.core.repositories import RepositoryFactory
-        with self.db.session_scope(commit=False) as session:
-            repos = RepositoryFactory(session)
-            excluded = set(repos.providers.get_hidden_provider_ids())
-            return repos.channels.filter_available_ids(ids, excluded)
+        return self.data.channels.available_ids(ids)
 
     def _on_vod_rule_show_matches(self, rule_created: str) -> None:
         """Show a watch-for rule's matches as a live, editable keyword search.

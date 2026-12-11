@@ -24,6 +24,11 @@ class SourcesArea:
         return self._read(lambda r: [r.providers.to_model(p)
                                      for p in r.providers.get_all(active_only=True)])
 
+    def field_values(self, fields) -> list[dict]:
+        """``{field: value}`` for every source (fresh start keeps sources this way)."""
+        return self._read(lambda r: [{f: getattr(p, f, None) for f in fields}
+                                     for p in r.providers.get_all()])
+
     def live_refresh_rows(self) -> list:
         """``(provider_id, name, last_live_refresh_at)`` for each active source."""
         return self._read(lambda r: r.providers.get_active_providers_live_refresh())

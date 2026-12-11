@@ -26,6 +26,7 @@ import pytest
 
 from streamselect.core.database import ChannelDB
 from streamselect.core.repositories import RepositoryFactory
+from streamselect.data.layer import Data
 from streamselect.core.repositories.dtos import ChannelTagDTO
 from streamselect.gui import icons as _icons
 from tests.conftest import make_file_db
@@ -261,6 +262,7 @@ class TestCollectionResolution:
 
         host = SimpleNamespace()
         host.db = db
+        host.data = Data(db)
         host.details_pane = SimpleNamespace(
             current_channel=(
                 SimpleNamespace(id=current_channel_id)
