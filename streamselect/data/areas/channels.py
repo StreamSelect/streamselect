@@ -100,6 +100,13 @@ class ChannelsArea:
         with self._db.session_scope() as session:
             RepositoryFactory(session).channels.update_stream_url(channel_id, url)
 
+    def live_events(self) -> list:
+        """Live event channels on shown sources, as ``LiveEventDTO``s."""
+        with self._db.session_scope(commit=False) as session:
+            repos = RepositoryFactory(session)
+            return repos.channels.get_live_events_dto(
+                excluded_provider_ids=set(repos.providers.get_hidden_provider_ids()))
+
     def available_ids(self, channel_ids) -> set:
         """The ids still on a shown source and not hidden by the user."""
         ids = set(channel_ids)

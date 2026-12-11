@@ -19,7 +19,7 @@ from typing import Callable
 
 from loguru import logger
 
-from streamselect.core.repositories import RepositoryFactory
+from streamselect.data.layer import Data
 from streamselect.core.source_staleness import stale_hint
 
 Offer = tuple[str | None, tuple[str, Callable[[], None]] | None]
@@ -38,8 +38,7 @@ def read_last_refresh(db, provider_id: str | None):
     if not provider_id or db is None:
         return "unknown"
     try:
-        with db.session_scope(commit=False) as session:
-            value = RepositoryFactory(session).providers.effective_catalog_refresh_by_id(provider_id)
+        value = Data(db).sources.catalog_refreshed_at(provider_id)
     except Exception as exc:
         logger.debug("stale-source lookup failed for {}: {}", provider_id, exc)
         return "unknown"

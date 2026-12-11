@@ -110,6 +110,8 @@ class _Host(_CatalogRefreshTickMixin):
         live_refresh_mode: str = "manual",
     ):
         self.db = db
+        from tests.conftest import attach_data
+        attach_data(self)
         self.refresh_queue_manager = _FakeQueueManager()
         self.player_manager = _FakePlayerManager(streaming_provider_ids)
         # LIVE-1's tick/hook read config.live_refresh_mode; every other

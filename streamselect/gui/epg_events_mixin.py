@@ -283,18 +283,13 @@ class _EpgEventsMixin:
 
     def _fetch_events(self) -> None:
         """Worker — runs off-thread.  Returns LiveEventDTOs via _data_loaded signal."""
-        from streamselect.core.repositories import RepositoryFactory
-        session = self.db.get_session()
+        from streamselect.data.layer import Data
         try:
-            repos = RepositoryFactory(session)
-            excluded = set(repos.providers.get_hidden_provider_ids())
-            dtos = repos.channels.get_live_events_dto(excluded_provider_ids=excluded)
-            self._data_loaded.emit({"tab": "events", "dtos": dtos})
+            dtos = Data(self.db).channels.live_events()
         except Exception as e:
             logger.error(f"EpgView events fetch error: {e}")
-            self._data_loaded.emit({"tab": "events", "dtos": []})
-        finally:
-            session.close()
+            dtos = []
+        self._data_loaded.emit({"tab": "events", "dtos": dtos})
 
     # ------------------------------------------------------------------
     # Events tab — render (main thread)

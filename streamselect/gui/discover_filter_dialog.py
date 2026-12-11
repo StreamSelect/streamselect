@@ -38,14 +38,13 @@ from PyQt6.QtWidgets import (
 
 from streamselect.gui.dialog_chrome import dialog_buttons
 from streamselect.core.config import Config
-from streamselect.core.database import Database
 from streamselect.gui import deferred_config_save as _cfgsave
 from streamselect.gui import icon_utils as _icon_utils
 from streamselect.gui import theme as _theme
 from streamselect.gui.discover_workers import SHELF_FAMILY_ORDER, family_of
 
 if TYPE_CHECKING:
-    pass
+    from streamselect.core.database import Database
 
 _ZONE_PINNED    = "pinned"
 _ZONE_EXPANDED  = "expanded"

@@ -40,7 +40,6 @@ from PyQt6.QtWidgets import (
 )
 
 from streamselect.core.config import Config
-from streamselect.core.database import Database
 from streamselect.core.discovery_engine import ContentCard
 from streamselect.gui.discover_browse import _BrowseView
 from streamselect.gui.discover_card import card_zoom_slider
@@ -59,6 +58,7 @@ from streamselect.gui import icon_utils as _icon_utils
 from streamselect.gui import theme as _theme
 
 if TYPE_CHECKING:
+    from streamselect.core.database import Database
     from streamselect.core.image_cache import ImageCache
 
 

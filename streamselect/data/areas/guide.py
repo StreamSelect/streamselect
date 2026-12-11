@@ -67,6 +67,17 @@ class GuideArea:
                 providers, excluded_channel_provider_ids=set(r.providers.get_hidden_provider_ids()))
         return self._read(read)
 
+    def agenda(self, channel_id: str, hours_ahead: int = 12) -> tuple:
+        """``(on now, [coming up])`` for one channel as plain rows; what is on now
+        is not repeated in the list."""
+        def read(r):
+            now = r.epg.get_now_for_channel(channel_id)
+            upcoming = r.epg.get_schedule_for_channel(channel_id, hours_ahead=hours_ahead)
+            now_id = now.id if now else None
+            return (plain_row(now) if now else None,
+                    [plain_row(p) for p in upcoming if p.id != now_id])
+        return self._read(read)
+
     def programme_count(self, provider_ids: list) -> int:
         """How many guide programmes these sources have stored."""
         return self._read(lambda r: r.epg.count_by_providers(provider_ids))

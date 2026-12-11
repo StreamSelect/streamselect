@@ -242,36 +242,20 @@
  "streamselect/core/watchlist_matching.py": {
   "sqlalchemy_import": 1
  },
- "streamselect/gui/catalog_refresh_tick.py": {
-  "session": 1
- },
  "streamselect/gui/details_pane.py": {
-  "schema_import": 1
- },
- "streamselect/gui/discover_filter_dialog.py": {
   "schema_import": 1
  },
  "streamselect/gui/discover_tiles.py": {
   "session": 1
  },
- "streamselect/gui/discover_view.py": {
-  "schema_import": 1
- },
  "streamselect/gui/discover_workers.py": {
   "schema_import": 1,
   "session": 3
- },
- "streamselect/gui/epg_agenda_widget.py": {
-  "schema_import": 1,
-  "session": 1
  },
  "streamselect/gui/epg_browse_mixin.py": {
   "query": 1,
   "schema_import": 1,
   "session": 2
- },
- "streamselect/gui/epg_events_mixin.py": {
-  "session": 1
  },
  "streamselect/gui/epg_on_now_mixin.py": {
   "query": 1,
@@ -325,12 +309,6 @@
   "query": 1,
   "schema_import": 1,
   "session": 2
- },
- "streamselect/gui/sources_manager_view.py": {
-  "session": 1
- },
- "streamselect/gui/stale_source_offer.py": {
-  "session": 1
  },
  "streamselect/metadata_providers/omdb.py": {
   "query": 2,

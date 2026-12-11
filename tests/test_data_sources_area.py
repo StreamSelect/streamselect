@@ -54,3 +54,12 @@ def test_deleting_a_source_takes_its_channels(tmp_path):
     assert stages
     with db.session_scope() as s:
         assert s.get(ProviderDB, "off") is None and s.get(ChannelDB, "off_1") is None
+
+
+def test_a_refresh_stamp_and_when_the_catalog_was_refreshed(tmp_path):
+    _db, data = _data(tmp_path)
+    data.sources.mark_refreshed("on", "live_only")
+    assert data.sources.row("on").last_live_refresh_at is not None
+    assert data.sources.row("on").last_catalog_refresh_at is None
+    data.sources.mark_refreshed("on")
+    assert data.sources.catalog_refreshed_at("on") is not None

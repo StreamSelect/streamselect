@@ -83,6 +83,19 @@ class SourcesArea:
                                   for i, u in enumerate(urls)]
                 session.add(ProviderDB(**fields))
 
+    def mark_refreshed(self, provider_id: str, kind: str = "full") -> None:
+        """Stamp a finished refresh: the live half always, the catalog too for a
+        ``full`` one."""
+        with self._db.session_scope() as session:
+            providers = RepositoryFactory(session).providers
+            providers.mark_live_refreshed(provider_id)
+            if kind == "full":
+                providers.mark_catalog_refreshed(provider_id)
+
+    def catalog_refreshed_at(self, provider_id: str):
+        """When the source's catalog was last refreshed (``effective_catalog_refresh_by_id``)."""
+        return self._read(lambda r: r.providers.effective_catalog_refresh_by_id(provider_id))
+
     def toggle_active(self, provider_id: str) -> "tuple[str, bool] | None":
         """Turn a source off or back on; ``(name, now_active)``, None when it does not exist."""
         with self._db.session_scope() as session:

@@ -47,3 +47,10 @@ def test_with_no_guide_the_default_length_is_used_and_a_gone_channel_is_skipped(
     assert (cid, title, pad, end - start) == ("c1", "", False, timedelta(minutes=45))
     _DownloadsMixin.record_channel_by_id(host, "gone")
     assert len(host.asked) == 1
+
+
+def test_the_agenda_lists_what_is_on_now_once(tmp_path):
+    host, now = _host(tmp_path, with_guide=True)
+    on_now, coming = host.data.guide.agenda("c1")
+    assert on_now.title == "Evening News" and all(p.id != on_now.id for p in coming)
+    assert host.data.guide.agenda("gone") == (None, [])

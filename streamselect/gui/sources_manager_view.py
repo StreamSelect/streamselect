@@ -26,7 +26,7 @@ from typing import TYPE_CHECKING
 from PyQt6.QtCore import QSize, Qt, pyqtSignal
 from PyQt6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
 
-from streamselect.core.repositories import RepositoryFactory
+from streamselect.data.layer import Data
 from streamselect.gui import cursor_affordance
 from streamselect.gui import icon_utils as _icon_utils
 from streamselect.gui import theme as _theme
@@ -267,16 +267,13 @@ class SourcesManagerView(QWidget):
                 item.widget().deleteLater()
         self._chips = {}
 
-        with self.db.session_scope(commit=False) as session:
-            repos = RepositoryFactory(session)
-            providers = repos.providers.get_all()
-            now = datetime.now()
-
-            for provider in providers:
-                chip = _SourceChip(provider, now)
-                chip.chosen.connect(self.select_provider)
-                self._strip.addWidget(chip)
-                self._chips[provider.id] = chip
+        providers = Data(self.db).sources.rows()
+        now = datetime.now()
+        for provider in providers:
+            chip = _SourceChip(provider, now)
+            chip.chosen.connect(self.select_provider)
+            self._strip.addWidget(chip)
+            self._chips[provider.id] = chip
 
         if not providers:
             self._selected_id = None

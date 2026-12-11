@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 from datetime import datetime
 
 from PyQt6.QtCore import Qt, QSize, QTimer, pyqtSignal
@@ -9,12 +11,14 @@ from PyQt6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton, QSizePolic
 from loguru import logger
 
 from streamselect.core import watchlist
-from streamselect.core.database import Database
 from streamselect.core.epg_utils import now_utc as _now_utc, fmt_time as _fmt_time, fmt_duration as _fmt_duration, progress_pct as _progress_pct, remaining_str as _remaining_str
-from streamselect.core.repositories.epg import EpgRepository
+from streamselect.data.layer import Data
 from streamselect.gui import icon_utils as _icon_utils
 from streamselect.gui.progress_paint import ProgressBar
 from streamselect.gui import theme as _theme
+
+if TYPE_CHECKING:
+    from streamselect.core.database import Database
 
 
 class EpgAgendaWidget(QWidget):
@@ -74,20 +78,12 @@ class EpgAgendaWidget(QWidget):
         channel_id = self._pending_channel_id
         if not channel_id:
             return
-        session = self._db.get_session()
         try:
-            repo = EpgRepository(session)
-            now_prog = repo.get_now_for_channel(channel_id)
-            upcoming = repo.get_schedule_for_channel(channel_id, hours_ahead=12)
-            # Exclude the current programme from the upcoming list
-            now_id = now_prog.id if now_prog else None
-            upcoming = [p for p in upcoming if p.id != now_id]
+            now_prog, upcoming = Data(self._db).guide.agenda(channel_id, hours_ahead=12)
         except Exception:
             logger.exception("EpgAgendaWidget: DB error")
             now_prog = None
             upcoming = []
-        finally:
-            session.close()
 
         if not now_prog and not upcoming:
             self.now_title_changed.emit("")

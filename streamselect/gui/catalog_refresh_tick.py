@@ -50,7 +50,6 @@ from streamselect.core.catalog_refresh import (
     catalog_refresh_due,
     live_refresh_due,
 )
-from streamselect.core.repositories import RepositoryFactory
 from streamselect.gui.event_alert_notifier import EventAlertNotifier
 from streamselect.gui.game_tracker import GAME_TRACKER_LAUNCH_DELAY_MS, GameTracker
 
@@ -128,11 +127,7 @@ class _CatalogRefreshTickMixin:
         """
         if not provider_id:
             return
-        with self.db.session_scope() as session:
-            repo = RepositoryFactory(session).providers
-            repo.mark_live_refreshed(provider_id)
-            if kind == "full":
-                repo.mark_catalog_refreshed(provider_id)
+        self.data.sources.mark_refreshed(provider_id, kind)
 
     def _currently_streaming_provider_ids(self) -> set[str]:
         """provider_ids with a live mpv instance right now.

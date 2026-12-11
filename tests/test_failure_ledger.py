@@ -272,6 +272,8 @@ def _make_provider_refresh_stub(tmp_path: Path, recheck_failed_on_refresh: bool)
         _insert_provider(session, "prov-1")
     mw = MainWindow.__new__(MainWindow)
     mw.db = db
+    from tests.conftest import attach_data
+    attach_data(mw)
     mw.active_threads = []
     mw.refreshing_providers = set()
     mw.notification_manager = MagicMock()
