@@ -156,6 +156,7 @@ def test_fetch_browse_populates_prefix_and_quality_maps(tmp_path):
 
     host = _EpgBrowseMixin.__new__(_EpgBrowseMixin)
     host.db = db
+    host._init_channel_maps()
     host.config = SimpleNamespace(epg_filler_patterns=[], epg_browse_hide_older_than_hours=0)
     host._channel_name_map = {}
     host._channel_title_map = {}
@@ -411,9 +412,9 @@ def test_context_menu_on_separator_is_noop(qapp):
     tree.addTopLevelItem(sep)
     tree.itemAt = lambda pos: sep
     host.browse_list = tree
-    with patch("streamselect.core.repositories.RepositoryFactory") as fac:
+    with patch("streamselect.data.areas.channels.ChannelsArea.menu_basics") as read:
         _EpgBrowseMixin._on_browse_context_menu(host, MagicMock())
-        fac.assert_not_called()
+        read.assert_not_called()
 
 
 # ===========================================================================
@@ -468,6 +469,7 @@ def test_fetch_browse_glyph_flag_true_with_two_enabled_providers(tmp_path):
 
     host = _EpgBrowseMixin.__new__(_EpgBrowseMixin)
     host.db = db
+    host._init_channel_maps()
     host.config = SimpleNamespace(epg_filler_patterns=[], epg_browse_hide_older_than_hours=0)
     host._channel_name_map = {}
     host._channel_title_map = {}
@@ -503,6 +505,7 @@ def test_fetch_browse_glyph_flag_false_with_one_enabled_provider(tmp_path):
 
     host = _EpgBrowseMixin.__new__(_EpgBrowseMixin)
     host.db = db
+    host._init_channel_maps()
     host.config = SimpleNamespace(epg_filler_patterns=[], epg_browse_hide_older_than_hours=0)
     host._channel_name_map = {}
     host._channel_title_map = {}
@@ -541,6 +544,7 @@ def test_fetch_browse_glyph_flag_false_when_second_provider_hidden(tmp_path):
 
     host = _EpgBrowseMixin.__new__(_EpgBrowseMixin)
     host.db = db
+    host._init_channel_maps()
     host.config = SimpleNamespace(epg_filler_patterns=[], epg_browse_hide_older_than_hours=0)
     host._channel_name_map = {}
     host._channel_title_map = {}

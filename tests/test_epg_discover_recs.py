@@ -252,7 +252,7 @@ class TestMakeRecommendationItem:
                 yield _FakeSession()
 
         # Patch out RepositoryFactory so we capture args
-        import streamselect.core.repositories as repos_mod
+        import streamselect.data.areas.guide as repos_mod  # the guide area reads through its own RepositoryFactory
 
         original_factory = repos_mod.RepositoryFactory
 
@@ -291,7 +291,7 @@ class TestMakeRecommendationItem:
             ("BBC News at Ten", datetime(2026, 6, 20, 22, 0, tzinfo=timezone.utc)),
         ]
 
-        import streamselect.core.repositories as repos_mod
+        import streamselect.data.areas.guide as repos_mod  # the guide area reads through its own RepositoryFactory
         original_factory = repos_mod.RepositoryFactory
 
         class _FakeRepos:

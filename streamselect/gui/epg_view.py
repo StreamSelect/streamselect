@@ -29,7 +29,7 @@ from PyQt6.QtWidgets import (
 )
 
 from streamselect.core import watchlist
-from streamselect.core.database import ChannelDB, EpgProgramDB, ProviderDB
+from streamselect.data.layer import Data
 from streamselect.gui.content_view import ContentView
 from streamselect.gui import deferred_config_save as _cfgsave
 from streamselect.gui.details_versions import resolve_category_name
@@ -135,30 +135,17 @@ class EpgView(_EpgWatchlistMixin, _EpgOnNowMixin, _EpgBrowseMixin, _EpgEventsMix
         # The pool itself is created lazily by the _executor property below,
         # so on_deactivate can dispose it and re-entering the view revives it.
         self._provider_ids: list[str] = []
-        self._channel_name_map: dict[str, str] = {}    # channel_db_id → name
-        self._channel_quality_map: dict[str, str] = {}  # channel_db_id → quality (e.g. "hd")
-        self._channel_prefix_map: dict[str, str] = {}   # channel_db_id → detected_prefix
-        self._channel_title_map: dict[str, str] = {}    # channel_db_id → detected_title
-        self._channel_region_map: dict[str, str] = {}   # channel_db_id → detected_region
-        self._channel_year_map: dict[str, str] = {}     # channel_db_id → detected_year
-        self._channel_audio_map: dict[str, str] = {}    # channel_db_id → audio form (from detected_audio)
-        # channel_db_id → (play_count, last_played). Populated alongside the other
-        # _channel_*_map dicts by _build_name_map (same already-fetched ChannelDB
-        # row — no extra query) so the watchlist can rank "previously watched"
-        # channels first within a quality tier.
-        self._channel_watch_map: dict[str, tuple[int, datetime | None]] = {}
-        # channel_db_id → provider_id — Browse's source-glyph prefix (Q4, wave3/browse-makeover).
-        self._channel_provider_map: dict[str, str] = {}
+        self._init_channel_maps()   # gui/epg_channel_maps.py
         # channel_db_ids carrying a globally-excluded content_type tag (AI Generated,
         # AI Voiceover). Resolved off-thread in _fetch_on_now; dropped in _render_on_now.
         self._on_now_excluded_ct_ids: set[str] = set()
         self._on_now_exempt_ids: set[str] = set()
 
         # Cached data for tabs
-        self._on_now_programs: list[EpgProgramDB] = []
-        self._browse_programs:  list[EpgProgramDB] = []
-        self._watchlist_data:   dict[str, list[EpgProgramDB]] = {}
-        self._live_data:        dict[str, list[EpgProgramDB]] = {}
+        self._on_now_programs: list = []
+        self._browse_programs:  list = []
+        self._watchlist_data:   dict[str, list] = {}
+        self._live_data:        dict[str, list] = {}
         self._recommendations:  list[tuple[str, str, int]] = []
         self._events_dto_cache: list = []   # list[LiveEventDTO] — cached for timer re-group
 
@@ -456,12 +443,7 @@ class EpgView(_EpgWatchlistMixin, _EpgOnNowMixin, _EpgBrowseMixin, _EpgEventsMix
 
     def _refresh_stale_epg_notice(self) -> None:
         """Show/hide the banner listing active sources whose EPG guide data is stale."""
-        from streamselect.core.repositories import RepositoryFactory
-        session = self.db.get_session()
-        try:
-            stale = RepositoryFactory(session).providers.get_stale_epg_providers()
-        finally:
-            session.close()
+        stale = Data(self.db).guide.stale_sources()
         if not stale:
             self._stale_epg_notice.hide()
             return
@@ -561,16 +543,9 @@ class EpgView(_EpgWatchlistMixin, _EpgOnNowMixin, _EpgBrowseMixin, _EpgEventsMix
     # ------------------------------------------------------------------
 
     def _load_provider_ids(self) -> None:
-        from streamselect.core.repositories import RepositoryFactory
-        session = self.db.get_session()
-        try:
-            repos = RepositoryFactory(session)
-            self._provider_ids = repos.providers.get_epg_active_provider_ids()
-            # Kept alongside the ids so the empty state can explain WHY it is
-            # empty rather than only that it is.
-            self._epg_readiness = repos.providers.get_epg_readiness()
-        finally:
-            session.close()
+        # The readiness is kept alongside the ids so the empty state can explain
+        # WHY it is empty rather than only that it is.
+        self._provider_ids, self._epg_readiness = Data(self.db).guide.guide_sources()
 
     def _reload_all(self) -> None:
         tab = self.tab_bar.currentIndex()
@@ -605,56 +580,6 @@ class EpgView(_EpgWatchlistMixin, _EpgOnNowMixin, _EpgBrowseMixin, _EpgEventsMix
         return self._provider_ids
 
     # ── Background workers ─────────────────────────────────────────────
-
-    def _build_name_map(self, session, watchlist_data, live_data) -> dict[str, str]:
-        """Build channel display maps from stored detected_* fields.
-
-        Populates _channel_quality_map, _channel_prefix_map, _channel_title_map,
-        _channel_region_map, _channel_year_map, _channel_audio_map, and
-        _channel_watch_map as a side-effect.  Returns the raw name map for
-        backwards compatibility.
-
-        Reads stored detected_* fields written at ingestion time — no parse_channel_name
-        call here (ingestion-only rule, the project rules). _channel_watch_map reuses this
-        SAME per-channel ``ch`` row already fetched for the other maps — no extra
-        query — so ``_render_watchlist``'s ranking pass (quality tier + previously
-        watched) has the data it needs without a per-row lookup.
-        """
-        name_map: dict[str, str] = {}
-        quality_map: dict[str, str] = {}
-        prefix_map: dict[str, str] = {}
-        title_map: dict[str, str] = {}
-        region_map: dict[str, str] = {}
-        year_map: dict[str, str] = {}
-        audio_map: dict[str, str] = {}
-        watch_map: dict[str, tuple[int, datetime | None]] = {}
-        all_progs: list[EpgProgramDB] = []
-        for progs in watchlist_data.values():
-            all_progs.extend(progs)
-        for progs in live_data.values():
-            all_progs.extend(progs)
-        for p in all_progs:
-            if p.channel_db_id and p.channel_db_id not in name_map:
-                ch = session.query(ChannelDB).filter_by(id=p.channel_db_id).first()
-                if ch:
-                    name_map[p.channel_db_id] = ch.name
-                    if ch.detected_quality:
-                        quality_map[p.channel_db_id] = ch.detected_quality.upper()
-                    prefix_map[p.channel_db_id] = ch.detected_prefix or ""
-                    title_map[p.channel_db_id] = ch.detected_title or ch.name
-                    region_map[p.channel_db_id] = ch.detected_region or ""
-                    year_map[p.channel_db_id] = ch.detected_year or ""
-                    if ch.detected_audio:
-                        audio_map[p.channel_db_id] = ch.detected_audio.get("form", "") or ""
-                    watch_map[p.channel_db_id] = (ch.play_count or 0, ch.last_played)
-        self._channel_quality_map.update(quality_map)
-        self._channel_prefix_map.update(prefix_map)
-        self._channel_title_map.update(title_map)
-        self._channel_region_map.update(region_map)
-        self._channel_year_map.update(year_map)
-        self._channel_audio_map.update(audio_map)
-        self._channel_watch_map.update(watch_map)
-        return name_map
 
     # ------------------------------------------------------------------
     # Interaction handlers
@@ -778,12 +703,8 @@ class EpgView(_EpgWatchlistMixin, _EpgOnNowMixin, _EpgBrowseMixin, _EpgEventsMix
         self._update_filler_btn_label()
 
     def _get_channel_name_from_db(self, ch_id: str) -> str:
-        session = self.db.get_session()
-        try:
-            ch = session.query(ChannelDB).filter_by(id=ch_id).first()
-            return ch.name if ch else ch_id
-        finally:
-            session.close()
+        channel = Data(self.db).channels.playable(ch_id)
+        return channel.name if channel else ch_id
 
     def _on_filler_toggled(self) -> None:
         self._update_filler_btn_label()
@@ -831,16 +752,7 @@ class EpgView(_EpgWatchlistMixin, _EpgOnNowMixin, _EpgBrowseMixin, _EpgEventsMix
         """
         if not self._provider_ids:
             return {}
-        session = self.db.get_session()
-        try:
-            rows = (
-                session.query(ProviderDB.id, ProviderDB.name, ProviderDB.epg_data_end)
-                .filter(ProviderDB.id.in_(self._provider_ids))
-                .all()
-            )
-            return {r.id: (r.name, r.epg_data_end) for r in rows}
-        finally:
-            session.close()
+        return Data(self.db).guide.guide_ends(self._provider_ids)
 
     def _update_status_label(self) -> None:
         """EPG source status: source names + freshness/staleness (flagged c3e1aaf3).
@@ -913,24 +825,16 @@ class EpgView(_EpgWatchlistMixin, _EpgOnNowMixin, _EpgBrowseMixin, _EpgEventsMix
     def _play_channel(self, channel_db_id: str | None) -> None:
         if not channel_db_id:
             return
-        session = self.db.get_session()
-        try:
-            ch = session.query(ChannelDB).filter_by(id=channel_db_id).first()
-            if ch:
-                self.play_channel_requested.emit(ch)
-        finally:
-            session.close()
+        channel = Data(self.db).channels.playable(channel_db_id)
+        if channel:
+            self.play_channel_requested.emit(channel)
 
     def _emit_channel_selected(self, channel_db_id: str | None) -> None:
         if not channel_db_id:
             return
-        session = self.db.get_session()
-        try:
-            ch = session.query(ChannelDB).filter_by(id=channel_db_id).first()
-            if ch:
-                self.channel_selected.emit(ch)
-        finally:
-            session.close()
+        channel = Data(self.db).channels.playable(channel_db_id)
+        if channel:
+            self.channel_selected.emit(channel)
 
     def closeEvent(self, event) -> None:
         # Via _dispose_executor so this does not CREATE a pool through the

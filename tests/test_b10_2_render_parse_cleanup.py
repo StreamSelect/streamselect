@@ -229,6 +229,7 @@ def _make_watchlist_host() -> SimpleNamespace:
     host._channel_year_map = {}
     host._channel_audio_map = {}   # added in tasks an earlier change/an earlier change (detected_audio.form)
     host._channel_watch_map = {}   # channel_db_id → (play_count, last_played), watchlist ranking
+    host._channel_provider_map = {}  # channel_db_id → provider_id (Browse source glyph)
     host.config = SimpleNamespace(play_icon="▶", close_icon="×")
     # Stubs for signal / play handler / watchlist mutation
     host._emit_channel_selected = MagicMock()
@@ -435,7 +436,8 @@ class TestBuildNameMapMapsPopulated:
             watchlist_data = {"pattern": [_P()]}
             live_data: dict = {}
 
-            name_map = EpgView._build_name_map(host, session, watchlist_data, live_data)
+            from streamselect.data.guide_pages import channel_fields
+            name_map = EpgView._absorb_channel_fields(host, channel_fields(session, [cid]))
         finally:
             session.close()
         db.close()

@@ -136,11 +136,11 @@ def test_the_state_is_computed_from_get_hidden_provider_ids() -> None:
     """
     import inspect
 
-    from streamselect.gui import epg_watchlist_mixin
+    from streamselect.data import guide_pages
 
-    src = inspect.getsource(epg_watchlist_mixin._EpgWatchlistMixin._fetch_watchlist)
+    src = inspect.getsource(guide_pages.watchlist_page)
     assert "channel_state" in src, "the fetch does not compute a per-channel state"
-    assert "excluded_ch_provider_ids" in src, (
+    assert "get_hidden_provider_ids" in src, (
         "the state is not derived from the canonical hidden-provider set"
     )
     assert "is_active" not in src, (

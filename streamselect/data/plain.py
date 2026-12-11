@@ -8,6 +8,9 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
+#: A stored row as plain data: its columns as attributes (see :func:`plain_row`).
+PlainRow = SimpleNamespace
+
 
 def plain_row(obj) -> SimpleNamespace:
     """*obj*'s column values as a ``SimpleNamespace`` (relationships left out)."""

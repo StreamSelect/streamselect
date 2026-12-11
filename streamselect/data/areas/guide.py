@@ -78,6 +78,45 @@ class GuideArea:
                     [plain_row(p) for p in upcoming if p.id != now_id])
         return self._read(read)
 
+    # ── the Guide view (data/guide_pages.py) ───────────────────────────────
+
+    def _page(self, fn, *args, **kwargs):
+        with self._db.session_scope(commit=False) as session:
+            return fn(session, *args, **kwargs)
+
+    def watchlist_page(self, rules, provider_ids, pinned_ids, dismissed) -> dict:
+        from streamselect.data.guide_pages import watchlist_page
+        return self._page(watchlist_page, rules, provider_ids, pinned_ids, dismissed)
+
+    def on_now_page(self, provider_ids, **filters) -> dict:
+        from streamselect.data.guide_pages import on_now_page
+        return self._page(on_now_page, provider_ids, **filters)
+
+    def browse_page(self, provider_ids, **query) -> dict:
+        from streamselect.data.guide_pages import browse_page
+        return self._page(browse_page, provider_ids, **query)
+
+    def guide_sources(self) -> tuple[list, dict]:
+        """``(guide-active source ids, readiness counts)``: the readiness says why
+        the list is empty when it is (``get_epg_readiness``)."""
+        return self._read(lambda r: (r.providers.get_epg_active_provider_ids(),
+                                     r.providers.get_epg_readiness()))
+
+    def stale_sources(self) -> list:
+        """``(id, name, guide end)`` for active sources whose guide is stale."""
+        return self._read(lambda r: r.providers.get_stale_epg_providers())
+
+    def guide_ends(self, provider_ids) -> dict:
+        """``{provider_id: (name, epg_data_end)}`` for these sources."""
+        ids = set(provider_ids)
+        return self._read(lambda r: {p.id: (p.name, p.epg_data_end)
+                                     for p in r.providers.get_all() if p.id in ids})
+
+    def matching_programmes(self, channel_id: str, patterns, provider_ids) -> list:
+        """Upcoming ``(title, start_time)`` on one channel matching the patterns."""
+        return self._read(lambda r: r.epg.get_matching_programs(
+            channel_db_id=channel_id, patterns=list(patterns), provider_ids=provider_ids))
+
     def programme_count(self, provider_ids: list) -> int:
         """How many guide programmes these sources have stored."""
         return self._read(lambda r: r.epg.count_by_providers(provider_ids))

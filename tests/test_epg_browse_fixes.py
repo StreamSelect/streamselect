@@ -255,6 +255,7 @@ def test_fetch_browse_applies_hidden_provider_scoping(scoped_db):
     db, _ = scoped_db
     host = _EpgBrowseMixin.__new__(_EpgBrowseMixin)
     host.db = db
+    host._init_channel_maps()
     host.config = SimpleNamespace(epg_filler_patterns=[], epg_browse_hide_older_than_hours=0)
     host._channel_name_map = {}
     host._channel_title_map = {}

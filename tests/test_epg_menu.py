@@ -385,7 +385,7 @@ def test_on_now_context_menu_builds_without_error(qapp, monkeypatch):
     view.on_now_list = fake_list
 
     monkeypatch.setattr(
-        "streamselect.core.repositories.RepositoryFactory",
+        "streamselect.data.areas.channels.RepositoryFactory",
         lambda session: _FakeRepos(channel),
     )
     spy, captured = _spy_build_factory()
@@ -414,7 +414,7 @@ def test_on_now_context_menu_play_calls_host(qapp, monkeypatch):
     view.on_now_list = fake_list
 
     monkeypatch.setattr(
-        "streamselect.core.repositories.RepositoryFactory",
+        "streamselect.data.areas.channels.RepositoryFactory",
         lambda session: _FakeRepos(channel),
     )
     spy, captured = _spy_build_factory()
@@ -447,7 +447,7 @@ def test_on_now_context_menu_epg_assign_category_calls_method(qapp, monkeypatch)
     view.on_now_list = fake_list
 
     monkeypatch.setattr(
-        "streamselect.core.repositories.RepositoryFactory",
+        "streamselect.data.areas.channels.RepositoryFactory",
         lambda session: _FakeRepos(channel),
     )
     spy, captured = _spy_build_factory()
@@ -479,7 +479,7 @@ def test_on_now_context_menu_epg_hide_show_calls_method(qapp, monkeypatch):
     view.on_now_list = fake_list
 
     monkeypatch.setattr(
-        "streamselect.core.repositories.RepositoryFactory",
+        "streamselect.data.areas.channels.RepositoryFactory",
         lambda session: _FakeRepos(channel),
     )
     spy, captured = _spy_build_factory()
@@ -512,7 +512,7 @@ def test_on_now_context_menu_epg_unwatch_absent_when_no_watched(qapp, monkeypatc
     view.on_now_list = fake_list
 
     monkeypatch.setattr(
-        "streamselect.core.repositories.RepositoryFactory",
+        "streamselect.data.areas.channels.RepositoryFactory",
         lambda session: _FakeRepos(channel),
     )
     spy, captured = _spy_build_factory()
@@ -543,7 +543,7 @@ def test_on_now_context_menu_epg_remove_override_absent_when_no_override(qapp, m
     view.on_now_list = fake_list
 
     monkeypatch.setattr(
-        "streamselect.core.repositories.RepositoryFactory",
+        "streamselect.data.areas.channels.RepositoryFactory",
         lambda session: _FakeRepos(channel),
     )
     spy, captured = _spy_build_factory()
@@ -572,7 +572,7 @@ def test_on_browse_context_menu_builds_without_error(qapp, monkeypatch):
     view.browse_list = fake_list
 
     monkeypatch.setattr(
-        "streamselect.core.repositories.RepositoryFactory",
+        "streamselect.data.areas.channels.RepositoryFactory",
         lambda session: _FakeRepos(channel),
     )
     spy, captured = _spy_build_factory()
@@ -600,7 +600,7 @@ def test_on_browse_context_menu_play_calls_host(qapp, monkeypatch):
     view.browse_list = fake_list
 
     monkeypatch.setattr(
-        "streamselect.core.repositories.RepositoryFactory",
+        "streamselect.data.areas.channels.RepositoryFactory",
         lambda session: _FakeRepos(channel),
     )
     spy, captured = _spy_build_factory()
@@ -633,7 +633,7 @@ def test_on_browse_context_menu_track_show_calls_prompt_track(qapp, monkeypatch)
     view.browse_list = fake_list
 
     monkeypatch.setattr(
-        "streamselect.core.repositories.RepositoryFactory",
+        "streamselect.data.areas.channels.RepositoryFactory",
         lambda session: _FakeRepos(channel),
     )
     spy, captured = _spy_build_factory()
@@ -665,7 +665,7 @@ def test_on_browse_context_menu_watch_absent_when_already_watched(qapp, monkeypa
     view.browse_list = fake_list
 
     monkeypatch.setattr(
-        "streamselect.core.repositories.RepositoryFactory",
+        "streamselect.data.areas.channels.RepositoryFactory",
         lambda session: _FakeRepos(channel),
     )
     spy, captured = _spy_build_factory()

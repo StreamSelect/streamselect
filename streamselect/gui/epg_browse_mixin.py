@@ -61,7 +61,8 @@ from streamselect.gui.row_activation import connect_row_activation
 from streamselect.core import watchlist
 from streamselect.core.watchlist_matching import matches_any
 from streamselect.core.quality_vocab import quality_display, quality_tooltip
-from streamselect.core.database import ChannelDB, EpgProgramDB
+from streamselect.data.plain import PlainRow
+from streamselect.gui.epg_channel_maps import _EpgChannelMaps
 from streamselect.gui import deferred_config_save as _cfgsave
 from streamselect.gui import icons as _icons
 from streamselect.gui import theme as _theme
@@ -113,7 +114,7 @@ _SEPARATOR_ROLE = int(Qt.ItemDataRole.UserRole) + 6
 _OLD_TO_NEW_BROWSE_COL = {0: 0, 1: 2, 2: 4, 3: 5}
 
 
-class _EpgBrowseMixin(_EpgBrowseScrubberMixin):
+class _EpgBrowseMixin(_EpgChannelMaps, _EpgBrowseScrubberMixin):
     """Browse-tab methods for EpgView.
 
     Mixed into ``EpgView`` — all ``self.*`` references resolve via MRO.
@@ -470,99 +471,30 @@ class _EpgBrowseMixin(_EpgBrowseScrubberMixin):
 
     def _fetch_browse(self, provider_ids: list[str], anchor, search: str,
                       hide_filler: bool, after, append: bool, gen: int) -> None:
-        from streamselect.core.repositories import RepositoryFactory
+        from streamselect.data.layer import Data
 
-        session = self.db.get_session()
         try:
-            repos = RepositoryFactory(session)
-            repo = repos.epg
-            # Scope Browse to visible sources exactly like On Now: exclude channels
-            # belonging to hidden providers (inactive ∪ expired ∪ orphaned) so the
-            # global Exclusions are honoured (active-source scoping, DR-0007).
-            excluded_ch_provider_ids = set(repos.providers.get_hidden_provider_ids())
-            filler = self.config.epg_filler_patterns if hide_filler else []
             hours = getattr(self.config, "epg_browse_hide_older_than_hours", 0) or 0
-            max_age = timedelta(hours=hours) if hours > 0 else None
+            # Chronological and keyset-paged. With a configured "Allow browsing
+            # back" window the scrubber may seek into the recent past; without
+            # one a past anchor floors to now. Search narrows within either.
+            page = Data(self.db).guide.browse_page(
+                provider_ids, anchor=anchor, search=search, hide_filler=hide_filler,
+                filler_patterns=self.config.epg_filler_patterns if hide_filler else [],
+                after=after, limit=_BROWSE_PAGE_SIZE,
+                max_age=timedelta(hours=hours) if hours > 0 else None,
+                first_page=not append)
+            programs = page["programs"]
+            # Display maps from stored detected_* fields (never parse_channel_name
+            # at render), including each channel's source for the Q4 glyph.
+            self._absorb_channel_fields(page["channel_fields"])
 
-            # Chronological, keyset-paginated. Inclusion is stop_time > anchor so the
-            # "now" anchor lists currently-airing shows (mid-progress) plus upcoming.
-            # With a configured "Allow browsing back" window (max_age) the scrubber may
-            # seek BACK into the bounded recent past (floor_to_now=False); with hours==0
-            # a past anchor floors to now (currently-airing + upcoming, no earlier).
-            # Search narrows within either.
-            programs = repo.get_schedule_forward(
-                provider_ids=provider_ids,
-                anchor=anchor,
-                search_query=search,
-                hide_filler=hide_filler,
-                filler_patterns=filler,
-                excluded_channel_provider_ids=excluded_ch_provider_ids,
-                after=after,
-                limit=_BROWSE_PAGE_SIZE,
-                max_age=max_age,
-                floor_to_now=(max_age is None),
-            )
-
-            # Honest coverage for the empty-state (first page only): the LAST
-            # CONTIGUOUS programme the scoped sources actually carry from now (stops
-            # at the first hole) — NOT the inflated max stop_time anywhere.
-            guide_end = None
-            guide_bounds = None
-            oldest_airing = None
-            if not append:
-                guide_end = repo.get_contiguous_guide_end(
-                    provider_ids,
-                    excluded_channel_provider_ids=excluded_ch_provider_ids,
-                )
-                # Scoped (min_start, max_start) → sizes the scrubber track. Computed
-                # on the first page only so a "load more" never resizes the track.
-                guide_bounds = repo.get_guide_bounds(
-                    provider_ids,
-                    excluded_channel_provider_ids=excluded_ch_provider_ids,
-                )
-                # Start of the oldest currently-airing show → the scrubber's DEFAULT
-                # left bound (reach back to the beginning of everything on now).
-                oldest_airing = repo.get_oldest_airing_start(
-                    provider_ids,
-                    excluded_channel_provider_ids=excluded_ch_provider_ids,
-                )
-
-            # Build channel display maps from stored detected_* fields (computed at
-            # ingestion). Render reads the clean detected_title — never parse_channel_name
-            # at render time (the project rules: channel-name fields computed at ingestion).
-            # Mirrors _fetch_on_now: also loads quality/prefix (Q1 Category, Q2 Quality)
-            # and provider_id (Q4 source glyph).
-            name_map: dict[str, str] = {}
-            title_map: dict[str, str] = {}
-            prefix_map: dict[str, str] = {}
-            quality_map: dict[str, str] = {}
-            provider_map: dict[str, str] = {}
-            for p in programs:
-                cid = p.channel_db_id
-                if cid and cid not in name_map:
-                    ch = session.query(ChannelDB).filter_by(id=cid).first()
-                    if ch:
-                        name_map[cid] = ch.name
-                        title_map[cid] = ch.detected_title or ch.name
-                        prefix_map[cid] = ch.detected_prefix or ""
-                        if ch.detected_quality:
-                            quality_map[cid] = ch.detected_quality.upper()
-                        provider_map[cid] = ch.provider_id or ""
-            self._channel_name_map.update(name_map)
-            self._channel_title_map.update(title_map)
-            self._channel_prefix_map.update(prefix_map)
-            self._channel_quality_map.update(quality_map)
-            self._channel_provider_map.update(provider_map)
-
-            # Q4: the source glyph shows in the Channel cell only when the household
-            # has more than one ENABLED (non-hidden) provider — computed once here per
-            # fetch, never per row. icons.py-sourced fallback (never config.provider_icon
-            # — that's migration debt per the project rules), mirroring ChannelListModel's badge.
-            all_providers = repos.providers.get_all()
-            enabled_ids = {pr.id for pr in all_providers} - excluded_ch_provider_ids
-            self._browse_show_provider_glyph = len(enabled_ids) > 1
+            # Q4: the source glyph shows in the Channel cell only when there is more
+            # than one ENABLED (non-hidden) source; icons.py fallback, never
+            # config.provider_icon (migration debt), as ChannelListModel's badge.
+            self._browse_show_provider_glyph = page["enabled_source_count"] > 1
             self._browse_provider_icon_map = {
-                pr.id: (pr.icon or _icons.provider_icon) for pr in all_providers
+                pid: (icon or _icons.provider_icon) for pid, icon in page["source_icons"].items()
             }
 
             # Keyset cursor = last (start_time, id) of this page; a short page (fewer
@@ -573,9 +505,9 @@ class _EpgBrowseMixin(_EpgBrowseScrubberMixin):
             self._data_loaded.emit({
                 "tab": "browse",
                 "programs": programs,
-                "guide_end": guide_end,
-                "guide_bounds": guide_bounds,
-                "oldest_airing_start": oldest_airing,
+                "guide_end": page["guide_end"],
+                "guide_bounds": page["guide_bounds"],
+                "oldest_airing_start": page["oldest_airing_start"],
                 "search": search,
                 "append": append,
                 "gen": gen,
@@ -585,10 +517,8 @@ class _EpgBrowseMixin(_EpgBrowseScrubberMixin):
         except Exception as e:
             logger.error(f"EpgView browse fetch error: {e}")
             self._browse_loading = False
-        finally:
-            session.close()
 
-    def _render_browse(self, programs: list[EpgProgramDB], placeholder: bool = False,
+    def _render_browse(self, programs: list[PlainRow], placeholder: bool = False,
                        guide_end=None, append: bool = False) -> None:
         if not append and (placeholder or not programs):
             # No data (no EPG sources, or nothing upcoming from the anchor/search) →
@@ -726,7 +656,7 @@ class _EpgBrowseMixin(_EpgBrowseScrubberMixin):
             rec_cell_click(self._host(), item, 4)
 
     def _on_browse_context_menu(self, pos) -> None:
-        from streamselect.core.repositories import RepositoryFactory
+        from streamselect.data.layer import Data
 
         item = self.browse_list.itemAt(pos)
         if not item or item.data(0, _SEPARATOR_ROLE):
@@ -747,23 +677,10 @@ class _EpgBrowseMixin(_EpgBrowseScrubberMixin):
             "programme_title": title,
         }
 
-        if cid:
-            with self.db.session_scope(commit=False) as session:
-                repos = RepositoryFactory(session)
-                ch = repos.channels.get_by_id(cid)
-                if ch:
-                    ctx_kwargs.update(
-                        media_type=ch.media_type or "",
-                        is_favorite=ch.is_favorite or False,
-                        in_queue=repos.queue.is_queued(cid),
-                        rating=repos.ratings.get(cid) or 0,
-                        is_hidden=ch.is_hidden or False,
-                        channel_name=ch.name or "",
-                        channel_found=True,
-                        epg_link_blocked=cid in (self.config.epg_link_blocklist or []),
-                    )
-                else:
-                    ctx_kwargs["channel_found"] = False
+        basics = Data(self.db).channels.menu_basics(cid) if cid else None
+        if basics:
+            ctx_kwargs.update(basics, channel_found=True,
+                              epg_link_blocked=cid in (self.config.epg_link_blocklist or []))
         else:
             ctx_kwargs["channel_found"] = False
 

@@ -43,6 +43,19 @@ class ChannelsArea:
                 }
         return out
 
+    def menu_basics(self, channel_id: str) -> "dict | None":
+        """The few fields a guide row's channel menu shows (media type, favourite,
+        queued, rating, hidden, name), or None when the channel is gone."""
+        with self._db.session_scope(commit=False) as session:
+            repos = RepositoryFactory(session)
+            ch = repos.channels.get_by_id(channel_id)
+            if ch is None:
+                return None
+            return {"media_type": ch.media_type or "", "is_favorite": bool(ch.is_favorite),
+                    "in_queue": repos.queue.is_queued(channel_id),
+                    "rating": repos.ratings.get(channel_id) or 0,
+                    "is_hidden": bool(ch.is_hidden), "channel_name": ch.name or ""}
+
     def menu_fields(self, channel_id: str) -> "dict | None":
         """What a channel's right-click menu shows from the library, or None when the
         channel is gone: its state, queue and rating, its other versions (hidden

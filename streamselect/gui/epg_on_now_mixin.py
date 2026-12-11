@@ -61,7 +61,8 @@ from streamselect.core.watchlist_matching import matches_any
 from streamselect.core.quality_vocab import quality_display, quality_tooltip
 from streamselect.core.region_codes import REGION_FULL_NAMES
 from streamselect.core.epg_channel_classify import classify_channel_content_type
-from streamselect.core.database import ChannelDB, EpgProgramDB
+from streamselect.data.plain import PlainRow
+from streamselect.gui.epg_channel_maps import _EpgChannelMaps
 from streamselect.core.filter_utils import global_exclusion_set, is_channel_excluded
 from streamselect.core.epg_utils import (
     now_utc as _now_utc,
@@ -119,7 +120,7 @@ class _EpgGroupItem(QTreeWidgetItem):
         return self.text(0).lower() < other.text(0).lower()
 
 
-class _EpgOnNowMixin:
+class _EpgOnNowMixin(_EpgChannelMaps):
     """On-Now-tab methods for EpgView.
 
     Mixed into ``EpgView`` — all ``self.*`` references resolve via MRO.
@@ -280,68 +281,31 @@ class _EpgOnNowMixin:
             logger.warning("EpgView on-now: no EPG provider IDs — is EPG loaded?")
             self._data_loaded.emit({"tab": "on_now", "programs": []})
             return
-        session = self.db.get_session()
+        from streamselect.core.tag_exclusions import excluded_tag_content_types
+        from streamselect.data.layer import Data
         try:
-            from streamselect.core.repositories import RepositoryFactory
-            repos = RepositoryFactory(session)
-            excluded_ch_provider_ids = set(repos.providers.get_hidden_provider_ids())
-            # Content-provenance Global Exclusion (paused-aware): resolve the excluded
-            # content_type slugs to a channel-id set so On-Now drops AI content just
-            # like the channel list.  Off-thread here; membership-checked in the render.
-            from streamselect.core.tag_exclusions import excluded_tag_content_types
-            _ct_slugs = excluded_tag_content_types(self.config)
-            self._on_now_excluded_ct_ids = (
-                repos.tags.channel_ids_for_content_types(_ct_slugs) if _ct_slugs else set()
-            )
-            # Measured audio contradicting an excluded prefix outranks it (ledger
-            # D69) — the same exemption the channel list honours, so a live channel
-            # heard in another language is not hidden here and shown there.
-            self._on_now_exempt_ids = repos.stream_info.prefix_exempt_ids(
-                global_exclusion_set(self.config))
-            repo = repos.epg
-            filler = self.config.epg_filler_patterns if hide_filler else []
-            dismissed = self._dismissed_ids()
-            programs = repo.get_current_programs(
-                provider_ids=provider_ids,
-                hide_filler=hide_filler,
-                filler_patterns=filler,
-                dismissed_channel_ids=dismissed,
+            page = Data(self.db).guide.on_now_page(
+                provider_ids, hide_filler=hide_filler,
+                filler_patterns=self.config.epg_filler_patterns if hide_filler else [],
+                dismissed=self._dismissed_ids(),
                 hidden_titles=list(self.config.epg_hidden_titles or []),
                 hidden_channel_ids=list(self.config.epg_hidden_channels or []),
-                excluded_channel_provider_ids=excluded_ch_provider_ids,
-            )
+                # Content-provenance Global Exclusion (paused-aware): AI content
+                # leaves On Now like the channel list; membership-checked in the render.
+                excluded_content_types=excluded_tag_content_types(self.config),
+                # Measured audio contradicting an excluded prefix outranks it
+                # (ledger D69), the exemption the channel list honours.
+                exclusion_set=global_exclusion_set(self.config))
+            self._on_now_excluded_ct_ids = page["excluded_ct_ids"]
+            self._on_now_exempt_ids = page["exempt_ids"]
+            programs = page["programs"]
             logger.debug(f"EpgView on-now: {len(programs)} programmes from providers {provider_ids}")
-            # Build name + quality + prefix + title + region + year maps from stored DB fields
-            name_map: dict[str, str] = {}
-            quality_map: dict[str, str] = {}
-            prefix_map: dict[str, str] = {}
-            title_map: dict[str, str] = {}
-            region_map: dict[str, str] = {}
-            year_map: dict[str, str] = {}
-            for p in programs:
-                if p.channel_db_id and p.channel_db_id not in name_map:
-                    ch = session.query(ChannelDB).filter_by(id=p.channel_db_id).first()
-                    if ch:
-                        name_map[p.channel_db_id] = ch.name
-                        if ch.detected_quality:
-                            quality_map[p.channel_db_id] = ch.detected_quality.upper()
-                        prefix_map[p.channel_db_id] = ch.detected_prefix or ""
-                        title_map[p.channel_db_id] = ch.detected_title or ch.name
-                        region_map[p.channel_db_id] = ch.detected_region or ""
-                        year_map[p.channel_db_id] = ch.detected_year or ""
-            self._channel_name_map.update(name_map)
-            self._channel_quality_map.update(quality_map)
-            self._channel_prefix_map.update(prefix_map)
-            self._channel_title_map.update(title_map)
-            self._channel_region_map.update(region_map)
-            self._channel_year_map.update(year_map)
-
+            # Name, quality, prefix, title, region and year maps from stored fields.
+            self._absorb_channel_fields(page["channel_fields"])
             self._data_loaded.emit({"tab": "on_now", "programs": programs})
         except Exception as e:
             logger.error(f"EpgView on-now fetch error: {e}")
             self._data_loaded.emit({"tab": "on_now", "programs": []})
-        finally:
-            session.close()
 
     @staticmethod
     def _on_now_hidden_prefixes(config) -> tuple[set[str], set[str]]:
@@ -363,7 +327,7 @@ class _EpgOnNowMixin:
         epg_hidden = set(config.epg_hidden_prefixes or [])
         return epg_hidden, global_exclusion_set(config)
 
-    def _render_on_now(self, programs: list[EpgProgramDB]) -> None:
+    def _render_on_now(self, programs: list[PlainRow]) -> None:
         # Slice 3C: the tree is rebuilt into prefix-GROUP top-level rows with programme
         # rows as children. blockSignals() prevents the itemExpanded/itemCollapsed
         # persistence handler from firing (and writing config) for the programmatic
@@ -641,7 +605,7 @@ class _EpgOnNowMixin:
             global_pos: Where to pop the menu up, in global coordinates.
             items: Tree rows behind the selection, when the caller has them.
         """
-        from streamselect.core.repositories import RepositoryFactory
+        from streamselect.data.layer import Data
 
         valid_ch_ids = [cid for cid in channel_ids if cid]
         if not channel_ids:
@@ -656,22 +620,12 @@ class _EpgOnNowMixin:
 
         if is_single and valid_ch_ids:
             cid = valid_ch_ids[0]
-            with self.db.session_scope(commit=False) as session:
-                repos = RepositoryFactory(session)
-                ch = repos.channels.get_by_id(cid)
-                if ch:
-                    ctx_kwargs.update(
-                        media_type=ch.media_type or "",
-                        is_favorite=ch.is_favorite or False,
-                        in_queue=repos.queue.is_queued(cid),
-                        rating=repos.ratings.get(cid) or 0,
-                        is_hidden=ch.is_hidden or False,
-                        channel_name=ch.name or "",
-                        channel_found=True,
-                        epg_link_blocked=cid in (self.config.epg_link_blocklist or []),
-                    )
-                else:
-                    ctx_kwargs["channel_found"] = False
+            basics = Data(self.db).channels.menu_basics(cid)
+            if basics:
+                ctx_kwargs.update(basics, channel_found=True,
+                                  epg_link_blocked=cid in (self.config.epg_link_blocklist or []))
+            else:
+                ctx_kwargs["channel_found"] = False
         else:
             ctx_kwargs["channel_found"] = True
 

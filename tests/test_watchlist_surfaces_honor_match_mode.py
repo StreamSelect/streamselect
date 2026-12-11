@@ -179,7 +179,7 @@ def test_watchlist_tab_upcoming_rows_honor_any_word_mode(tmp_path):
             db=db,
             config=cfg,
             _channel_name_map={},
-            _build_name_map=lambda session, wl, live: {},
+            _absorb_channel_fields=lambda fields: {},
             _data_loaded=SimpleNamespace(emit=payloads.append),
             _executor=_SyncExecutor(),
             _filtered_provider_ids=lambda: ["p1"],

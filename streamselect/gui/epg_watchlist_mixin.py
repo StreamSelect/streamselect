@@ -66,7 +66,8 @@ from loguru import logger
 
 from streamselect.core import watchlist
 from streamselect.core.quality_vocab import quality_tier_rank
-from streamselect.core.database import ChannelDB, EpgProgramDB
+from streamselect.data.plain import PlainRow
+from streamselect.gui.epg_channel_maps import _EpgChannelMaps
 from streamselect.core.watchlist_matching import WatchRule
 from streamselect.core.epg_utils import (
     now_utc as _now_utc,
@@ -109,7 +110,7 @@ def _more_toggle_button(container, n: int, noun: str, *, indent: int = 8) -> QPu
     return btn
 
 
-class _EpgWatchlistMixin:
+class _EpgWatchlistMixin(_EpgChannelMaps):
     """Watchlist / My-Channels / Discover-tab methods for EpgView.
 
     Mixed into ``EpgView`` — all ``self.*`` references resolve via MRO.
@@ -262,94 +263,20 @@ class _EpgWatchlistMixin:
         self.watchlist_scroll.setWidget(placeholder)
 
     def _fetch_watchlist(self, rules: list[WatchRule], provider_ids: list[str]) -> None:
-        session = self.db.get_session()
+        from streamselect.data.layer import Data
         try:
-            from streamselect.core.repositories import RepositoryFactory
-            repos = RepositoryFactory(session)
-            excluded_ch_provider_ids = set(repos.providers.get_hidden_provider_ids())
-            repo = repos.epg
-            watchlist_data = repo.get_upcoming_for_watchlist(
-                rules, hours_ahead=48,
-                provider_ids=provider_ids,
-                excluded_channel_provider_ids=excluded_ch_provider_ids,
-            )
-            live_data = repo.get_live_for_watchlist(
-                rules,
-                provider_ids=provider_ids,
-                excluded_channel_provider_ids=excluded_ch_provider_ids,
-            )
-
-            # Build dismissed set (expired entries are filtered out)
+            # Dismissed channels (expired entries left out).
             now = _now_utc()
             dismissed = {
                 cid for cid, ts_str in self.config.epg_dismissed_channels.items()
                 if _parse_iso(ts_str) > now
             }
-
-            # get_recommendations is still a plain ilike scan (F37): bare terms.
-            recs = repo.get_recommendations(
-                patterns=[r.key for r in rules],
-                dismissed_ids=dismissed,
-                provider_ids=provider_ids,
-                limit=8,
-                excluded_channel_provider_ids=excluded_ch_provider_ids,
-            )
-
-            # Build channel name map
-            name_map = self._build_name_map(session, watchlist_data, live_data)
-            self._channel_name_map.update(name_map)
-
-            # MY CHANNELS — current program for each pinned channel
-            channel_ids = self.config.epg_watchlist_channels
-            channel_now: dict[str, EpgProgramDB | None] = {}
-            channel_names: dict[str, str] = {}
-            # Why each pinned channel can or cannot produce an alert. "No EPG
-            # data" conflated three cases: a guide not covering it right now
-            # (transient), a source switched off, and a provider that no longer
-            # exists — the last two can NEVER fire. excluded_ch_provider_ids is
-            # get_hidden_provider_ids() (inactive ∪ expired ∪ orphaned), the
-            # canonical gate computed above; read, never re-derived (the project rules).
-            channel_state: dict[str, str] = {}
-            for cid in channel_ids:
-                channel_now[cid] = repo.get_now_for_channel(cid)
-                ch = session.query(ChannelDB).filter_by(id=cid).first()
-                channel_names[cid] = ch.name if ch else cid
-                if ch is None:
-                    channel_state[cid] = "gone"
-                elif ch.provider_id in excluded_ch_provider_ids:
-                    channel_state[cid] = "source_off"
-                else:
-                    channel_state[cid] = "ok"
-
-            # Rule-row summary counts, on this thread because it is a guide
-            # scan. Failure degrades to "no counts" — the rule row then says
-            # "counting…" forever, which is honest; it must never take the
-            # watchlist down with it.
-            try:
-                rule_counts = repo.count_for_watchlist(
-                    rules,
-                    provider_ids=provider_ids,
-                    excluded_channel_provider_ids=excluded_ch_provider_ids,
-                )
-            except Exception:
-                logger.exception("EpgView: watch-rule counts failed")
-                rule_counts = {}
-
-            self._data_loaded.emit({
-                "tab": "watchlist",
-                "rule_counts": rule_counts,
-                "watchlist_data": watchlist_data,
-                "live_data": live_data,
-                "recommendations": recs,
-                "dismissed": dismissed,
-                "channel_now": channel_now,
-                "channel_names": channel_names,
-                "channel_state": channel_state,
-            })
+            page = Data(self.db).guide.watchlist_page(
+                rules, provider_ids, self.config.epg_watchlist_channels, dismissed)
+            self._absorb_channel_fields(page.pop("channel_fields"))
+            self._data_loaded.emit({"tab": "watchlist", "dismissed": dismissed, **page})
         except Exception as e:
             logger.error(f"EpgView watchlist fetch error: {e}")
-        finally:
-            session.close()
 
     # ------------------------------------------------------------------
     # Main-thread render slots
@@ -551,7 +478,7 @@ class _EpgWatchlistMixin:
                     self._make_recommendation_item(channel_db_id, channel_name, count)
                 )
 
-    def _watchlist_rank_key(self, prog: EpgProgramDB) -> tuple[int, int, str]:
+    def _watchlist_rank_key(self, prog: PlainRow) -> tuple[int, int, str]:
         """Sort key ranking a channel within a watchlist title-match group.
 
         Order: quality tier desc (4K > FHD > HD > SD, via the canonical
@@ -566,7 +493,7 @@ class _EpgWatchlistMixin:
         the project rules).
 
         Args:
-            prog: An ``EpgProgramDB`` row from a live or upcoming match group.
+            prog: A guide programme (plain row) from a live or upcoming match group.
 
         Returns:
             A tuple sortable ascending (lower sorts first): ``(-tier, -watched,
@@ -579,8 +506,8 @@ class _EpgWatchlistMixin:
         name = self._channel_title_map.get(cid) or self._channel_name_map.get(cid, "")
         return (-tier, -watched, name.casefold())
 
-    def _make_watchlist_item(self, pattern: str, live: list[EpgProgramDB],
-                              upcoming: list[EpgProgramDB]) -> QWidget:
+    def _make_watchlist_item(self, pattern: str, live: list[PlainRow],
+                              upcoming: list[PlainRow]) -> QWidget:
         from collections import defaultdict
 
         w = QWidget()
@@ -895,7 +822,7 @@ class _EpgWatchlistMixin:
         return w
 
     def _make_channel_item(self, channel_db_id: str, channel_name: str,
-                           prog: EpgProgramDB | None,
+                           prog: PlainRow | None,
                            state: str = "ok") -> QWidget:
         """The pinned-channel card — built by ``epg_channel_card``.
 
@@ -1020,19 +947,13 @@ class _EpgWatchlistMixin:
         Runs inline (blocking) — the query is a tiny bounded single-channel
         lookup (limit 10) and is only triggered by an explicit user click.
         """
-        from streamselect.core.repositories import RepositoryFactory
+        from streamselect.data.layer import Data
 
         patterns = list(watchlist.patterns(self.config))
         provider_ids = self._filtered_provider_ids()
 
         try:
-            with self.db.session_scope(commit=False) as session:
-                repos = RepositoryFactory(session)
-                rows = repos.epg.get_matching_programs(
-                    channel_db_id=channel_db_id,
-                    patterns=patterns,
-                    provider_ids=provider_ids,
-                )
+            rows = Data(self.db).guide.matching_programmes(channel_db_id, patterns, provider_ids)
         except Exception as exc:
             logger.warning(f"EpgView: failed to load rec matches for {channel_db_id}: {exc}")
             rows = []
