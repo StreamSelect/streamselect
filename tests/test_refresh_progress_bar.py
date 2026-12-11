@@ -156,7 +156,7 @@ class TestActiveNotificationBarUpdates:
         )
 
         with (
-            patch("streamselect.gui.refresh_queue_manager.RepositoryFactory", repo_factory),
+            patch("streamselect.data.areas.sources.RepositoryFactory", repo_factory),
             patch("streamselect.gui.refresh_queue_manager.ProviderLoadProcess", side_effect=thread_factory),
         ):
             manager.enqueue("p1", "Provider 1")
@@ -182,7 +182,7 @@ class TestActiveNotificationBarUpdates:
         )
 
         with (
-            patch("streamselect.gui.refresh_queue_manager.RepositoryFactory", repo_factory),
+            patch("streamselect.data.areas.sources.RepositoryFactory", repo_factory),
             patch("streamselect.gui.refresh_queue_manager.ProviderLoadProcess", side_effect=thread_factory),
         ):
             manager.enqueue("p1", "Provider 1")
@@ -208,7 +208,7 @@ class TestActiveNotificationBarUpdates:
         )
 
         with (
-            patch("streamselect.gui.refresh_queue_manager.RepositoryFactory", repo_factory),
+            patch("streamselect.data.areas.sources.RepositoryFactory", repo_factory),
             patch("streamselect.gui.refresh_queue_manager.ProviderLoadProcess", side_effect=thread_factory),
         ):
             manager.enqueue("p1", "Provider 1")
@@ -255,7 +255,7 @@ class TestOverviewHasNoProgressBar:
         nm.show_progress.side_effect = _show_progress
 
         with (
-            patch("streamselect.gui.refresh_queue_manager.RepositoryFactory", repo_factory),
+            patch("streamselect.data.areas.sources.RepositoryFactory", repo_factory),
             patch("streamselect.gui.refresh_queue_manager.ProviderLoadProcess", side_effect=thread_factory),
         ):
             manager.enqueue("p1", "Provider 1")

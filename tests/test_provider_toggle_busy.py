@@ -49,7 +49,7 @@ def test_toggle_reentrancy_guard_blocks_while_busy():
     MainWindow.toggle_provider_active(me, "p1")
 
     sources.set_provider_busy.assert_not_called()
-    me.db.get_session.assert_not_called()
+    me.db.session_scope.assert_not_called()
 
 
 def test_toggle_marks_busy_then_refreshes_when_idle():
@@ -58,14 +58,12 @@ def test_toggle_marks_busy_then_refreshes_when_idle():
 
     sources = MagicMock()
     sources.is_provider_busy.return_value = False
-    db = MagicMock()
-    prov = MagicMock(is_active=True, name="Prov")
-    db.get_session.return_value.query.return_value.filter_by.return_value.first.return_value = prov
+    toggle = MagicMock(return_value=("Prov", False))
     me = SimpleNamespace(
         _sources_status_target=lambda: sources,
         sidebar_sections={"sources": sources},
         status_bar=MagicMock(),
-        db=db,
+        data=SimpleNamespace(sources=SimpleNamespace(toggle_active=toggle)),
         _refresh_provider_dependent_views=MagicMock(),
         _clear_provider_busy=MagicMock(),
     )
@@ -81,4 +79,5 @@ def test_toggle_marks_busy_then_refreshes_when_idle():
         mw.QTimer = orig
 
     sources.set_provider_busy.assert_called_once_with("p1", True)
+    toggle.assert_called_once_with("p1")
     me._refresh_provider_dependent_views.assert_called_once()

@@ -43,6 +43,8 @@ def _seed_provider(db, *, epg_enabled: bool) -> str:
 def _host(db, *, epg_url: str) -> _ProviderMixin:
     host = _ProviderMixin.__new__(_ProviderMixin)
     host.db = db
+    from tests.conftest import attach_data
+    attach_data(host)
     host.epg_manager = MagicMock()
     host.epg_manager.effective_epg_url.return_value = epg_url
     host._on_provider_epg_refresh = MagicMock()

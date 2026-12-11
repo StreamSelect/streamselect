@@ -39,9 +39,8 @@ from PyQt6.QtCore import QObject, pyqtSignal
 from loguru import logger
 
 # Module-level imports so tests can patch them at `streamselect.gui.refresh_queue_manager.*`
-from streamselect.core.repositories import RepositoryFactory
+from streamselect.data.layer import Data
 from streamselect.gui.provider_load_process import ProviderLoadProcess
-from streamselect.core.database import ProviderDB
 
 if TYPE_CHECKING:
     from streamselect.core.database import Database
@@ -119,6 +118,7 @@ class RefreshQueueManager(QObject):
     ) -> None:
         super().__init__(parent)
         self._db = db
+        self._data = Data(db)
         self._config = config
         self._nm = notification_manager
 
@@ -243,8 +243,8 @@ class RefreshQueueManager(QObject):
         In a process, not a thread: the memory one refresh's parse takes is
         returned to the system when the child exits (``core.refresh_worker``).
         """
-        # Use module-level imports (RepositoryFactory, ProviderLoadProcess, ProviderDB)
-        # so tests can patch them at streamselect.gui.refresh_queue_manager.*
+        # ProviderLoadProcess is a module-level import so tests can patch it at
+        # streamselect.gui.refresh_queue_manager.ProviderLoadProcess.
         from streamselect.gui.main_window_providers import (
             _make_steps, _advance_steps,
         )
@@ -254,17 +254,11 @@ class RefreshQueueManager(QObject):
         self._emit_queue_changed()
 
         # Look up the provider record
-        session = self._db.get_session()
-        try:
-            repos = RepositoryFactory(session)
-            db_provider = repos.providers.get_by_id(entry.provider_id)
-            if not db_provider:
-                logger.error(f"RefreshQueueManager: provider {entry.provider_id!r} not found")
-                self._mark_done(entry, success=False, message="Provider not found")
-                return
-            provider_model = repos.providers.to_model(db_provider)
-        finally:
-            session.close()
+        provider_model = self._data.sources.model(entry.provider_id)
+        if provider_model is None:
+            logger.error(f"RefreshQueueManager: provider {entry.provider_id!r} not found")
+            self._mark_done(entry, success=False, message="Provider not found")
+            return
 
         # Whether the guide follows this refresh. It shows on its own card, not
         # as steps on this one.
@@ -481,22 +475,17 @@ class RefreshQueueManager(QObject):
         A ``live_only`` refresh also requires the guide to be due by its own
         interval (``EpgManager.needs_refresh``).
 
-        Mirrors the same logic as ``_ProviderMixin._provider_has_epg`` but
-        uses the manager's own references to ``_db`` and ``_epg_manager``.
+        The window's post-refresh fetch (``_maybe_refresh_provider_epg``) checks the
+        same three things for the source it just refreshed.
         """
         epg_manager = getattr(self.parent(), "epg_manager", None)
         if epg_manager is None:
             return False
-        # Use module-level ProviderDB import (patchable in tests)
-        session = self._db.get_session()
-        try:
-            provider = session.query(ProviderDB).filter_by(id=provider_id).first()
-            if provider is None:
-                return False
-            if not getattr(provider, "epg_enabled", True):
-                return False
-            if not epg_manager.effective_epg_url(provider):
-                return False
-            return kind != "live_only" or epg_manager.needs_refresh(provider)
-        finally:
-            session.close()
+        provider = self._data.sources.row(provider_id)
+        if provider is None:
+            return False
+        if not getattr(provider, "epg_enabled", True):
+            return False
+        if not epg_manager.effective_epg_url(provider):
+            return False
+        return kind != "live_only" or epg_manager.needs_refresh(provider)

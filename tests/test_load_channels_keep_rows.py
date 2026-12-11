@@ -63,18 +63,6 @@ def test_keep_rows_leaves_the_model_populated_until_data_lands(qapp, monkeypatch
     """load_channels(keep_rows=True) leaves old rows visible; no loading banner."""
     host = _make_load_channels_host(qapp)
 
-    fake_session = MagicMock()
-    host.db = MagicMock()
-    host.db.get_session.return_value = fake_session
-
-    import streamselect.gui.main_window_channels as mw_channels_module
-    class _FakeRepos:
-        def __init__(self, _session):
-            self.providers = MagicMock()
-            self.providers.get_all.return_value = []
-
-    monkeypatch.setattr(mw_channels_module, "RepositoryFactory", _FakeRepos)
-
     # Pre-load with 3 rows so we can verify they stay.
     host.channel_model.set_channels(
         [MagicMock(id=str(i), name=f"Channel {i}") for i in range(3)],
@@ -105,18 +93,6 @@ def test_keep_rows_leaves_the_model_populated_until_data_lands(qapp, monkeypatch
 def test_default_load_still_clears_first(qapp, monkeypatch):
     """load_channels() with default keep_rows=False clears and shows loading banner."""
     host = _make_load_channels_host(qapp)
-
-    fake_session = MagicMock()
-    host.db = MagicMock()
-    host.db.get_session.return_value = fake_session
-
-    import streamselect.gui.main_window_channels as mw_channels_module
-    class _FakeRepos:
-        def __init__(self, _session):
-            self.providers = MagicMock()
-            self.providers.get_all.return_value = []
-
-    monkeypatch.setattr(mw_channels_module, "RepositoryFactory", _FakeRepos)
 
     # Pre-load with rows.
     host.channel_model.set_channels(

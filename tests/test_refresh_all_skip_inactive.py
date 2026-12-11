@@ -77,6 +77,8 @@ class _FakeRefreshAllWindow:
         db = MagicMock()
         db.get_session.return_value = session
         self.db = db
+        from tests.conftest import attach_data
+        attach_data(self)
         self._factory = factory
 
         # Fake refresh_queue_manager
@@ -98,7 +100,7 @@ class _FakeRefreshAllWindow:
     def refresh_all_providers(self):
         # Import and call the real method — bound to this stub instance
         from streamselect.gui.main_window_providers import _ProviderMixin
-        with patch("streamselect.gui.main_window_providers.RepositoryFactory", self._factory):
+        with patch("streamselect.data.areas.sources.RepositoryFactory", self._factory):
             _ProviderMixin.refresh_all_providers(self)
 
 
@@ -182,6 +184,8 @@ class _RealRefreshAllWindow:
     def __init__(self, config, db):
         self.config = config
         self.db = db
+        from tests.conftest import attach_data
+        attach_data(self)
         self._enqueued: list[tuple[str, str]] = []
         rqm = MagicMock()
         rqm.enqueue.side_effect = lambda pid, name: self._enqueued.append((pid, name))

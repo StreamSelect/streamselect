@@ -192,7 +192,7 @@ class TestSerialExecution:
         )
 
         with (
-            patch("streamselect.gui.refresh_queue_manager.RepositoryFactory", repo_factory),
+            patch("streamselect.data.areas.sources.RepositoryFactory", repo_factory),
             patch("streamselect.gui.refresh_queue_manager.ProviderLoadProcess", side_effect=thread_factory),
         ):
             manager.enqueue("p1", "Provider 1")
@@ -224,7 +224,7 @@ class TestDeduplication:
         manager, repo_factory, thread_factory, nm = _build_manager({"p1": t1}, [p1])
 
         with (
-            patch("streamselect.gui.refresh_queue_manager.RepositoryFactory", repo_factory),
+            patch("streamselect.data.areas.sources.RepositoryFactory", repo_factory),
             patch("streamselect.gui.refresh_queue_manager.ProviderLoadProcess", side_effect=thread_factory),
         ):
             manager.enqueue("p1", "Provider 1")
@@ -253,7 +253,7 @@ class TestLiveOnlyKind:
         thread_ctor = MagicMock(side_effect=thread_factory)
 
         with (
-            patch("streamselect.gui.refresh_queue_manager.RepositoryFactory", repo_factory),
+            patch("streamselect.data.areas.sources.RepositoryFactory", repo_factory),
             patch("streamselect.gui.refresh_queue_manager.ProviderLoadProcess", thread_ctor),
         ):
             manager.enqueue("p1", "Provider 1", kind="live_only")
@@ -270,7 +270,7 @@ class TestLiveOnlyKind:
         thread_ctor = MagicMock(side_effect=thread_factory)
 
         with (
-            patch("streamselect.gui.refresh_queue_manager.RepositoryFactory", repo_factory),
+            patch("streamselect.data.areas.sources.RepositoryFactory", repo_factory),
             patch("streamselect.gui.refresh_queue_manager.ProviderLoadProcess", thread_ctor),
         ):
             manager.enqueue("p1", "Provider 1")  # no kind passed
@@ -293,7 +293,7 @@ class TestLiveOnlyKind:
         thread_ctor = MagicMock(side_effect=thread_factory)
 
         with (
-            patch("streamselect.gui.refresh_queue_manager.RepositoryFactory", repo_factory),
+            patch("streamselect.data.areas.sources.RepositoryFactory", repo_factory),
             patch("streamselect.gui.refresh_queue_manager.ProviderLoadProcess", thread_ctor),
         ):
             manager.enqueue("p1", "Provider 1")                     # starts running (full)
@@ -335,7 +335,7 @@ class TestLiveOnlyKind:
         )
 
         with (
-            patch("streamselect.gui.refresh_queue_manager.RepositoryFactory", repo_factory),
+            patch("streamselect.data.areas.sources.RepositoryFactory", repo_factory),
             patch("streamselect.gui.refresh_queue_manager.ProviderLoadProcess", side_effect=thread_factory),
         ):
             manager.enqueue("p1", "Provider 1")
@@ -365,7 +365,7 @@ class TestQueueChanged:
         manager.queue_changed.connect(_on_changed)
 
         with (
-            patch("streamselect.gui.refresh_queue_manager.RepositoryFactory", repo_factory),
+            patch("streamselect.data.areas.sources.RepositoryFactory", repo_factory),
             patch("streamselect.gui.refresh_queue_manager.ProviderLoadProcess", side_effect=thread_factory),
         ):
             manager.enqueue("p1", "Provider 1")
@@ -383,7 +383,7 @@ class TestQueueChanged:
         manager, repo_factory, thread_factory, nm = _build_manager({"p1": t1}, [p1])
 
         with (
-            patch("streamselect.gui.refresh_queue_manager.RepositoryFactory", repo_factory),
+            patch("streamselect.data.areas.sources.RepositoryFactory", repo_factory),
             patch("streamselect.gui.refresh_queue_manager.ProviderLoadProcess", side_effect=thread_factory),
         ):
             manager.enqueue("p1", "Provider 1")
@@ -410,7 +410,7 @@ class TestEnqueueWhileRunning:
         )
 
         with (
-            patch("streamselect.gui.refresh_queue_manager.RepositoryFactory", repo_factory),
+            patch("streamselect.data.areas.sources.RepositoryFactory", repo_factory),
             patch("streamselect.gui.refresh_queue_manager.ProviderLoadProcess", side_effect=thread_factory),
         ):
             manager.enqueue("p1", "Provider 1")
@@ -451,7 +451,7 @@ class TestRefreshFinishedSignal:
         manager.refresh_finished.connect(_on_finished)
 
         with (
-            patch("streamselect.gui.refresh_queue_manager.RepositoryFactory", repo_factory),
+            patch("streamselect.data.areas.sources.RepositoryFactory", repo_factory),
             patch("streamselect.gui.refresh_queue_manager.ProviderLoadProcess", side_effect=thread_factory),
         ):
             manager.enqueue("p1", "Provider 1")
@@ -474,7 +474,7 @@ class TestRefreshFinishedSignal:
         manager.refresh_finished.connect(lambda pid, ok, msg, t: emitted.append((pid, ok)))
 
         with (
-            patch("streamselect.gui.refresh_queue_manager.RepositoryFactory", repo_factory),
+            patch("streamselect.data.areas.sources.RepositoryFactory", repo_factory),
             patch("streamselect.gui.refresh_queue_manager.ProviderLoadProcess", side_effect=thread_factory),
         ):
             manager.enqueue("p1", "Provider 1")
@@ -498,7 +498,7 @@ class TestOverviewDismissedWhenEmpty:
         manager, repo_factory, thread_factory, nm = _build_manager({"p1": t1}, [p1])
 
         with (
-            patch("streamselect.gui.refresh_queue_manager.RepositoryFactory", repo_factory),
+            patch("streamselect.data.areas.sources.RepositoryFactory", repo_factory),
             patch("streamselect.gui.refresh_queue_manager.ProviderLoadProcess", side_effect=thread_factory),
         ):
             manager.enqueue("p1", "Provider 1")
@@ -529,7 +529,7 @@ class TestAllRefreshesFinished:
         manager.all_refreshes_finished.connect(lambda: fired.append(True))
 
         with (
-            patch("streamselect.gui.refresh_queue_manager.RepositoryFactory", repo_factory),
+            patch("streamselect.data.areas.sources.RepositoryFactory", repo_factory),
             patch("streamselect.gui.refresh_queue_manager.ProviderLoadProcess", side_effect=thread_factory),
         ):
             manager.enqueue("p1", "Provider 1")
@@ -557,7 +557,7 @@ class TestAllRefreshesFinished:
         manager.all_refreshes_finished.connect(lambda: fired.append(True))
 
         with (
-            patch("streamselect.gui.refresh_queue_manager.RepositoryFactory", repo_factory),
+            patch("streamselect.data.areas.sources.RepositoryFactory", repo_factory),
             patch("streamselect.gui.refresh_queue_manager.ProviderLoadProcess", side_effect=thread_factory),
         ):
             manager.enqueue("p1", "Provider 1")
@@ -583,7 +583,7 @@ class TestAllRefreshesFinished:
         manager.all_refreshes_finished.connect(lambda: fired.append(True))
 
         with (
-            patch("streamselect.gui.refresh_queue_manager.RepositoryFactory", repo_factory),
+            patch("streamselect.data.areas.sources.RepositoryFactory", repo_factory),
             patch("streamselect.gui.refresh_queue_manager.ProviderLoadProcess", side_effect=thread_factory),
         ):
             manager.enqueue("p1", "Provider 1")
@@ -608,7 +608,7 @@ class TestAllRefreshesFinished:
         seen = []
         manager.all_refreshes_finished.connect(lambda: seen.append(manager.last_drain_kinds))
         with (
-            patch("streamselect.gui.refresh_queue_manager.RepositoryFactory", repo_factory),
+            patch("streamselect.data.areas.sources.RepositoryFactory", repo_factory),
             patch("streamselect.gui.refresh_queue_manager.ProviderLoadProcess", side_effect=thread_factory),
         ):
             manager.enqueue("p1", "Provider 1", kind="live_only")
@@ -636,7 +636,7 @@ class TestShutdown:
         )
 
         with (
-            patch("streamselect.gui.refresh_queue_manager.RepositoryFactory", repo_factory),
+            patch("streamselect.data.areas.sources.RepositoryFactory", repo_factory),
             patch("streamselect.gui.refresh_queue_manager.ProviderLoadProcess", side_effect=thread_factory),
         ):
             manager.enqueue("p1", "Provider 1")
@@ -675,7 +675,7 @@ class TestOverviewTitleNoDoubleIcon:
         nm.show_progress.side_effect = _show_progress
 
         with (
-            patch("streamselect.gui.refresh_queue_manager.RepositoryFactory", repo_factory),
+            patch("streamselect.data.areas.sources.RepositoryFactory", repo_factory),
             patch("streamselect.gui.refresh_queue_manager.ProviderLoadProcess", side_effect=thread_factory),
         ):
             manager.enqueue("p1", "Provider 1")
@@ -741,7 +741,7 @@ class TestOverviewSteps:
         )
 
         with (
-            patch("streamselect.gui.refresh_queue_manager.RepositoryFactory", repo_factory),
+            patch("streamselect.data.areas.sources.RepositoryFactory", repo_factory),
             patch("streamselect.gui.refresh_queue_manager.ProviderLoadProcess", side_effect=thread_factory),
         ):
             manager.enqueue("p1", "Provider 1")
@@ -768,7 +768,7 @@ class TestOverviewSteps:
         )
 
         with (
-            patch("streamselect.gui.refresh_queue_manager.RepositoryFactory", repo_factory),
+            patch("streamselect.data.areas.sources.RepositoryFactory", repo_factory),
             patch("streamselect.gui.refresh_queue_manager.ProviderLoadProcess", side_effect=thread_factory),
         ):
             manager.enqueue("p1", "Provider 1")
@@ -795,7 +795,7 @@ class TestOverviewSteps:
         )
 
         with (
-            patch("streamselect.gui.refresh_queue_manager.RepositoryFactory", repo_factory),
+            patch("streamselect.data.areas.sources.RepositoryFactory", repo_factory),
             patch("streamselect.gui.refresh_queue_manager.ProviderLoadProcess", side_effect=thread_factory),
         ):
             manager.enqueue("p1", "Provider 1")
@@ -822,7 +822,7 @@ class TestOverviewSteps:
         )
 
         with (
-            patch("streamselect.gui.refresh_queue_manager.RepositoryFactory", repo_factory),
+            patch("streamselect.data.areas.sources.RepositoryFactory", repo_factory),
             patch("streamselect.gui.refresh_queue_manager.ProviderLoadProcess", side_effect=thread_factory),
         ):
             manager.enqueue("p1", "Provider 1")
@@ -852,7 +852,7 @@ class TestOverviewSteps:
         manager, repo_factory, thread_factory, nm = _build_manager({"p1": t1}, [p1])
 
         with (
-            patch("streamselect.gui.refresh_queue_manager.RepositoryFactory", repo_factory),
+            patch("streamselect.data.areas.sources.RepositoryFactory", repo_factory),
             patch("streamselect.gui.refresh_queue_manager.ProviderLoadProcess", side_effect=thread_factory),
         ):
             manager.enqueue("p1", "Provider 1")

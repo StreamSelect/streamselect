@@ -106,6 +106,8 @@ def test_epg_not_due_is_not_fetched(db):
                          is_active=True, epg_enabled=True))
     host = _ProviderMixin.__new__(_ProviderMixin)
     host.db, host.epg_manager = db, MagicMock()
+    from tests.conftest import attach_data
+    attach_data(host)
     host.epg_manager.effective_epg_url.return_value = "http://example.com/epg.xml"
     host._on_provider_epg_refresh = MagicMock()
     host._maybe_refresh_provider_epg(PID, False)

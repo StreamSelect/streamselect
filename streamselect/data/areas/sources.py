@@ -31,14 +31,68 @@ class SourcesArea:
             return r.providers.to_model(row) if row else None
         return self._read(read)
 
+    @staticmethod
+    def _card(p) -> dict:
+        return {"name": p.name or "", "icon": getattr(p, "icon", "") or "",
+                "max_connections": int(p.max_connections or 0),
+                "enabled": bool(getattr(p, "is_active", True))}
+
     def card(self, provider_id: str) -> "dict | None":
-        """``{name, icon, max_connections}`` as stored for one source, or None."""
+        """``{name, icon, max_connections, enabled}`` as stored for one source, or None."""
+        def read(r):
+            p = r.providers.get_by_id(provider_id)
+            return self._card(p) if p is not None else None
+        return self._read(read)
+
+    def cards(self) -> dict:
+        """``{provider_id: card}`` for every source (see :meth:`card`)."""
+        return self._read(lambda r: {p.id: self._card(p) for p in r.providers.get_all()})
+
+    def row(self, provider_id: str):
+        """A plain copy of the source's stored row (every column, as attributes), or
+        None. For code that reads a source's settings by attribute, such as the
+        guide's URL and refresh checks."""
+        from types import SimpleNamespace
+
+        from sqlalchemy import inspect
+
         def read(r):
             p = r.providers.get_by_id(provider_id)
             if p is None:
                 return None
-            return {"name": p.name or "", "icon": getattr(p, "icon", "") or "",
-                    "max_connections": int(p.max_connections or 0)}
+            return SimpleNamespace(**{a.key: getattr(p, a.key)
+                                      for a in inspect(p).mapper.column_attrs})
+        return self._read(read)
+
+    def toggle_active(self, provider_id: str) -> "tuple[str, bool] | None":
+        """Turn a source off or back on; ``(name, now_active)``, None when it does not exist."""
+        with self._db.session_scope() as session:
+            p = RepositoryFactory(session).providers.get_by_id(provider_id)
+            if p is None:
+                return None
+            p.is_active = not p.is_active
+            return p.name or "", bool(p.is_active)
+
+    def delete(self, provider_id: str, on_stage) -> bool:
+        """Delete a source and everything stored for it; *on_stage* hears each stage."""
+        with self._db.session_scope() as session:
+            return bool(RepositoryFactory(session).providers.delete(provider_id, on_stage))
+
+    def refresh_targets(self, *, include_hidden: bool) -> tuple[list, list, list]:
+        """``([(id, name), …] to refresh, [inactive names] skipped, [expired names] skipped)``.
+
+        Without *include_hidden*, inactive and expired sources are left out
+        (``get_hidden_provider_ids``, the one "hidden" predicate).
+        """
+        def read(r):
+            everyone = r.providers.get_all(active_only=False)
+            if include_hidden:
+                return [(p.id, p.name) for p in everyone], [], []
+            hidden = set(r.providers.get_hidden_provider_ids())
+            expired = set(r.providers.get_expired_provider_ids())
+            return ([(p.id, p.name) for p in everyone if p.id not in hidden],
+                    [p.name for p in everyone if p.id in hidden - expired],
+                    [p.name for p in everyone if p.id in expired])
         return self._read(read)
 
     def reports_one_connection(self, provider_id: str) -> bool:

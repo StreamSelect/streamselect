@@ -165,6 +165,8 @@ def _seam_self(db_obj, *, on_deleted, sources=None):
     # Wave 6: Sources left the sidebar stack — expose the mixin's resolver.
     me._sources_status_target = lambda: sources
     me.db = db_obj
+    from tests.conftest import attach_data
+    attach_data(me)
     me.executor = _SyncExecutor()
     me.notification_manager = MagicMock()
     me.notification_manager.show_progress.return_value = "notif-del"

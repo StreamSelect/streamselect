@@ -17,7 +17,6 @@ from PyQt6.QtCore import QTimer
 from loguru import logger
 
 from streamselect.core.notifications import StepStatus
-from streamselect.core.repositories import RepositoryFactory
 from streamselect.core.repositories.channel_pruning import PROVIDER_DELETE_STAGES
 
 
@@ -237,21 +236,14 @@ class _ProviderMixin:
             sources.set_provider_busy(provider_id, True)
         self.status("Updating views…", ms=0)
 
-        session = self.db.get_session()
         try:
-            from streamselect.core.database import ProviderDB as _PDB
-            db_prov = session.query(_PDB).filter_by(id=provider_id).first()
-            if db_prov:
-                db_prov.is_active = not db_prov.is_active
-                session.commit()
-                logger.info(f"Provider '{db_prov.name}' is_active → {db_prov.is_active}")
+            toggled = self.data.sources.toggle_active(provider_id)
+            if toggled:
+                logger.info(f"Provider '{toggled[0]}' is_active → {toggled[1]}")
         except Exception as e:
-            session.rollback()
             logger.error(f"Failed to toggle provider: {e}")
             self._clear_provider_busy()   # early-return cleanup (the project rules rule)
             return
-        finally:
-            session.close()
         # Refresh every view derived from provider/channel data (canonical).
         # Busy state is cleared when the channel reload completes (_on_channels_loaded);
         # the timer is a safety net in case that signal never fires.
@@ -302,23 +294,18 @@ class _ProviderMixin:
         """
         if getattr(self, "epg_manager", None) is None:
             return
-        from streamselect.core.database import ProviderDB
-        session = self.db.get_session()
-        try:
-            provider = session.query(ProviderDB).filter_by(id=provider_id).first()
-            if provider is None:
-                return
-            if not getattr(provider, "epg_enabled", True):
-                logger.info(f"EPG disabled for {provider_id} — skipping post-refresh EPG fetch")
-                return
-            if not self.epg_manager.effective_epg_url(provider):
-                logger.info(f"No EPG URL for {provider_id} — skipping post-refresh EPG fetch")
-                return
-            if not due:
-                logger.info(f"EPG for {provider_id} is current — skipping post-refresh EPG fetch")
-                return
-        finally:
-            session.close()
+        provider = self.data.sources.row(provider_id)
+        if provider is None:
+            return
+        if not getattr(provider, "epg_enabled", True):
+            logger.info(f"EPG disabled for {provider_id} — skipping post-refresh EPG fetch")
+            return
+        if not self.epg_manager.effective_epg_url(provider):
+            logger.info(f"No EPG URL for {provider_id} — skipping post-refresh EPG fetch")
+            return
+        if not due:
+            logger.info(f"EPG for {provider_id} is current — skipping post-refresh EPG fetch")
+            return
         logger.info(f"Source refresh complete for {provider_id} — fetching current EPG")
         self._on_provider_epg_refresh(provider_id)
 
@@ -376,9 +363,8 @@ class _ProviderMixin:
 
         def _worker() -> None:
             try:
-                with self.db.session_scope() as session:
-                    deleted = RepositoryFactory(session).providers.delete(
-                        provider_id, lambda i: self._provider_delete_progress.emit(provider_id, i))
+                deleted = self.data.sources.delete(
+                    provider_id, lambda i: self._provider_delete_progress.emit(provider_id, i))
                 self._provider_delete_finished.emit(provider_id, bool(deleted), "")
             except Exception as exc:  # noqa: BLE001 — reported to the main thread
                 logger.exception("Provider delete failed")
@@ -523,50 +509,19 @@ class _ProviderMixin:
         Returns:
             How many sources exist, or None when they could not be read.
         """
-        session = self.db.get_session()
         try:
-            repos = RepositoryFactory(session)
-            providers = repos.providers.get_all()
-            provider_map = {
-                p.id: {
-                    "icon": getattr(p, "icon", "") or "",
-                    "name": p.name,
-                    # DETAILS-3c: "Available in" counts ENABLED sources only
-                    # when deciding whether to prefix a chip with its source
-                    # icon — a disabled provider's copies never reach the
-                    # chip at all, so this only ever distinguishes among
-                    # sources the title actually has an enabled copy on.
-                    "enabled": bool(getattr(p, "is_active", True)),
-                }
-                for p in providers
-            }
-            self.details_pane.set_provider_map(provider_map)
-            return len(providers)
+            cards = self.data.sources.cards()
         except Exception as e:
             logger.warning(f"Could not refresh provider map: {e}")
             return None
-        finally:
-            session.close()
-
-    def _provider_has_epg(self, provider_id: str) -> bool:
-        """Return True when the provider has EPG enabled and a usable URL.
-
-        Used to decide whether to include EPG steps in the refresh toast.
-        Reads from the DB so it reflects any config changes made since startup.
-        """
-        if getattr(self, "epg_manager", None) is None:
-            return False
-        from streamselect.core.database import ProviderDB
-        session = self.db.get_session()
-        try:
-            provider = session.query(ProviderDB).filter_by(id=provider_id).first()
-            if provider is None:
-                return False
-            if not getattr(provider, "epg_enabled", True):
-                return False
-            return bool(self.epg_manager.effective_epg_url(provider))
-        finally:
-            session.close()
+        # DETAILS-3c: "Available in" counts ENABLED sources only when deciding
+        # whether to prefix a chip with its source icon — a disabled provider's
+        # copies never reach the chip at all, so this only ever distinguishes
+        # among sources the title actually has an enabled copy on.
+        self.details_pane.set_provider_map({
+            pid: {"icon": c["icon"], "name": c["name"], "enabled": c["enabled"]}
+            for pid, c in cards.items()})
+        return len(cards)
 
     def refresh_provider(self, provider_id: str):
         """Enqueue a provider for serial refresh via the queue manager.
@@ -585,18 +540,11 @@ class _ProviderMixin:
             return
 
         # Look up the provider name for the overview notification label
-        session = self.db.get_session()
-        try:
-            repos = RepositoryFactory(session)
-            db_provider = repos.providers.get_by_id(provider_id)
-            if not db_provider:
-                logger.error(f"Provider not found: {provider_id}")
-                return
-            provider_name = db_provider.name
-        finally:
-            session.close()
-
-        self.refresh_queue_manager.enqueue(provider_id, provider_name)
+        card = self.data.sources.card(provider_id)
+        if card is None:
+            logger.error(f"Provider not found: {provider_id}")
+            return
+        self.refresh_queue_manager.enqueue(provider_id, card["name"])
 
     def on_provider_refresh_finished(
         self,
@@ -745,9 +693,7 @@ class _ProviderMixin:
 
         def _worker() -> None:
             try:
-                with self.db.session_scope() as session:
-                    adopted = RepositoryFactory(session).channels.\
-                        propagate_tmdb_from_title_siblings()
+                adopted = self.data.library.adopt_sibling_tmdb_ids()
             except Exception:
                 logger.exception("post-refresh title-sibling propagation failed")
                 return
@@ -790,28 +736,14 @@ class _ProviderMixin:
         (core/provider_loader.py); gating it would self-lock.
         """
         skip_inactive = not getattr(self.config, "refresh_all_includes_inactive", False)
-        with self.db.session_scope() as session:
-            repos = RepositoryFactory(session)
-            all_providers = repos.providers.get_all(active_only=False)
-            if skip_inactive:
-                hidden = set(repos.providers.get_hidden_provider_ids())
-                expired_ids = set(repos.providers.get_expired_provider_ids())
-                providers = [p for p in all_providers if p.id not in hidden]
-                expired = [p for p in all_providers if p.id in expired_ids]
-                inactive = [p for p in all_providers if p.id in hidden - expired_ids]
-                if inactive:
-                    logger.info(
-                        "Refresh All: skipped {} inactive source(s): {}",
-                        len(inactive), ", ".join(p.name for p in inactive),
-                    )
-                if expired:
-                    logger.info(
-                        "Refresh All: skipped {} expired source(s): {}",
-                        len(expired), ", ".join(p.name for p in expired),
-                    )
-            else:
-                providers = all_providers
-            provider_pairs = [(p.id, p.name) for p in providers]
+        provider_pairs, inactive, expired = self.data.sources.refresh_targets(
+            include_hidden=not skip_inactive)
+        if inactive:
+            logger.info("Refresh All: skipped {} inactive source(s): {}",
+                        len(inactive), ", ".join(inactive))
+        if expired:
+            logger.info("Refresh All: skipped {} expired source(s): {}",
+                        len(expired), ", ".join(expired))
         # Enqueue through the manager so they run serially, not concurrently
         for pid, pname in provider_pairs:
             if hasattr(self, "refresh_queue_manager"):

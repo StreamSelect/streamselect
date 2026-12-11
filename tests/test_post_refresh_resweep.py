@@ -118,6 +118,8 @@ def _seam_self(db_obj, refresh_mock):
     """
     me = SimpleNamespace()
     me.db = db_obj
+    from tests.conftest import attach_data
+    attach_data(me)
     me.executor = _SyncExecutor()
     me.refresh_queue_manager = SimpleNamespace(last_drain_kinds=frozenset({"full"}))
     me._refresh_provider_dependent_views = refresh_mock
@@ -240,11 +242,9 @@ def test_resweep_never_crosses_media_type(db):
 def test_seam_invokes_whole_library_propagation_then_refreshes(monkeypatch):
     """``_on_all_refreshes_finished`` must run the propagation with NO provider_id
     (whole library) off-thread, then trigger the canonical view refresh."""
-    import streamselect.gui.main_window_providers as mwp
-
     repos = MagicMock()
     repos.channels.propagate_tmdb_from_title_siblings.return_value = 3
-    monkeypatch.setattr(mwp, "RepositoryFactory", lambda session: repos)
+    monkeypatch.setattr("streamselect.data.areas.library.RepositoryFactory", lambda session: repos)
 
     fake_db = MagicMock()
     # session_scope() is a context manager yielding a session.
@@ -264,11 +264,9 @@ def test_seam_invokes_whole_library_propagation_then_refreshes(monkeypatch):
 
 def test_seam_skips_refresh_when_nothing_adopted(monkeypatch):
     """A zero adopt count must NOT trigger a redundant view refresh."""
-    import streamselect.gui.main_window_providers as mwp
-
     repos = MagicMock()
     repos.channels.propagate_tmdb_from_title_siblings.return_value = 0
-    monkeypatch.setattr(mwp, "RepositoryFactory", lambda session: repos)
+    monkeypatch.setattr("streamselect.data.areas.library.RepositoryFactory", lambda session: repos)
 
     fake_db = MagicMock()
     fake_db.session_scope.return_value.__enter__.return_value = MagicMock()
@@ -285,11 +283,9 @@ def test_seam_skips_refresh_when_nothing_adopted(monkeypatch):
 
 def test_seam_swallows_propagation_error(monkeypatch):
     """A propagation failure must be logged, not raised, and never refresh."""
-    import streamselect.gui.main_window_providers as mwp
-
     repos = MagicMock()
     repos.channels.propagate_tmdb_from_title_siblings.side_effect = RuntimeError("boom")
-    monkeypatch.setattr(mwp, "RepositoryFactory", lambda session: repos)
+    monkeypatch.setattr("streamselect.data.areas.library.RepositoryFactory", lambda session: repos)
 
     fake_db = MagicMock()
     fake_db.session_scope.return_value.__enter__.return_value = MagicMock()
@@ -318,11 +314,9 @@ def test_on_propagation_finished_refreshes_only_on_positive():
 def test_seam_skips_the_sweep_after_a_live_only_refresh(monkeypatch):
     """A drain of live-only refreshes changed no movie or series: the sweep, which
     walks every VOD row, has nothing new to adopt and must not run (2026-11-17)."""
-    import streamselect.gui.main_window_providers as mwp
-
     repos = MagicMock()
     repos.channels.propagate_tmdb_from_title_siblings.return_value = 0
-    monkeypatch.setattr(mwp, "RepositoryFactory", lambda session: repos)
+    monkeypatch.setattr("streamselect.data.areas.library.RepositoryFactory", lambda session: repos)
     refresh = MagicMock()
     me = _seam_self(MagicMock(), refresh)
     me.refresh_queue_manager.last_drain_kinds = frozenset({"live_only"})

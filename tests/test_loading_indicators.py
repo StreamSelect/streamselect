@@ -286,23 +286,6 @@ def _make_load_channels_host(qapp):
 def test_load_channels_shows_loading_placeholder(qapp, monkeypatch):
     host = _make_load_channels_host(qapp)
 
-    # Resolve the provider list without a real DB: a minimal fake DB returning no
-    # providers lets load_channels run to the _run_data call (which we mocked).
-    fake_session = MagicMock()
-    host.db = MagicMock()
-    host.db.get_session.return_value = fake_session
-
-    # B10-8: load_channels moved to _ChannelListMixin in main_window_channels.py,
-    # so RepositoryFactory is resolved from that module's namespace.
-    import streamselect.gui.main_window_channels as mw_channels_module
-
-    class _FakeRepos:
-        def __init__(self, _session):
-            self.providers = MagicMock()
-            self.providers.get_all.return_value = []
-
-    monkeypatch.setattr(mw_channels_module, "RepositoryFactory", _FakeRepos)
-
     host.load_channels()
 
     # all_channels was reset; model has 0 rows (channel_model received empty set_channels).
