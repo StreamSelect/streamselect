@@ -255,32 +255,11 @@ class TagExclusionSection(QWidget):
 
 def load_tag_counts(db, tag_type: str, *, by_title: bool = False,
                     values: list[str] | None = None) -> list[tuple[str, int]]:
-    """``[(value, count)]`` for one tag type, largest first.
-
-    Counts channels, or with *by_title* distinct titles (``content_key``,
-    falling back to the channel id), so a film on four sources counts once.
-    An indexed join over the tag population — about a third of a second for
-    the genre tags of a 300k-channel library — so it loads with the dialog.
-    """
-    from sqlalchemy import func
-
-    from streamselect.core.database import ChannelDB, ContentTagDB, TagDB
-
-    with db.session_scope() as session:
-        if by_title:
-            from streamselect.core.content_identity import title_key_expr
-            unit = func.count(func.distinct(title_key_expr(ChannelDB.content_key, ChannelDB.id)))
-        else:
-            unit = func.count(func.distinct(ContentTagDB.channel_key))
-        q = (session.query(TagDB.value, unit)
-             .join(ContentTagDB, ContentTagDB.tag_id == TagDB.id)
-             .filter(TagDB.type == tag_type))
-        if by_title:
-            q = q.join(ChannelDB, ChannelDB.channel_key == ContentTagDB.channel_key)
-        if values is not None:
-            q = q.filter(TagDB.value.in_(values))
-        rows = q.group_by(TagDB.value).order_by(unit.desc()).all()
-        return [(v, int(n)) for v, n in rows if v]
+    """``[(value, count)]`` for one tag type, largest first: see
+    ``data/exclusion_counts.tag_counts`` (channels, or with *by_title* distinct
+    titles, so a film on four sources counts once)."""
+    from streamselect.data.layer import Data
+    return Data(db).exclusions.tag_counts(tag_type, by_title=by_title, values=values)
 
 
 def genre_mode_choice(current: str, only_example: str, any_example: str) -> tuple[QWidget, QButtonGroup]:
@@ -331,24 +310,14 @@ def collection_section(db, config, select_links) -> "TagExclusionSection | None"
     """The excluded collections, each "value · source (N channels)", checked;
     unchecking one includes it again. Collections are added from the details
     chip and the row menu, not here — many+ would bury this dialog."""
-    from sqlalchemy import func
-
-    from streamselect.core.database import ChannelDB, ContentTagDB, ProviderDB, TagDB
     from streamselect.core.tag_exclusions import collection_slug
+    from streamselect.data.layer import Data
 
     pairs = [tuple(p) for p in getattr(config, "global_filter_excluded_collections", None) or []]
     if not pairs:
         return None
-    items = []
-    with db.session_scope() as session:
-        for pid, value in pairs:
-            n = (session.query(func.count(func.distinct(ChannelDB.id)))
-                 .join(ContentTagDB, ContentTagDB.channel_key == ChannelDB.channel_key)
-                 .join(TagDB, TagDB.id == ContentTagDB.tag_id)
-                 .filter(ChannelDB.provider_id == pid, TagDB.type == "collection", TagDB.value == value)
-                 .scalar()) or 0
-            name = session.query(ProviderDB.name).filter(ProviderDB.id == pid).scalar() or "removed source"
-            items.append((collection_slug(pid, value), f"{value} · {name}", int(n)))
+    items = [(collection_slug(pid, value), f"{value} · {name}", n)
+             for pid, value, name, n in Data(db).exclusions.collection_counts(pairs)]
     return TagExclusionSection(
         config, "Collections",
         "Collections you excluded from a channel's right-click menu or its details\n"
@@ -455,11 +424,10 @@ def _next_refresh_text(db) -> str:
     if db is None:
         return ""
     from streamselect.core.epg_utils import now_utc, to_local
-    from streamselect.core.tag_exclusions import next_refresh_times
     from streamselect.core.time_display import clock_text, date_text
+    from streamselect.data.layer import Data
 
-    with db.session_scope() as session:
-        times = next_refresh_times(session, now_utc())
+    times = Data(db).exclusions.next_refresh_times(now_utc())
     if not times:
         return ""
 

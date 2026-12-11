@@ -245,18 +245,6 @@
  "streamselect/gui/details_pane.py": {
   "schema_import": 1
  },
- "streamselect/gui/exclusion_sections.py": {
-  "query": 3,
-  "schema_import": 2,
-  "session": 3,
-  "sqlalchemy_import": 2
- },
- "streamselect/gui/global_filter_dialog.py": {
-  "query": 2,
-  "schema_import": 2,
-  "session": 4,
-  "sqlalchemy_import": 1
- },
  "streamselect/gui/main_window.py": {
   "schema_import": 1
  },

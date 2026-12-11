@@ -14,7 +14,8 @@ excluded prefix codes, e.g. ["AR", "KU"]).
 """
 
 from __future__ import annotations
-from streamselect.data.conditions.user_state import outside_user_categories
+
+from typing import TYPE_CHECKING
 
 from dataclasses import dataclass, field
 
@@ -26,7 +27,7 @@ from PyQt6.QtWidgets import (
 from loguru import logger
 
 from streamselect.core.config import Config
-from streamselect.core.database import Database
+from streamselect.data.layer import Data
 from streamselect.gui import cursor_affordance
 from streamselect.gui import icon_utils as _icon_utils
 from streamselect.gui.dialog_chrome import dialog_buttons
@@ -37,6 +38,9 @@ from streamselect.gui.exclusion_sections import (
 from streamselect.gui.fonts import monospace_family
 from streamselect.gui.scoped_filter_box import ScopedFilterBox
 from streamselect.gui import theme as _theme
+
+if TYPE_CHECKING:
+    from streamselect.core.database import Database
 
 
 def _info_label(tooltip: str) -> QLabel:
@@ -76,82 +80,10 @@ class _FilterBlock:
         return visible
 
 
-def _load_prefix_counts(db: Database, excluded_user_categories: set[str] | None = None) -> tuple[list[tuple[str, int]], set[str]]:
-    """Return ([(prefix, count)], {region_only_tokens}) for all prefixes and region
-    tokens in the DB.
-
-    Region-only tokens are region codes that appear on channels with no language
-    prefix. The returned set contains only those region codes that are NOT already
-    present as detected_prefix in the DB (no double-counting).
-    """
-    from sqlalchemy import and_, func, or_
-    from streamselect.core.database import ChannelDB
-
-    session = db.get_session()
-    try:
-        # Query all detected_prefix values
-        q = (
-            session.query(ChannelDB.detected_prefix, func.count())
-            .filter(
-                ChannelDB.detected_prefix.isnot(None),
-                ChannelDB.media_type.in_(["movie", "series", "live"]),
-            )
-        )
-        if excluded_user_categories:
-            q = q.filter(outside_user_categories(excluded_user_categories, ChannelDB))
-        prefix_rows = (
-            q.group_by(ChannelDB.detected_prefix)
-            .order_by(ChannelDB.detected_prefix)
-            .all()
-        )
-        prefix_counts = [(row[0], row[1]) for row in prefix_rows if row[0]]
-        prefix_set = {p.upper() for p, _ in prefix_counts}
-
-        # Query detected_region for rows with NO prefix (None or empty string)
-        region_q = (
-            session.query(ChannelDB.detected_region, func.count())
-            .filter(
-                and_(
-                    or_(ChannelDB.detected_prefix.is_(None),
-                        ChannelDB.detected_prefix == ""),
-                    ChannelDB.detected_region.isnot(None),
-                ),
-                ChannelDB.media_type.in_(["movie", "series", "live"]),
-            )
-        )
-        if excluded_user_categories:
-            region_q = region_q.filter(outside_user_categories(excluded_user_categories, ChannelDB))
-        region_rows = (
-            region_q.group_by(ChannelDB.detected_region)
-            .order_by(ChannelDB.detected_region)
-            .all()
-        )
-
-        # Merge region tokens into prefix_counts, tracking region-only ones
-        region_only = set()
-        region_dict = {r.upper(): (r, c) for r, c in region_rows if r}
-        prefix_dict = {p.upper(): (p, c) for p, c in prefix_counts}
-
-        for region_upper, (region_orig, region_count) in region_dict.items():
-            if region_upper in prefix_set:
-                # This region code already exists as a prefix; merge counts
-                orig_prefix, orig_count = prefix_dict[region_upper]
-                # Replace the prefix entry with merged count
-                prefix_dict[region_upper] = (orig_prefix, orig_count + region_count)
-                # NOT region-only: this code is also somebody's detected_prefix, so
-                # the "carries no language prefix" tooltip would be false for it.
-            else:
-                # This region code is NOT already a prefix; add it and mark as region-only
-                prefix_dict[region_upper] = (region_orig, region_count)
-                region_only.add(region_upper)
-
-        # Convert back to list and re-sort
-        prefix_counts = list(prefix_dict.values())
-        prefix_counts.sort(key=lambda x: x[0])
-
-        return (prefix_counts, region_only)
-    finally:
-        session.close()
+def _load_prefix_counts(db, excluded_user_categories: set[str] | None = None) -> tuple[list[tuple[str, int]], set[str]]:
+    """``([(prefix, channels)], {region-only tokens})``: see
+    ``data/exclusion_counts.prefix_counts``."""
+    return Data(db).exclusions.prefix_counts(excluded_user_categories)
 
 
 def _group_prefixes(
@@ -474,17 +406,12 @@ class _RescanThread(QThread):
         self._separators = separators
 
     def run(self) -> None:
-        from streamselect.core.repositories import RepositoryFactory
-        session = self._db.get_session()
         try:
-            repos = RepositoryFactory(session)
-            updated = repos.channels.update_detected_prefixes(separators=self._separators)
-            self.done.emit(updated)
+            updated = Data(self._db).exclusions.rescan_prefixes(self._separators)
         except Exception as exc:
             logger.error(f"Prefix re-scan failed: {exc}")
-            self.done.emit(0)
-        finally:
-            session.close()
+            updated = 0
+        self.done.emit(updated)
 
 
 class _KeywordCountThread(QThread):
@@ -503,17 +430,12 @@ class _KeywordCountThread(QThread):
         self._keywords = keywords
 
     def run(self) -> None:
-        from streamselect.core.repositories import RepositoryFactory
-        session = self._db.get_session()
         try:
-            repos = RepositoryFactory(session)
-            counts = repos.channels.count_keyword_matches(self._keywords)
-            self.done.emit(counts)
+            counts = Data(self._db).exclusions.keyword_counts(self._keywords)
         except Exception as exc:
             logger.error(f"Keyword match-count load failed: {exc}")
-            self.done.emit({})
-        finally:
-            session.close()
+            counts = {}
+        self.done.emit(counts)
 
 
 class GlobalFilterDialog(QDialog):
@@ -937,13 +859,7 @@ class GlobalFilterDialog(QDialog):
 
     def _populate_user_categories(self) -> None:
         """Build the User Categories section at the bottom of the filter list."""
-        from streamselect.core.repositories import RepositoryFactory
-        session = self._db.get_session()
-        try:
-            repos = RepositoryFactory(session)
-            all_cats = repos.channels.get_all_user_categories()
-        finally:
-            session.close()
+        all_cats = Data(self._db).user_state.categories()
 
         if not all_cats:
             return
