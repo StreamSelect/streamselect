@@ -41,7 +41,7 @@ from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 from streamselect.core.models import ProviderURL
-from tests.conftest import make_close_event_window, wire_status_method
+from tests.conftest import make_close_event_window, patch_area_repos, wire_status_method
 
 
 # ---------------------------------------------------------------------------
@@ -137,6 +137,8 @@ def _make_failover_scenario(shutting_down: bool, validate_fn):
     obj = _StreamingMixin.__new__(_StreamingMixin)
     obj._shutting_down = shutting_down
     obj.db = MagicMock()
+    from tests.conftest import attach_data
+    attach_data(obj)
 
     primary = "http://primary.example.com/live/u/p/1234.ts"
     alt_bases = [f"http://alt{i}.example.com" for i in range(1, 6)]
@@ -172,7 +174,7 @@ def test_failover_aborts_immediately_when_shutting_down():
         shutting_down=True, validate_fn=_validate
     )
 
-    with patch("streamselect.gui.main_window_streaming.RepositoryFactory", return_value=repos):
+    with patch_area_repos(repos):
         result = obj.validate_and_failover_stream_url(primary, "prov-1")
 
     assert result == ("", None)
@@ -199,7 +201,7 @@ def test_failover_attempts_alternates_when_not_shutting_down():
         shutting_down=False, validate_fn=_validate
     )
 
-    with patch("streamselect.gui.main_window_streaming.RepositoryFactory", return_value=repos), \
+    with patch_area_repos(repos), \
          patch("streamselect.gui.main_window_streaming.persist_url_stats"):
         result = obj.validate_and_failover_stream_url(primary, "prov-1")
 
@@ -236,7 +238,7 @@ def _run_mid_loop_shutdown_scenario():
     )
     obj["host"] = host
 
-    with patch("streamselect.gui.main_window_streaming.RepositoryFactory", return_value=repos), \
+    with patch_area_repos(repos), \
          patch("streamselect.gui.main_window_streaming.persist_url_stats") as persist:
         result = host.validate_and_failover_stream_url(primary, "prov-1")
 

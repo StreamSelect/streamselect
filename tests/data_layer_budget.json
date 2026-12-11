@@ -334,9 +334,6 @@
   "schema_import": 1,
   "session": 4
  },
- "streamselect/gui/main_window_streaming.py": {
-  "session": 11
- },
  "streamselect/gui/preferences_view.py": {
   "schema_import": 2,
   "session": 6

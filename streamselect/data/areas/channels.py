@@ -79,6 +79,27 @@ class ChannelsArea:
                     [channel_id, *(v["id"] for v in versions)]),
             }
 
+    def media_type(self, channel_id: str):
+        """The channel's media type (``live`` / ``movie`` / ``series``), or None."""
+        with self._db.session_scope(commit=False) as session:
+            ch = RepositoryFactory(session).channels.get_by_id(channel_id)
+            return ch.media_type if ch is not None else None
+
+    def copies_elsewhere(self, channel_id: str) -> list[dict]:
+        """Every other copy of the title (same stored ``content_key``), inactive sources
+        included, ranked as the details pane's "Other Versions" ranks them."""
+        with self._db.session_scope(commit=False) as session:
+            repos = RepositoryFactory(session)
+            ch = repos.channels.get_by_id(channel_id)
+            if ch is None or not ch.content_key:
+                return []
+            return repos.channels.get_content_key_siblings(ch.content_key, channel_id)
+
+    def keep_stream_url(self, channel_id: str, url: str) -> None:
+        """Remember the host a failover switched this one channel to."""
+        with self._db.session_scope() as session:
+            RepositoryFactory(session).channels.update_stream_url(channel_id, url)
+
     def available_ids(self, channel_ids) -> set:
         """The ids still on a shown source and not hidden by the user."""
         ids = set(channel_ids)

@@ -18,7 +18,7 @@
     "streamselect/gui/main_window.py": 2375,
     "streamselect/gui/main_window_channels.py": 1547,
     "streamselect/gui/main_window_favorites.py": 879,
-    "streamselect/gui/main_window_streaming.py": 1314,
+    "streamselect/gui/main_window_streaming.py": 1280,
     "streamselect/gui/qa_checklist_window.py": 2450,
     "streamselect/gui/sidebar/base.py": 1419,
     "streamselect/gui/sidebar/queue.py": 1000,

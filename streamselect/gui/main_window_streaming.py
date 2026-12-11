@@ -21,7 +21,6 @@ from PyQt6.QtWidgets import QApplication
 from streamselect.core import epg_utils as _epg
 from streamselect.core.channel_name_utils import parse_channel_name as _pcn
 from streamselect.core.playback_resume import default_start_seconds
-from streamselect.core.repositories import RepositoryFactory
 from streamselect.core.repositories.provider import persist_url_stats
 from streamselect.gui.recording_playback import play_recording_instead
 from streamselect.gui.stale_source_offer import read_last_refresh, stale_source_offer
@@ -108,15 +107,10 @@ class _StreamingMixin(_WatchCaptureMixin):
         parsed = urlparse(stream_url)
         original_base = f"{parsed.scheme}://{parsed.netloc}"
 
-        with self.db.session_scope(commit=False) as session:
-            repos = RepositoryFactory(session)
-            provider_db = repos.providers.get_by_id(provider_id)
-
-            if not provider_db:
-                logger.error(f"Provider not found: {provider_id}")
-                return "", None
-
-            provider_model = repos.providers.to_model(provider_db)
+        provider_model = self.data.sources.model(provider_id)
+        if provider_model is None:
+            logger.error(f"Provider not found: {provider_id}")
+            return "", None
 
         # A single-URL provider has nothing to fail over TO — a host-level failure
         # proves nothing about the only address, so skip record_failure; the
@@ -332,8 +326,7 @@ class _StreamingMixin(_WatchCaptureMixin):
     def _reports_one_connection(self, provider_id: str) -> bool:
         """``ProviderRepository.reports_one_connection``, off the main thread (D61)."""
         try:
-            with self.db.session_scope(commit=False) as session:
-                return RepositoryFactory(session).providers.reports_one_connection(provider_id)
+            return self.data.sources.reports_one_connection(provider_id)
         except Exception as e:
             logger.warning(f"Could not read the connection limit for {provider_id}: {e}")
             return False
@@ -375,14 +368,11 @@ class _StreamingMixin(_WatchCaptureMixin):
                         else "one-connection source: probe skipped")
             final_url = stream_url
             try:
-                with self.db.session_scope(commit=False) as session:
-                    repos = RepositoryFactory(session)
-                    provider_db = repos.providers.get_by_id(provider_id)
-                    if provider_db:
-                        provider_model = repos.providers.to_model(provider_db)
-                        final_url = _stream_switch.prefer_live_host(
-                            stream_url, switch_context.live_base_url if switch_context else None,
-                            provider_model)
+                provider_model = self.data.sources.model(provider_id)
+                if provider_model is not None:
+                    final_url = _stream_switch.prefer_live_host(
+                        stream_url, switch_context.live_base_url if switch_context else None,
+                        provider_model)
             except Exception as e:
                 logger.warning(f"same-provider switch: host lookup failed: {e}")
             self._stream_ready.emit({
@@ -412,8 +402,7 @@ class _StreamingMixin(_WatchCaptureMixin):
             # UrlCycler for the general "stop trying the bad host" ranking fix).
             if final_url != stream_url:
                 try:
-                    with self.db.session_scope() as session:
-                        RepositoryFactory(session).channels.update_stream_url(channel_id, final_url)
+                    self.data.channels.keep_stream_url(channel_id, final_url)
                     logger.info(f"Failover stuck for channel {channel_id}: {_redact(final_url)}")
                 except Exception as e:
                     logger.warning(f"Failed to persist failover URL for channel {channel_id}: {e}")
@@ -429,47 +418,37 @@ class _StreamingMixin(_WatchCaptureMixin):
 
         # ── Phase 2: cross-source sibling failover ───────────────────────────
         siblings: list[dict] = []
-        content_key: str = ""
         try:
-            with self.db.session_scope(commit=False) as session:
-                from streamselect.core.repositories import RepositoryFactory as _RF
-                ch = session.get(
-                    __import__("streamselect.core.database", fromlist=["ChannelDB"]).ChannelDB,
-                    channel_id,
-                )
-                if ch:
-                    content_key = ch.content_key or ""
-                if content_key:
-                    all_siblings = _RF(session).channels.get_content_key_siblings(
-                        content_key, channel_id
-                    )
-                    siblings = all_siblings   # includes inactive — failure toast shows them
-                    active_siblings = [s for s in all_siblings if s.get("is_active")]
-                    if is_connection_limit_error(stream_err):  # account full: only ANOTHER source's copy can play
-                        active_siblings = [s for s in active_siblings if s.get("provider_id") != provider_id]
-                    # Try active siblings in ranked order (up to 3 attempts)
-                    for sib in active_siblings[:3]:
-                        sib_url = sib.get("stream_url") or ""
-                        if not sib_url:
-                            continue
-                        sib_ok, _sib_err = self.validate_stream_url(sib_url)
-                        if sib_ok:
-                            # Sibling works — emit success using the sibling's provider_id
-                            self._stream_ready.emit({
-                                "ok": True, "channel_id": sib["id"],
-                                "channel_name": channel_name,   # keep user-facing name
-                                "original_url": stream_url, "final_url": sib_url,
-                                "stream_err": "", "notif_id": notif_id,
-                                "provider_id": sib["provider_id"],
-                                "force_new_window": force_new_window,
-                                "start_seconds": start_seconds,
-                                "open_ended_buffer": open_ended_buffer,
-                                "deep_buffer": deep_buffer, "siblings": [],
-                                "sibling_failover": True,   # for status-bar annotation
-                                "sibling_name": sib.get("name", ""),
-                                "event_start_time": event_start_time,
-                            })
-                            return
+            # Read first, then probe: no session stays open across the network checks.
+            all_siblings = self.data.channels.copies_elsewhere(channel_id)
+            if all_siblings:
+                siblings = all_siblings   # includes inactive — failure toast shows them
+                active_siblings = [s for s in all_siblings if s.get("is_active")]
+                if is_connection_limit_error(stream_err):  # account full: only ANOTHER source's copy can play
+                    active_siblings = [s for s in active_siblings if s.get("provider_id") != provider_id]
+                # Try active siblings in ranked order (up to 3 attempts)
+                for sib in active_siblings[:3]:
+                    sib_url = sib.get("stream_url") or ""
+                    if not sib_url:
+                        continue
+                    sib_ok, _sib_err = self.validate_stream_url(sib_url)
+                    if sib_ok:
+                        # Sibling works — emit success using the sibling's provider_id
+                        self._stream_ready.emit({
+                            "ok": True, "channel_id": sib["id"],
+                            "channel_name": channel_name,   # keep user-facing name
+                            "original_url": stream_url, "final_url": sib_url,
+                            "stream_err": "", "notif_id": notif_id,
+                            "provider_id": sib["provider_id"],
+                            "force_new_window": force_new_window,
+                            "start_seconds": start_seconds,
+                            "open_ended_buffer": open_ended_buffer,
+                            "deep_buffer": deep_buffer, "siblings": [],
+                            "sibling_failover": True,   # for status-bar annotation
+                            "sibling_name": sib.get("name", ""),
+                            "event_start_time": event_start_time,
+                        })
+                        return
         except Exception as e:
             logger.warning(f"Error in _bg_validate_and_play phase 2 (sibling failover): {e}")
             siblings = []
@@ -773,12 +752,7 @@ class _StreamingMixin(_WatchCaptureMixin):
         """
         reactivated = False
         try:
-            with self.db.session_scope() as session:
-                from streamselect.core.repositories import RepositoryFactory as _RF
-                provider = _RF(session).providers.get_by_id(provider_id)
-                if provider:
-                    provider.is_active = True
-                    reactivated = True
+            reactivated = self.data.sources.reactivate(provider_id)
         except Exception as exc:
             logger.warning(f"_reactivate_and_play_sibling: failed to reactivate {provider_id}: {exc}")
         # Canonical refresh (matches toggle_provider_active) — else the sidebar/
@@ -797,19 +771,16 @@ class _StreamingMixin(_WatchCaptureMixin):
         in the same window isn't captured against the new stream.
         """
         try:
-            with self.db.session_scope() as session:
-                repos = RepositoryFactory(session)
-                repos.channels.mark_played(channel_id)
-                if key is not None:
-                    ch = repos.channels.get_by_id(channel_id)
-                    if ch is not None and ch.media_type == "movie":
-                        self._watch_tracking[key] = {
-                            "content_id": channel_id,
-                            "media_type": "movie",
-                            "played_via": "manual",
-                        }
-                    else:
-                        self._watch_tracking.pop(key, None)
+            media_type = self.data.user_state.record_play(channel_id)
+            if key is not None:
+                if media_type == "movie":
+                    self._watch_tracking[key] = {
+                        "content_id": channel_id,
+                        "media_type": "movie",
+                        "played_via": "manual",
+                    }
+                else:
+                    self._watch_tracking.pop(key, None)
             # HIST-1: emit only after the write above has committed — the
             # notifier's _on_history_changed slot is what refreshes History
             # and republishes the channel on channel_state_bus, never this
@@ -831,10 +802,9 @@ class _StreamingMixin(_WatchCaptureMixin):
             fallback, or "" on any error.
         """
         try:
-            with self.db.session_scope(commit=False) as session:
-                p = RepositoryFactory(session).providers.get_by_id(provider_id)
-                if p:
-                    return getattr(p, "icon", "") or self.config.provider_icon
+            card = self.data.sources.card(provider_id)
+            if card is not None:
+                return card["icon"] or self.config.provider_icon
         except Exception as e:
             logger.debug(f"provider-icon lookup failed for {provider_id}: {e}")
         return ""
@@ -862,10 +832,9 @@ class _StreamingMixin(_WatchCaptureMixin):
             The provider's configured max_connections, or 1 on any error.
         """
         try:
-            with self.db.session_scope(commit=False) as session:
-                provider = RepositoryFactory(session).providers.get_by_id(provider_id)
-                if provider is not None and provider.max_connections:
-                    return int(provider.max_connections)
+            card = self.data.sources.card(provider_id)
+            if card is not None and card["max_connections"]:
+                return card["max_connections"]
         except Exception as e:
             logger.debug(f"provider-max-connections lookup failed for {provider_id}: {e}")
         return 1
@@ -873,9 +842,7 @@ class _StreamingMixin(_WatchCaptureMixin):
     def _channel_is_live(self, channel_id: str) -> bool:
         """Whether *channel_id* is a live channel (a PK lookup, inline like the one above)."""
         try:
-            with self.db.session_scope(commit=False) as session:
-                channel = RepositoryFactory(session).channels.get_by_id(channel_id) if channel_id else None
-                return channel is not None and channel.media_type == "live"
+            return bool(channel_id) and self.data.channels.media_type(channel_id) == "live"
         except Exception as e:
             logger.debug(f"live lookup failed for {channel_id}: {e}")
             return False
@@ -883,10 +850,9 @@ class _StreamingMixin(_WatchCaptureMixin):
     def _provider_display_name(self, provider_id: str) -> str:
         """Return a provider's display name for the capacity-warning toast (trivial PK read)."""
         try:
-            with self.db.session_scope(commit=False) as session:
-                provider = RepositoryFactory(session).providers.get_by_id(provider_id)
-                if provider is not None:
-                    return provider.name or provider_id
+            card = self.data.sources.card(provider_id)
+            if card is not None:
+                return card["name"] or provider_id
         except Exception as e:
             logger.debug(f"provider-name lookup failed for {provider_id}: {e}")
         return provider_id

@@ -211,6 +211,8 @@ def _make_mixin(db):
     obj = wire_shutdown_flag(_StreamingMixin.__new__(_StreamingMixin))
     obj.loading_channels = set()
     obj.db = db
+    from tests.conftest import attach_data
+    attach_data(obj)
     obj.executor = MagicMock()
     obj.player_manager = MagicMock()
     obj.notification_manager = MagicMock()

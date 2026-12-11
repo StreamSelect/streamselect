@@ -140,6 +140,14 @@ class UserStateArea:
             repos = RepositoryFactory(session)
             repos.channels.clear_unavailable_favorites(set(repos.providers.get_hidden_provider_ids()))
 
+    def record_play(self, channel_id: str):
+        """Bump the play count and last-played; the channel's media type (None when gone)."""
+        with self._db.session_scope() as session:
+            channels = RepositoryFactory(session).channels
+            channels.mark_played(channel_id)
+            ch = channels.get_by_id(channel_id)
+            return ch.media_type if ch is not None else None
+
     def episode_position(self, episode_id: str) -> int:
         """An episode's saved resume point in seconds (0 when it is gone)."""
         with self._db.session_scope(commit=False) as session:

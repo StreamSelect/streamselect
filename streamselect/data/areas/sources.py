@@ -31,6 +31,29 @@ class SourcesArea:
             return r.providers.to_model(row) if row else None
         return self._read(read)
 
+    def card(self, provider_id: str) -> "dict | None":
+        """``{name, icon, max_connections}`` as stored for one source, or None."""
+        def read(r):
+            p = r.providers.get_by_id(provider_id)
+            if p is None:
+                return None
+            return {"name": p.name or "", "icon": getattr(p, "icon", "") or "",
+                    "max_connections": int(p.max_connections or 0)}
+        return self._read(read)
+
+    def reports_one_connection(self, provider_id: str) -> bool:
+        """Whether the source says it allows one connection at a time."""
+        return self._read(lambda r: r.providers.reports_one_connection(provider_id))
+
+    def reactivate(self, provider_id: str) -> bool:
+        """Turn a source back on; False when it does not exist."""
+        with self._db.session_scope() as session:
+            p = RepositoryFactory(session).providers.get_by_id(provider_id)
+            if p is None:
+                return False
+            p.is_active = True
+            return True
+
     def field_values(self, fields) -> list[dict]:
         """``{field: value}`` for every source (fresh start keeps sources this way)."""
         return self._read(lambda r: [{f: getattr(p, f, None) for f in fields}

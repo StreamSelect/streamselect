@@ -177,6 +177,8 @@ def _make_mixin():
     wire_playback_health_stub(obj)   # PLAY-15: every launch path arms the watch
     obj.loading_channels = set()
     obj.db = MagicMock()
+    from tests.conftest import attach_data
+    attach_data(obj)
     obj.executor = MagicMock()
     obj.player_manager = MagicMock()
     obj.player_manager.play.return_value = True
@@ -665,6 +667,8 @@ def test_reactivate_and_play_sibling_refreshes_dependent_views(tmp_path):
     host = _StreamingMixin.__new__(_StreamingMixin)
     wire_playback_health_stub(host)   # PLAY-15: _play_and_record arms the watch
     host.db = db
+    from tests.conftest import attach_data
+    attach_data(host)
     host.player_manager = MagicMock()
     host._refresh_provider_dependent_views = MagicMock()
 

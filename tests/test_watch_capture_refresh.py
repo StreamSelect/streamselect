@@ -71,6 +71,8 @@ def test_bg_mark_played_emits_only_after_write_commits(db, qapp):
     from tests.conftest import wire_episode_watch_signal
     wire_episode_watch_signal(host)
     host.db = db
+    from tests.conftest import attach_data
+    attach_data(host)
     # _WatchNotifier's real parent is the QMainWindow-derived MainWindow; this
     # bare mixin host isn't a QObject, so construct it parentless here.
     host._watch_notifier = _WatchNotifier()
@@ -150,6 +152,8 @@ def _make_close_host(db, pos_s: float, dur_s: float):
     from tests.conftest import wire_episode_watch_signal
     wire_episode_watch_signal(host)
     host.db = db
+    from tests.conftest import attach_data
+    attach_data(host)
     host.config = MagicMock(watch_complete_threshold=0.9)
     host.executor = _SyncExecutor()
     host.player_manager = MagicMock()

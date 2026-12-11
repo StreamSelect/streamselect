@@ -113,6 +113,8 @@ def test_the_app_marks_only_live_channels_as_live(tmp_path):
         session.add(ChannelDB(id="vod1", source_id="2", provider_id="p1", name="Film", media_type="movie",
                               stream_url="http://example.com/2"))
     host = SimpleNamespace(db=db)
+    from tests.conftest import attach_data
+    attach_data(host)
     is_live = _StreamingMixin._channel_is_live
     assert is_live(host, "live1") is True
     assert is_live(host, "vod1") is False

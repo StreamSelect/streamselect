@@ -14,7 +14,7 @@ from unittest.mock import MagicMock, patch
 from streamselect.core.models import ProviderURL
 from streamselect.gui.main_window_streaming import _StreamingMixin
 from streamselect.gui.stream_switch import SwitchContext
-from tests.conftest import wire_status_method
+from tests.conftest import attach_data, patch_area_repos, wire_status_method
 
 
 # ── helpers ──────────────────────────────────────────────────────────────────
@@ -25,6 +25,7 @@ def _make_mixin() -> _StreamingMixin:
     obj = wire_shutdown_flag(_StreamingMixin.__new__(_StreamingMixin))
     obj.loading_channels = set()
     obj.db = MagicMock()
+    attach_data(obj)
     obj.executor = MagicMock()
     obj.player_manager = MagicMock()
     obj.notification_manager = MagicMock()
@@ -75,7 +76,7 @@ def test_failover_uses_alternate_url_on_primary_fail():
     session = MagicMock()
     obj.db.session_scope = _make_session_scope(session)
 
-    with patch("streamselect.gui.main_window_streaming.RepositoryFactory", return_value=repos), \
+    with patch_area_repos(repos), \
          patch.object(obj, "reconstruct_stream_url", return_value=alt1_url), \
          patch.object(obj, "validate_stream_url", side_effect=[
              (False, None),   # primary fails, no text error
@@ -133,7 +134,7 @@ def test_failover_success_stat_commit():
     session = MagicMock()
     obj.db.session_scope = _make_session_scope(session)
 
-    with patch("streamselect.gui.main_window_streaming.RepositoryFactory", return_value=repos), \
+    with patch_area_repos(repos), \
          patch("streamselect.gui.main_window_streaming.persist_url_stats") as persist, \
          patch.object(obj, "reconstruct_stream_url", return_value=alt_url), \
          patch.object(obj, "validate_stream_url", side_effect=[
@@ -170,7 +171,7 @@ def test_failover_failure_stat_commit():
     session = MagicMock()
     obj.db.session_scope = _make_session_scope(session)
 
-    with patch("streamselect.gui.main_window_streaming.RepositoryFactory", return_value=repos), \
+    with patch_area_repos(repos), \
          patch("streamselect.gui.main_window_streaming.persist_url_stats") as persist, \
          patch.object(obj, "reconstruct_stream_url", return_value=alt_url), \
          patch.object(obj, "validate_stream_url", side_effect=[
@@ -305,7 +306,7 @@ def test_same_provider_switch_skips_validation_and_failover():
 
     ctx = SwitchContext(same_provider=True, live_base_url=None, one_connection=True)
 
-    with patch("streamselect.gui.main_window_streaming.RepositoryFactory", return_value=repos), \
+    with patch_area_repos(repos), \
          patch.object(obj, "validate_and_failover_stream_url") as mock_validate, \
          patch.object(obj, "validate_stream_url") as mock_probe:
         obj._bg_validate_and_play(
@@ -341,7 +342,7 @@ def test_same_provider_switch_rewrites_onto_the_live_host():
     ctx = SwitchContext(same_provider=True, live_base_url="http://alt.example.com",
                          one_connection=False)
 
-    with patch("streamselect.gui.main_window_streaming.RepositoryFactory", return_value=repos):
+    with patch_area_repos(repos):
         obj._bg_validate_and_play(
             "ch-1", "Chan", "http://primary.example.com/stream.ts",
             "prov-1", "notif-1", switch_context=ctx,
@@ -405,7 +406,7 @@ def test_a_fresh_play_on_a_one_connection_source_skips_the_probe():
     obj.db.session_scope = _make_session_scope(MagicMock())
     ctx = SwitchContext(same_provider=False, live_base_url=None, one_connection=False)
 
-    with patch("streamselect.gui.main_window_streaming.RepositoryFactory", return_value=repos), \
+    with patch_area_repos(repos), \
          patch.object(obj, "validate_and_failover_stream_url") as mock_validate, \
          patch.object(obj, "validate_stream_url") as mock_probe:
         obj._bg_validate_and_play(
@@ -429,7 +430,7 @@ def test_a_fresh_play_on_a_source_not_reporting_one_connection_still_probes():
     repos.providers.reports_one_connection.return_value = False
     obj.db.session_scope = _make_session_scope(MagicMock())
     ctx = SwitchContext(same_provider=False, live_base_url=None, one_connection=True)
-    with patch("streamselect.gui.main_window_streaming.RepositoryFactory", return_value=repos), \
+    with patch_area_repos(repos), \
          patch.object(obj, "validate_and_failover_stream_url",
                       return_value=("http://final.example.com/stream.ts", None)) as mock_validate:
         obj._bg_validate_and_play(

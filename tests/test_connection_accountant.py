@@ -401,6 +401,8 @@ def test_provider_max_connections_resolves_real_db_value(db):
 
     host = _StreamingMixin.__new__(_StreamingMixin)
     host.db = db
+    from tests.conftest import attach_data
+    attach_data(host)
 
     assert host._provider_max_connections("prov-a") == 3
 
@@ -409,6 +411,8 @@ def test_provider_max_connections_falls_back_to_one_for_unknown_provider(db):
     from streamselect.gui.main_window_streaming import _StreamingMixin
     host = _StreamingMixin.__new__(_StreamingMixin)
     host.db = db
+    from tests.conftest import attach_data
+    attach_data(host)
 
     assert host._provider_max_connections("no-such-provider") == 1
 
@@ -420,6 +424,8 @@ def test_play_checked_threads_real_provider_max_into_player_manager_play(db):
 
     host = _StreamingMixin.__new__(_StreamingMixin)
     host.db = db
+    from tests.conftest import attach_data
+    attach_data(host)
     host.player_manager = MagicMock()
     host.player_manager.check_capacity.return_value = AcquireResult(
         granted=True, provider_id="prov-a", capacity=2, holders=(),
@@ -449,6 +455,8 @@ def test_play_checked_shows_warning_and_returns_false_when_capacity_would_be_exc
 
     host = _StreamingMixin.__new__(_StreamingMixin)
     host.db = db
+    from tests.conftest import attach_data
+    attach_data(host)
     host.player_manager = MagicMock()
     host.player_manager.check_capacity.return_value = AcquireResult(
         granted=False, provider_id="prov-a", capacity=1, holders=("__shared__",),

@@ -55,6 +55,8 @@ def _host(db):
     from tests.conftest import wire_episode_watch_signal
     wire_episode_watch_signal(host)
     host.db = db
+    from tests.conftest import attach_data
+    attach_data(host)
     host._watch_tracking = {}
     return host
 

@@ -2383,6 +2383,29 @@ def data_over(repos):
     return data
 
 
+def patch_area_repos(repos):
+    """Patch ``RepositoryFactory`` in every data-layer area to return *repos*.
+
+    For tests whose repositories are a recording double: a window method that
+    read through ``RepositoryFactory`` in its own module now asks the data layer,
+    whose areas each import it, so the double must stand in for all of them.
+    Use as a context manager, like the ``patch`` it replaces.
+    """
+    import contextlib
+    import pkgutil
+    from unittest.mock import patch
+
+    import streamselect.data.areas as areas
+
+    stack = contextlib.ExitStack()
+    for mod in pkgutil.iter_modules(areas.__path__):
+        target = f"streamselect.data.areas.{mod.name}"
+        module = __import__(target, fromlist=["_"])
+        if hasattr(module, "RepositoryFactory"):
+            stack.enter_context(patch(f"{target}.RepositoryFactory", return_value=repos))
+    return stack
+
+
 def bind_async_seam(host) -> None:
     """Bind the real ``_AsyncMixin`` seam methods onto a test double.
 
