@@ -39,6 +39,42 @@ class ChannelsArea:
                 }
         return out
 
+    def menu_fields(self, channel_id: str) -> "dict | None":
+        """What a channel's right-click menu shows from the library, or None when the
+        channel is gone: its state, queue and rating, its other versions (hidden
+        sources left out, the details pane's "Other Versions" lookup) and the
+        collections it or a version sits in. Plain values, keyed as the menu names them."""
+        with self._db.session_scope(commit=False) as session:
+            repos = RepositoryFactory(session)
+            channel = repos.channels.get_by_id(channel_id)
+            if channel is None:
+                return None
+            content_key = channel.content_key or ""
+            versions: list = []
+            if content_key:
+                versions = repos.channels.get_content_key_siblings(
+                    content_key, channel_id,
+                    excluded_provider_ids=repos.providers.get_hidden_provider_ids())
+            return {
+                "media_type": channel.media_type or "",
+                "is_favorite": bool(channel.is_favorite),
+                "in_queue": repos.queue.is_queued(channel_id),
+                "rating": repos.ratings.get(channel_id) or 0,
+                "is_hidden": bool(channel.is_hidden),
+                "is_vod_watched": bool(channel.watch_completed),
+                "channel_name": channel.name or "",
+                # Stored at ingestion, never parsed here.
+                "detected_title": channel.detected_title or "",
+                "user_category": channel.user_category,
+                "watch_progress": int(channel.watch_progress or 0),
+                "watch_completed": bool(channel.watch_completed),
+                "content_key": content_key,
+                "variant_count": len(versions) + 1,
+                "variant_options": versions,
+                "collections": repos.tags.collection_choices_for(
+                    [channel_id, *(v["id"] for v in versions)]),
+            }
+
     def titles_by_id(self, channel_ids) -> dict:
         """``{channel_id: detected_title}`` for *channel_ids* (one chunked read)."""
         ids = list(channel_ids)

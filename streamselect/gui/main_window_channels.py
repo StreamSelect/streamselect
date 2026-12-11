@@ -34,7 +34,6 @@ from streamselect.gui import icon_utils as _icon_utils
 from streamselect.gui import downloaded_scope as _dl_scope
 from streamselect.gui import ui_phase as _phase
 from streamselect.gui.channel_transparency import AT_LEAST as _transparency_at_least
-from streamselect.core.repositories import RepositoryFactory
 
 
 
@@ -839,37 +838,7 @@ class _ChannelListMixin:
         if not category:
             return
 
-        # Global Exclusions — update config on main thread before submitting the worker
-        # so the signal-triggered reload sees the updated exclusion set.
-        if exclude and category not in self.config.global_filter_excluded_user_categories:
-            self.config.global_filter_excluded_user_categories.append(category)
-            self.config.save()
-            self._update_filter_btn_state()
-
-        # Assign in background — emit signal after commit so reload is guaranteed post-write
-        def _do_assign():
-            session = self.db.get_session()
-            try:
-                repos = RepositoryFactory(session)
-                updated = repos.channels.assign_user_category(channel_ids, category, mood)
-                logger.info(
-                    f"Assigned {updated} channels to category {category!r} mood={mood!r}"
-                )  # noqa
-            finally:
-                session.close()
-            self._category_assigned.emit(bool(exclude))
-
-        self.executor.submit(_do_assign)
-
-        # Notify the user
-        n = len(channel_ids)
-        excl_note = " (added to Global Exclusions)" if exclude else ""
-        self.status(
-            f"{n:,} channel{'s' if n != 1 else ''} → \"{category}\"{excl_note}", ms=0
-        )
-
-        if hasattr(self, "discover_view"):
-            QTimer.singleShot(500, self.discover_view.reload)
+        self._quick_assign_category(channel_ids, category, mood, exclude)
 
     def _show_filtered_results(self) -> None:
         """Reveal what the filters are hiding — clicked on the gold "N filtered" bar.
@@ -1082,55 +1051,26 @@ class _ChannelListMixin:
 
         if len(channel_ids) == 1:
             cid = channel_ids[0]
-            with self.db.session_scope(commit=False) as session:
-                repos = RepositoryFactory(session)
-                channel = repos.channels.get_by_id(cid) if cid else None
-                if channel is None and surface != "retry":
-                    return
-                if channel is not None:
-                    # "Show N versions": reuse get_content_key_siblings, same
-                    # lookup as details-pane "Other Versions", hidden-scoped.
-                    content_key = getattr(channel, "content_key", "") or ""
-                    variant_options: list = []
-                    if content_key:
-                        variant_options = repos.channels.get_content_key_siblings(
-                            content_key, cid,
-                            excluded_provider_ids=repos.providers.get_hidden_provider_ids(),
-                        )
-                    ctx = ChannelMenuContext(
-                        channel_ids=channel_ids,
-                        surface=surface,
-                        media_type=channel.media_type or "",
-                        is_favorite=bool(channel.is_favorite),
-                        in_queue=repos.queue.is_queued(cid),
-                        rating=repos.ratings.get(cid) or 0,
-                        is_hidden=bool(channel.is_hidden),
-                        is_vod_watched=bool(getattr(channel, "watch_completed", False)),
-                        channel_name=channel.name or "",
-                        # Stored field, computed at ingestion — never parsed here.
-                        detected_title=getattr(channel, "detected_title", "") or "",
-                        user_category=channel.user_category,
-                        entry_id=entry_id,
-                        channel_found=True,
-                        watch_progress=int(getattr(channel, "watch_progress", 0) or 0),
-                        watch_completed=bool(getattr(channel, "watch_completed", False)),
-                        content_key=content_key,
-                        variant_count=len(variant_options) + 1,
-                        variant_options=variant_options,
-                        collections=repos.tags.collection_choices_for([cid, *(o["id"] for o in variant_options)]),
-                        programme_start=programme[0] if programme else None,
-                        programme_end=programme[1] if programme else None,
-                        programme_title=programme[2] if programme else "",
-                        **recording_fields(self, cid, programme),
-                    )
-                else:
-                    # retry surface with no matching channel row
-                    ctx = ChannelMenuContext(
-                        channel_ids=channel_ids,
-                        surface=surface,
-                        entry_id=entry_id,
-                        channel_found=False,
-                    )
+            fields = self.data.channels.menu_fields(cid) if cid else None
+            if fields is None and surface != "retry":
+                return
+            if fields is not None:
+                ctx = ChannelMenuContext(
+                    channel_ids=channel_ids, surface=surface, entry_id=entry_id,
+                    channel_found=True, **fields,
+                    programme_start=programme[0] if programme else None,
+                    programme_end=programme[1] if programme else None,
+                    programme_title=programme[2] if programme else "",
+                    **recording_fields(self, cid, programme),
+                )
+            else:
+                # retry surface with no matching channel row
+                ctx = ChannelMenuContext(
+                    channel_ids=channel_ids,
+                    surface=surface,
+                    entry_id=entry_id,
+                    channel_found=False,
+                )
         else:
             # Multi-select: watch state for the bulk-toggle label (all watched?).
             all_watched = self.data.user_state.all_watched(channel_ids)

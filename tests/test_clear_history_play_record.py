@@ -17,6 +17,7 @@ from PyQt6.QtWidgets import QMessageBox, QWidget
 
 from streamselect.core.database import ChannelDB, Database, ProviderDB
 from streamselect.core.repositories import RepositoryFactory
+from streamselect.data.layer import Data
 from streamselect.gui.main_window_history import _HistoryMixin
 from tests.conftest import destroy_widget, wire_status_method
 
@@ -46,6 +47,7 @@ class _Host(QWidget, _HistoryMixin):
     def __init__(self, db):
         super().__init__()
         self.db = db
+        self.data = Data(db)
         self.status_bar = MagicMock()
         wire_status_method(self)
         self.sidebar_sections = {}

@@ -315,13 +315,7 @@
   "schema_import": 1,
   "session": 2
  },
- "streamselect/gui/main_window_channels.py": {
-  "session": 2
- },
  "streamselect/gui/main_window_downloads.py": {
-  "session": 4
- },
- "streamselect/gui/main_window_history.py": {
   "session": 4
  },
  "streamselect/gui/main_window_menu_actions.py": {

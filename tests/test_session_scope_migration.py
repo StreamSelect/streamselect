@@ -195,14 +195,12 @@ def test_context_menu_handlers_are_thin_wrappers():
         )
 
 
-def test_bg_fetch_ctx_data_uses_session_scope():
-    """The unified context-menu worker _bg_fetch_ctx_data must use session_scope."""
-    # B10-8: _bg_fetch_ctx_data moved to main_window_channels.py (_ChannelListMixin)
-    src = _source("main_window_channels.py")
-    assert "_bg_fetch_ctx_data" in src, "_bg_fetch_ctx_data must exist in main_window_channels.py"
-    assert "session_scope" in _func_source("main_window_channels.py", "_bg_fetch_ctx_data"), (
-        "_bg_fetch_ctx_data must use session_scope() for its DB work"
-    )
+def test_bg_fetch_ctx_data_reads_through_the_data_layer():
+    """The unified context-menu worker asks the data layer, which opens and closes
+    its own session; it opens none itself."""
+    body = _func_source("main_window_channels.py", "_bg_fetch_ctx_data")
+    assert "self.data.channels.menu_fields" in body
+    assert "session_scope" not in body and "get_session" not in body
 
 
 def test_write_handlers_use_session_scope():

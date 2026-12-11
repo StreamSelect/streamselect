@@ -17,12 +17,11 @@ from __future__ import annotations
 from loguru import logger
 from PyQt6.QtCore import Qt
 
-from streamselect.core.repositories import RepositoryFactory
 from streamselect.gui.sidebar.history import _ROLE_EPISODE_ID
 
 
 class _HistoryMixin:
-    """History loading and clearing for MainWindow (uses self.db, self.status_bar)."""
+    """History loading and clearing for MainWindow (uses self.data, self.status_bar)."""
 
     def load_history(self):
         """Load playback history into sidebar"""
@@ -49,9 +48,7 @@ class _HistoryMixin:
         """Worker side of the menu: a History row's episode carries its saved position
         (``ChannelMenuContext.watch_progress``), so Resume / Play from Beginning apply."""
         if ctx.surface == "history" and ctx.entry_id:
-            with self.db.session_scope(commit=False) as session:
-                ep = RepositoryFactory(session).episodes.get_by_id(ctx.entry_id)
-                ctx.watch_progress = int(ep.watch_progress or 0) if ep is not None else 0
+            ctx.watch_progress = self.data.user_state.episode_position(ctx.entry_id)
         return ctx
 
     def _history_episode_handlers(self, ctx) -> dict:
@@ -67,7 +64,7 @@ class _HistoryMixin:
         }
 
     def _confirm_and_clear_history(self, *, title: str, question: str,
-                                   purge, describe, also: tuple[str, object] | None = None) -> None:
+                                   purge, describe, also: str | None = None) -> None:
         """Ask, purge, report, reload — the shape all three clears share.
 
         Refreshing Favorites too is not incidental: a cleared row can be a
@@ -76,10 +73,11 @@ class _HistoryMixin:
         Args:
             title: Dialog title.
             question: Body text; says what SURVIVES as well as what goes.
-            purge: ``channels_repo -> int | None``.
+            purge: ``ticked -> int``; *ticked* says whether the ``also`` box was
+                ticked, and the purge does that extra part in the same write.
             describe: ``count -> str`` for the status bar.
-            also: ``(label, repos -> None)`` — an extra purge behind an
-                unticked checkbox in the same dialog, run in the same session.
+            also: the label of an unticked checkbox in the same dialog, offering
+                an extra purge.
         """
         from PyQt6.QtWidgets import QCheckBox, QMessageBox
 
@@ -87,16 +85,12 @@ class _HistoryMixin:
                           QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, self)
         box.setDefaultButton(QMessageBox.StandardButton.No)
         if also is not None:
-            box.setCheckBox(QCheckBox(also[0], box))   # parented: an unowned box is freed under the dialog
+            box.setCheckBox(QCheckBox(also, box))   # parented: an unowned box is freed under the dialog
         if box.exec() != QMessageBox.StandardButton.Yes:
             return
         extra = also is not None and box.checkBox().isChecked()
         try:
-            with self.db.session_scope() as session:
-                repos = RepositoryFactory(session)
-                count = purge(repos.channels)
-                if extra:
-                    also[1](repos)
+            count = purge(extra)
             self.status(describe(count), ms=0)
             self.load_history()
             self.load_favorites()
@@ -115,7 +109,7 @@ class _HistoryMixin:
                 f"Forget everything you played more than {days} days ago?\n\n"
                 "Anything played since then is kept, as are favorites."
             ),
-            purge=lambda channels: channels.clear_history_older_than(days),
+            purge=lambda _ticked: self.data.user_state.clear_history_older_than(days),
             describe=lambda count: (
                 f"Cleared {count} item(s) older than {days} days"
                 if count else "Nothing was older than that"
@@ -143,10 +137,7 @@ class _HistoryMixin:
             return
         not_before, not_after = bucket_range(bucket_key)
         try:
-            with self.db.session_scope() as session:
-                count, snapshot = RepositoryFactory(session).channels.clear_history_in_range(
-                    not_before, not_after
-                )
+            count, snapshot = self.data.user_state.clear_history_in_range(not_before, not_after)
             self.load_history()
             self.load_favorites()
         except Exception as e:  # noqa: BLE001
@@ -181,10 +172,7 @@ class _HistoryMixin:
                 returned by the ``clear_history_in_range`` call being undone.
         """
         try:
-            with self.db.session_scope() as session:
-                restored = RepositoryFactory(session).channels.restore_history_snapshot(
-                    snapshot
-                )
+            restored = self.data.user_state.restore_history(snapshot)
             self.load_history()
             self.load_favorites()
             self.status(f"Restored {restored} item(s)", ms=0)
@@ -200,9 +188,8 @@ class _HistoryMixin:
                 "Are you sure you want to clear all playback history?\n\n"
                 "This will not remove favorites."
             ),
-            purge=lambda channels: channels.clear_history(),
+            purge=lambda ticked: self.data.user_state.clear_history(forget_plays_recorded=ticked),
             describe=lambda _count: "History cleared",
-            also=("Also forget which titles source analytics recorded you playing",
-                  lambda repos: repos.playback_events.forget_what_was_played()),
+            also="Also forget which titles source analytics recorded you playing",
         )
 

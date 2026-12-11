@@ -20,6 +20,7 @@ from types import SimpleNamespace
 import pytest
 
 from streamselect.core.playback_resume import default_start_seconds
+from streamselect.data.layer import Data
 
 
 @pytest.fixture
@@ -114,6 +115,7 @@ class _MenuHost:
     def __init__(self, db):
         from streamselect.gui.main_window_history import _HistoryMixin
         self.db = db
+        self.data = Data(db)
         self.calls = []
         self._with = lambda ctx: _HistoryMixin._with_history_episode(self, ctx)
         self._handlers = lambda ctx: _HistoryMixin._history_episode_handlers(self, ctx)

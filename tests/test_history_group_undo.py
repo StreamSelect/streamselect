@@ -26,6 +26,7 @@ import pytest
 
 from streamselect.core.database import ChannelDB, Database, ProviderDB
 from streamselect.core.repositories.channel import ChannelRepository
+from streamselect.data.layer import Data
 
 NOW = datetime(2026, 9, 2, 20, 0, 0)
 
@@ -183,6 +184,7 @@ def _history_mixin_host(db_obj):
     class _Host(_HistoryMixin):
         def __init__(self, db_obj):
             self.db = db_obj
+            self.data = Data(db_obj)
             self.status_bar = MagicMock()
             wire_status_method(self)   # STATUS-1: the clear/undo methods call self.status(...)
             self.notification_manager = MagicMock()

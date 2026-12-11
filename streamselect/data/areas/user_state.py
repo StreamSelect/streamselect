@@ -113,9 +113,11 @@ class UserStateArea:
             repos.channels.remove_from_history(channel_id)
             return name
 
-    def assign_category(self, channel_ids, category: str, mood: "str | None") -> None:
+    def assign_category(self, channel_ids, category: str, mood: "str | None") -> int:
+        """Put the channels in one of the user's own lists; how many were updated."""
         with self._db.session_scope() as session:
-            RepositoryFactory(session).channels.assign_user_category(list(channel_ids), category, mood)
+            return RepositoryFactory(session).channels.assign_user_category(
+                list(channel_ids), category, mood)
 
     def toggle_episode_favorite(self, episode_id: str) -> "tuple[bool, str] | None":
         """Flip one episode's favourite; ``(now_favourite, title)``, None when it is gone."""
@@ -137,3 +139,33 @@ class UserStateArea:
         with self._db.session_scope() as session:
             repos = RepositoryFactory(session)
             repos.channels.clear_unavailable_favorites(set(repos.providers.get_hidden_provider_ids()))
+
+    def episode_position(self, episode_id: str) -> int:
+        """An episode's saved resume point in seconds (0 when it is gone)."""
+        with self._db.session_scope(commit=False) as session:
+            ep = RepositoryFactory(session).episodes.get_by_id(episode_id)
+            return int(ep.watch_progress or 0) if ep is not None else 0
+
+    def clear_history(self, *, forget_plays_recorded: bool = False) -> int:
+        """Forget all History; with *forget_plays_recorded*, also what source analytics
+        recorded the user playing (one transaction)."""
+        with self._db.session_scope() as session:
+            repos = RepositoryFactory(session)
+            count = repos.channels.clear_history()
+            if forget_plays_recorded:
+                repos.playback_events.forget_what_was_played()
+            return count
+
+    def clear_history_older_than(self, days: int) -> int:
+        with self._db.session_scope() as session:
+            return RepositoryFactory(session).channels.clear_history_older_than(days)
+
+    def clear_history_in_range(self, not_before, not_after) -> tuple:
+        """Forget History played inside the window; ``(count, snapshot)`` for Undo."""
+        with self._db.session_scope() as session:
+            return RepositoryFactory(session).channels.clear_history_in_range(not_before, not_after)
+
+    def restore_history(self, snapshot) -> int:
+        """Undo :meth:`clear_history_in_range`; rows played since keep their newer state."""
+        with self._db.session_scope() as session:
+            return RepositoryFactory(session).channels.restore_history_snapshot(snapshot)

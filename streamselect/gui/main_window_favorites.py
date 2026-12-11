@@ -622,7 +622,7 @@ class _FavoritesMixin:
         mood: str | None,
         exclude: bool,
     ) -> None:
-        """Assign channel_ids to category immediately, no dialog."""
+        """Assign channel_ids to category (the menu's quick pick; the picker once accepted)."""
         # Update config on main thread first so the signal-triggered reload sees the exclusion.
         if exclude and category not in self.config.global_filter_excluded_user_categories:
             self.config.global_filter_excluded_user_categories.append(category)
@@ -630,16 +630,15 @@ class _FavoritesMixin:
             self._update_filter_btn_state()
 
         def _do_assign():
-            self.data.user_state.assign_category(channel_ids, category, mood)
+            updated = self.data.user_state.assign_category(channel_ids, category, mood)
+            logger.info(f"Assigned {updated} channels to category {category!r} mood={mood!r}")
             self._category_assigned.emit(bool(exclude))
 
         self.executor.submit(_do_assign)
 
         n = len(channel_ids)
         excl_note = " (added to Global Exclusions)" if exclude else ""
-        self.status(
-            f"{n:,} channel{'s' if n != 1 else ''} → \"{category}\"{excl_note}", ms=0
-        )
+        self.status(f"{n:,} channel{'s' if n != 1 else ''} → \"{category}\"{excl_note}", ms=0)
 
         if hasattr(self, "discover_view"):
             QTimer.singleShot(500, self.discover_view.reload)
