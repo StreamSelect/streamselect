@@ -327,6 +327,8 @@ class TestBgFetchVersionsContentKeyPath:
 
         obj = _MetadataMixin.__new__(_MetadataMixin)
         obj.db = db
+        from tests.conftest import attach_data
+        attach_data(obj)
         obj.config = self._fake_config()
         obj._versions_loaded = _FakeSignal()
         obj._emitted = emitted
@@ -484,6 +486,8 @@ class TestBgFetchVersionsNullKeyFallback:
 
         obj = _MetadataMixin.__new__(_MetadataMixin)
         obj.db = db
+        from tests.conftest import attach_data
+        attach_data(obj)
         obj.config = self._fake_config()
         obj._versions_loaded = _FakeSignal()
         obj._emitted = emitted

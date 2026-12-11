@@ -202,6 +202,8 @@ def test_bg_fetch_action_state_populates_is_favorite(db):
     captured = []
     host = SimpleNamespace()
     host.db = db
+    from tests.conftest import attach_data
+    attach_data(host)
     host.config = SimpleNamespace(epg_link_blocklist=[])
     host._action_state_loaded = SimpleNamespace(emit=lambda state: captured.append(state))
 
@@ -222,6 +224,8 @@ def test_bg_fetch_action_state_not_favorite(db):
     captured = []
     host = SimpleNamespace()
     host.db = db
+    from tests.conftest import attach_data
+    attach_data(host)
     host.config = SimpleNamespace(epg_link_blocklist=[])
     host._action_state_loaded = SimpleNamespace(emit=lambda state: captured.append(state))
 

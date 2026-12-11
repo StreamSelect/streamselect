@@ -193,6 +193,8 @@ class TestVersionChipsProviderScoping:
 
         obj = _MetadataMixin.__new__(_MetadataMixin)
         obj.db = db
+        from tests.conftest import attach_data
+        attach_data(obj)
         obj.config = self._fake_config()
         obj._versions_loaded = FakeSignal()
         obj._emitted = emitted

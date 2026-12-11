@@ -94,6 +94,8 @@ def test_the_fetch_carries_progress(db):
 
     host = _MetadataMixin.__new__(_MetadataMixin)
     host.db = db
+    from tests.conftest import attach_data
+    attach_data(host)
     host.config = MagicMock(epg_link_blocklist=[])
     host._action_state_loaded = MagicMock()
 

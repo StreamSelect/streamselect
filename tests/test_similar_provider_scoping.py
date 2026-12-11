@@ -168,6 +168,8 @@ class TestDetailsSurfaceScoping:
 
         obj = _MetadataMixin.__new__(_MetadataMixin)
         obj.db = db
+        from tests.conftest import attach_data
+        attach_data(obj)
         obj.config = _fake_config()
         obj._similar_titles_loaded = _FakeSignal()
         obj._emitted = emitted
@@ -237,7 +239,11 @@ class TestConsolidatedChokepoint:
         from streamselect.gui.main_window_metadata import _MetadataMixin
         from streamselect.gui.similar_lightbox import SimilarTitleLightbox
 
-        details_src = inspect.getsource(_MetadataMixin._bg_fetch_similar_titles)
+        from streamselect.data.details_versions import similar_rows
+
+        assert "self.data.details.similar" in inspect.getsource(
+            _MetadataMixin._bg_fetch_similar_titles)
+        details_src = inspect.getsource(similar_rows)
         lightbox_src = inspect.getsource(SimilarTitleLightbox._bg_load)
 
         for label, src in (("details", details_src), ("lightbox", lightbox_src)):

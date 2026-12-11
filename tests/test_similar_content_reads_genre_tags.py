@@ -8,7 +8,7 @@ import uuid
 
 from streamselect.core.config import Config
 from streamselect.core.database import ChannelDB, MetadataDB, ProviderDB
-from streamselect.gui.main_window_metadata import _similar_content_keys
+from streamselect.data.details_versions import similar_content_keys as _similar_content_keys
 from tests.conftest import tag_genres_like_ingestion
 
 

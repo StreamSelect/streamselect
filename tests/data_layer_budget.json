@@ -317,11 +317,6 @@
  "streamselect/gui/main_window_downloads.py": {
   "session": 4
  },
- "streamselect/gui/main_window_metadata.py": {
-  "query": 7,
-  "schema_import": 5,
-  "session": 6
- },
  "streamselect/gui/main_window_provider_connectivity.py": {
   "session": 1
  },

@@ -260,6 +260,8 @@ class TestMetadataVersionsFiltered:
             config=self._config(),
             _versions_loaded=MagicMock(),
         )
+        from tests.conftest import attach_data
+        attach_data(stub)
         _MetadataMixin._bg_fetch_versions(stub, base)
 
         stub._versions_loaded.emit.assert_called_once()

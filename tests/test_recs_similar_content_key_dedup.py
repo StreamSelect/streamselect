@@ -209,6 +209,8 @@ class TestSimilarContentKeyDedup:
 
         obj = _MetadataMixin.__new__(_MetadataMixin)
         obj.db = db
+        from tests.conftest import attach_data
+        attach_data(obj)
         obj.config = self._fake_config()
         obj._similar_titles_loaded = _FakeSignal()
         obj._emitted = emitted

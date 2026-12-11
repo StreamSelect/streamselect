@@ -16,11 +16,9 @@ from types import SimpleNamespace
 from loguru import logger
 from PyQt6.QtCore import QTimer
 
-from streamselect.core.repositories import RepositoryFactory
 from streamselect.gui.details_actions import ChannelActionState
 from streamselect.gui.details_versions import ChannelVersion
 from streamselect.gui import deferred_config_save as _cfgsave
-from streamselect.data.conditions.text import like_ci
 
 # A user's log: one selection produced two full render+fetch
 # cycles for the same channel 185ms apart. an earlier change fixed the LIST's own
@@ -65,62 +63,6 @@ def _source_notice_text(live_copy, details_pane) -> "str | None":
         f"{live_copy.dead_source_name} is {state} — no other source "
         "carries this title"
     )
-
-
-def _tmdb_recommended_keys(session, channel_id: str, tmdb_settings) -> list[str]:
-    """TMDb's recommendations for a channel, as content keys ("Similar Content").
-
-    Only a tmdb-keyed channel (``content_key`` = ``tmdb:{id}|{kind}``) can be
-    asked about; anything else, or no API key, yields an empty list.
-    """
-    from streamselect.core.database import ChannelDB
-    from streamselect.metadata_providers.tmdb import TMDbProvider
-
-    key = session.query(ChannelDB.content_key).filter(ChannelDB.id == channel_id).scalar() or ""
-    if not key.startswith("tmdb:") or tmdb_settings is None:
-        return []
-    tmdb_id, _, kind = key[5:].partition("|")
-    return asyncio.run(TMDbProvider(tmdb_settings).recommended_content_keys(tmdb_id, kind or "movie"))
-
-
-def _similar_content_keys(session, channel_id: str, tmdb_settings, config) -> list[str]:
-    """"Similar Content": TMDb's recommendations when a TMDb key is set, else
-    StreamSelect's own — the recommendation scorer (and its exclusion scope, via
-    ``recommendation_scope``) seeded with THIS title's genres, director and
-    cast instead of the user's taste. Returned as content keys, best first.
-    """
-    keys = _tmdb_recommended_keys(session, channel_id, tmdb_settings)
-    if keys:
-        return keys
-    from streamselect.core.database import ChannelDB
-    from streamselect.core.genres import genres_of
-    from streamselect.core.preference_engine import (
-        AttributeWeights, recommendation_scope, score_candidates,
-    )
-    if session.get(ChannelDB, channel_id) is None:
-        return []
-    from streamselect.core.credits import credits_for
-    people = credits_for(session, [channel_id]).get(channel_id)
-    cast = people.cast_names()[:6] if people else []
-    # Genres from the tags, the one home of genre. Reading only the metadata
-    # list left this empty for nearly every title (tester feedback: "Similar
-    # Content doesn't do anything").
-    weights = AttributeWeights(
-        genres=dict.fromkeys(genres_of(session, channel_id), 1.0),
-        directors=dict.fromkeys(people.directors if people else [], 1.5),
-        actors=dict.fromkeys(cast, 1.0),
-        # This title stands in for a rating: score_candidates returns nothing
-        # for weights built from no rated title (is_empty), so without it this
-        # section was always empty unless TMDb answered.
-        rated_count=1,
-    )
-    if not (weights.genres or weights.directors or weights.actors):
-        return []
-    scored = score_candidates(session, weights, limit=40, **recommendation_scope(session, config))
-    ids = [sc.channel_id for sc in scored if sc.channel_id != channel_id]
-    by_id = dict(session.query(ChannelDB.id, ChannelDB.content_key)
-                 .filter(ChannelDB.id.in_(ids)).all())
-    return list(dict.fromkeys(by_id[i] for i in ids if by_id.get(i)))
 
 
 class _MetadataMixin:
@@ -246,23 +188,9 @@ class _MetadataMixin:
 
     def _bg_fetch_action_state(self, channel_id: str) -> None:
         try:
-            with self.db.session_scope() as session:
-                repos = RepositoryFactory(session)
-                state = ChannelActionState(
-                    channel_id=channel_id,
-                    in_queue=repos.queue.is_queued(channel_id),
-                    rating=repos.ratings.get(channel_id) or 0,
-                )
-                ch = repos.channels.get_by_id(channel_id)
-                if ch:
-                    state.is_suppressed = bool(ch.is_rec_suppressed)
-                    state.is_hidden = bool(ch.is_hidden)
-                    state.is_favorite = bool(ch.is_favorite)
-                    state.media_type = str(getattr(ch.media_type, "value", ch.media_type) or "")
-                    state.watch_progress = int(ch.watch_progress or 0)
-                    state.watch_completed = bool(ch.watch_completed)
-                    state.watch_percent = int(ch.watch_percent or 0)
-                state.epg_link_blocked = channel_id in (self.config.epg_link_blocklist or [])
+            state = ChannelActionState(channel_id=channel_id,
+                                       **self.data.details.action_state(channel_id))
+            state.epg_link_blocked = channel_id in (self.config.epg_link_blocklist or [])
         except Exception:
             logger.exception("Failed to fetch action state for %s", channel_id)
             return
@@ -277,16 +205,9 @@ class _MetadataMixin:
         self.executor.submit(self._bg_fetch_episode_action_state, episode_id)
 
     def _bg_fetch_episode_action_state(self, episode_id: str) -> None:
-        from streamselect.core.database import EpisodeDB
         try:
-            with self.db.session_scope() as session:
-                repos = RepositoryFactory(session)
-                in_queue = repos.queue.is_episode_queued(episode_id)
-                ep = session.get(EpisodeDB, episode_id)
-                is_favorite = bool(ep.is_favorite) if ep else False
-                watch_progress = int(ep.watch_progress or 0) if ep else 0
-                watch_completed = bool(ep.watch_completed) if ep else False
-                watch_percent = int(ep.watch_percent or 0) if ep else 0
+            (in_queue, is_favorite, watch_progress, watch_completed,
+             watch_percent) = self.data.details.episode_action_state(episode_id)
         except Exception:
             logger.exception(f"Failed to fetch episode action state for {episode_id}")
             return
@@ -306,204 +227,15 @@ class _MetadataMixin:
         self.executor.submit(self._bg_fetch_versions, channel_id)
 
     def _bg_fetch_versions(self, channel_id: str) -> None:
-        from streamselect.core.database import ChannelDB, ProviderDB
-        from streamselect.core.content_dedup import normalize_title
-        from streamselect.core.preference_engine import version_score as _version_score
-        from streamselect.gui.main_window import _version_years_compatible
-
-        versions = []
+        """Worker: "Other Versions" from the data layer (``details_versions``)."""
         try:
-            with self.db.session_scope() as session:
-                channel = session.get(ChannelDB, channel_id)
-                if not channel:
-                    return
-
-                repos = RepositoryFactory(session)
-                queue_ids = repos.queue.get_queued_ids()
-                provider_names = {p.id: p.name for p in session.query(ProviderDB).all()}
-                hidden_provider_ids = set(repos.providers.get_hidden_provider_ids())
-                # DETAILS-3c: disabled sources never appear here at all — not
-                # dimmed, not counted, not reachable — the absolute gate
-                # CRITICAL_RULES already states for every forward-looking view.
-                # "Offline" (is_inactive below) then means an ENABLED source
-                # whose account has merely expired. inactive_provider_ids is
-                # the user's own toggle; the orphaned remainder (a deleted
-                # source's leftover channels, hidden_provider_ids minus
-                # inactive minus expired) can never be reactivated either, so
-                # it is disabled too rather than shown as a false "offline".
-                inactive_provider_ids = set(repos.providers.get_inactive_provider_ids())
-                expired_provider_ids = set(repos.providers.get_expired_provider_ids())
-                orphaned_provider_ids = (
-                    hidden_provider_ids - inactive_provider_ids - expired_provider_ids
-                )
-                disabled_provider_ids = inactive_provider_ids | orphaned_provider_ids
-                from streamselect.core.filter_utils import global_exclusion_set, is_channel_excluded
-                from streamselect.core.tag_exclusions import excluded_tag_content_types
-                _filter_paused = self.config.global_filter_paused
-                # Canonical Global-Exclusion set (paused-aware, group→leaf-expanded).
-                all_excluded = global_exclusion_set(self.config)
-                blocked_prefixes = set() if _filter_paused else set(self.config.global_filter_excluded_prefixes)
-                # Content-provenance layer (paused-aware): channel-id set carrying a
-                # globally-excluded content_type tag (AI Generated / AI Voiceover).  A
-                # matching variant is greyed out here too, matching the channel list.
-                _ct_slugs = excluded_tag_content_types(self.config)
-                excluded_ct_ids = (
-                    repos.tags.channel_ids_for_content_types(_ct_slugs) if _ct_slugs else set()
-                )
-
-                # Measured audio contradicting an excluded prefix outranks it.
-                heard_keep = repos.stream_info.prefix_exempt_ids(all_excluded)
-
-                def _is_filtered(ch: ChannelDB) -> bool:
-                    # Shared predicate: prefix wins, region is the no-prefix fallback —
-                    # so a prefix-less variant filed under an excluded region is greyed
-                    # out here too, matching the channel list exactly (P1-6).  The
-                    # content_type layer (id-set membership) greys out AI variants too.
-                    if (ch.id not in heard_keep
-                            and is_channel_excluded(ch.detected_prefix, ch.detected_region, all_excluded)):
-                        return True
-                    return ch.id in excluded_ct_ids
-
-                def _is_hidden_category(ch: ChannelDB) -> bool:
-                    return bool(ch.detected_prefix and ch.detected_prefix in blocked_prefixes)
-
-                def _first_significant_word(text: str) -> str:
-                    for w in text.split():
-                        if len(w) >= 3:
-                            return w
-                    return text.split()[0] if text.split() else ""
-
-                is_live = channel.media_type == "live"
-                ck = channel.content_key if not is_live else None  # content_key not used for live
-
-                if is_live:
-                    # Live channels: always use normalize_title matching (no content_key path).
-                    # Include ALL providers (active and inactive) — inactive are marked so
-                    # the source-picker chip can display them dimmed with a reactivate affordance.
-                    norm = normalize_title(channel.name, channel.detected_prefix)
-                    if not norm:
-                        self._versions_loaded.emit(channel_id, [])
-                        return
-                    first_word = _first_significant_word(norm)
-                    candidates = (
-                        session.query(ChannelDB)
-                        .filter(
-                            ChannelDB.media_type == "live",
-                            ChannelDB.id != channel_id,
-                            like_ci(ChannelDB.name, f"%{first_word}%", escaped=False),
-                        )
-                        .all()
-                    )
-                    versions_raw = [
-                        ch for ch in candidates
-                        if normalize_title(ch.name, ch.detected_prefix) == norm
-                    ]
-                elif ck:
-                    # VOD/series — primary path: group by stored content_key (indexed).
-                    # Include ALL providers (active and inactive) for the source-picker chips;
-                    # inactive ones are marked is_inactive so the chip renders them dimmed.
-                    versions_raw = (
-                        session.query(ChannelDB)
-                        .filter(
-                            ChannelDB.content_key == ck,
-                            ChannelDB.id != channel_id,
-                        )
-                        .all()
-                    )
-                else:
-                    # VOD/series fallback: content_key not yet populated (pre-backfill row);
-                    # fall back to normalize_title matching with _version_years_compatible guard.
-                    current_norm = normalize_title(channel.name, channel.detected_prefix)
-                    if not current_norm:
-                        self._versions_loaded.emit(channel_id, [])
-                        return
-                    first_word = _first_significant_word(current_norm)
-                    if not first_word:
-                        self._versions_loaded.emit(channel_id, [])
-                        return
-                    candidates = (
-                        session.query(ChannelDB)
-                        .filter(
-                            ChannelDB.media_type == channel.media_type,
-                            ChannelDB.id != channel_id,
-                            like_ci(ChannelDB.name, f"%{first_word}%", escaped=False),
-                        )
-                        .all()
-                    )
-                    versions_raw = [
-                        ch for ch in candidates
-                        if normalize_title(ch.name, ch.detected_prefix) == current_norm
-                        and _version_years_compatible(ch.name, channel.name)
-                    ]
-
-                # DETAILS-3c absolute gate: a disabled source's copies are
-                # dropped here, before anything downstream can count, score,
-                # or render them — never merely dimmed like the (still
-                # enabled) expired-source "offline" bucket below.
-                versions_raw = [
-                    ch for ch in versions_raw if ch.provider_id not in disabled_provider_ids
-                ]
-                # How each source files its copy — the stored collection tag,
-                # computed at ingestion; never re-decomposed here.
-                collections = repos.tags.collections_for([ch.id for ch in versions_raw])
-                # What each copy's stream really is, where it has been measured
-                # (played or probed) — PLAYED-3 puts it on the copy chips.
-                from streamselect.core.stream_info import summarize
-                measured = {cid: summarize(rec) for cid, rec in
-                            repos.stream_info.get_many([ch.id for ch in versions_raw]).items()}
-
-                # Score only active-source versions for preferred selection (inactive
-                # sources can't be "preferred" — they're off by user choice)
-                current_score = _version_score(channel, self.config)
-                best_score = current_score
-                best_ch = None
-                for ch in versions_raw:
-                    if ch.provider_id in hidden_provider_ids:
-                        continue
-                    s = _version_score(ch, self.config)
-                    if s > best_score:
-                        best_score = s
-                        best_ch = ch
-
-                versions = [
-                    ChannelVersion(
-                        channel_id=ch.id,
-                        name=ch.name,
-                        in_queue=ch.id in queue_ids,
-                        detected_prefix=ch.detected_prefix,
-                        detected_title=ch.detected_title,
-                        detected_year=ch.detected_year,
-                        detected_quality=ch.detected_quality,
-                        detected_region=ch.detected_region,
-                        is_preferred=(ch is best_ch),
-                        is_filtered=_is_filtered(ch) if not ch.is_hidden else False,
-                        is_hidden=bool(ch.is_hidden),
-                        is_hidden_category=_is_hidden_category(ch),
-                        is_favorite=bool(ch.is_favorite),
-                        in_history=bool(ch.play_count),
-                        provider_name=provider_names.get(ch.provider_id),
-                        provider_id=ch.provider_id,
-                        is_inactive=ch.provider_id in hidden_provider_ids,
-                        collection=collections.get(ch.id),
-                        measured=measured.get(ch.id),
-                    )
-                    for ch in versions_raw
-                ]
-                versions.sort(key=lambda v: (
-                    v.is_inactive,          # active providers first
-                    v.is_hidden,
-                    v.is_filtered,
-                    -_version_score(
-                        next(c for c in versions_raw if c.id == v.channel_id), self.config
-                    ),
-                    v.name,
-                ))
-                versions = versions[:20]
-
+            rows = self.data.details.versions(channel_id, self.config)
+            if rows is None:            # the channel is gone: nothing to show it beside
+                return
+            versions = [ChannelVersion(**row) for row in rows]
         except Exception:
             logger.exception("Error fetching channel versions for %s", channel_id)
             versions = []
-
         self._versions_loaded.emit(channel_id, versions)
 
     def _on_versions_loaded(self, channel_id: str, versions: list) -> None:
@@ -546,54 +278,13 @@ class _MetadataMixin:
 
     def _bg_fetch_similar_titles(self, channel_id: str, mode: str = "titles",
                                  tmdb_settings=None) -> None:
-        from streamselect.core.database import UserRatingDB
-
-        similar = []
+        """Worker: "Similar Titles" / "Similar Content" from the data layer."""
         try:
-            with self.db.session_scope() as session:
-                repos = RepositoryFactory(session)
-                # Canonical similar-titles chokepoint: owns the candidate selection,
-                # content_key dedup, AND the visibility gate (is_hidden + inactive/
-                # expired/orphaned provider exclusion). We shape best-per-group
-                # ChannelVersion DTOs (queue/ratings/favorite/history) from its rows.
-                excluded = set(repos.providers.get_hidden_provider_ids())
-                content_keys = (_similar_content_keys(session, channel_id, tmdb_settings,
-                                                      self.config)
-                                if mode == "content" else None)
-                rows = repos.channels.get_similar_channels(
-                    channel_id,
-                    excluded_provider_ids=excluded,
-                    limit=20,
-                    config=self.config,
-                    content_keys=content_keys,
-                )
-                if not rows:
-                    self._similar_titles_loaded.emit(channel_id, [])
-                    return
-
-                queue_ids = repos.queue.get_queued_ids()
-                ratings = {r.channel_id: r.rating for r in session.query(UserRatingDB).all()}
-                similar = [
-                    ChannelVersion(
-                        channel_id=ch.id,
-                        name=ch.name,
-                        in_queue=ch.id in queue_ids,
-                        detected_prefix=ch.detected_prefix,
-                        detected_title=ch.detected_title,
-                        detected_year=ch.detected_year,
-                        is_favorite=bool(ch.is_favorite),
-                        in_history=bool(ch.play_count),
-                        media_type=ch.media_type or "",
-                        user_rating=ratings.get(ch.id, 0),
-                        is_rec_suppressed=bool(ch.is_rec_suppressed),
-                        watch_completed=bool(ch.watch_completed),
-                    )
-                    for ch in rows
-                ]
+            similar = [ChannelVersion(**row) for row in
+                       self.data.details.similar(channel_id, mode, tmdb_settings, self.config)]
         except Exception:
             logger.exception("Error fetching similar titles for %s", channel_id)
             similar = []
-
         self._similar_titles_loaded.emit(channel_id, similar)
 
     def _on_similar_titles_loaded(self, channel_id: str, titles: list) -> None:
@@ -604,8 +295,7 @@ class _MetadataMixin:
     # ── Recommendations suppression ─────────────────────────────────────────
 
     def _hide_channel_from_recommendations(self, channel_id: str) -> None:
-        with self.db.session_scope() as session:
-            RepositoryFactory(session).channels.set_hidden(channel_id, True)
+        self.data.user_state.set_hidden(channel_id, True)
         self.preferences_view.refresh()
         self._refresh_recommended_section()
         self.load_channels()
@@ -637,10 +327,7 @@ class _MetadataMixin:
         )
 
     def _unhide_channel(self, channel_id: str) -> None:
-        def _bg() -> None:
-            with self.db.session_scope() as session:
-                RepositoryFactory(session).channels.set_hidden(channel_id, False)
-        self.executor.submit(_bg)
+        self.executor.submit(self.data.user_state.set_hidden, channel_id, False)
 
         def _after() -> None:
             self.load_channels()

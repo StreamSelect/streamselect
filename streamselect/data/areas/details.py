@@ -16,6 +16,48 @@ class DetailsArea:
         with self._db.session_scope(commit=False) as session:
             return fn(RepositoryFactory(session))
 
+    def versions(self, channel_id: str, config) -> "list[dict] | None":
+        """"Other Versions" rows (``data.details_versions.version_rows``); None when
+        the channel is gone."""
+        from streamselect.data.details_versions import version_rows
+        with self._db.session_scope(commit=False) as session:
+            return version_rows(session, channel_id, config)
+
+    def similar(self, channel_id: str, mode: str, tmdb_settings, config) -> list[dict]:
+        """"Similar Titles" / "Similar Content" rows (``details_versions.similar_rows``)."""
+        from streamselect.data.details_versions import similar_rows
+        with self._db.session_scope(commit=False) as session:
+            return similar_rows(session, channel_id, mode, tmdb_settings, config)
+
+    def action_state(self, channel_id: str) -> dict:
+        """The action bar's stored state for a channel: queue and rating always; its
+        own flags and watch state when the channel exists."""
+        def read(r):
+            state = {"in_queue": r.queue.is_queued(channel_id),
+                     "rating": r.ratings.get(channel_id) or 0}
+            ch = r.channels.get_by_id(channel_id)
+            if ch:
+                state.update(
+                    is_suppressed=bool(ch.is_rec_suppressed), is_hidden=bool(ch.is_hidden),
+                    is_favorite=bool(ch.is_favorite),
+                    media_type=str(getattr(ch.media_type, "value", ch.media_type) or ""),
+                    watch_progress=int(ch.watch_progress or 0),
+                    watch_completed=bool(ch.watch_completed),
+                    watch_percent=int(ch.watch_percent or 0))
+            return state
+        return self._read(read)
+
+    def episode_action_state(self, episode_id: str) -> tuple:
+        """``(in_queue, is_favorite, watch_progress, watch_completed, watch_percent)``."""
+        def read(r):
+            ep = r.episodes.get_by_id(episode_id)
+            if ep is None:
+                return r.queue.is_episode_queued(episode_id), False, 0, False, 0
+            return (r.queue.is_episode_queued(episode_id), bool(ep.is_favorite),
+                    int(ep.watch_progress or 0), bool(ep.watch_completed),
+                    int(ep.watch_percent or 0))
+        return self._read(read)
+
     def channel_tags(self, channel_id: str) -> list:
         """The channel's tags with their provenance and confidence (DR-0006)."""
         return self._read(lambda r: r.tags.get_channel_tags_dto(channel_id))

@@ -340,6 +340,8 @@ def _make_loader_mixin(db):
     emitted: list[tuple] = []
     obj = _MetadataMixin.__new__(_MetadataMixin)
     obj.db = db
+    from tests.conftest import attach_data
+    attach_data(obj)
     obj.config = _loader_config()
     obj._versions_loaded = SimpleNamespace(emit=lambda cid, vs: emitted.append((cid, vs)))
     obj._emitted = emitted

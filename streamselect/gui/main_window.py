@@ -1,7 +1,6 @@
 """Main application window"""
 
 import base64
-import re
 import time
 
 from PyQt6.QtWidgets import (
@@ -112,27 +111,6 @@ _BACKGROUND_SETTLE_MS = 60 * 1000
 CONTENT_TOP_PAD = 2
 
 from streamselect.core.config import dev_mode_enabled as _dev_mode_enabled
-
-_YEAR_IN_NAME = re.compile(r'\b(19[5-9]\d|20[0-2]\d)\b')
-
-
-def _name_year(name: str) -> int | None:
-    """Year explicitly in the channel name (not from metadata)."""
-    m = _YEAR_IN_NAME.search(name)
-    return int(m.group(1)) if m else None
-
-
-def _version_years_compatible(name_a: str, name_b: str) -> bool:
-    """Return False only when BOTH names carry explicit, differing years.
-
-    If either name lacks a year the match is accepted — a no-year channel is
-    assumed to be the same production. Only when both names have distinct years
-    (e.g. (1979) vs (1985)) are they treated as different productions.
-    """
-    yr_a = _name_year(name_a)
-    yr_b = _name_year(name_b)
-    return yr_a is None or yr_b is None or yr_a == yr_b
-
 
 def _tab_btn_sheet(extra: str) -> str:
     """Shared body of the All/Downloaded/Hidden scope-tab sheets.

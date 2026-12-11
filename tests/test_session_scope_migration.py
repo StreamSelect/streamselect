@@ -254,18 +254,18 @@ def test_metadata_handlers_use_session_scope():
         "on_channel_selection_changed",
         "update_details_pane_for_channel",
     ):
-        pattern = "_run_data" if fn in off_main_thread else "session_scope"
+        pattern = "_run_data" if fn in off_main_thread else "self.data."
         assert _method_contains("main_window_metadata.py", fn, pattern), (
             f"{fn} must use {pattern}()"
         )
 
 
-def test_metadata_workers_use_session_scope():
-    """Off-thread workers in metadata mixin must also use session_scope."""
+def test_metadata_workers_read_through_the_data_layer():
+    """Off-thread workers in the metadata mixin ask the data layer, whose areas
+    open and close their own sessions; they open none themselves."""
     for fn in ("_bg_fetch_action_state", "_bg_fetch_versions", "_bg_fetch_similar_titles"):
-        assert _method_contains("main_window_metadata.py", fn, "session_scope"), (
-            f"{fn} must use session_scope()"
-        )
+        assert _method_contains("main_window_metadata.py", fn, "self.data.details."), fn
+        assert not _method_contains("main_window_metadata.py", fn, "session_scope"), fn
 
 
 # ---------------------------------------------------------------------------
