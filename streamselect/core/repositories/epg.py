@@ -707,6 +707,21 @@ class EpgRepository(EpgWatchlistMixin):
             .count()
         )
 
+    def purge_provider(self, provider_id: str) -> int:
+        """Delete every guide programme of *provider_id* and clear its guide
+        timestamps (fetched, start, end, last start), so its editor reads "off".
+        For a source whose guide the user switched off. Does not commit."""
+        from streamselect.core.database import ProviderDB
+
+        deleted = delete_programmes_chunked(self.session, EpgProgramDB.provider_id == provider_id)
+        provider = self.session.query(ProviderDB).filter_by(id=provider_id).first()
+        if provider:
+            provider.epg_last_fetched = None
+            provider.epg_data_start = None
+            provider.epg_data_end = None
+            provider.epg_last_start = None
+        return deleted
+
     def has_future_programmes(
         self,
         provider_ids: list[str],

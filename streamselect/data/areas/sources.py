@@ -96,6 +96,69 @@ class SourcesArea:
         """When the source's catalog was last refreshed (``effective_catalog_refresh_by_id``)."""
         return self._read(lambda r: r.providers.effective_catalog_refresh_by_id(provider_id))
 
+    def used_icons(self) -> set:
+        """Icons other sources already use (the new-source form suggests another)."""
+        return self._read(lambda r: r.providers.get_used_icons())
+
+    def add(self, fields: dict, account_info: "dict | None" = None) -> None:
+        """Create a source from the Add Source form (*fields* are ``ProviderDB``
+        columns), with its first account details when they were fetched."""
+        from datetime import datetime as _dt
+
+        from streamselect.core.database import ProviderDB
+        from streamselect.core.repositories.provider import apply_account_info
+
+        with self._db.session_scope() as session:
+            row = ProviderDB(**fields)
+            if account_info:
+                apply_account_info(row, account_info)
+            row.updated_at = _dt.now()
+            session.add(row)
+
+    def store_account_info(self, provider_id: str, info: dict) -> "str | None":
+        """Keep freshly fetched account details (status, expiry, connections);
+        the source's name, or None when it is gone."""
+        from datetime import datetime as _dt
+
+        from streamselect.core.repositories.provider import apply_account_info
+
+        with self._db.session_scope() as session:
+            row = RepositoryFactory(session).providers.get_by_id(provider_id)
+            if row is None:
+                return None
+            apply_account_info(row, info)
+            row.updated_at = _dt.now()
+            return row.name
+
+    def save_settings(self, provider_id: str, fields: dict, *, refetch_guide: bool = False,
+                      account_info: "dict | None" = None, purge_guide: bool = False) -> bool:
+        """Save the source editor's form in one transaction; False when the source
+        is gone. *fields* are ``ProviderDB`` columns. *refetch_guide* clears the
+        guide's fetch time so it is fetched again (its URL changed); *purge_guide*
+        deletes the stored guide (the user switched it off) in the same commit."""
+        from datetime import datetime as _dt
+
+        from streamselect.core.repositories.provider import apply_account_info
+
+        with self._db.session_scope() as session:
+            repos = RepositoryFactory(session)
+            row = repos.providers.get_by_id(provider_id)
+            if row is None:
+                return False
+            for name, value in fields.items():
+                setattr(row, name, value)
+            if refetch_guide:
+                row.epg_last_fetched = None
+            if account_info:
+                apply_account_info(row, account_info)
+            if purge_guide:
+                deleted = repos.epg.purge_provider(provider_id)
+                from loguru import logger
+                logger.info(f"EPG: purged {deleted} programmes for provider {provider_id} "
+                            "(EPG disabled by user)")
+            row.updated_at = _dt.now()
+            return True
+
     def toggle_active(self, provider_id: str) -> "tuple[str, bool] | None":
         """Turn a source off or back on; ``(name, now_active)``, None when it does not exist."""
         with self._db.session_scope() as session:

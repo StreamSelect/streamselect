@@ -20,15 +20,13 @@ because it is a separate job (create, not update) sharing every field. Its rules
 from __future__ import annotations
 
 import uuid
-from datetime import datetime
 from urllib.parse import urlparse
 
 from loguru import logger
 
-from streamselect.core.database import ProviderDB
 from streamselect.core.models import Provider, ProviderURL
-from streamselect.core.repositories import RepositoryFactory
-from streamselect.core.repositories.provider import apply_account_info, provider_url_to_raw
+from streamselect.data.layer import Data
+from streamselect.core.repositories.provider import provider_url_to_raw
 from streamselect.gui import icon_utils as _icon_utils
 
 #: The Connection tab — where a new source starts (addresses and credentials).
@@ -150,9 +148,7 @@ class _NewSourceMixin:
 
     def _suggested_icon(self) -> str:
         from streamselect.gui.icons import pick_next_icon
-        with self.db.session_scope(commit=False) as session:
-            used = RepositoryFactory(session).providers.get_used_icons()
-        return pick_next_icon(used)
+        return pick_next_icon(Data(self.db).sources.used_icons())
 
     def _add_new_source(self) -> None:
         """Create the source from the form, then hand it to the host to load."""
@@ -162,28 +158,22 @@ class _NewSourceMixin:
         urls = self._provider_urls
         provider_id = str(uuid.uuid4())
         name = self._name_input.text().strip() or default_name_for(urls[0].url)
-        with self.db.session_scope() as session:
-            db_prov = ProviderDB(
-                id=provider_id,
-                name=name,
-                type="xtream",
-                url=urls[0].url,
-                urls=[provider_url_to_raw(pu, priority=i) for i, pu in enumerate(urls)],
-                username=self._username_input.text().strip(),
-                password=self._password_input.text().strip(),
-                icon=self._icon_picker.get_icon() or self._suggested_icon(),
-                is_active=self._enabled_check.isChecked(),
-                force_adult=self._force_adult_check.isChecked(),
-                epg_enabled=self._epg_enabled_check.isChecked(),
-                epg_url_override=self._epg_url_override_input.text().strip() or None,
-                epg_refresh_interval=self._epg_interval_combo.currentData() or "default",
-                refresh_schedule=schedule.get(self._refresh_combo.currentIndex(), "manual"),
-            )
-            info = self._pending_account_info
-            if info:
-                apply_account_info(db_prov, info)
-            db_prov.updated_at = datetime.now()
-            session.add(db_prov)
+        Data(self.db).sources.add({
+            "id": provider_id,
+            "name": name,
+            "type": "xtream",
+            "url": urls[0].url,
+            "urls": [provider_url_to_raw(pu, priority=i) for i, pu in enumerate(urls)],
+            "username": self._username_input.text().strip(),
+            "password": self._password_input.text().strip(),
+            "icon": self._icon_picker.get_icon() or self._suggested_icon(),
+            "is_active": self._enabled_check.isChecked(),
+            "force_adult": self._force_adult_check.isChecked(),
+            "epg_enabled": self._epg_enabled_check.isChecked(),
+            "epg_url_override": self._epg_url_override_input.text().strip() or None,
+            "epg_refresh_interval": self._epg_interval_combo.currentData() or "default",
+            "refresh_schedule": schedule.get(self._refresh_combo.currentIndex(), "manual"),
+        }, account_info=self._pending_account_info)
         logger.info("Source '{}' added ({} address(es))", name, len(urls))
         epg = self._epg_enabled_check.isChecked()
         self._leave_new_mode()

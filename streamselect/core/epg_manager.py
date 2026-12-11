@@ -492,15 +492,7 @@ class EpgManager(_EpgFetchMixin, QObject):
         if own_session:
             session = self.db.get_session()
         try:
-            deleted = delete_programmes_chunked(
-                session, EpgProgramDB.provider_id == provider_id
-            )
-            provider = session.query(ProviderDB).filter_by(id=provider_id).first()
-            if provider:
-                provider.epg_last_fetched = None
-                provider.epg_data_start = None
-                provider.epg_data_end = None
-                provider.epg_last_start = None
+            deleted = EpgRepository(session).purge_provider(provider_id)
             if own_session:
                 session.commit()
             logger.info(

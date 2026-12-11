@@ -63,3 +63,35 @@ def test_a_refresh_stamp_and_when_the_catalog_was_refreshed(tmp_path):
     assert data.sources.row("on").last_catalog_refresh_at is None
     data.sources.mark_refreshed("on")
     assert data.sources.catalog_refreshed_at("on") is not None
+
+
+def test_saving_the_editor_form_and_switching_the_guide_off(tmp_path):
+    from streamselect.core.database import EpgProgramDB
+    from streamselect.core.epg_utils import now_utc
+
+    db, data = _data(tmp_path)
+    with db.session_scope() as s:
+        s.add(EpgProgramDB(provider_id="on", channel_epg_id="x", title="News",
+                           start_time=now_utc(), stop_time=now_utc()))
+        s.add(EpgProgramDB(provider_id="old", channel_epg_id="y", title="Kept",
+                           start_time=now_utc(), stop_time=now_utc()))
+        s.get(ProviderDB, "on").epg_last_fetched = datetime.now()
+    assert data.sources.save_settings("on", {"name": "Renamed", "epg_enabled": False},
+                                      purge_guide=True)
+    with db.session_scope() as s:
+        row = s.get(ProviderDB, "on")
+        assert (row.name, row.epg_enabled, row.epg_last_fetched) == ("Renamed", False, None)
+        assert [p.title for p in s.query(EpgProgramDB)] == ["Kept"]
+    assert data.sources.save_settings("gone", {"name": "x"}) is False
+
+
+def test_adding_a_source_and_keeping_its_account_details(tmp_path):
+    db, data = _data(tmp_path)
+    data.sources.add({"id": "new", "name": "New", "type": "xtream", "url": "http://example.com",
+                      "icon": "B"}, account_info={"status": "Active", "max_connections": 2})
+    assert data.sources.card("new") == {"name": "New", "icon": "B", "max_connections": 2,
+                                        "enabled": True}
+    assert "A" in data.sources.used_icons() and "B" in data.sources.used_icons()
+    assert data.sources.store_account_info("new", {"status": "Expired"}) == "New"
+    assert data.sources.row("new").account_status == "Expired"
+    assert data.sources.store_account_info("gone", {"status": "x"}) is None

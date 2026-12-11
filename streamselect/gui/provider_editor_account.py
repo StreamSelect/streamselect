@@ -16,8 +16,7 @@ from PyQt6.QtWidgets import (
 )
 from loguru import logger
 
-from streamselect.core.repositories import RepositoryFactory
-from streamselect.core.repositories.provider import apply_account_info
+from streamselect.data.layer import Data
 from streamselect.core.time_display import date_text
 from streamselect.gui import theme as _theme
 from streamselect.gui.flow_layout import FlowLayout
@@ -110,15 +109,9 @@ class _AccountInfoMixin:
         self._refresh_acct_btn.setText("Fetching…")
         self._acct_error_lbl.hide()
 
-        session = self.db.get_session()
-        try:
-            repos = RepositoryFactory(session)
-            db_prov = repos.providers.get_by_id(self._provider_id)
-            if not db_prov:
-                return
-            provider = repos.providers.to_model(db_prov)
-        finally:
-            session.close()
+        provider = Data(self.db).sources.model(self._provider_id)
+        if provider is None:
+            return
 
         self._account_thread = FetchAccountInfoThread(provider)
         self._account_thread.finished.connect(self._on_account_info_fetched)
@@ -216,23 +209,13 @@ class _AccountInfoMixin:
         navigates away without clicking Save. Emits account_info_updated signal
         so sidebar can refresh its display.
         """
-        from streamselect.core.database import ProviderDB
-
         if not self._provider_id or not info:
             return
-
-        session = self.db.get_session()
         try:
-            db_prov = session.query(ProviderDB).filter_by(id=self._provider_id).first()
-            if not db_prov:
-                return
-
-            apply_account_info(db_prov, info)
-            db_prov.updated_at = datetime.now()
-            session.commit()
-            logger.info(f"Account info auto-saved for '{db_prov.name}'")
-            self.account_info_updated.emit(self._provider_id)
+            name = Data(self.db).sources.store_account_info(self._provider_id, info)
         except Exception as e:
             logger.error(f"Failed to auto-save account info: {e}")
-        finally:
-            session.close()
+            return
+        if name is not None:
+            logger.info(f"Account info auto-saved for '{name}'")
+            self.account_info_updated.emit(self._provider_id)

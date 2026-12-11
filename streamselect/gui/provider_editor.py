@@ -29,7 +29,7 @@ re-pointed.
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Dict, List, Optional
+from typing import TYPE_CHECKING, Dict, List, Optional
 
 from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtWidgets import (
@@ -38,10 +38,9 @@ from PyQt6.QtWidgets import (
 )
 from loguru import logger
 
-from streamselect.core.database import Database, ProviderDB
+from streamselect.data.layer import Data
 from streamselect.core.models import ProviderURL
-from streamselect.core.repositories import RepositoryFactory
-from streamselect.core.repositories.provider import apply_account_info, parse_account_timestamp, provider_url_to_raw
+from streamselect.core.repositories.provider import parse_account_timestamp, provider_url_to_raw
 from streamselect.gui import icon_utils as _icon_utils
 from streamselect.gui import theme as _theme
 from streamselect.gui.provider_editor_new import _NewSourceMixin
@@ -55,6 +54,9 @@ from streamselect.gui.provider_icon_picker import ProviderIconPicker
 from streamselect.gui import deferred_config_save as _cfgsave
 from streamselect.gui.flow_layout import FlowLayout
 from streamselect.gui.source_label import source_label
+
+if TYPE_CHECKING:
+    from streamselect.core.database import Database
 
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -284,13 +286,12 @@ class ProviderEditorView(_NewSourceMixin, _ConnectionTestMixin, _AccountInfoMixi
             return
         self._action_toggle_btn.setToolTip("Enable / Disable this source")
         if self._provider_id:
-            with self.db.session_scope(commit=False) as session:
-                row = session.query(ProviderDB).filter_by(id=self._provider_id).first()
-                if row is not None:
-                    self._current_is_active = bool(row.is_active)
-                    self._current_is_expired = bool(
-                        row.account_exp_date and row.account_exp_date <= datetime.now()
-                    )
+            row = Data(self.db).sources.row(self._provider_id)
+            if row is not None:
+                self._current_is_active = bool(row.is_active)
+                self._current_is_expired = bool(
+                    row.account_exp_date and row.account_exp_date <= datetime.now()
+                )
         self._update_toggle_action_label(self._current_is_active)
         self._update_status_dot(self._current_is_active, self._current_is_expired)
 
@@ -430,15 +431,16 @@ class ProviderEditorView(_NewSourceMixin, _ConnectionTestMixin, _AccountInfoMixi
         self._url_test_results = {}
         self._sync_analytics_tab()
 
-        session = self.db.get_session()
+        data = Data(self.db)
         self._loading = True
         try:
-            repos = RepositoryFactory(session)
-            db_prov = repos.providers.get_by_id(provider_id)
-            if not db_prov:
+            # The stored row as plain data, and the same source as the domain model
+            # (its addresses with their statistics).
+            db_prov = data.sources.row(provider_id)
+            provider = data.sources.model(provider_id)
+            if db_prov is None or provider is None:
                 logger.error(f"ProviderEditorView: provider not found: {provider_id}")
                 return
-            provider = repos.providers.to_model(db_prov)
             # Most reliable first, which is what the group box has always
             # CLAIMED ("sorted by reliability") and never did — the list was
             # stored order, so a 0% address could sit above an 86% one.
@@ -534,7 +536,6 @@ class ProviderEditorView(_NewSourceMixin, _ConnectionTestMixin, _AccountInfoMixi
 
         finally:
             self._loading = False
-            session.close()
 
     # ── Save / delete / discard / test connection ───────────────────────────
 
@@ -544,62 +545,48 @@ class ProviderEditorView(_NewSourceMixin, _ConnectionTestMixin, _AccountInfoMixi
         if not self._provider_id:
             return
 
-        session = self.db.get_session()
         try:
-            db_prov = session.query(ProviderDB).filter_by(id=self._provider_id).first()
-            if not db_prov:
-                return
-
-            db_prov.name = self._name_input.text().strip() or db_prov.name
-            db_prov.icon = self._icon_picker.get_icon()
-            db_prov.is_active = self._enabled_check.isChecked()
-            db_prov.username = self._username_input.text().strip()
-            db_prov.password = self._password_input.text().strip()
-            db_prov.force_adult = self._force_adult_check.isChecked()
-
             epg_now_enabled = self._epg_enabled_check.isChecked()
-            db_prov.epg_enabled = epg_now_enabled
-
-            # EPG refresh interval
-            db_prov.epg_refresh_interval = self._epg_interval_combo.currentData() or "default"
-
-            # EPG URL override — if changed, null epg_last_fetched to force a refetch
+            # EPG URL override — if changed, the guide is fetched again (old data
+            # stays visible until then).
             new_epg_override = self._epg_url_override_input.text().strip() or None
             old_epg_override = getattr(self, "_epg_url_override", None) or None
-            db_prov.epg_url_override = new_epg_override
-            if new_epg_override != old_epg_override:
-                # URL changed: old data stays visible until next fetch; force refetch
-                db_prov.epg_last_fetched = None
-                logger.info(f"EPG URL override changed for {self._provider_id}; forcing refetch")
-
             schedule_map = {0: "manual", 1: "launch", 2: "daily", 3: "weekly", 4: "monthly"}
-            db_prov.refresh_schedule = schedule_map.get(self._refresh_combo.currentIndex(), "manual")
-
             # URLs — surviving excludes ghost rows the user removed (keyed by url, never index).
             removed = self._pending_url_removals
             surviving = [pu for pu in self._provider_urls if pu.url not in removed]
+            fields = {
+                "icon": self._icon_picker.get_icon(),
+                "is_active": self._enabled_check.isChecked(),
+                "username": self._username_input.text().strip(),
+                "password": self._password_input.text().strip(),
+                "force_adult": self._force_adult_check.isChecked(),
+                "epg_enabled": epg_now_enabled,
+                "epg_refresh_interval": self._epg_interval_combo.currentData() or "default",
+                "epg_url_override": new_epg_override,
+                "refresh_schedule": schedule_map.get(self._refresh_combo.currentIndex(), "manual"),
+                "urls": [provider_url_to_raw(pu, priority=i) for i, pu in enumerate(surviving)],
+            }
+            if name := self._name_input.text().strip():
+                fields["name"] = name
             if surviving:
-                db_prov.url = surviving[0].url  # primary = first surviving URL
-            db_prov.urls = [provider_url_to_raw(pu, priority=i) for i, pu in enumerate(surviving)]
-
-            # Account info (if freshly fetched)
-            if self._pending_account_info:
-                apply_account_info(db_prov, self._pending_account_info)
-
-            # Purge EPG data on enabled→disabled transition so the UI reflects
-            # the change immediately (no stale programmes in On Now / Watchlist).
-            # Reuses the open session so the purge and the settings update commit
-            # together atomically.
-            if self._epg_was_enabled and not epg_now_enabled and self._epg_manager:
-                self._epg_manager.purge_provider_epg(self._provider_id, session)
-
-            db_prov.updated_at = datetime.now()
-            session.commit()
-            logger.info(f"Provider '{db_prov.name}' saved")
+                fields["url"] = surviving[0].url  # primary = first surviving URL
+            refetch = new_epg_override != old_epg_override
+            if refetch:
+                logger.info(f"EPG URL override changed for {self._provider_id}; forcing refetch")
+            # Turning the guide off purges it in the same commit, so the UI reflects
+            # the change at once (no stale programmes in On Now / Watchlist).
+            if not Data(self.db).sources.save_settings(
+                    self._provider_id, fields, refetch_guide=refetch,
+                    account_info=self._pending_account_info,
+                    purge_guide=bool(self._epg_was_enabled and not epg_now_enabled
+                                     and self._epg_manager)):
+                return
+            logger.info(f"Provider '{fields.get('name', self._provider_id)}' saved")
             # Reflect updated state so repeated saves behave correctly.
             self._epg_was_enabled = epg_now_enabled
             self._epg_url_override = new_epg_override or ""
-            self._current_is_active = bool(db_prov.is_active)
+            self._current_is_active = fields["is_active"]
             self._update_status_dot(self._current_is_active, self._current_is_expired)
             self._update_toggle_action_label(self._current_is_active)
             # Ghost rows are now actually deleted — drop them from memory too and rebuild.
@@ -614,11 +601,8 @@ class ProviderEditorView(_NewSourceMixin, _ConnectionTestMixin, _AccountInfoMixi
             self.provider_saved.emit(self._provider_id)
 
         except Exception as e:
-            session.rollback()
             logger.error(f"Failed to save provider: {e}")
             QMessageBox.critical(self, "Save Failed", str(e))
-        finally:
-            session.close()
 
     def _discard(self):
         """Reload from DB, discarding unsaved changes (Cancel, for a new source)."""
@@ -640,12 +624,8 @@ class ProviderEditorView(_NewSourceMixin, _ConnectionTestMixin, _AccountInfoMixi
         """
         if not self._provider_id:
             return
-        session = self.db.get_session()
-        try:
-            db_prov = session.query(ProviderDB).filter_by(id=self._provider_id).first()
-            name = source_label(db_prov.name if db_prov else None)
-        finally:
-            session.close()
+        card = Data(self.db).sources.card(self._provider_id)
+        name = source_label(card["name"] if card else None)
 
         reply = QMessageBox.question(
             self, "Delete Source",

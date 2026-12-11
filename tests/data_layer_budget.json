@@ -52,7 +52,7 @@
   "sqlalchemy_import": 1
  },
  "streamselect/core/epg_manager.py": {
-  "query": 13,
+  "query": 12,
   "schema_import": 1,
   "session": 10,
   "sqlalchemy_import": 1
@@ -263,20 +263,6 @@
  "streamselect/gui/preferences_view.py": {
   "schema_import": 2,
   "session": 6
- },
- "streamselect/gui/provider_editor.py": {
-  "query": 3,
-  "schema_import": 1,
-  "session": 4
- },
- "streamselect/gui/provider_editor_account.py": {
-  "query": 1,
-  "schema_import": 1,
-  "session": 2
- },
- "streamselect/gui/provider_editor_new.py": {
-  "schema_import": 1,
-  "session": 2
  },
  "streamselect/metadata_providers/omdb.py": {
   "query": 2,
