@@ -8,7 +8,7 @@ from PyQt6.QtCore import Qt, QSize, pyqtSignal
 from streamselect.gui.row_activation import connect_row_activation
 
 from streamselect.core.models import MediaType
-from streamselect.core.repositories import RepositoryFactory
+from streamselect.data.layer import Data
 from streamselect.gui.chip_row import (
     CHIP_LANG, CHIP_QUALITY, CHIP_YEAR, build_chip_row, media_icon_role,
     quality_word, sidebar_meta_line,
@@ -93,16 +93,8 @@ class FavoritesSection(BackgroundRefreshMixin, CollapsibleSection):
         return "Couldn't load favorites"
 
     def _load_rows(self):
-        adult_mode = getattr(self.config, "filter_adult_mode", "all")
-        with self.db.session_scope() as session:
-            repos = RepositoryFactory(session)
-            hidden = set(repos.providers.get_hidden_provider_ids())
-            channel_dtos = repos.channels.get_favorites_dto(
-                adult_mode=adult_mode,
-                hidden_provider_ids=hidden,
-            )
-            episode_dtos = repos.episodes.get_favorites_dto(hidden_provider_ids=hidden)
-            return channel_dtos, episode_dtos
+        return Data(self.db).user_state.favorites(
+            getattr(self.config, "filter_adult_mode", "all"))
 
     def _populate_rows(self, data) -> None:
         """Main-thread slot: populate favorites_list from (channel, episode) DTOs."""

@@ -263,9 +263,7 @@ class EpgGroupMixin:
         any alerts up" apart from "your alerts are fine, the guide ran out" —
         two states that used to render identically, as nothing at all.
         """
-        from streamselect.core.repositories.epg import EpgRepository
-        from streamselect.core.repositories import RepositoryFactory
-        from streamselect.core.database import ChannelDB
+        from streamselect.data.layer import Data
 
         def _empty(reason: str) -> dict:
             return {"live_groups": {}, "upcoming_only": {}, "empty_reason": reason}
@@ -281,151 +279,100 @@ class EpgGroupMixin:
         # list, two surfaces — this IS the second surface).
         rules = watchlist.rules(self.config)
 
-        with self.db.session_scope(commit=False) as session:
-            repos = RepositoryFactory(session)
-            provider_ids = repos.providers.get_epg_active_provider_ids()
-            if not provider_ids:
-                return _empty(self.EPG_EMPTY_NO_SOURCE)
+        found = Data(self.db).guide.watch_programmes(rules)
+        if found is None:
+            return _empty(self.EPG_EMPTY_NO_SOURCE)
+        # channel_names: the ingestion-computed fields, not just the raw name.
+        # Watch Alerts was the one sidebar surface still rendering the provider's
+        # string verbatim, which is why a channel showed as "KANAL 4 [DNK] [HEVC]"
+        # — brackets and all — where every other list renders the bare title
+        # with the tags as tags.
+        live_data, upcoming_data, channel_names = found
+        now = _now_utc()
 
-            excluded_ch_provider_ids = set(repos.providers.get_hidden_provider_ids())
+        def _title_key(title: str) -> str:
+            return " ".join(title.casefold().replace("&", "and").split())
 
-            repo = EpgRepository(session)
-            live_data     = repo.get_live_for_watchlist(
-                rules, provider_ids=provider_ids,
-                excluded_channel_provider_ids=excluded_ch_provider_ids,
-            )
-            upcoming_data = repo.get_upcoming_for_watchlist(
-                rules, hours_ahead=24, provider_ids=provider_ids,
-                excluded_channel_provider_ids=excluded_ch_provider_ids,
-            )
+        def _channel_display(prog) -> tuple[str, str, str]:
+            """The row's channel text, its quality and its region, apart.
 
-            # Batch channel-name lookup — one IN query instead of N per-programme queries.
-            all_channel_ids: set[str] = set()
-            for progs in live_data.values():
-                for prog in progs:
-                    if prog.channel_db_id:
-                        all_channel_ids.add(prog.channel_db_id)
-            for progs in upcoming_data.values():
-                for prog in progs:
-                    if prog.channel_db_id:
-                        all_channel_ids.add(prog.channel_db_id)
+            Both tokens are pulled OUT of the formatted name so the row can
+            chip them beside the title — each is a claim about THIS copy,
+            not part of what the channel is called. Region left inside the
+            string as "[DE]" is why the programme row could not say what
+            language its play button was about to start.
+            """
+            rec = channel_names.get(prog.channel_db_id)
+            if rec is None:
+                return _fmt_channel_name(prog.channel_epg_id or "Unknown"), "", ""
+            return _fmt_channel_name(
+                rec["name"],
+                detected_title=rec["detected_title"],
+                detected_year=rec["detected_year"],
+                detected_region=None,        # drawn as a chip instead
+                detected_quality=None,       # drawn as a chip instead
+            ), (rec["detected_quality"] or ""), (rec["detected_region"] or "")
 
-            channel_names: dict[str, str] = {}
-            if all_channel_ids:
-                rows = (
-                    session.query(
-                        ChannelDB.id,
-                        ChannelDB.name,
-                        ChannelDB.detected_title,
-                        ChannelDB.detected_year,
-                        ChannelDB.detected_region,
-                        ChannelDB.detected_quality,
-                    )
-                    .filter(ChannelDB.id.in_(all_channel_ids))
-                    .all()
+        # Unified per-title groups — upcoming for a live title folds under WATCH NOW,
+        # preventing the same show from appearing in both sections simultaneously.
+        # live_groups: key -> {'live': [...], 'upcoming': [...], 'title': str}
+        # upcoming_only: key -> {'airings': [...], 'title': str}
+        live_groups: dict[str, dict] = {}
+        upcoming_only: dict[str, dict] = {}
+
+        for _pattern, progs in live_data.items():
+            for prog in progs:
+                ch_display, ch_quality, ch_region = _channel_display(prog)
+                mins_left = max(0, int((prog.stop_time - now).total_seconds() / 60))
+                time_str = humanize_remaining(prog.stop_time, now)
+                key = _title_key(prog.title)
+                if key not in live_groups:
+                    live_groups[key] = {'live': [], 'upcoming': [], 'title': prog.title}
+                # stop_time rides along so the 30s repaint tick can recompute
+                # this row's text without a re-query — the string above is
+                # only ever correct for the instant it was built.
+                live_groups[key]['live'].append(
+                    _Airing(mins_left, time_str, ch_display,
+                            prog.channel_db_id, prog.stop_time,
+                            prog.start_time, ch_quality, ch_region,
+                            prog.start_time, prog.stop_time)
                 )
-                # The ingestion-computed fields, not just the raw name. Watch
-                # Alerts was the one sidebar surface still rendering the
-                # provider's string verbatim, which is why a channel showed as
-                # "KANAL 4 [DNK] [HEVC]" — brackets and all — where every other
-                # list renders the bare title with the tags as tags.
-                channel_names = {
-                    r[0]: {
-                        "name": r[1], "detected_title": r[2],
-                        "detected_year": r[3], "detected_region": r[4],
-                        "detected_quality": r[5],
-                    }
-                    for r in rows
-                }
 
-            now = _now_utc()
-
-            def _title_key(title: str) -> str:
-                return " ".join(title.casefold().replace("&", "and").split())
-
-            def _channel_display(prog) -> tuple[str, str, str]:
-                """The row's channel text, its quality and its region, apart.
-
-                Both tokens are pulled OUT of the formatted name so the row can
-                chip them beside the title — each is a claim about THIS copy,
-                not part of what the channel is called. Region left inside the
-                string as "[DE]" is why the programme row could not say what
-                language its play button was about to start.
-                """
-                rec = channel_names.get(prog.channel_db_id)
-                if rec is None:
-                    return _fmt_channel_name(prog.channel_epg_id or "Unknown"), "", ""
-                return _fmt_channel_name(
-                    rec["name"],
-                    detected_title=rec["detected_title"],
-                    detected_year=rec["detected_year"],
-                    detected_region=None,        # drawn as a chip instead
-                    detected_quality=None,       # drawn as a chip instead
-                ), (rec["detected_quality"] or ""), (rec["detected_region"] or "")
-
-            # Unified per-title groups — upcoming for a live title folds under WATCH NOW,
-            # preventing the same show from appearing in both sections simultaneously.
-            # live_groups: key -> {'live': [...], 'upcoming': [...], 'title': str}
-            # upcoming_only: key -> {'airings': [...], 'title': str}
-            live_groups: dict[str, dict] = {}
-            upcoming_only: dict[str, dict] = {}
-
-            for _pattern, progs in live_data.items():
-                for prog in progs:
-                    ch_display, ch_quality, ch_region = _channel_display(prog)
-                    mins_left = max(0, int((prog.stop_time - now).total_seconds() / 60))
-                    time_str = humanize_remaining(prog.stop_time, now)
-                    key = _title_key(prog.title)
-                    if key not in live_groups:
-                        live_groups[key] = {'live': [], 'upcoming': [], 'title': prog.title}
-                    # stop_time rides along so the 30s repaint tick can recompute
-                    # this row's text without a re-query — the string above is
-                    # only ever correct for the instant it was built.
-                    live_groups[key]['live'].append(
-                        _Airing(mins_left, time_str, ch_display,
-                                prog.channel_db_id, prog.stop_time,
-                                prog.start_time, ch_quality, ch_region,
+        for _pattern, progs in upcoming_data.items():
+            for prog in progs:
+                ch_display, ch_quality, ch_region = _channel_display(prog)
+                time_str = humanize_until(
+                    prog.start_time, now,
+                    to_local=_to_local, is_local_today=_is_local_today,
+                )
+                key = _title_key(prog.title)
+                ts = prog.start_time.timestamp()
+                if key in live_groups:
+                    live_groups[key]['upcoming'].append(
+                        _Airing(ts, time_str, ch_display,
+                                prog.channel_db_id, prog.start_time,
+                                None, ch_quality, ch_region,
+                                prog.start_time, prog.stop_time)
+                    )
+                else:
+                    if key not in upcoming_only:
+                        upcoming_only[key] = {'airings': [], 'title': prog.title}
+                    upcoming_only[key]['airings'].append(
+                        _Airing(ts, time_str, ch_display,
+                                prog.channel_db_id, prog.start_time,
+                                None, ch_quality, ch_region,
                                 prog.start_time, prog.stop_time)
                     )
 
-            for _pattern, progs in upcoming_data.items():
-                for prog in progs:
-                    ch_display, ch_quality, ch_region = _channel_display(prog)
-                    time_str = humanize_until(
-                        prog.start_time, now,
-                        to_local=_to_local, is_local_today=_is_local_today,
-                    )
-                    key = _title_key(prog.title)
-                    ts = prog.start_time.timestamp()
-                    if key in live_groups:
-                        live_groups[key]['upcoming'].append(
-                            _Airing(ts, time_str, ch_display,
-                                    prog.channel_db_id, prog.start_time,
-                                    None, ch_quality, ch_region,
-                                    prog.start_time, prog.stop_time)
-                        )
-                    else:
-                        if key not in upcoming_only:
-                            upcoming_only[key] = {'airings': [], 'title': prog.title}
-                        upcoming_only[key]['airings'].append(
-                            _Airing(ts, time_str, ch_display,
-                                    prog.channel_db_id, prog.start_time,
-                                    None, ch_quality, ch_region,
-                                    prog.start_time, prog.stop_time)
-                        )
-
-            # Only asked when there is nothing to show, and only to explain the
-            # nothing: a matched watchlist never pays for this query.
-            reason = ""
-            if not live_groups and not upcoming_only:
-                reason = (
-                    self.EPG_EMPTY_NO_MATCHES
-                    if repo.has_future_programmes(
-                        provider_ids,
-                        excluded_channel_provider_ids=excluded_ch_provider_ids,
-                    )
-                    else self.EPG_EMPTY_GUIDE_ENDED
-                )
+        # Only asked when there is nothing to show, and only to explain the
+        # nothing: a matched watchlist never pays for this query.
+        reason = ""
+        if not live_groups and not upcoming_only:
+            reason = (
+                self.EPG_EMPTY_NO_MATCHES
+                if Data(self.db).guide.anything_still_to_start()
+                else self.EPG_EMPTY_GUIDE_ENDED
+            )
 
         return {
             "live_groups": live_groups,

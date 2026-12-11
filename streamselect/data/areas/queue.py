@@ -19,6 +19,75 @@ class QueueArea:
     def add(self, channel_id: str) -> None:
         self.add_many([channel_id])
 
+    def alert_availability(self, config) -> tuple:
+        """``(AlertAvailability, {series_channel_id: (unseen on shown sources, channel
+        to open)})`` for Watch Alerts: the same re-validation the Watch Queue's
+        Alerts Matched group reads, so the two never differ."""
+        from streamselect.core.series_monitor_visibility import (
+            resolve_open_channel_id, visible_unseen,
+        )
+        from streamselect.core.vod_alert_availability import compute_alert_availability
+
+        with self._db.session_scope(commit=False) as session:
+            repos = RepositoryFactory(session)
+            avail = compute_alert_availability(config, repos)
+            visibility = {}
+            for e in getattr(config, "get_monitored_series", lambda: [])():
+                cid = e.get("series_channel_id")
+                if not cid:
+                    continue
+                count, open_key = visible_unseen(e, avail.excluded_provider_ids)
+                visibility[cid] = (count, resolve_open_channel_id(repos, open_key, cid)
+                                   if count > 0 else cid)
+            return avail, visibility
+
+    def section(self, config) -> dict:
+        """What the Watch Queue section shows, in one read: ``entries`` (on shown
+        sources), ``available_unviewed`` (watch-for matches still on a shown source,
+        None when that count failed), ``alerts_matched`` (unviewed matches) and
+        ``alerts_matched_series`` (new-episode alerts with something unseen on a
+        shown source, each with the channel to open). A failing part is logged and
+        left empty; the entries still arrive."""
+        from loguru import logger
+
+        from streamselect.core.series_monitor_visibility import (
+            resolve_open_channel_id, visible_unseen,
+        )
+        from streamselect.core.vod_alert_availability import (
+            compute_alert_availability, get_unviewed_matched_entries,
+        )
+        out = {"available_unviewed": None, "alerts_matched": [], "alerts_matched_series": []}
+        with self._db.session_scope(commit=False) as session:
+            repos = RepositoryFactory(session)
+            hidden = set(repos.providers.get_hidden_provider_ids())
+            out["entries"] = repos.queue.get_all(hidden_provider_ids=hidden)
+            avail = None
+            try:
+                avail = compute_alert_availability(config, repos)
+                out["available_unviewed"] = avail.unviewed_total
+            except Exception:  # silent: the raw config count is the documented fallback
+                pass
+            try:
+                out["alerts_matched"] = get_unviewed_matched_entries(config, repos, avail)
+            except Exception:  # noqa: BLE001
+                logger.exception("Watch Queue: alerts-matched load failed")
+            # ALERT-2: gated to shown sources via `hidden`; see visible_unseen.
+            try:
+                series = []
+                for s in config.get_monitored_series():
+                    count, open_key = visible_unseen(s, hidden)
+                    if count <= 0:
+                        continue
+                    entry = dict(s)
+                    entry["unseen_new"] = count
+                    entry["_open_channel_id"] = resolve_open_channel_id(
+                        repos, open_key, s.get("series_channel_id", ""))
+                    series.append(entry)
+                out["alerts_matched_series"] = series
+            except Exception:
+                logger.exception("Watch Queue: matched-series gating failed")
+        return out
+
     def add_many(self, channel_ids) -> list:
         """Queue each channel in one transaction (an already queued one is left as
         it is); returns the ids."""

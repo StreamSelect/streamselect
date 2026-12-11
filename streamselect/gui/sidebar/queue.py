@@ -11,7 +11,7 @@ from loguru import logger
 
 from streamselect.gui.row_activation import connect_row_activation
 
-from streamselect.core.repositories import RepositoryFactory
+from streamselect.data.layer import Data
 from streamselect.gui import icon_utils as _icon_utils
 from streamselect.gui import theme as _theme
 from streamselect.gui.chip_row import (
@@ -323,54 +323,14 @@ class WatchQueueSection(LazyRowMixin, BackgroundRefreshMixin, CollapsibleSection
         return "Couldn't load watch queue"
 
     def _load_rows(self):
-        from streamselect.core.vod_alert_availability import (
-            compute_alert_availability, get_unviewed_matched_entries,
-        )
-        from streamselect.core.series_monitor_visibility import (
-            resolve_open_channel_id, visible_unseen,
-        )
-        with self.db.session_scope() as session:
-            repos = RepositoryFactory(session)
-            hidden = set(repos.providers.get_hidden_provider_ids())
-            entries = repos.queue.get_all(hidden_provider_ids=hidden)
-            # Re-validate the pinned banner's count against live source state (same
-            # session): matches on disabled/expired sources must not count here either.
-            avail = None
-            try:
-                avail = compute_alert_availability(self.config, repos)
-                self._available_unviewed = avail.unviewed_total
-            except Exception:  # silent: the raw config count is the documented fallback
-                self._available_unviewed = None
-            # Alerts Matched (topmost group) — carried as side-channel instance
-            # attributes (same pattern as ``_available_unviewed`` above) rather than
-            # widening this method's return value, so every existing caller that
-            # feeds a plain ``entries`` list straight into ``_populate_rows`` keeps
-            # working unchanged.  ``avail`` is reused (no second bounded query).
-            try:
-                self._alerts_matched = get_unviewed_matched_entries(
-                    self.config, repos, avail
-                )
-            except Exception:  # noqa: BLE001
-                logger.exception("WatchQueueSection: alerts-matched load failed")
-                self._alerts_matched = []
-            # ALERT-2: gated to LIVE sources via `hidden` (already computed
-            # above) — see visible_unseen's docstring for the fallback order.
-            try:
-                self._alerts_matched_series = []
-                for s in self.config.get_monitored_series():
-                    count, open_key = visible_unseen(s, hidden)
-                    if count <= 0:
-                        continue
-                    entry = dict(s)
-                    entry["unseen_new"] = count
-                    entry["_open_channel_id"] = resolve_open_channel_id(
-                        repos, open_key, s.get("series_channel_id", "")
-                    )
-                    self._alerts_matched_series.append(entry)
-            except Exception:
-                logger.exception("WatchQueueSection: matched-series gating failed")
-                self._alerts_matched_series = []
-            return entries
+        # The pinned banner's count, Alerts Matched and the matched series ride
+        # as side-channel attributes, not in the return value, so every caller
+        # that feeds a plain ``entries`` list to ``_populate_rows`` keeps working.
+        found = Data(self.db).queue.section(self.config)
+        self._available_unviewed = found["available_unviewed"]
+        self._alerts_matched = found["alerts_matched"]
+        self._alerts_matched_series = found["alerts_matched_series"]
+        return found["entries"]
 
     def _populate_rows(self, entries) -> None:
         """Main-thread slot: populate the queue list from QueueEntry plain dataclasses.

@@ -157,7 +157,7 @@ def test_favorites_bg_refresh_returns_favorite_dtos():
         repos.episodes.get_favorites_dto.return_value = []
         return repos
 
-    with patch("streamselect.gui.sidebar.favorites.RepositoryFactory", fake_repos_factory):
+    with patch("streamselect.data.areas.user_state.RepositoryFactory", fake_repos_factory):
         obj = FavoritesSection.__new__(FavoritesSection)
         obj.db = _mock_db()
         obj.config = _icon_config()
@@ -266,7 +266,7 @@ def test_history_bg_refresh_uses_build_history_dtos():
 
     # build_history_dtos is imported inside _bg_refresh from streamselect.core.repositories.dtos,
     # so patch it at its definition site.
-    with patch("streamselect.gui.sidebar.history.RepositoryFactory", lambda s: MagicMock()), \
+    with patch("streamselect.data.areas.user_state.RepositoryFactory", lambda s: MagicMock()), \
          patch("streamselect.core.repositories.dtos.build_history_dtos", fake_build):
         obj = HistorySection.__new__(HistorySection)
         obj.db = _mock_db()
@@ -361,7 +361,7 @@ def test_queue_bg_refresh_returns_queue_entries():
         repos.queue.get_all.return_value = entries
         return repos
 
-    with patch("streamselect.gui.sidebar.queue.RepositoryFactory", fake_repos_factory):
+    with patch("streamselect.data.areas.queue.RepositoryFactory", fake_repos_factory):
         obj = WatchQueueSection.__new__(WatchQueueSection)
         obj.db = _mock_db()
         obj.config = _icon_config()

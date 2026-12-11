@@ -136,25 +136,8 @@ class MoviesSeriesMixin:
         if db is None:
             return None, {}
         try:
-            from streamselect.core.repositories import RepositoryFactory
-            from streamselect.core.vod_alert_availability import compute_alert_availability
-            from streamselect.core.series_monitor_visibility import (
-                resolve_open_channel_id, visible_unseen,
-            )
-            with db.session_scope(commit=False) as session:
-                repos = RepositoryFactory(session)
-                avail = compute_alert_availability(self.config, repos)
-                visibility = {}
-                for e in getattr(self.config, "get_monitored_series", lambda: [])():
-                    cid = e.get("series_channel_id")
-                    if not cid:
-                        continue
-                    count, open_key = visible_unseen(e, avail.excluded_provider_ids)
-                    open_cid = (
-                        resolve_open_channel_id(repos, open_key, cid) if count > 0 else cid
-                    )
-                    visibility[cid] = (count, open_cid)
-                return avail, visibility
+            from streamselect.data.layer import Data
+            return Data(db).queue.alert_availability(self.config)
         except Exception:  # noqa: BLE001
             logger.exception("Alert availability re-validation failed; using raw counts")
             return None, {}

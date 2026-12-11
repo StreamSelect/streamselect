@@ -31,6 +31,21 @@ class SportsArea:
                     load_league_watch(session), load_broadcasts(session, sports, hidden, now),
                     load_alerts(session, RECORD))
 
+    def waiting_alerts(self, settings, now: datetime) -> tuple:
+        """Watch Alerts' Sports group: ``(alerted events still to come or on now, on
+        shown sources; their watch history)``; ``([], {})`` with no alerts set."""
+        from streamselect.core.games.alerts import waiting_events, watched_game_ids
+
+        with self._db.session_scope(commit=False) as session:
+            alerts = load_alerts(session)
+            if not alerts:
+                return [], {}
+            hidden = set(ProviderRepository(session).get_hidden_provider_ids())
+            games = [g for sp in settings for g in load_games(session, sp, hidden, 1, 2)]
+            waiting = waiting_events(games, alerts, now, settings,
+                                     watched_game_ids(session, games, settings))
+            return waiting, (load_watch_history(session, settings) if waiting else {})
+
     def alert_check(self, sports, settings, expired) -> tuple:
         """The event-alert poll: ``(games, alert rules, watch history, record rules)``.
 

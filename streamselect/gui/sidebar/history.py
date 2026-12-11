@@ -6,7 +6,7 @@ from PyQt6.QtWidgets import QLabel, QPushButton, QListWidget, QListWidgetItem
 from PyQt6.QtCore import Qt, QSize, pyqtSignal
 from streamselect.gui.row_activation import connect_row_activation
 
-from streamselect.core.repositories import RepositoryFactory
+from streamselect.data.layer import Data
 from streamselect.core.history_buckets import BUCKETS, bucket_for, history_min_seconds
 from streamselect.gui.chip_row import (
     CHIP_LANG, CHIP_QUALITY, CHIP_YEAR, build_chip_row, chip_widget, media_icon_role,
@@ -200,14 +200,10 @@ class HistorySection(BackgroundRefreshMixin, CollapsibleSection):
         return "Couldn't load history"
 
     def _load_rows(self):
-        from streamselect.core.repositories.dtos import build_history_dtos
-        adult_mode = getattr(self.config, "filter_adult_mode", "all")
-        with self.db.session_scope() as session:
-            repos = RepositoryFactory(session)
-            return build_history_dtos(
-                repos, limit=HISTORY_ROW_LIMIT, adult_mode=adult_mode,
-                min_seconds=history_min_seconds(self.config),
-            )
+        return Data(self.db).user_state.history(
+            limit=HISTORY_ROW_LIMIT,
+            adult_mode=getattr(self.config, "filter_adult_mode", "all"),
+            min_seconds=history_min_seconds(self.config))
 
     def _populate_rows(self, dtos) -> None:
         """Main-thread slot: populate history_list from DTOs, grouped by when.

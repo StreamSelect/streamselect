@@ -9,6 +9,7 @@ from __future__ import annotations
 from datetime import datetime
 
 from streamselect.core.repositories import RepositoryFactory
+from streamselect.data.plain import plain_row
 
 
 class SourcesArea:
@@ -52,17 +53,14 @@ class SourcesArea:
         """A plain copy of the source's stored row (every column, as attributes), or
         None. For code that reads a source's settings by attribute, such as the
         guide's URL and refresh checks."""
-        from types import SimpleNamespace
-
-        from sqlalchemy import inspect
-
         def read(r):
             p = r.providers.get_by_id(provider_id)
-            if p is None:
-                return None
-            return SimpleNamespace(**{a.key: getattr(p, a.key)
-                                      for a in inspect(p).mapper.column_attrs})
+            return plain_row(p) if p is not None else None
         return self._read(read)
+
+    def rows(self) -> list:
+        """Every source as a plain row copy (see :meth:`row`)."""
+        return self._read(lambda r: [plain_row(p) for p in r.providers.get_all()])
 
     def availability(self):
         """How many sources there are and why the unusable ones can't be read

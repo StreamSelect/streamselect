@@ -19,7 +19,7 @@ from typing import TYPE_CHECKING, NamedTuple
 from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtWidgets import QHBoxLayout, QLabel, QSizePolicy, QWidget
 
-from streamselect.core.repositories import RepositoryFactory
+from streamselect.data.layer import Data
 from streamselect.gui import cursor_affordance
 from streamselect.gui import icon_utils as _icon_utils
 from streamselect.gui import theme as _theme
@@ -207,9 +207,7 @@ class SourcesStatusStrip(QWidget):
         not a large corpus scan) — matches the existing sidebar-section
         precedent for this exact query.
         """
-        with self.db.session_scope(commit=False) as session:
-            providers = RepositoryFactory(session).providers.get_all()
-            now = datetime.now()
-            summary = summarize_providers(providers, now)
-            total = len(providers)
+        providers = Data(self.db).sources.rows()
+        summary = summarize_providers(providers, datetime.now())
+        total = len(providers)
         self._summary_lbl.setText(_summary_text(summary, total))

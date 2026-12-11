@@ -154,64 +154,16 @@ class RecommendedSection(CollapsibleSection):
         self._executor.submit(self._bg_refresh)
 
     def _bg_refresh(self) -> None:
-        from streamselect.core.preference_engine import (
-            RecScoringSettings, compute_weights, recommendation_scope,
-            score_candidates, record_impressions,
-            version_score,
-        )
-        from streamselect.core.discovery_engine import build_adult_filter
-        from streamselect.core.filter_utils import (
-            get_active_category_filter,
-            get_excluded_prefixes,
-        )
-        from streamselect.core.database import ChannelDB
-        # THE SAME exclusion set every other surface resolves. This section
-        # resolved one of the four and the rail showed content the user had
-        # excluded — including adult content with the adult filter on, because
-        # ``build_adult_filter`` was never called here at all.
-        #
-        # Resolved the way ``discover_workers`` resolves it, deliberately: the
-        # category axis and the per-prefix axis are UNIONED into the prefix
-        # exclusion, which is the existing convention and not something to
-        # re-invent one caller at a time.
-        cat_excluded, include_uncategorized = get_active_category_filter(self.config)
-        excluded_prefixes = list(set(cat_excluded or []) | get_excluded_prefixes(self.config))
-        _config = self.config
-        # Same steering the Recommendations dashboard uses — one config, one engine.
-        settings = RecScoringSettings.from_config(_config)
-        session = self.db.get_session()
-        try:
-            adult_mode, force_adult_ids = build_adult_filter(session, self.config)
-            weights = compute_weights(session, settings=settings)
-            if weights.is_empty():
-                self._rec_data_ready.emit(None)
-                return
-            # This site was already correct — an earlier change fixed it. It routes through
-            # recommendation_scope anyway so there is ONE assembly rather than
-            # one correct copy and three that drifted from it.
-            recs = score_candidates(
-                session, weights, limit=20,
-                **recommendation_scope(session, self.config),
-                version_scorer=lambda ch: version_score(ch, _config),
-                diversify_people=True,
-                settings=settings,
-            )
-            if recs:
-                record_impressions(session, [sc.channel_id for sc in recs])
+        from streamselect.core.preference_engine import RecScoringSettings
+        from streamselect.data.layer import Data
 
-            # Each title's one year, by CHANNEL id. (This used to look channel ids
-            # up as metadata ids, which never match, so no year ever showed.)
-            year_by_id: dict[str, str] = {}
-            if recs:
-                ids = [sc.channel_id for sc in recs]
-                from streamselect.core.title_years import year_label
-                for cid, first, last, running in (
-                    session.query(ChannelDB.id, ChannelDB.detected_release_year,
-                                  ChannelDB.detected_last_year, ChannelDB.detected_still_running)
-                    .filter(ChannelDB.id.in_(ids), ChannelDB.detected_release_year.isnot(None))
-                    .all()
-                ):
-                    year_by_id[cid] = year_label(first, last, running)
+        # Same steering the Recommendations dashboard uses — one config, one engine.
+        # The exclusion scope (adult, prefixes, categories, content types) is
+        # resolved inside, by recommendation_scope: the one assembly every
+        # recommendation surface shares.
+        try:
+            picked = Data(self.db).recommendations.picks(
+                self.config, RecScoringSettings.from_config(self.config))
         except Exception:
             logger.exception("RecommendedSection bg refresh error")
             # Emit an error sentinel (mirrors the no-weights path, which emits None)
@@ -219,9 +171,7 @@ class RecommendedSection(CollapsibleSection):
             # instead of hanging on "Loading recommendations…" forever.
             self._rec_data_ready.emit(_REC_LOAD_ERROR)
             return
-        finally:
-            session.close()
-        self._rec_data_ready.emit((recs, year_by_id))
+        self._rec_data_ready.emit(picked)
 
     def _on_rec_data_ready(self, data) -> None:
         self._list.clear()

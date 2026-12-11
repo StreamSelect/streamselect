@@ -20,12 +20,11 @@ from PyQt6.QtWidgets import QHBoxLayout, QListWidgetItem, QWidget
 from loguru import logger
 
 from streamselect.core.epg_utils import is_local_today, now_utc, to_local
-from streamselect.core.games.alerts import load_alerts, waiting_events, watched_game_ids
 from streamselect.core.games.read import (
-    UPCOMING, GameDTO, arrange_feeds, best_feed, game_state, load_games, load_watch_history,
+    UPCOMING, GameDTO, arrange_feeds, best_feed, game_state,
 )
 from streamselect.core.games.store import sport_settings
-from streamselect.core.repositories.provider import ProviderRepository
+from streamselect.data.layer import Data
 from streamselect.gui.relative_time import humanize_remaining, humanize_until
 from streamselect.gui.sidebar.alerts_rows import _AlertRow
 from streamselect.gui.sidebar.base import GroupHeading
@@ -89,15 +88,7 @@ class SportsGroupMixin:
 
         def work():
             try:
-                with self.db.session_scope(commit=False) as session:
-                    alerts = load_alerts(session)
-                    if not alerts:
-                        return [], {}
-                    hidden = set(ProviderRepository(session).get_hidden_provider_ids())
-                    games = [g for sp in settings for g in load_games(session, sp, hidden, 1, 2)]
-                    waiting = waiting_events(games, alerts, now_utc(), settings,
-                                             watched_game_ids(session, games, settings))
-                    return waiting, (load_watch_history(session, settings) if waiting else {})
+                return Data(self.db).sports.waiting_alerts(settings, now_utc())
             except Exception as exc:  # noqa: BLE001 — any failure: keep the last rows
                 logger.warning("Watch Alerts Sports: could not read alerted events: {}", exc)
                 return None

@@ -140,6 +140,23 @@ class UserStateArea:
             repos = RepositoryFactory(session)
             repos.channels.clear_unavailable_favorites(set(repos.providers.get_hidden_provider_ids()))
 
+    def favorites(self, adult_mode: str = "all") -> tuple[list, list]:
+        """``(channel DTOs, episode DTOs)`` for Favorites; a hidden source's are
+        kept and marked unavailable (a record view, DR-0007)."""
+        with self._db.session_scope(commit=False) as session:
+            repos = RepositoryFactory(session)
+            hidden = set(repos.providers.get_hidden_provider_ids())
+            return (repos.channels.get_favorites_dto(adult_mode=adult_mode,
+                                                     hidden_provider_ids=hidden),
+                    repos.episodes.get_favorites_dto(hidden_provider_ids=hidden))
+
+    def history(self, *, limit: int, adult_mode: str, min_seconds: int) -> list:
+        """History's rows, newest first (``build_history_dtos``)."""
+        from streamselect.core.repositories import dtos
+        with self._db.session_scope(commit=False) as session:
+            return dtos.build_history_dtos(RepositoryFactory(session), limit=limit,
+                                           adult_mode=adult_mode, min_seconds=min_seconds)
+
     def record_play(self, channel_id: str):
         """Bump the play count and last-played; the channel's media type (None when gone)."""
         with self._db.session_scope() as session:

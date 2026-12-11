@@ -4,6 +4,7 @@ is stored, and what a watch rule finds on now and coming up."""
 from __future__ import annotations
 
 from streamselect.core.repositories import RepositoryFactory
+from streamselect.data.plain import plain_row
 
 
 class GuideArea:
@@ -20,6 +21,50 @@ class GuideArea:
         def read(r):
             row = r.epg.get_now_for_channel(channel_id)
             return (row.start_time, row.stop_time, row.title or "") if row is not None else None
+        return self._read(read)
+
+    def watch_programmes(self, rules) -> "tuple | None":
+        """What the watch *rules* match on guide-active sources, channels on hidden
+        sources left out: ``(live, upcoming, channels)``. *live* and *upcoming*
+        (the next 24 hours) map each rule to its programmes as plain rows;
+        *channels* maps each matched channel id to its stored name fields
+        (``name``, ``detected_title/year/region/quality``). None when no source
+        has an active guide."""
+        from streamselect.core.database import ChannelDB
+
+        with self._db.session_scope(commit=False) as session:
+            r = RepositoryFactory(session)
+            provider_ids = r.providers.get_epg_active_provider_ids()
+            if not provider_ids:
+                return None
+            hidden = set(r.providers.get_hidden_provider_ids())
+            live = r.epg.get_live_for_watchlist(
+                rules, provider_ids=provider_ids, excluded_channel_provider_ids=hidden)
+            upcoming = r.epg.get_upcoming_for_watchlist(
+                rules, hours_ahead=24, provider_ids=provider_ids,
+                excluded_channel_provider_ids=hidden)
+            live = {k: [plain_row(p) for p in progs] for k, progs in live.items()}
+            upcoming = {k: [plain_row(p) for p in progs] for k, progs in upcoming.items()}
+            ids = {p.channel_db_id for found in (live, upcoming)
+                   for progs in found.values() for p in progs if p.channel_db_id}
+            channels = {}
+            if ids:
+                channels = {
+                    row[0]: {"name": row[1], "detected_title": row[2], "detected_year": row[3],
+                             "detected_region": row[4], "detected_quality": row[5]}
+                    for row in session.query(
+                        ChannelDB.id, ChannelDB.name, ChannelDB.detected_title,
+                        ChannelDB.detected_year, ChannelDB.detected_region,
+                        ChannelDB.detected_quality).filter(ChannelDB.id.in_(ids)).all()}
+            return live, upcoming, channels
+
+    def anything_still_to_start(self) -> bool:
+        """Whether any guide-active source's guide has a programme yet to START,
+        channels on hidden sources left out (``has_future_programmes``)."""
+        def read(r):
+            providers = r.providers.get_epg_active_provider_ids()
+            return bool(providers) and r.epg.has_future_programmes(
+                providers, excluded_channel_provider_ids=set(r.providers.get_hidden_provider_ids()))
         return self._read(read)
 
     def programme_count(self, provider_ids: list) -> int:

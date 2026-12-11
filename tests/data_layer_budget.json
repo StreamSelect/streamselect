@@ -335,34 +335,6 @@
  "streamselect/gui/queue_end_prompt.py": {
   "session": 3
  },
- "streamselect/gui/sidebar/alerts_epg.py": {
-  "query": 1,
-  "schema_import": 1,
-  "session": 1
- },
- "streamselect/gui/sidebar/alerts_sports.py": {
-  "session": 1
- },
- "streamselect/gui/sidebar/alerts_vod.py": {
-  "session": 1
- },
- "streamselect/gui/sidebar/favorites.py": {
-  "session": 1
- },
- "streamselect/gui/sidebar/history.py": {
-  "session": 1
- },
- "streamselect/gui/sidebar/queue.py": {
-  "session": 1
- },
- "streamselect/gui/sidebar/recommended.py": {
-  "query": 1,
-  "schema_import": 1,
-  "session": 1
- },
- "streamselect/gui/sidebar/sources_strip.py": {
-  "session": 1
- },
  "streamselect/gui/similar_lightbox.py": {
   "query": 1,
   "schema_import": 1,
