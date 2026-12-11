@@ -25,13 +25,10 @@ from typing import TYPE_CHECKING
 
 from loguru import logger
 
-from streamselect.core.genres import genres_of
-from streamselect.core.title_years import year_label
 from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtGui import QColor, QPainter, QPixmap
 from PyQt6.QtWidgets import QHBoxLayout, QPushButton, QVBoxLayout, QWidget
 
-from streamselect.core.quality_vocab import quality_display
 from streamselect.gui import icon_utils as _icon_utils
 from streamselect.gui import theme as _theme
 from streamselect.gui.similar_lightbox_card import _LightboxCard
@@ -247,136 +244,25 @@ class SimilarTitleLightbox(QWidget):
         ``MetadataResult`` object escapes the block — everything is mapped to
         primitives here).
         """
-        from streamselect.core.database import ChannelDB, MetadataDB, ProviderDB, UserRatingDB
-        from streamselect.core.discovery_engine import channel_thumbnail
-        from streamselect.core.repositories import RepositoryFactory
-        from streamselect.core.repositories.provider import parse_provider_urls
+        from streamselect.data.layer import Data
 
-        # Fetch the main card's metadata via the shared seam FIRST, outside our read
-        # session — get_metadata opens (and may write to) its own session, so keeping
-        # them non-overlapping avoids any SQLite lock contention.
+        # Fetch the main card's metadata via the shared seam FIRST, outside the
+        # layer's read session — get_metadata opens (and may write to) its own
+        # session, so keeping them non-overlapping avoids SQLite lock contention.
         meta = self._fetch_main_metadata(channel_id)
 
-        data: dict = {}
         try:
-            with self._db.session_scope(commit=False) as session:
-                ch = session.get(ChannelDB, channel_id)
-                if not ch:
-                    self._data_ready.emit(channel_id, {})
-                    return
-
-                repos = RepositoryFactory(session)
-                # Absolute gate (DR-0007): hidden = inactive ∪ expired ∪ orphaned.
-                hidden = set(repos.providers.get_hidden_provider_ids())
-                provider = session.get(ProviderDB, ch.provider_id) if ch.provider_id else None
-                provider_name = provider.name if provider else None
-                provider_active = bool(ch.provider_id) and ch.provider_id not in hidden
-
-                # Provider base URLs for poster failover (provider-hosted-poster
-                # minority) — mirrors the details pane (main_window_metadata).
-                provider_urls: list[str] = []
-                if provider and provider.urls:
-                    provider_urls = [
-                        u.get("url")
-                        for u in parse_provider_urls(provider.urls)
-                        if u.get("is_active", True) and u.get("url")
-                    ]
-
-                # Similar titles — canonical scoped chokepoint (shared with the
-                # details-pane row): owns candidate selection, content_key dedup and
-                # the visibility gate. PERF GUARD: the strip stays lightweight — name/
-                # year from channel fields and the poster resolved ZERO-NETWORK from
-                # the channel's own provider data via ``channel_thumbnail`` (the same
-                # resolver Discover cards use), falling back to the stored MetadataDB
-                # row. We deliberately do NOT call get_metadata for the (up to 12)
-                # strip items — 12 on-demand network fetches per open would make
-                # browsing janky. Only the MAIN card is enriched on demand.
-                # Badge state maps read ONCE (not per item — perf guard preserved): the
-                # queued-id set and the like/dislike map, exactly as the details-pane
-                # Similar rows are shaped (main_window_metadata._bg_fetch_similar_titles).
-                queue_ids = repos.queue.get_queued_ids()
-                ratings_map = {
-                    r.channel_id: r.rating for r in session.query(UserRatingDB).all()
-                }
-                similar: list[dict] = []
-                for c in repos.channels.get_similar_channels(
-                    channel_id, excluded_provider_ids=hidden, limit=12, config=self._config,
-                ):
-                    c_meta = (
-                        session.get(MetadataDB, c.metadata_id) if c.metadata_id else None
-                    )
-                    similar.append({
-                        "id": c.id,
-                        "name": c.detected_title or c.name,
-                        "year": year_label(c.detected_release_year, c.detected_last_year,
-                                           c.detected_still_running) or None,
-                        "poster_url": channel_thumbnail(c) or (c_meta.poster_url if c_meta else None),
-                        "media_type": c.media_type or "",
-                        # Strip-card badges (mirror the details-pane Similar rows). All read
-                        # from already-loaded columns / the two maps above — no extra query.
-                        "user_rating": ratings_map.get(c.id, 0),
-                        "in_queue": c.id in queue_ids,
-                        "is_favorite": bool(c.is_favorite),
-                        "watched": bool(c.watch_completed),
-                        "rating": c.detected_rating,   # the title's one rating
-                        "lang": (c.detected_region or "").strip(),
-                    })
-
-                # Other Versions — stored content_key siblings, provider-scoped with
-                # the SAME gate (hidden/expired sources never surface here either).
-                versions: list[dict] = []
-                if ch.content_key:
-                    for s in repos.channels.get_content_key_siblings(
-                        ch.content_key, channel_id, excluded_provider_ids=hidden,
-                    ):
-                        # Version tag prefers quality; route it through the shared
-                        # display map so "RAW" reads "Uncompressed" on the chip.
-                        _qual = s.get("detected_quality")
-                        tag = (
-                            quality_display(_qual) if _qual
-                            else (s.get("detected_region") or s.get("detected_prefix") or "")
-                        )
-                        versions.append({
-                            "id": s["id"],
-                            "name": s.get("name") or "?",
-                            "tag": tag,
-                            "provider_name": s.get("provider_name"),
-                            # Source badge for the compact chip (icon glyph + colour).
-                            "provider_icon": s.get("provider_icon") or "",
-                            "provider_color": s.get("provider_color") or "",
-                        })
-
-                data = {
-                    "id": channel_id,
-                    "name": ch.detected_title or ch.name,
-                    "media_type": ch.media_type or "",
-                    "provider_name": provider_name,
-                    "provider_active": provider_active,
-                    "provider_urls": provider_urls,
-                    "is_favorite": bool(ch.is_favorite),
-                    "is_hidden": bool(ch.is_hidden),
-                    "in_queue": repos.queue.is_queued(channel_id),
-                    # Real like/dislike from UserRatingDB, real suppression from the
-                    # ChannelDB.is_rec_suppressed column (the old getattr(ch,
-                    # "user_rating"/"is_suppressed") read columns that don't exist, so
-                    # the buttons never lit up).
-                    "user_rating": repos.ratings.get(channel_id) or 0,
-                    "is_suppressed": bool(ch.is_rec_suppressed),
-                    # Main card content: the on-demand MetadataResult (not the stored
-                    # row). Falls back to the channel's ingested detected_year.
-                    "poster_url": meta.poster_url if meta else None,
-                    "year": year_label(ch.detected_release_year, ch.detected_last_year,
-                                       ch.detected_still_running) or None,
-                    "rating": meta.rating if meta else None,
-                    "runtime": meta.runtime if meta else None,
-                    # From the genre tags, the one home of genre (core.genres).
-                    "genres": list(genres_of(session, channel_id)),
-                    "plot": meta.plot if meta else None,
-                    "cast": self._extract_cast(meta),   # structured [{name, role}]
-                    "similar": similar,
-                    "versions": versions,
-                    "version_count": len(versions),
-                }
+            data = Data(self._db).details.lightbox(channel_id, self._config)
+            if data:
+                # Main card content: the on-demand MetadataResult (not the stored
+                # row); the year stays the channel's own.
+                data.update(
+                    poster_url=meta.poster_url if meta else None,
+                    rating=meta.rating if meta else None,
+                    runtime=meta.runtime if meta else None,
+                    plot=meta.plot if meta else None,
+                    cast=self._extract_cast(meta),   # structured [{name, role}]
+                )
         except Exception:
             logger.exception("Lightbox bg_load failed for %s", channel_id)
             data = {}
@@ -549,24 +435,9 @@ class SimilarTitleLightbox(QWidget):
         """
         rows: list[tuple[str, str]] = []
         try:
-            from streamselect.core.repositories import RepositoryFactory
-
-            with self._db.session_scope(commit=False) as session:
-                repos = RepositoryFactory(session)
-                # Absolute gate (DR-0007) + the user's Global Exclusions, applied
-                # inside the query exactly as the Similar strip applies them.
-                hidden = set(repos.providers.get_hidden_provider_ids())
-                for ch in repos.channels.get_lens_channels(
-                    lens, value,
-                    excluded_provider_ids=hidden,
-                    limit=_LENS_LIMIT,
-                    config=self._config,
-                ):
-                    # The anchor itself always matches its own facet; paging back
-                    # onto the title you clicked FROM reads as a broken hop.
-                    if ch.id == anchor_id:
-                        continue
-                    rows.append((ch.id, ch.detected_title or ch.name))
+            from streamselect.data.layer import Data
+            rows = Data(self._db).details.lens_titles(lens, value, anchor_id, self._config,
+                                                      limit=_LENS_LIMIT)
         except Exception:
             logger.exception("Lightbox lens load failed for %s=%s", lens, value)
             rows = []

@@ -278,11 +278,6 @@
   "schema_import": 1,
   "session": 2
  },
- "streamselect/gui/similar_lightbox.py": {
-  "query": 1,
-  "schema_import": 1,
-  "session": 2
- },
  "streamselect/metadata_providers/omdb.py": {
   "query": 2,
   "schema_import": 1,

@@ -244,7 +244,10 @@ class TestConsolidatedChokepoint:
         assert "self.data.details.similar" in inspect.getsource(
             _MetadataMixin._bg_fetch_similar_titles)
         details_src = inspect.getsource(similar_rows)
-        lightbox_src = inspect.getsource(SimilarTitleLightbox._bg_load)
+        from streamselect.data.lightbox import lightbox_card
+
+        assert ".details.lightbox(" in inspect.getsource(SimilarTitleLightbox._bg_load)
+        lightbox_src = inspect.getsource(lightbox_card)
 
         for label, src in (("details", details_src), ("lightbox", lightbox_src)):
             assert "get_similar_channels" in src, (

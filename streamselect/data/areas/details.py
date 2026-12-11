@@ -29,6 +29,19 @@ class DetailsArea:
         with self._db.session_scope(commit=False) as session:
             return similar_rows(session, channel_id, mode, tmdb_settings, config)
 
+    def lightbox(self, channel_id: str, config) -> dict:
+        """The Similar Titles lightbox's card (``data/lightbox.py``); ``{}`` when gone."""
+        from streamselect.data.lightbox import lightbox_card
+        with self._db.session_scope(commit=False) as session:
+            return lightbox_card(session, channel_id, config)
+
+    def lens_titles(self, lens: str, value: str, anchor_id: str, config, *,
+                    limit: int) -> list:
+        """``(id, title)`` for the lightbox's facet lens (``data/lightbox.py``)."""
+        from streamselect.data.lightbox import lens_titles
+        with self._db.session_scope(commit=False) as session:
+            return lens_titles(session, lens, value, anchor_id, config, limit=limit)
+
     def action_state(self, channel_id: str) -> dict:
         """The action bar's stored state for a channel: queue and rating always; its
         own flags and watch state when the channel exists."""
