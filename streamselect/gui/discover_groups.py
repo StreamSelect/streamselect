@@ -25,7 +25,7 @@ from streamselect.gui import icon_utils as _icon_utils
 from streamselect.gui import theme as _theme
 from streamselect.gui.discover_shelf import more_categories_row
 from streamselect.gui.discover_tiles import TileGrid
-from streamselect.gui.discover_workers import (
+from streamselect.data.discover_shelves import (
     _COLLECTION_PREFIX, _DECADE_PREFIX, _GENRE_PREFIX, _RECIPE_PREFIX, _USER_CAT_PREFIX, _YEAR_PREFIX,
 )
 

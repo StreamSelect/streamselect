@@ -85,7 +85,7 @@ class _RecipeSavedMixin:
     def _sync_recipe_shelf_key(self, old_name: str | None, new_name: str | None) -> None:
         """Keep Discover's zone-list membership in sync with a recipe's identity.
 
-        The shelf key is ``recipe:<name>`` (discover_workers._RECIPE_PREFIX), so
+        The shelf key is ``recipe:<name>`` (data/discover_shelves.py's _RECIPE_PREFIX), so
         save/rename/delete all change or remove that key — this is the single
         chokepoint all three route through instead of three copies of the same
         list-surgery:
@@ -100,7 +100,7 @@ class _RecipeSavedMixin:
         - Delete (``new_name=None``): removes the key from every zone list so
           no orphaned entry lingers forever.
         """
-        from streamselect.gui.discover_workers import _RECIPE_PREFIX
+        from streamselect.data.discover_shelves import _RECIPE_PREFIX
 
         old_key = f"{_RECIPE_PREFIX}{old_name}" if old_name else None
         new_key = f"{_RECIPE_PREFIX}{new_name}" if new_name else None

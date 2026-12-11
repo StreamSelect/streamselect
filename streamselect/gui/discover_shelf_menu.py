@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from PyQt6.QtWidgets import QMenu, QMessageBox
 
-from streamselect.gui.discover_workers import _RECIPE_PREFIX, _USER_CAT_PREFIX
+from streamselect.data.discover_shelves import _RECIPE_PREFIX, _USER_CAT_PREFIX
 
 
 def show_shelf_menu(view, shelf_key: str, global_pos) -> None:

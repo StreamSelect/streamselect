@@ -215,22 +215,10 @@ class _PreviewWorker(QObject):
         self._cancelled = True
 
     def run(self) -> None:
-        from streamselect.core.shelf_preview import shelf_preview
-        from streamselect.gui.discover_workers import scope_kwargs
+        from streamselect.data.layer import Data
         try:
-            with self._db.session_scope(commit=False) as session:
-                fk, af, ek = scope_kwargs(session, self._config)
-                for key in self._keys:
-                    if self._cancelled:
-                        return
-                    try:
-                        cards, count = shelf_preview(session, self._config, key, fk=fk, af=af, ek=ek)
-                    except Exception:
-                        from loguru import logger
-                        logger.exception("Tile preview failed for {}", key)
-                        cards, count = [], None
-                    if not self._cancelled:
-                        self.ready.emit(key, cards, count)
+            Data(self._db).discover.previews(self._config, self._keys, self.ready.emit,
+                                             lambda: self._cancelled)
         finally:
             self.done.emit()
 

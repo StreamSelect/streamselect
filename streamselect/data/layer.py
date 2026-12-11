@@ -12,6 +12,7 @@ from streamselect.data.areas.analytics import AnalyticsArea
 from streamselect.data.areas.channel_list import ChannelListArea
 from streamselect.data.areas.channels import ChannelsArea
 from streamselect.data.areas.details import DetailsArea
+from streamselect.data.areas.discover import DiscoverArea
 from streamselect.data.areas.explore import ExploreArea
 from streamselect.data.areas.guide import GuideArea
 from streamselect.data.areas.library import LibraryArea
@@ -32,6 +33,7 @@ class Data:
         self.channel_list = ChannelListArea(db)
         self.channels = ChannelsArea(db)
         self.details = DetailsArea(db)
+        self.discover = DiscoverArea(db)
         self.explore = ExploreArea(db)
         self.guide = GuideArea(db)
         self.library = LibraryArea(db)

@@ -259,7 +259,7 @@ def test_get_by_collection_without_exclusion_leaks_hidden_provider_cards(collect
 # ---------------------------------------------------------------------------
 
 def test_fetch_cards_for_key_routes_collection_prefix(collection_db):
-    from streamselect.gui.discover_workers import fetch_cards_for_key
+    from streamselect.data.discover_shelves import fetch_cards_for_key
     from streamselect.core.config import Config
 
     excl_ids = _hidden_provider_ids(collection_db)
@@ -278,7 +278,7 @@ def test_fetch_cards_for_key_routes_collection_prefix(collection_db):
 
 
 def test_fetch_cards_for_key_unknown_collection_returns_empty(collection_db):
-    from streamselect.gui.discover_workers import fetch_cards_for_key
+    from streamselect.data.discover_shelves import fetch_cards_for_key
     from streamselect.core.config import Config
 
     session = collection_db.get_session()

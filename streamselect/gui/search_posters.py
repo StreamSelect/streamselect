@@ -30,7 +30,7 @@ from streamselect.gui import icon_utils as _icon_utils
 from streamselect.gui.channel_list_roles import CHANNEL_HTML_ROLE, SECTION_TYPE_ROLE
 from streamselect.gui.discover_browse import _BrowseView
 from streamselect.gui.discover_card import card_zoom_slider
-from streamselect.gui.discover_workers import (
+from streamselect.data.discover_shelves import (
     _COLLECTION_PREFIX, _DECADE_PREFIX, _GENRE_PREFIX, _PLATFORM_PREFIX, _RECIPE_PREFIX,
 )
 from streamselect.gui.main_window_empty_state import _ShowHideWatcher

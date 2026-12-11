@@ -58,7 +58,7 @@ def shelf_preview(session, config, shelf_key: str, *, fk: dict, af: dict, ek: di
         shelf's own first *n* and ``None`` where there is no newest-first query.
     """
     from streamselect.core.database import ChannelDB, MetadataDB
-    from streamselect.gui.discover_workers import fetch_cards_for_key
+    from streamselect.data.discover_shelves import fetch_cards_for_key
 
     pred = _predicate(shelf_key, bool(config.discover_show_live_collections))
     if pred is None:

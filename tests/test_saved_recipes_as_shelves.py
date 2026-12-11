@@ -13,7 +13,7 @@ import pytest
 
 from streamselect.core.config import Config
 from streamselect.core.database import ChannelDB, Database
-from streamselect.gui.discover_workers import _RECIPE_PREFIX, fetch_cards_for_key
+from streamselect.data.discover_shelves import _RECIPE_PREFIX, fetch_cards_for_key
 
 NO_KWARGS = {"sk": {}, "fk": {}, "af": {}, "ek": {}}
 

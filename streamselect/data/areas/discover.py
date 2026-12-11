@@ -1,0 +1,139 @@
+"""Discover: the shelves and their cards (``data/discover_shelves.py``).
+
+Each method opens its own session. A run that builds the whole page asks for
+the scope once (:meth:`scope`) and hands it to every later call, so the
+exclusions are resolved once per page, as before.
+"""
+
+from __future__ import annotations
+
+from datetime import date
+
+from streamselect.data import discover_shelves as shelves
+
+
+class DiscoverArea:
+    def __init__(self, db) -> None:
+        self._db = db
+
+    def _read(self, fn):
+        with self._db.session_scope(commit=False) as session:
+            return fn(session)
+
+    def scope(self, config) -> tuple[dict, dict, dict, dict]:
+        """``(sk, fk, af, ek)``: the user's marks and the exclusions every shelf
+        query takes (``status_kwargs``, ``scope_kwargs``)."""
+        def read(session):
+            return (shelves.status_kwargs(session), *shelves.scope_kwargs(session, config))
+        return self._read(read)
+
+    def cards(self, config, shelf_key: str, limit: int, scope=None) -> list:
+        """A shelf's cards (``fetch_cards_for_key``); *scope* from :meth:`scope`,
+        resolved here when not given."""
+        def read(session):
+            sk, fk, af, ek = scope or (shelves.status_kwargs(session),
+                                       *shelves.scope_kwargs(session, config))
+            return shelves.fetch_cards_for_key(session, config, shelf_key, limit,
+                                               sk=sk, fk=fk, af=af, ek=ek)
+        return self._read(read)
+
+    def previews(self, config, keys, on_preview, cancelled) -> None:
+        """The tile previews: ``on_preview(key, cards, count)`` per key, in one
+        session, stopping when ``cancelled()``. A key whose preview fails gives
+        ``([], None)``."""
+        from loguru import logger
+
+        from streamselect.core.shelf_preview import shelf_preview
+
+        with self._db.session_scope(commit=False) as session:
+            fk, af, ek = shelves.scope_kwargs(session, config)
+            for key in keys:
+                if cancelled():
+                    return
+                try:
+                    cards, count = shelf_preview(session, config, key, fk=fk, af=af, ek=ek)
+                except Exception:
+                    logger.exception("Tile preview failed for {}", key)
+                    cards, count = [], None
+                if not cancelled():
+                    on_preview(key, cards, count)
+
+    # ── what the page lists, in its order ──────────────────────────────────
+
+    def user_lists(self, excluded_user_categories) -> list:
+        """The user's own lists, as ``get_all_user_categories`` gives them."""
+        from streamselect.core.discovery_engine import get_all_user_categories
+        return self._read(lambda s: get_all_user_categories(
+            s, excluded_user_categories=excluded_user_categories))
+
+    def kept_recommendations(self, config) -> tuple[bool, list]:
+        """``(still current, the cards kept from last time)`` for Recommended."""
+        from streamselect.core.recommended_shelf import is_current, stale_cards
+        return self._read(lambda s: (is_current(s, config), stale_cards(s, config)))
+
+    def platform_shelves(self, config, excluded_provider_ids) -> list:
+        """``(platform value, distinct titles)`` for each platform that earns a
+        shelf: at least ``discover_platform_shelf_min_titles`` titles (PLAT-1)."""
+        from streamselect.core.content_labels import PLATFORM_SHELF_EXCLUDED_VALUES
+        from streamselect.core.platform_shelves import platform_shelf_values
+        from streamselect.core.visibility_resolver import resolve_scope
+
+        def read(session):
+            return list(platform_shelf_values(
+                session,
+                min_titles=int(getattr(config, "discover_platform_shelf_min_titles", 50)),
+                excluded_values=PLATFORM_SHELF_EXCLUDED_VALUES,
+                scope=resolve_scope(session, config, excluded_provider_ids=excluded_provider_ids)))
+        return self._read(read)
+
+    def featured_actor(self, config, scope) -> tuple:
+        """``(actor, cards with the user's judgments)``; ``(None, [])`` when none.
+        Weighted by taste, unweighted if the weights cannot be read."""
+        from loguru import logger
+
+        from streamselect.core.card_judgments import with_judgments
+        from streamselect.core.discovery_engine import get_featured_actor
+        from streamselect.core.preference_engine import RecScoringSettings, compute_weights
+
+        sk, fk, af, ek = scope
+
+        def read(session):
+            try:
+                weights = compute_weights(session,
+                                          settings=RecScoringSettings.from_config(config))
+            except Exception:
+                logger.warning("Featured-actor shelf falling back to unweighted", exc_info=True)
+                weights = None
+            actor, cards = get_featured_actor(session, weights, **sk, **fk, **af, **ek)
+            return (actor, with_judgments(session, cards)) if actor else (None, [])
+        return self._read(read)
+
+    def genres(self, scope, *, min_count: int = 10) -> list:
+        """Genre names with a shelf's worth of titles, the user's liked ones first."""
+        from streamselect.core.discovery_engine import _rank_genres_by_preference, get_all_genres
+
+        sk, fk, af, ek = scope
+
+        def read(session):
+            found = get_all_genres(session, min_count=min_count, **fk, **af, **ek)
+            return list(_rank_genres_by_preference(found, sk["liked_ids"], session, **fk))
+        return self._read(read)
+
+    def time_shelf_keys(self, scope, today: date) -> list:
+        """This decade a year at a time, then the decades (``time_shelf_keys``)."""
+        from streamselect.core.discovery_engine import get_year_counts, time_shelf_keys
+
+        _sk, fk, af, ek = scope
+        return self._read(lambda s: list(time_shelf_keys(
+            get_year_counts(s, **fk, **af, **ek), today.year)))
+
+    def collections(self, scope, *, include_live: bool) -> list:
+        """The provider's own folders big enough for a shelf."""
+        from streamselect.core.discovery_engine import (
+            MIN_COLLECTION_SHELF_MEMBERS, get_all_collections,
+        )
+
+        _sk, fk, af, ek = scope
+        return self._read(lambda s: list(get_all_collections(
+            s, min_count=MIN_COLLECTION_SHELF_MEMBERS, **fk, **af, **ek,
+            include_live=include_live)))

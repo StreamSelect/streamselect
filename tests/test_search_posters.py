@@ -16,7 +16,7 @@ from streamselect.core.discovery_engine import ContentCard
 from streamselect.core.repositories.dtos import ChannelListDTO
 from streamselect.gui.channel_list_model import ChannelListModel
 from streamselect.gui.discover_card import UniformCardGrid
-from streamselect.gui.discover_workers import _cards_for_saved_recipe
+from streamselect.data.discover_shelves import _cards_for_saved_recipe
 from streamselect.gui.search_posters import card_from_list_row, resolve_shelf_target
 from tests.conftest import destroy_widget
 

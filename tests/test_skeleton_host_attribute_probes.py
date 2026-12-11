@@ -48,7 +48,7 @@ import pathlib
 #: style at construction, so the whole method went with them.
 #: 104 -> 101 (onboarding 4, an earlier change): ``_show_no_sources_state``'s three
 #: ``hasattr`` banner probes went with the banner it toggled.
-SKELETON_PROBE_BUDGET = 101
+SKELETON_PROBE_BUDGET = 99
 
 
 def _probe_sites() -> list[tuple[str, int, str, str]]:

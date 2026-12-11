@@ -16,7 +16,7 @@ from streamselect.core.config import Config
 from streamselect.core.discovery_engine import ContentCard
 from streamselect.gui.chunked_construction import ChunkHandle, build_chunked
 from streamselect.gui.discover_card import _ContentCard, card_metrics
-from streamselect.gui.discover_workers import _RECIPE_PREFIX
+from streamselect.data.discover_shelves import _RECIPE_PREFIX
 from streamselect.core.region_codes import REGION_FULL_NAMES
 from streamselect.gui import cursor_affordance
 from streamselect.gui import deferred_config_save as _deferred_save

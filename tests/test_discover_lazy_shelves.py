@@ -222,7 +222,7 @@ class TestFetchCardsForKey:
         from streamselect.core.config import Config
         from streamselect.core.discovery_engine import build_status_sets, build_adult_filter
         from streamselect.core.repositories import RepositoryFactory
-        from streamselect.gui.discover_workers import fetch_cards_for_key
+        from streamselect.data.discover_shelves import fetch_cards_for_key
 
         session = seeded_db.get_session()
         try:
@@ -249,7 +249,7 @@ class TestFetchCardsForKey:
         from streamselect.core.config import Config
         from streamselect.core.discovery_engine import build_status_sets, build_adult_filter
         from streamselect.core.repositories import RepositoryFactory
-        from streamselect.gui.discover_workers import fetch_cards_for_key
+        from streamselect.data.discover_shelves import fetch_cards_for_key
 
         session = seeded_db.get_session()
         try:
@@ -274,7 +274,7 @@ class TestFetchCardsForKey:
     def test_unknown_key_returns_empty(self, seeded_db):
         """An unknown shelf key returns [] without raising."""
         from streamselect.core.config import Config
-        from streamselect.gui.discover_workers import fetch_cards_for_key
+        from streamselect.data.discover_shelves import fetch_cards_for_key
 
         session = seeded_db.get_session()
         try:

@@ -48,8 +48,9 @@ from streamselect.gui.scroll_into_view import bring_into_view
 from streamselect.gui.discover_shelf import _Shelf
 from streamselect.gui.discover_tiles import DiscoverTilesMixin, ShelfTile
 from streamselect.gui import deferred_config_save as _cfgsave
+from streamselect.data.discover_shelves import _RECIPE_PREFIX
 from streamselect.gui.discover_workers import (
-    _LoaderWorker, _RECIPE_PREFIX, _SeeAllWorker, _ShelfCardsWorker,
+    _LoaderWorker, _SeeAllWorker, _ShelfCardsWorker,
     _ShelfData, _ZoneSnapshot, browse_title_for_key, determine_zone,
     normalize_shelf_config,
 )

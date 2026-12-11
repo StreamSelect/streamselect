@@ -154,7 +154,8 @@ def test_the_discover_shelf_is_registered_and_routes_through_the_scope(tmp_path,
     """
     from streamselect.core.config import Config
     from streamselect.core.database import Database
-    from streamselect.gui.discover_workers import _LoaderWorker, _ZoneSnapshot, fetch_cards_for_key
+    from streamselect.data.discover_shelves import fetch_cards_for_key
+    from streamselect.gui.discover_workers import _LoaderWorker, _ZoneSnapshot
 
     db = Database(f"sqlite:///{tmp_path / 'r.db'}")
     db.create_tables()

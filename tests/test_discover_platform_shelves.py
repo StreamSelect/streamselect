@@ -231,7 +231,7 @@ def test_global_exclusions_reach_the_threshold_query(platform_db, tmp_path):
 # ---------------------------------------------------------------------------
 
 def _netflix_cards(db, cfg, limit=30):
-    from streamselect.gui.discover_workers import fetch_cards_for_key
+    from streamselect.data.discover_shelves import fetch_cards_for_key
 
     with db.session_scope() as s:
         return fetch_cards_for_key(s, cfg, "platform:Netflix", limit,

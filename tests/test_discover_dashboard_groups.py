@@ -37,7 +37,8 @@ def test_this_decade_is_a_year_at_a_time_and_earlier_ones_are_decades():
 
 def test_a_year_shelf_holds_only_its_year(tmp_path):
     from streamselect.core.database import ChannelDB, Database, ProviderDB
-    from streamselect.gui.discover_workers import browse_title_for_key, fetch_cards_for_key
+    from streamselect.data.discover_shelves import fetch_cards_for_key
+    from streamselect.gui.discover_workers import browse_title_for_key
 
     db = Database(f"sqlite:///{tmp_path / 'y.db'}")
     db.create_tables()
