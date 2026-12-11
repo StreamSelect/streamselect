@@ -15,6 +15,34 @@ class RecommendationsArea:
             weights = preference_engine.compute_weights(session, settings=settings)
         return None if weights.is_empty() else weights
 
+    def dashboard(self, config, settings) -> tuple:
+        """The Recommendations view: ``(weights, scored, movie/series share used)``.
+        Scoped by ``recommendation_scope`` (the one exclusion assembly), people
+        diversified, version preference applied; the mix is resolved here so the
+        view can show the ratio it was built with."""
+        from streamselect.core.media_mix import resolve_media_share
+
+        with self._db.session_scope(commit=False) as session:
+            weights = preference_engine.compute_weights(session, settings=settings)
+            share = resolve_media_share(session, settings.media_mix)
+            recs = preference_engine.score_candidates(
+                session, weights, **preference_engine.recommendation_scope(session, config),
+                version_scorer=lambda ch: preference_engine.version_score(ch, config),
+                media_mix=share, diversify_people=True, settings=settings)
+            return weights, recs, share
+
+    def record_impressions(self, channel_ids) -> None:
+        """Count one showing for each title the user was shown."""
+        with self._db.session_scope() as session:
+            preference_engine.record_impressions(session, list(channel_ids))
+
+    def not_interested(self) -> list[tuple[str, str]]:
+        """``(name, channel_id)`` for every title marked Not Interested."""
+        from streamselect.core.repositories import RepositoryFactory
+        with self._db.session_scope(commit=False) as session:
+            return [(ch.name, ch.id)
+                    for ch in RepositoryFactory(session).channels.get_rec_suppressed()]
+
     def picks(self, config, settings, *, limit: int = 20):
         """The sidebar's recommendations: ``(scored, {channel_id: year label})``, or
         None while there is no taste signal. Scoped by ``recommendation_scope`` (the

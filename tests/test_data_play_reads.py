@@ -27,7 +27,8 @@ def _data(tmp_path):
 
 def test_a_source_s_card_and_turning_it_back_on(tmp_path):
     db, data = _data(tmp_path)
-    assert data.sources.card("p1") == {"name": "One", "icon": "A", "max_connections": 2}
+    assert data.sources.card("p1") == {"name": "One", "icon": "A", "max_connections": 2,
+                                       "enabled": True}
     assert data.sources.card("gone") is None
     assert data.sources.reactivate("p2") is True and data.sources.reactivate("gone") is False
     with db.session_scope() as s:
@@ -45,3 +46,12 @@ def test_copies_media_type_kept_url_and_the_play_record(tmp_path):
     with db.session_scope() as s:
         m1 = s.get(ChannelDB, "m1")
         assert (m1.stream_url, m1.play_count) == ("http://example.com/other", 1)
+
+
+def test_names_and_the_not_interested_list(tmp_path):
+    _db, data = _data(tmp_path)
+    assert data.channels.names_by_id(["m1", "gone", "m1"]) == {"m1": "m1"}
+    data.user_state.set_not_interested("m2", True)
+    assert data.recommendations.not_interested() == [("m2", "m2")]
+    data.user_state.set_not_interested("m2", False)
+    assert data.recommendations.not_interested() == []

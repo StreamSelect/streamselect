@@ -248,10 +248,6 @@
  "streamselect/gui/main_window.py": {
   "schema_import": 1
  },
- "streamselect/gui/preferences_view.py": {
-  "schema_import": 2,
-  "session": 6
- },
  "streamselect/metadata_providers/omdb.py": {
   "query": 2,
   "schema_import": 1,

@@ -141,6 +141,17 @@ class ChannelsArea:
             ch = RepositoryFactory(session).channels.get_by_id(channel_id)
             return (ch.category or None) if ch is not None else None
 
+    def names_by_id(self, channel_ids) -> dict:
+        """``{channel_id: raw name}`` for the channels that still exist."""
+        from streamselect.core.database import ChannelDB
+        from streamselect.core.sql_batching import fetch_in_chunks
+
+        ids = list(dict.fromkeys(channel_ids))
+        with self._db.session_scope(commit=False) as session:
+            return dict(fetch_in_chunks(
+                lambda chunk: session.query(ChannelDB.id, ChannelDB.name)
+                .filter(ChannelDB.id.in_(chunk)).all(), ids))
+
     def titles_by_id(self, channel_ids) -> dict:
         """``{channel_id: detected_title}`` for *channel_ids* (one chunked read)."""
         ids = list(channel_ids)

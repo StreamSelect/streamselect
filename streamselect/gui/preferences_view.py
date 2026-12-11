@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 from concurrent.futures import ThreadPoolExecutor
 
 from PyQt6.QtCore import QSize, QTimer, pyqtSignal, Qt
@@ -16,12 +18,15 @@ from loguru import logger
 from streamselect.gui.row_activation import connect_row_activation
 
 from streamselect.core.config import Config
-from streamselect.core.database import Database
+from streamselect.data.layer import Data
 from streamselect.core.media_mix import format_media_share
 from streamselect.core.preference_engine import AttributeWeights, ScoredChannel
 from streamselect.gui import theme as _theme
 from streamselect.gui import icon_utils as _icon_utils
 from streamselect.gui import deferred_config_save as _cfgsave
+
+if TYPE_CHECKING:
+    from streamselect.core.database import Database
 
 # Debounce before a dragged mix slider is persisted + the list re-scored.
 _MIX_APPLY_DELAY_MS: int = 300
@@ -609,12 +614,7 @@ class PreferencesView(QWidget):
         attr_count = sum(len(v) for v in muted.values())
         dedup_count = len(getattr(self.config, 'rec_dedupe_overrides', []))
 
-        session = self.db.get_session()
-        try:
-            from streamselect.core.repositories.channel import ChannelRepository
-            chan_count = len(ChannelRepository(session).get_rec_suppressed())
-        finally:
-            session.close()
+        chan_count = len(Data(self.db).recommendations.not_interested())
 
         total = attr_count + chan_count + dedup_count
         open_ = self._excl_container.isVisible()
@@ -660,37 +660,17 @@ class PreferencesView(QWidget):
         self._executor.submit(self._bg_refresh)
 
     def _bg_refresh(self) -> None:
-        from streamselect.core.preference_engine import (
-            RecScoringSettings, compute_weights, recommendation_scope,
-            score_candidates, version_score,
-        )
-        from streamselect.core.filter_utils import get_active_category_filter
-        from streamselect.core.media_mix import resolve_media_share
-        excluded_prefixes, include_uncategorized = get_active_category_filter(self.config)
-        _config = self.config
-        settings = RecScoringSettings.from_config(_config)
-        session = self.db.get_session()
+        from streamselect.core.preference_engine import RecScoringSettings
+
+        # The scope comes from recommendation_scope inside the read: a hand-copied
+        # argument list here once left out the adult filter, so the dashboard
+        # showed adult titles with the filter on.
         try:
-            weights = compute_weights(session, settings=settings)
-            # Resolve the mix here (not in the scorer) so the dashboard shows the ratio used.
-            media_share = resolve_media_share(session, settings.media_mix)
-            # recommendation_scope, not a hand-copied argument list: this call site omitted
-            # adult_mode and excluded_content_types entirely, and score_candidates defaults
-            # adult_mode="all" — so the dashboard showed adult titles with the adult filter ON.
-            # Same defect as an earlier change, in a surface that fix did not reach.
-            recs = score_candidates(
-                session, weights,
-                **recommendation_scope(session, self.config),
-                version_scorer=lambda ch: version_score(ch, _config),
-                media_mix=media_share,
-                diversify_people=True,
-                settings=settings,
-            )
+            weights, recs, media_share = Data(self.db).recommendations.dashboard(
+                self.config, RecScoringSettings.from_config(self.config))
         except Exception:
             logger.exception("PreferencesView bg refresh error")
             return
-        finally:
-            session.close()
         self._pref_data_ready.emit(weights, recs, media_share)
 
     def _on_pref_data_ready(self, weights, recs, media_share=None) -> None:
@@ -794,12 +774,7 @@ class PreferencesView(QWidget):
             self._rec_list.setItemWidget(item, row)
 
         # Record impressions after rendering (not before — count what the user actually saw)
-        session = self.db.get_session()
-        try:
-            from streamselect.core.preference_engine import record_impressions
-            record_impressions(session, [sc.channel_id for sc in recs])
-        finally:
-            session.close()
+        Data(self.db).recommendations.record_impressions(sc.channel_id for sc in recs)
 
         self._rebuild_exclusions()
 
@@ -830,13 +805,7 @@ class PreferencesView(QWidget):
                 self._excl_layout.addWidget(row)
 
         # Not-interested channel titles
-        session = self.db.get_session()
-        try:
-            from streamselect.core.repositories.channel import ChannelRepository
-            suppressed = ChannelRepository(session).get_rec_suppressed()
-            names_ids = [(ch.name, ch.id) for ch in suppressed]
-        finally:
-            session.close()
+        names_ids = Data(self.db).recommendations.not_interested()
 
         if names_ids:
             has_content = True
@@ -857,19 +826,13 @@ class PreferencesView(QWidget):
             dedup_header = QLabel("<b>Shown separately (ungrouped)</b>")
             _theme.style_fn(dedup_header, lambda: f"color: {_theme.COLOR_TEXT}; font-size: {_theme.FONT_MD};")
             self._excl_layout.addWidget(dedup_header)
-            session = self.db.get_session()
-            try:
-                from streamselect.core.database import ChannelDB
-                for cid in dedup_overrides:
-                    ch = session.get(ChannelDB, cid)
-                    name = ch.name if ch else cid
-                    row = self._make_exclusion_row(
-                        name, "ungrouped",
-                        lambda c=cid: self._on_restore_dedup(c),
-                    )
-                    self._excl_layout.addWidget(row)
-            finally:
-                session.close()
+            names = Data(self.db).channels.names_by_id(dedup_overrides)
+            for cid in dedup_overrides:
+                row = self._make_exclusion_row(
+                    names.get(cid, cid), "ungrouped",
+                    lambda c=cid: self._on_restore_dedup(c),
+                )
+                self._excl_layout.addWidget(row)
 
         if not has_content:
             self._excl_layout.addWidget(QLabel("<i>Nothing excluded yet</i>"))
@@ -917,12 +880,7 @@ class PreferencesView(QWidget):
         self.refresh()
 
     def _on_restore_channel(self, channel_id: str) -> None:
-        from streamselect.core.repositories.channel import ChannelRepository
-        session = self.db.get_session()
-        try:
-            ChannelRepository(session).set_rec_suppressed(channel_id, False)
-        finally:
-            session.close()
+        Data(self.db).user_state.set_not_interested(channel_id, False)
         self.refresh()
 
     def show_separately(self, channel_id: str) -> None:
