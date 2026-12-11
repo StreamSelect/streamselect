@@ -51,6 +51,8 @@ class _Host(_SourceAddMixin, _EmptyStateMixin, QObject):
         from streamselect.core.notifications import NotificationManager
         super().__init__()
         self.db = db
+        from tests.conftest import attach_data
+        attach_data(self)
         self.notification_manager = NotificationManager()
         self.opened = 0
 

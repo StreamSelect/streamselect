@@ -18,7 +18,6 @@ from __future__ import annotations
 
 from loguru import logger
 
-from streamselect.core.repositories import RepositoryFactory
 
 
 class _ProviderConnectivityMixin:
@@ -57,35 +56,26 @@ class _ProviderConnectivityMixin:
 
     def test_provider_connection(self, provider_id: str):
         """Test connection to a specific provider"""
-        session = self.db.get_session()
-        try:
-            from streamselect.core.provider_loader import ProviderTestThread
+        from streamselect.core.provider_loader import ProviderTestThread
 
-            repos = RepositoryFactory(session)
-            db_provider = repos.providers.get_by_id(provider_id)
-            if not db_provider:
-                return
+        provider = self.data.sources.row(provider_id)
+        if provider is None:
+            return
 
-            # Start test in background
-            test_thread = ProviderTestThread(
-                db_provider.type,
-                db_provider.url,
-                db_provider.username,
-                db_provider.password
-            )
-            test_thread.result.connect(
-                lambda success, msg, pid=provider_id: self.on_connection_test_result(pid, success, msg)
-            )
+        # Start test in background
+        test_thread = ProviderTestThread(
+            provider.type, provider.url, provider.username, provider.password)
+        test_thread.result.connect(
+            lambda success, msg, pid=provider_id: self.on_connection_test_result(pid, success, msg)
+        )
 
-            # Keep thread alive
-            self.active_threads.append(test_thread)
-            test_thread.finished.connect(
-                lambda: self.active_threads.remove(test_thread) if test_thread in self.active_threads else None
-            )
+        # Keep thread alive
+        self.active_threads.append(test_thread)
+        test_thread.finished.connect(
+            lambda: self.active_threads.remove(test_thread) if test_thread in self.active_threads else None
+        )
 
-            test_thread.start()
-        finally:
-            session.close()
+        test_thread.start()
 
     def on_connection_test_result(self, provider_id: str, success: bool, message: str):
         """Handle connection test result"""

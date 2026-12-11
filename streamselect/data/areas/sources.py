@@ -64,6 +64,27 @@ class SourcesArea:
                                       for a in inspect(p).mapper.column_attrs})
         return self._read(read)
 
+    def availability(self):
+        """How many sources there are and why the unusable ones can't be read
+        (``SourceAvailability``)."""
+        return self._read(lambda r: r.providers.get_availability())
+
+    def restore(self, sources: list[dict]) -> None:
+        """Write back the sources a fresh start kept (``fresh_start.SOURCE_FIELDS``),
+        each URL as a new one with no statistics, in one transaction."""
+        from streamselect.core.database import ProviderDB
+        from streamselect.core.models import ProviderURL
+        from streamselect.core.repositories.provider import provider_url_to_raw
+
+        with self._db.session_scope() as session:
+            for src in sources:
+                fields = dict(src)
+                urls = [u.get("url") if isinstance(u, dict) else u
+                        for u in (fields.pop("urls", None) or [])] or [fields["url"]]
+                fields["urls"] = [provider_url_to_raw(ProviderURL(url=u), priority=i)
+                                  for i, u in enumerate(urls)]
+                session.add(ProviderDB(**fields))
+
     def toggle_active(self, provider_id: str) -> "tuple[str, bool] | None":
         """Turn a source off or back on; ``(name, now_active)``, None when it does not exist."""
         with self._db.session_scope() as session:

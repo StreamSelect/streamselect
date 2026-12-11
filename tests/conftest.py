@@ -2703,6 +2703,7 @@ def make_downloads_mixin_host(
     for _name in _DOWNLOADS_MIXIN_BOUND_METHODS:
         setattr(host, _name, getattr(_DownloadsMixin, _name).__get__(host))
     host._bg_mark_played = _StreamingMixin._bg_mark_played.__get__(host)
+    attach_data(host)   # the mixin reads channels, sources and the guide through Data
     return host
 
 

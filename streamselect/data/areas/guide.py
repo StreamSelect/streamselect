@@ -14,6 +14,14 @@ class GuideArea:
         with self._db.session_scope(commit=False) as session:
             return fn(RepositoryFactory(session))
 
+    def airing_now(self, channel_id: str) -> "tuple | None":
+        """``(start_time, stop_time, title)`` of what this channel's guide has on
+        now (UTC-naive, as stored), or None."""
+        def read(r):
+            row = r.epg.get_now_for_channel(channel_id)
+            return (row.start_time, row.stop_time, row.title or "") if row is not None else None
+        return self._read(read)
+
     def programme_count(self, provider_ids: list) -> int:
         """How many guide programmes these sources have stored."""
         return self._read(lambda r: r.epg.count_by_providers(provider_ids))

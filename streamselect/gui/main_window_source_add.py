@@ -15,7 +15,6 @@ from datetime import datetime
 from PyQt6.QtCore import QTimer
 from loguru import logger
 
-from streamselect.core.repositories import RepositoryFactory
 from streamselect.gui.empty_state import no_source_notice_text
 
 #: Longest single wait before the expiry re-check looks again. A machine that
@@ -40,9 +39,8 @@ class _SourceAddMixin:
 
     def _on_provider_added(self, provider_id: str, epg_enabled: bool) -> None:
         """A new source was added in the editor: show it, then load it."""
-        with self.db.session_scope(commit=False) as session:
-            row = RepositoryFactory(session).providers.get_by_id(provider_id)
-            name = row.name if row else "your source"
+        card = self.data.sources.card(provider_id)
+        name = card["name"] if card else "your source"
         # Until its first load finishes, the empty state says it is loading.
         self.__dict__.setdefault("_first_loading", {})[provider_id] = name
         if epg_enabled:
@@ -62,19 +60,8 @@ class _SourceAddMixin:
         the views refresh, the channels load and the guide is fetched. URL
         statistics start empty, like a new source.
         """
-        from streamselect.core.database import ProviderDB
-        from streamselect.core.models import ProviderURL
-        from streamselect.core.repositories.provider import provider_url_to_raw
-
         self._guided_to_first_source = True     # sources are on their way
-        with self.db.session_scope() as session:
-            for src in sources:
-                fields = dict(src)
-                urls = [u.get("url") if isinstance(u, dict) else u
-                        for u in (fields.pop("urls", None) or [])] or [fields["url"]]
-                fields["urls"] = [provider_url_to_raw(ProviderURL(url=u), priority=i)
-                                  for i, u in enumerate(urls)]
-                session.add(ProviderDB(**fields))
+        self.data.sources.restore(sources)
         for src in sources:
             self._on_provider_added(src["id"], bool(src.get("epg_enabled", True)))
 
@@ -101,8 +88,7 @@ class _SourceAddMixin:
         removed, or expired) shows it again.
         """
         try:
-            with self.db.session_scope(commit=False) as session:
-                avail = RepositoryFactory(session).providers.get_availability()
+            avail = self.data.sources.availability()
         except Exception:
             logger.opt(exception=True).warning("no-source notice: could not count sources")
             return
@@ -148,8 +134,7 @@ class _SourceAddMixin:
         nothing new only re-arm the timer.
         """
         try:
-            with self.db.session_scope(commit=False) as session:
-                avail = RepositoryFactory(session).providers.get_availability()
+            avail = self.data.sources.availability()
         except Exception:
             logger.opt(exception=True).warning("expiry re-check: could not count sources")
             return

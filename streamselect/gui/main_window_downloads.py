@@ -31,7 +31,6 @@ from streamselect.core.time_display import clock_text
 from streamselect.gui import icon_utils as _icon_utils
 from streamselect.gui import icons as _icons
 from streamselect.gui import theme as _theme
-from streamselect.core.repositories import RepositoryFactory
 from streamselect.gui.file_reveal import open_folder, reveal_file
 from streamselect.gui.main_thread_call import MainThreadCall
 from streamselect.gui.recording_clash import settle_clash_without_asking
@@ -277,9 +276,8 @@ class _DownloadsMixin:
 
     def _recording_source_name(self, provider_id: str) -> str:
         """The provider's display name, for "playback on <source> is unavailable"."""
-        with self.db.session_scope(commit=False) as session:
-            provider = RepositoryFactory(session).providers.get_by_id(provider_id)
-            return source_label(provider.name if provider is not None else None)
+        card = self.data.sources.card(provider_id)
+        return source_label(card["name"] if card is not None else None)
 
     # ── folder actions ─────────────────────────────────────────────────────
 
@@ -581,14 +579,7 @@ class _DownloadsMixin:
 
     def _resolve_playable_channel(
             self, channel_id: str) -> "PlayableChannelDTO | None":
-        """Open a session, resolve the playable DTO, close it. Nothing else.
-
-        The one-session-one-query body ``download_channel_by_id`` and
-        ``schedule_recording_from_programme`` both opened verbatim before this
-        was pulled out — same two lines, two copies. A caller that needs more
-        than the DTO in the SAME session (``record_channel_by_id``'s EPG
-        peek, ``record_channel_window``'s provider-name lookup) opens its own
-        block instead, since there is nothing generic to share there.
+        """The channel's playable DTO, from the data layer.
 
         Args:
             channel_id: The channel's unique ID string.
@@ -596,8 +587,7 @@ class _DownloadsMixin:
         Returns:
             The DTO, or ``None`` if the channel no longer exists.
         """
-        with self.db.session_scope() as session:
-            return RepositoryFactory(session).channels.get_playable_dto(channel_id)
+        return self.data.channels.playable(channel_id)
 
     def download_channel_by_id(self, channel_id: str) -> None:
         """Queue a VOD for download to the local library.
@@ -660,20 +650,11 @@ class _DownloadsMixin:
         from streamselect.core.epg_utils import now_utc
         from streamselect.core.models import MediaType
 
-        with self.db.session_scope() as session:
-            repos = RepositoryFactory(session)
-            channel = repos.channels.get_playable_dto(channel_id)
-            # Read the programme's fields INSIDE the session. get_now_for_channel
-            # hands back an ORM row, and session_scope expires on commit, so the
-            # first attribute touched outside this block would raise
-            # DetachedInstanceError (the project rules: cross the boundary with plain data).
-            airing = None
-            if channel and channel.media_type == MediaType.LIVE:
-                row = repos.epg.get_now_for_channel(channel_id)
-                if row is not None:
-                    airing = (row.start_time, row.stop_time, row.title or "")
+        channel = self.data.channels.playable(channel_id)
         if not channel:
             return
+        airing = (self.data.guide.airing_now(channel_id)
+                  if channel.media_type == MediaType.LIVE else None)
 
         now = now_utc()
         if airing is not None:
@@ -705,13 +686,11 @@ class _DownloadsMixin:
 
         from streamselect.gui.record_window_dialog import RecordWindowDialog
 
-        with self.db.session_scope() as session:
-            repos = RepositoryFactory(session)
-            channel = repos.channels.get_playable_dto(channel_id)
-            provider_db = repos.providers.get_by_id(channel.provider_id) if channel else None
-            provider_name = source_label(provider_db and provider_db.name, sentence_start=True)
+        channel = self.data.channels.playable(channel_id)
         if not channel or channel.media_type != MediaType.LIVE:
             return
+        card = self.data.sources.card(channel.provider_id)
+        provider_name = source_label(card and card["name"], sentence_start=True)
 
         dlg = RecordWindowDialog(channel.name, provider_name, self.config, self)
         if dlg.exec() != QDialog.DialogCode.Accepted:

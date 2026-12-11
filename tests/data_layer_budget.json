@@ -314,16 +314,6 @@
  "streamselect/gui/main_window.py": {
   "schema_import": 1
  },
- "streamselect/gui/main_window_downloads.py": {
-  "session": 4
- },
- "streamselect/gui/main_window_provider_connectivity.py": {
-  "session": 1
- },
- "streamselect/gui/main_window_source_add.py": {
-  "schema_import": 1,
-  "session": 4
- },
  "streamselect/gui/preferences_view.py": {
   "schema_import": 2,
   "session": 6

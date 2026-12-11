@@ -61,6 +61,8 @@ def test_restored_sources_are_added_through_the_normal_add_path(db):
     from streamselect.gui.main_window import MainWindow
 
     host = SimpleNamespace(db=db, _on_provider_added=MagicMock())
+    from tests.conftest import attach_data
+    attach_data(host)
     MainWindow.restore_sources(host, [
         {"id": "p1", "name": "Delta", "type": "xtream", "url": "http://a",
          "urls": [{"url": "http://a", "success_count": 9}, {"url": "http://b"}],
