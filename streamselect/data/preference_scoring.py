@@ -78,9 +78,9 @@ def _taste_signature(session, dials: "RecScoringSettings") -> tuple:
     """
     from sqlalchemy import text
 
-    ratings = session.execute(
-        text("SELECT COUNT(*), MAX(rated_at) FROM user_ratings")
-    ).first()
+    from streamselect.data.conditions.user_state import rating_marks
+
+    ratings = rating_marks(session)
     favorites = session.execute(
         text("SELECT COUNT(*) FROM user_channel_state WHERE is_favorite = 1")
     ).first()
@@ -111,7 +111,8 @@ def compute_weights(session, settings: RecScoringSettings | None = None) -> Attr
         settings: User-tuned scoring dials (attribute weights + the actor
             corroboration gate); ``None`` uses the shipped defaults.
     """
-    from streamselect.core.database import ChannelDB, MetadataDB, UserRatingDB
+    from streamselect.core.database import ChannelDB, MetadataDB
+    from streamselect.data.conditions.user_state import rating_rows
 
     dials = settings or DEFAULT_REC_SETTINGS
 
@@ -131,7 +132,7 @@ def compute_weights(session, settings: RecScoringSettings | None = None) -> Attr
         if hit is not None and (time.monotonic() - hit[0]) < WEIGHTS_TTL_S:
             return hit[1]
 
-    ratings = session.query(UserRatingDB).all()
+    ratings = rating_rows(session)
 
     # Include favorites as implicit +0.5 signals (they shaped the user's taste
     # even if never explicitly rated).
@@ -378,7 +379,8 @@ def score_candidates(session, weights: AttributeWeights, limit: int = 30,
     from datetime import datetime
 
     from streamselect.core.content_dedup import build_dedup_key, is_content_key_dedup
-    from streamselect.core.database import ChannelDB, UserRatingDB, WatchQueueDB
+    from streamselect.core.database import ChannelDB, WatchQueueDB
+    from streamselect.data.conditions.user_state import rating_rows
     from streamselect.data.conditions import channel_visibility
     from streamselect.data.content_dedup import build_engaged_normalized
     from streamselect.data.preference_candidates import fetch_candidates
@@ -389,8 +391,7 @@ def score_candidates(session, weights: AttributeWeights, limit: int = 30,
     dials = settings or DEFAULT_REC_SETTINGS
 
     disliked_ids: set[str] = {
-        r.channel_id for r in session.query(UserRatingDB)
-        .filter(UserRatingDB.rating < 0).all()
+        r.channel_id for r in rating_rows(session, -1)
     }
     # NOTE: disliked_ids stays channel_id-keyed on purpose. A dislike already
     # suppresses the whole title: disliked_ids feeds all_engaged_ids below, and
@@ -403,8 +404,7 @@ def score_candidates(session, weights: AttributeWeights, limit: int = 30,
     # one is. Do not "fix" the asymmetry: it is the feature.
     # Explicitly liked items (sort newer first)
     liked_map: dict[str, datetime] = {
-        r.channel_id: r.rated_at for r in session.query(UserRatingDB)
-        .filter(UserRatingDB.rating > 0).all()
+        r.channel_id: r.rated_at for r in rating_rows(session, 1)
     }
     # Favorited items are excluded from the recommendations list — the user already
     # has them; surfacing them again would be redundant.

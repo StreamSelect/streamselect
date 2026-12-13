@@ -9,8 +9,8 @@ from __future__ import annotations
 
 from sqlalchemy import func
 
-from streamselect.core.database import ChannelDB, UserRatingDB
-from streamselect.data.conditions.user_state import favorite, played
+from streamselect.core.database import ChannelDB
+from streamselect.data.conditions.user_state import favorite, played, rating_marks
 
 
 def library_marks(session) -> tuple:
@@ -18,8 +18,7 @@ def library_marks(session) -> tuple:
 
     Any change a recommendation depends on moves at least one of these.
     """
-    ratings = session.query(func.count(UserRatingDB.channel_id),
-                            func.max(UserRatingDB.rated_at)).one()
+    ratings = rating_marks(session)
     return (
         ratings[0], ratings[1],
         session.query(func.count()).select_from(ChannelDB).scalar(),

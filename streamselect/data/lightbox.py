@@ -9,7 +9,8 @@ its own session, and added there.
 
 from __future__ import annotations
 
-from streamselect.core.database import ChannelDB, MetadataDB, ProviderDB, UserRatingDB
+from streamselect.core.database import ChannelDB, MetadataDB, ProviderDB
+from streamselect.data.conditions.user_state import ratings_map
 from streamselect.core.discovery_engine import channel_thumbnail
 from streamselect.data.genres import genres_of
 from streamselect.core.quality_vocab import quality_display
@@ -45,7 +46,7 @@ def lightbox_card(session, channel_id: str, config) -> dict:
 
     # Strip badges, read once, shaped like the details pane's Similar rows.
     queue_ids = repos.queue.get_queued_ids()
-    ratings = {r.channel_id: r.rating for r in session.query(UserRatingDB).all()}
+    ratings = ratings_map(session)
     similar: list[dict] = []
     for c in repos.channels.get_similar_channels(
             channel_id, excluded_provider_ids=hidden, limit=STRIP_SIZE, config=config):

@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from sqlalchemy import and_, exists, or_, select
 
-from streamselect.core.database import ChannelDB, EpisodeDB, UserRatingDB, WatchQueueDB
+from streamselect.core.database import ChannelDB, EpisodeDB, WatchQueueDB
 from streamselect.core.user_state import UserChannelStateDB
 
 # noqa: E712 throughout: "== True" is the SQL comparison, not a Python truth test.
@@ -30,6 +30,36 @@ def state_of(model):
     except (AttributeError, KeyError):
         state = UserChannelStateDB
     return state, (state.channel_id if state is UserChannelStateDB else state.episode_id)
+
+
+def _rated_where(sign: int):
+    rating = UserChannelStateDB.user_rating
+    return rating > 0 if sign > 0 else rating < 0 if sign < 0 else rating.isnot(None)
+
+
+def rated(model, sign: int = 0):
+    """Channels the user liked (*sign* > 0), disliked (< 0) or either (0)."""
+    return model.id.in_(select(UserChannelStateDB.channel_id).where(_rated_where(sign)))
+
+
+def rating_rows(session, sign: int = 0) -> list:
+    """``(channel_id, rating, rated_at)`` rows of the user's likes/dislikes (see :func:`rated`)."""
+    s = UserChannelStateDB
+    return (session.query(s.channel_id, s.user_rating.label("rating"), s.rated_at)
+            .filter(_rated_where(sign)).all())
+
+
+def ratings_map(session, sign: int = 0) -> dict[str, int]:
+    """``{channel_id: +1/-1}`` for the user's likes/dislikes (see :func:`rated`)."""
+    return {r.channel_id: r.rating for r in rating_rows(session, sign)}
+
+
+def rating_marks(session) -> tuple:
+    """``(count, last rated)``: moves whenever a like/dislike is set or cleared."""
+    from sqlalchemy import func
+    s = UserChannelStateDB
+    return tuple(session.query(func.count(s.channel_id), func.max(s.rated_at))
+                 .filter(s.user_rating.isnot(None)).one())
 
 
 def _with(model, where):
@@ -173,6 +203,6 @@ def engaged_channel(model=ChannelDB):
     return or_(
         own,
         model.id.in_(select(WatchQueueDB.channel_id)),
-        model.id.in_(select(UserRatingDB.channel_id)),
+        rated(model),
         and_(model.media_type == "series", episode),
     )

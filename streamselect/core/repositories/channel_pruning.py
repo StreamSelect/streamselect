@@ -36,7 +36,8 @@ from sqlalchemy import and_, func
 
 from streamselect.core.database import (AlertMatchDB, ChannelDB, ContentTagDB,
                                   EpgProgramDB, EpisodeDB, MetadataDB,
-                                  SeasonDB, UserRatingDB)
+                                  SeasonDB)
+from streamselect.core.user_state import UserChannelStateDB
 from streamselect.core.repositories.epg import delete_programmes_chunked
 from streamselect.data.conditions.user_state import engaged_episode
 
@@ -239,9 +240,11 @@ class _ChannelPruningMixin:
         )
         step(3)
         counts["ratings"] += (
-            self.session.query(UserRatingDB)
-            .filter(UserRatingDB.channel_id.in_(doomed_channel_ids))
-            .delete(synchronize_session=False)
+            self.session.query(UserChannelStateDB)
+            .filter(UserChannelStateDB.channel_id.in_(doomed_channel_ids),
+                    UserChannelStateDB.user_rating.isnot(None))
+            .update({UserChannelStateDB.user_rating: None, UserChannelStateDB.rated_at: None},
+                    synchronize_session=False)
         )
         counts["alerts"] += (
             self.session.query(AlertMatchDB)

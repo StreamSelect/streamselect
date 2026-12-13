@@ -858,7 +858,7 @@ class DetailsPaneWidget(QWidget):
             self._poster.poster_label.setText("No poster available")
 
         # Render first, annotate second. This used to call compute_weights()
-        # inline — every UserRatingDB row, every rated channel, every favourite
+        # inline — every rated state row, every rated channel, every favourite
         # WITH its metadata — and a user's watchdog caught 28.7s of it with
         # the paint held. The pane paints un-annotated now and the host fills the
         # preference markers in when its off-thread read lands.

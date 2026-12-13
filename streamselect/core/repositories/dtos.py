@@ -158,7 +158,7 @@ class ChannelListDTO:
     # 85 Nicolas Cage films should say his name once.
     match_person: str | None = None
 
-    # User rating — +1 liked, -1 disliked, 0 unrated.  Populated from UserRatingDB at
+    # User rating — +1 liked, -1 disliked, 0 unrated.  Populated from user_channel_state.user_rating at
     # query time via a batch lookup (RatingRepository.get_all_map()); 0 means no rating.
     user_rating: int = 0
     # Graduated play-failure ledger state — "ok"|"flagged"|"degraded"|"dead".
@@ -651,7 +651,7 @@ class ReconnectCandidateDTO:
     watch_progress: int
     watch_completed: bool
     watch_percent: int
-    user_rating: int              # +1/-1/0 (UserRatingDB), 0 = unrated
+    user_rating: int              # +1/-1/0 (user_channel_state), 0 = unrated
     in_queue: bool                # True if any WatchQueueDB row references this channel_id
     match: "ReconnectMatchDTO | None" = None
 

@@ -3,7 +3,7 @@ history, categories, favourites."""
 
 from __future__ import annotations
 
-from streamselect.core.database import ChannelDB, EpisodeDB, UserRatingDB
+from streamselect.core.database import ChannelDB, EpisodeDB
 from streamselect.core.repositories import RepositoryFactory
 from streamselect.data.conditions.user_state import finished
 
@@ -16,11 +16,10 @@ class UserStateArea:
         """Keep a title out of recommendations (or let it back). Turning it on clears a
         like/dislike, so the two never disagree."""
         with self._db.session_scope() as session:
-            RepositoryFactory(session).channels.set_rec_suppressed(channel_id, suppressed)
+            repos = RepositoryFactory(session)
+            repos.channels.set_rec_suppressed(channel_id, suppressed)
             if suppressed:
-                current = session.get(UserRatingDB, channel_id)
-                if current:
-                    session.delete(current)
+                repos.ratings.clear(channel_id)
 
     def toggle_rating(self, channel_id: str, rating: int) -> int:
         """Set a like (1) or dislike (-1); the rating already set clears it. Returns the

@@ -11,7 +11,8 @@ from __future__ import annotations
 import asyncio
 import re
 
-from streamselect.core.database import ChannelDB, UserRatingDB
+from streamselect.core.database import ChannelDB
+from streamselect.data.conditions.user_state import ratings_map
 from streamselect.core.repositories import RepositoryFactory
 from streamselect.data.conditions.text import like_ci
 
@@ -243,7 +244,7 @@ def similar_rows(session, channel_id: str, mode: str, tmdb_settings, config) -> 
     if not rows:
         return []
     queue_ids = repos.queue.get_queued_ids()
-    ratings = {r.channel_id: r.rating for r in session.query(UserRatingDB).all()}
+    ratings = ratings_map(session)
     return [{
         "channel_id": ch.id,
         "name": ch.name,

@@ -1,7 +1,7 @@
 """Your judgment of each title on a Discover card: liked, disliked or not interested.
 
 Owner: "content that I've rated should show my rating on it, so I know what I've
-already seen." A judgment is stored per ROW (``user_ratings`` for like/dislike,
+already seen." A judgment is stored per ROW (``user_channel_state.user_rating`` for like/dislike,
 ``channels.is_rec_suppressed`` for Not Interested) but belongs to the TITLE, so it
 is collapsed at read on the stored ``content_key`` (CLAUDE.md "Judgment applies to
 the title"): a title you disliked under one source shows it under every source.
@@ -9,7 +9,7 @@ One query for a page of cards, at the card dispatcher.
 """
 
 from __future__ import annotations
-from streamselect.data.conditions.user_state import rec_suppressed
+from streamselect.data.conditions.user_state import rated, rec_suppressed
 
 from dataclasses import replace
 
@@ -20,16 +20,15 @@ from streamselect.core.content_identity import title_key
 
 def with_judgments(session, cards: list) -> list:
     """*cards* with ``user_rating`` / ``is_rec_suppressed`` set from your judgments."""
-    from streamselect.core.database import ChannelDB, UserRatingDB
+    from streamselect.core.database import ChannelDB
 
     if not cards:
         return cards
     keys = {c.content_key for c in cards if c.content_key}
     ids = {c.channel_id for c in cards}
-    rows = (session.query(ChannelDB.id, ChannelDB.content_key, UserRatingDB.rating, ChannelDB.is_rec_suppressed)
-            .outerjoin(UserRatingDB, UserRatingDB.channel_id == ChannelDB.id)
+    rows = (session.query(ChannelDB.id, ChannelDB.content_key, ChannelDB.user_rating, ChannelDB.is_rec_suppressed)
             .filter(or_(ChannelDB.content_key.in_(keys), ChannelDB.id.in_(ids)))
-            .filter(or_(UserRatingDB.rating.isnot(None), rec_suppressed(ChannelDB)))
+            .filter(or_(rated(ChannelDB), rec_suppressed(ChannelDB)))
             .all())
     rating: dict[str, int] = {}
     suppressed: set[str] = set()

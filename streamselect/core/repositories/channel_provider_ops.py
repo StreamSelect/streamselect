@@ -33,7 +33,8 @@ from typing import Dict, List, Optional, Set
 from loguru import logger
 
 from streamselect.core.quality_vocab import quality_tier_rank
-from streamselect.core.database import ChannelDB, ProviderDB, UserRatingDB, WatchQueueDB
+from streamselect.core.database import ChannelDB, ProviderDB, WatchQueueDB
+from streamselect.data.conditions.user_state import ratings_map
 from streamselect.core.repositories.dtos import ReconnectCandidateDTO, ReconnectMatchDTO
 
 
@@ -116,14 +117,8 @@ class ChannelProviderOpsMixin:
             for row in live_rows:
                 candidates_by_key.setdefault(row.content_key, []).append(row)
 
-        rating_map = {
-            r.channel_id: r.rating
-            for r in (
-                self.session.query(UserRatingDB)
-                .filter(UserRatingDB.channel_id.in_(orphan_ids))
-                .all()
-            )
-        }
+        orphan_set = set(orphan_ids)
+        rating_map = {cid: r for cid, r in ratings_map(self.session).items() if cid in orphan_set}
         queued_ids = {
             row[0]
             for row in (
@@ -198,7 +193,7 @@ class ChannelProviderOpsMixin:
           ``watch_completed``, the result is completed (using that row's own
           group). Otherwise the WHOLE group is taken from whichever row has
           the higher ``watch_percent``.
-        - Rating (``UserRatingDB``, 1:1 keyed by ``channel_id``): an explicit
+        - Rating (``user_rating`` on the user state): an explicit
           rating already on the live channel is NEVER overwritten by an
           implicit reconnect — the orphan's rating only moves over when the
           live channel has none.
@@ -319,19 +314,12 @@ class ChannelProviderOpsMixin:
         orphan.last_played_via = None
         orphan.updated_at = now
 
-        # Rating — UserRatingDB is 1:1 keyed by channel_id (the PK). An
-        # explicit rating already on the live channel is kept as-is; the
-        # orphan's rating only moves over when the live channel has none.
-        orphan_rating_row = self.session.get(UserRatingDB, orphan_id)
-        if orphan_rating_row is not None:
-            live_rating_row = self.session.get(UserRatingDB, live_channel_id)
-            if live_rating_row is None:
-                self.session.merge(UserRatingDB(
-                    channel_id=live_channel_id,
-                    rating=orphan_rating_row.rating,
-                    rated_at=orphan_rating_row.rated_at,
-                ))
-            self.session.delete(orphan_rating_row)
+        # Rating: an explicit rating already on the live channel is kept as-is;
+        # the orphan's rating only moves over when the live channel has none.
+        if orphan.user_rating is not None:
+            if live.user_rating is None:
+                live.user_rating, live.rated_at = orphan.user_rating, orphan.rated_at
+            orphan.user_rating = orphan.rated_at = None
 
         # Watch-queue membership — re-point every row referencing the orphan.
         queue_rows = (

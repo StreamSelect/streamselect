@@ -149,12 +149,12 @@ def _row_from_channel(
 
 def _engagement_maps(session):
     """Read the queued-id set and the rating map ONCE (perf: not per-row)."""
-    from streamselect.core.database import UserRatingDB
+    from streamselect.data.conditions.user_state import ratings_map
     from streamselect.core.repositories import RepositoryFactory
 
     repos = RepositoryFactory(session)
     queue_ids = set(repos.queue.get_queued_ids())
-    ratings_map = {r.channel_id: r.rating for r in session.query(UserRatingDB).all()}
+    ratings_map = ratings_map(session)
     return queue_ids, ratings_map
 
 

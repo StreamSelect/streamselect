@@ -30,7 +30,8 @@ def media_engagement_counts(session) -> tuple[int, int]:
     """
     from sqlalchemy import func
 
-    from streamselect.core.database import ChannelDB, UserRatingDB, WatchQueueDB
+    from streamselect.core.database import ChannelDB, WatchQueueDB
+    from streamselect.data.conditions.user_state import rated
 
     counts: dict[str, int] = dict.fromkeys(_MEDIA_TYPES, 0)
 
@@ -54,8 +55,7 @@ def media_engagement_counts(session) -> tuple[int, int]:
         .group_by(ChannelDB.media_type).all()
     )
     _tally(
-        _base().join(UserRatingDB, UserRatingDB.channel_id == ChannelDB.id)
-        .filter(UserRatingDB.rating > 0)
+        _base().filter(rated(ChannelDB, 1))
         .group_by(ChannelDB.media_type).all()
     )
     _tally(

@@ -9,6 +9,8 @@ Split out of ``database.py``: it is data, and the longest thing in that module.
 from __future__ import annotations
 
 COLUMN_MIGRATIONS: list[tuple[str, str, str]] = [
+    ("user_channel_state", "user_rating", "INTEGER"),
+    ("user_channel_state", "rated_at",    "DATETIME"),
     ("providers", "account_status",      "TEXT"),
     ("providers", "account_exp_date",    "DATETIME"),
     ("providers", "account_created_at",  "DATETIME"),

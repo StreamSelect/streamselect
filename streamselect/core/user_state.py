@@ -1,6 +1,6 @@
 """The user's own state for each channel and episode: its one home.
 
-Favorites, hidden, watch progress, play counts and the user's categories live in
+Favorites, hidden, watch progress, play counts, like/dislike and the user's categories live in
 ``user_channel_state`` / ``user_episode_state``, apart from the catalog, so a
 catalog wipe or a source that reuses a stream id never takes them along. A row is
 keyed by the channel's (episode's) id, with the title as it stood when the user
@@ -48,6 +48,9 @@ CHANNEL_FIELDS: tuple[tuple[str, str], ...] = (
     ("user_category", "NEW.user_category IS NOT NULL"),
     ("category_mood", "NEW.category_mood IS NOT NULL"),
     ("rec_shown_count", "COALESCE(NEW.rec_shown_count, 0) > 0"),
+    # Like (+1) / dislike (-1): the user's judgment, not the source's or TMDb's rating.
+    ("user_rating", "NEW.user_rating IS NOT NULL"),
+    ("rated_at", "NEW.rated_at IS NOT NULL"),
 )
 
 #: The same for episodes.
@@ -90,6 +93,8 @@ class UserChannelStateDB(Base):
     user_category = Column(String)
     category_mood = Column(String)
     rec_shown_count = Column(Integer, nullable=False, default=0)
+    user_rating = Column(Integer)
+    rated_at = Column(DateTime)
     updated_at = Column(DateTime, nullable=False, server_default=func.current_timestamp())
 
 

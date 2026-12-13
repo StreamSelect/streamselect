@@ -27,7 +27,7 @@ from typing import TYPE_CHECKING, Callable
 
 from loguru import logger
 
-from streamselect.core.user_state import _MIRRORS, NOT_NULL_FIELDS, default_of
+from streamselect.core.user_state import _MIRRORS, CHANNEL_FIELDS, NOT_NULL_FIELDS, default_of
 
 if TYPE_CHECKING:
     from streamselect.core.config import Config
@@ -83,18 +83,56 @@ def _carry_sql(state: str, key: str, source: str, snapshot: dict, fields, presen
     cols = [key, *snapshot, *names]
     values = ["s.id", *(e.format(r="s") for e in snapshot.values()),
               *(_value(f, present) for f in names)]
-    updates = ", ".join(f"{f} = excluded.{f}" for f in names)
+    # Only the columns the source still has: a field it never had (a like) may already
+    # hold state that a NULL from here would wipe.
+    updates = ", ".join(f"{f} = excluded.{f}" for f in names if f in present)
     upsert = (f"INSERT INTO {state} ({', '.join(cols)}) SELECT {', '.join(values)} "
               f"FROM {source} s WHERE {has_state} "
               f"ON CONFLICT({key}) DO UPDATE SET {updates}, updated_at = CURRENT_TIMESTAMP")
-    differs = " OR ".join(f"u.{f} IS NOT {_value(f, present)}" for f in names)
+    differs = " OR ".join(f"u.{f} IS NOT {_value(f, present)}" for f in names if f in present)
     missing = (f"SELECT COUNT(*) FROM {source} s LEFT JOIN {state} u ON u.{key} = s.id "
                f"WHERE ({has_state}) AND (u.{key} IS NULL OR {differs})")
     return upsert, missing
 
 
 def carry_user_state_columns(engine) -> None:
-    """Step 1 (see the module docstring). Cheap when there is nothing to do."""
+    """Step 1 (see the module docstring), then the likes. Cheap when there is nothing to do."""
+    _carry_columns(engine)
+    carry_user_ratings(engine)
+
+
+RATINGS_MARKER = "user_ratings_carried"
+
+
+def carry_user_ratings(engine) -> None:
+    """Copy ``user_ratings`` (like/dislike) into ``user_channel_state``, once.
+
+    The old table is kept as it was, never dropped: an older build still reads it.
+    A rating whose channel is gone has no identity to record and stays behind.
+    """
+    with engine.connect() as conn:
+        if not _has_table(conn, "user_ratings") or _has_table(conn, RATINGS_MARKER):
+            return
+    try:
+        with engine.begin() as conn:
+            zeros = [f for f, _ in CHANNEL_FIELDS if f in NOT_NULL_FIELDS]
+            copied = conn.exec_driver_sql(
+                "INSERT INTO user_channel_state (channel_id, provider_id, source_id, title, "
+                f"media_type, content_key, user_rating, rated_at, {', '.join(zeros)}) "
+                "SELECT c.id, c.provider_id, COALESCE(c.source_id, ''), COALESCE(c.name, ''), "
+                f"c.media_type, c.content_key, r.rating, r.rated_at, {', '.join('0' * len(zeros))} "
+                "FROM user_ratings r JOIN channels c ON c.id = r.channel_id WHERE true "
+                "ON CONFLICT(channel_id) DO UPDATE SET user_rating = excluded.user_rating, "
+                "rated_at = excluded.rated_at, updated_at = CURRENT_TIMESTAMP").rowcount or 0
+            conn.exec_driver_sql(f"CREATE TABLE {RATINGS_MARKER} "
+                                 "(at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)")
+    except Exception:
+        logger.exception("user state: carrying likes failed; will retry next launch")
+        return
+    logger.info("user state: carried {:,} like(s)/dislike(s)", copied)
+
+
+def _carry_columns(engine) -> None:
     with engine.connect() as conn:
         present = _state_columns_present(conn)
         carried = _has_table(conn, MARKER)

@@ -131,7 +131,8 @@ def build_adult_filter(session, config) -> tuple[str, list[str]]:
 
 def build_status_sets(session) -> StatusSets:
     """Build per-user status sets in a single pass. Call once per worker run."""
-    from streamselect.core.database import ChannelDB, UserRatingDB
+    from streamselect.core.database import ChannelDB
+    from streamselect.data.conditions.user_state import ratings_map
     from streamselect.core.repositories import RepositoryFactory
     repos = RepositoryFactory(session)
     # Column-only queries: only need ids, not full ORM objects (avoids loading raw_data JSON)
@@ -170,7 +171,7 @@ def build_status_sets(session) -> StatusSets:
         duration_s = runtime_by_meta_id.get(meta_id or "", 0)
         if duration_s > 0 and progress_s > 0:
             progress_map[cid] = min(1.0, progress_s / duration_s)
-    liked_ids   = {r.channel_id for r in session.query(UserRatingDB).filter(UserRatingDB.rating > 0).all()}
+    liked_ids   = set(ratings_map(session, 1))
     return StatusSets(fav_ids, queue_ids, watched_ids, liked_ids, progress_map)
 
 
