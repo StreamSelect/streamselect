@@ -16,7 +16,7 @@ from __future__ import annotations
 import hashlib
 import json
 
-RECORDED = {"fingerprint": "122364daa1283d6b", "tag_backfill": 15}
+RECORDED = {"fingerprint": "0897c1e2ab8fe060", "tag_backfill": 24}
 
 
 def _fingerprint() -> str:
