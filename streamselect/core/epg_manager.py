@@ -9,7 +9,7 @@ public surface unchanged.
 from __future__ import annotations
 
 import threading
-import types as _types
+from typing import TYPE_CHECKING
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 
@@ -19,9 +19,7 @@ from loguru import logger
 from streamselect.core import watchlist
 from streamselect.core.watchlist_matching import matches_any
 from streamselect.core.config import Config
-from streamselect.core.database import ChannelDB, Database, EpgProgramDB, ProviderDB
 from streamselect.core.epg_fetch import _EpgFetchMixin
-from streamselect.core.epg_matching import build_match_map
 from streamselect.core.epg_utils import (
     epg_auto_delta,
     epg_auto_refresh_delta,
@@ -33,11 +31,12 @@ from streamselect.core.epg_utils import (
 )
 from streamselect.core.models import Provider
 from streamselect.core.time_display import clock_text, weekday_date_text
-from streamselect.core.repositories import RepositoryFactory
 from streamselect.core.watchlist_burst import burst_banner
-from streamselect.core.repositories.epg import EpgRepository, delete_programmes_chunked
 from streamselect.core.repositories.provider import parse_provider_urls
-from streamselect.core import write_gate
+from streamselect.data.layer import Data
+
+if TYPE_CHECKING:                                    # pragma: no cover
+    from streamselect.core.database import Database, ProviderDB
 
 
 # Floor for Config.epg_retention_hours — enforced in prune_expired() (not on the
@@ -72,6 +71,7 @@ class EpgManager(_EpgFetchMixin, QObject):
                  connection_accountant=None) -> None:
         super().__init__(parent)
         self.db = db
+        self._data = Data(db)
         self.config = config
         self.notifications = notifications  # NotificationManager or None
         #: ``player_manager``'s ConnectionAccountant, or None (tests/headless).
@@ -218,7 +218,6 @@ class EpgManager(_EpgFetchMixin, QObject):
 
     def _guide_ran_out_of_starts(
         self, provider_id: str, last_fetched: datetime, guide_expired: bool,
-        epg_repo: EpgRepository | None = None,
     ) -> bool:
         """Whether the expiry floor should fire for *provider_id* (ledger F8).
 
@@ -235,27 +234,20 @@ class EpgManager(_EpgFetchMixin, QObject):
                 never-fetched branch returns before this is reached).
             guide_expired: ``epg_is_stale(epg_data_end)``, the stored summary —
                 the fallback when there is nothing to measure.
-            epg_repo: An :class:`EpgRepository` on an open session, or ``None``
-                to open a read-only scope of our own.
 
         Returns:
             True when the floor may fire.
         """
-        if epg_repo is None:
-            with self.db.session_scope(commit=False) as session:
-                return self._guide_ran_out_of_starts(
-                    provider_id, last_fetched, guide_expired,
-                    EpgRepository(session),
-                )
-        if not epg_repo.has_stored_programmes(provider_id, matched_only=True):
+        store = self._data.epg_store
+        if not store.has_stored_programmes(provider_id, matched_only=True):
             return guide_expired               # nothing to measure — old behaviour
         ids = [provider_id]
-        if epg_repo.has_future_programmes(ids):
+        if store.has_future_programmes(ids):
             return False                       # the guide still has something to say
         # It ran out. Only refill if the last fetch actually produced a start
         # after itself — a feed lagging real time never does, and would
         # otherwise re-fetch forever.
-        return epg_repo.has_future_programmes(ids, after=last_fetched)
+        return store.has_future_programmes(ids, after=last_fetched)
 
     def runout_margin(self) -> timedelta:
         """How long before the guide's last programme start to refresh
@@ -263,7 +255,7 @@ class EpgManager(_EpgFetchMixin, QObject):
         return timedelta(minutes=int(self.config.epg_refresh_before_runout_minutes))
 
     def needs_refresh(
-        self, provider: ProviderDB, epg_repo: EpgRepository | None = None,
+        self, provider: ProviderDB,
     ) -> bool:
         """Return True if this provider's EPG data should be re-fetched.
 
@@ -307,10 +299,7 @@ class EpgManager(_EpgFetchMixin, QObject):
           is not lagging, it is empty, and the floor is what refills it.
 
         Args:
-            provider: The row to judge.
-            epg_repo: An :class:`EpgRepository` on an already-open session (the
-                scheduler holds one); a read-only scope is opened when omitted,
-                so the predicate stays callable on its own.
+            provider: The source to judge (a row or its plain copy).
         """
         if not self.effective_epg_url(provider):
             return False
@@ -338,7 +327,7 @@ class EpgManager(_EpgFetchMixin, QObject):
         # every launch; the normal interval throttle still governs below.
         guide_stale_at_source = data_end is not None and data_end < last_fetched
         expiry_floor = not guide_stale_at_source and self._guide_ran_out_of_starts(
-            provider.id, last_fetched, guide_expired, epg_repo
+            provider.id, last_fetched, guide_expired
         )
         # The guide is about to run out (owner, 2026-11-18: "it knows when it runs
         # out"): refresh shortly BEFORE its last programme start, on Auto and on a
@@ -406,48 +395,40 @@ class EpgManager(_EpgFetchMixin, QObject):
         if not self.config.epg_auto_refresh:
             return
 
-        session = self.db.get_session()
-        try:
-            epg_repo = EpgRepository(session)
-            # is_active alone is not the gate: an EXPIRED subscription stays
-            # active until removed, and fetching its guide cycles every host
-            # for a 451 apiece (one source did exactly that for an evening).
-            # get_hidden_provider_ids is the canonical inactive ∪ expired set.
-            hidden = set(RepositoryFactory(session).providers.get_hidden_provider_ids())
-            providers = session.query(ProviderDB).filter_by(is_active=True).all()
-            for provider in providers:
-                if provider.id in hidden:
-                    continue  # expired / hidden — nothing it returns is usable
-                if not getattr(provider, "epg_enabled", True):
-                    continue  # user disabled EPG for this provider
-                eff_url = self.effective_epg_url(provider)
-                if not eff_url or provider.id in self._active_refreshes:
-                    continue
-                if self.needs_refresh(provider, epg_repo):
-                    self._start_refresh(provider.id, provider.name, force=False)
-                elif (
-                    provider.id not in self._unmatched_refresh_attempted
-                    and not getattr(provider, "epg_unnamed_refetch_attempted", False)
-                    and epg_repo.has_unmatched_unnamed_epg(provider.id)
-                ):
-                    # Guide is time-fresh but has LEGACY rows unmatched AND
-                    # nameless — re-fetch ONCE to populate channel_name; the
-                    # cheap relink then handles the rest with no more network
-                    # calls. NOT the merely "unmatched but named" case
-                    # (``has_unmatched_epg``): ``relink_all()`` already
-                    # re-matches those DB-only. See docstring for why the
-                    # persistent marker (set below) is what stops this from
-                    # looping every launch.
-                    logger.info(
-                        f"EPG: provider {provider.name!r} has unnamed (legacy) guide "
-                        f"data — triggering one-time re-fetch to populate channel names"
-                    )
-                    self._unmatched_refresh_attempted.add(provider.id)
-                    provider.epg_unnamed_refetch_attempted = True
-                    session.commit()  # persist so the next launch does NOT re-fetch again
-                    self._start_refresh(provider.id, provider.name, force=False)
-        finally:
-            session.close()
+        store = self._data.epg_store
+        # Hidden (inactive or expired) sources are left out: an expired
+        # subscription stays active until removed, and fetching its guide
+        # cycles every host for a 451 apiece (one source did exactly that).
+        providers, _hidden = store.active_sources()
+        for provider in providers:
+            if not getattr(provider, "epg_enabled", True):
+                continue  # user disabled EPG for this provider
+            eff_url = self.effective_epg_url(provider)
+            if not eff_url or provider.id in self._active_refreshes:
+                continue
+            if self.needs_refresh(provider):
+                self._start_refresh(provider.id, provider.name, force=False)
+            elif (
+                provider.id not in self._unmatched_refresh_attempted
+                and not getattr(provider, "epg_unnamed_refetch_attempted", False)
+                and store.has_unmatched_unnamed(provider.id)
+            ):
+                # Guide is time-fresh but has LEGACY rows unmatched AND
+                # nameless — re-fetch ONCE to populate channel_name; the
+                # cheap relink then handles the rest with no more network
+                # calls. NOT the merely "unmatched but named" case
+                # (``has_unmatched_epg``): ``relink_all()`` already
+                # re-matches those DB-only. See docstring for why the
+                # persistent marker (set below) is what stops this from
+                # looping every launch.
+                logger.info(
+                    f"EPG: provider {provider.name!r} has unnamed (legacy) guide "
+                    f"data — triggering one-time re-fetch to populate channel names"
+                )
+                self._unmatched_refresh_attempted.add(provider.id)
+                # Persisted so the next launch does NOT re-fetch again.
+                store.mark_unnamed_refetch_attempted(provider.id)
+                self._start_refresh(provider.id, provider.name, force=False)
 
     def force_refresh_provider(self, provider_id: str) -> None:
         """Unconditionally refresh one provider's EPG data.
@@ -458,21 +439,16 @@ class EpgManager(_EpgFetchMixin, QObject):
             logger.info(f"EPG refresh already running for {provider_id}")
             return
 
-        session = self.db.get_session()
-        try:
-            provider = session.query(ProviderDB).filter_by(id=provider_id).first()
-            if not provider:
-                logger.warning(f"EPG: provider {provider_id} not found")
-                return
-            eff_url = self.effective_epg_url(provider)
-            if not eff_url:
-                logger.warning(f"EPG: no URL available for provider {provider_id}")
-                return
-            self._start_refresh(provider.id, provider.name, force=True)
-        finally:
-            session.close()
+        provider = self._data.epg_store.source(provider_id)
+        if not provider:
+            logger.warning(f"EPG: provider {provider_id} not found")
+            return
+        if not self.effective_epg_url(provider):
+            logger.warning(f"EPG: no URL available for provider {provider_id}")
+            return
+        self._start_refresh(provider.id, provider.name, force=True)
 
-    def purge_provider_epg(self, provider_id: str, session=None) -> int:
+    def purge_provider_epg(self, provider_id: str) -> int:
         """Delete all EPG programmes for *provider_id* and clear its EPG timestamps.
 
         Called when the user disables EPG for a provider so the UI immediately
@@ -480,216 +456,92 @@ class EpgManager(_EpgFetchMixin, QObject):
         Also nulls ``epg_last_fetched``, ``epg_data_start``, and ``epg_data_end``
         so the editor's EPG status line shows "Not configured / off".
 
-        Args:
-            provider_id: The provider whose EPG data should be removed.
-            session: An open SQLAlchemy session to reuse (e.g. inside ``_save``).
-                     If None, a new session is opened and closed by this method.
-
         Returns:
             Number of ``EpgProgramDB`` rows deleted.
         """
-        own_session = session is None
-        if own_session:
-            session = self.db.get_session()
-        try:
-            deleted = EpgRepository(session).purge_provider(provider_id)
-            if own_session:
-                session.commit()
-            logger.info(
-                f"EPG: purged {deleted} programmes for provider {provider_id} "
-                f"(EPG disabled by user)"
-            )
-            return deleted
-        except Exception:
-            if own_session:
-                session.rollback()
-            raise
-        finally:
-            if own_session:
-                session.close()
+        deleted = self._data.epg_store.purge(provider_id)
+        logger.info(
+            f"EPG: purged {deleted} programmes for provider {provider_id} "
+            f"(EPG disabled by user)"
+        )
+        return deleted
 
-    def prune_expired(self, session=None) -> int:
+    def prune_expired(self) -> int:
         """Delete ``EpgProgramDB`` rows across ALL providers whose ``stop_time`` has
         aged past the retention window.
 
-        Runs after every successful fetch (see ``_fetch_worker``, right after the
-        provider-timestamp commit) so age-based hygiene sweeps the WHOLE table, not
-        just the provider that just refreshed — a source that has stopped refreshing
-        still gets its stale rows cleared out whenever ANY other provider fetches.
-        Without this, ``epg_programmes`` only ever grows (each fetch replaces one
-        provider's rows but never reclaims programmes that simply expired).
+        Runs after every successful fetch (see ``_run_fetch``) so age-based
+        hygiene sweeps the WHOLE table, not just the provider that just
+        refreshed — a source that has stopped refreshing still gets its stale
+        rows cleared out whenever ANY other provider fetches. Without this,
+        ``epg_programmes`` only ever grows (each fetch replaces one provider's
+        rows but never reclaims programmes that simply expired).
 
         Retention is ``Config.epg_retention_hours`` (default 24h), floored at
         ``_MIN_EPG_RETENTION_HOURS`` (6h) so a stray small value can never prune
         programmes still relevant to "on now" / near-term watchlist matches.
 
-        Args:
-            session: An open SQLAlchemy session to reuse (e.g. the one
-                ``_fetch_worker`` already holds — the single-worker executor
-                invariant, the project rules#epg-manager-internals, guarantees no other EPG
-                write is in flight to race this delete). If ``None``, a new session
-                is opened and closed by this method.
-
         Returns:
             Number of ``EpgProgramDB`` rows deleted.
         """
-        own_session = session is None
-        if own_session:
-            session = self.db.get_session()
-        try:
-            configured = getattr(self.config, "epg_retention_hours", _DEFAULT_EPG_RETENTION_HOURS)
-            hours = max(_MIN_EPG_RETENTION_HOURS, configured or _DEFAULT_EPG_RETENTION_HOURS)
-            cutoff = now_utc() - timedelta(hours=hours)
-            deleted = delete_programmes_chunked(
-                session, EpgProgramDB.stop_time < cutoff
+        configured = getattr(self.config, "epg_retention_hours", _DEFAULT_EPG_RETENTION_HOURS)
+        hours = max(_MIN_EPG_RETENTION_HOURS, configured or _DEFAULT_EPG_RETENTION_HOURS)
+        cutoff = now_utc() - timedelta(hours=hours)
+        deleted = self._data.epg_store.prune(cutoff)
+        if deleted:
+            logger.info(
+                f"EPG: pruned {deleted:,} expired programmes "
+                f"(older than {hours}h retention, cutoff {cutoff:%Y-%m-%d %H:%M} UTC)"
             )
-            if own_session:
-                session.commit()
-            if deleted:
-                logger.info(
-                    f"EPG: pruned {deleted:,} expired programmes "
-                    f"(older than {hours}h retention, cutoff {cutoff:%Y-%m-%d %H:%M} UTC)"
-                )
-            return deleted
-        except Exception:
-            if own_session:
-                session.rollback()
-            raise
-        finally:
-            if own_session:
-                session.close()
-
-    def _build_match_map(
-        self, session, xmltv_channels, provider_id: str
-    ) -> dict[str, str]:
-        """Build xmltv_epg_id → channel_db_id lookup.
-
-        Delegates to :func:`streamselect.core.epg_matching.build_match_map`; see that
-        module for the tier/blocklist/region rules.
-        """
-        return build_match_map(session, xmltv_channels, provider_id, self.config)
-
-    def _relink_provider(self, session, provider_id: str) -> int:
-        """Re-run channel matching for existing EPG rows without re-downloading.
-
-        Reads the distinct ``channel_epg_id`` values already stored in
-        ``EpgProgramDB``, passes them to ``_build_match_map`` as lightweight
-        pseudo-channel objects (so tiers 1 and 2/3 both run), then bulk-updates
-        only the rows whose ``channel_db_id`` changed.
-
-        Args:
-            session: An open SQLAlchemy session (caller manages lifecycle).
-            provider_id: Provider whose EPG rows should be re-linked.
-
-        Returns:
-            Total number of ``EpgProgramDB`` rows updated.
-        """
-        # Collect distinct (channel_epg_id, channel_name) pairs from stored rows.
-        pairs = (
-            session.query(EpgProgramDB.channel_epg_id, EpgProgramDB.channel_name)
-            .filter(EpgProgramDB.provider_id == provider_id)
-            .distinct()
-            .all()
-        )
-        if not pairs:
-            return 0
-
-        # Fake channel objects so _build_match_map runs all three tiers (tier 1
-        # keys off epg_id; 2/3 fuzzy-match display_name); fall back to epg_id
-        # for legacy rows stored before display-name persistence.
-        fake_channels = [
-            _types.SimpleNamespace(epg_id=eid, display_name=(name or eid))
-            for eid, name in pairs
-        ]
-
-        match_map = self._build_match_map(session, fake_channels, provider_id)
-
-        from sqlalchemy import or_
-
-        total_updated = 0
-        for epg_id, channel_db_id in match_map.items():
-            # Update rows where channel_db_id IS NULL (unmatched) OR differs
-            # from the newly resolved id.  A plain `!= channel_db_id` generates
-            # `col != :val` which is never True for NULL rows in SQL.
-            updated = (
-                session.query(EpgProgramDB)
-                .filter(
-                    EpgProgramDB.provider_id == provider_id,
-                    EpgProgramDB.channel_epg_id == epg_id,
-                    or_(
-                        EpgProgramDB.channel_db_id.is_(None),
-                        EpgProgramDB.channel_db_id != channel_db_id,
-                    ),
-                )
-                .update(
-                    {"channel_db_id": channel_db_id},
-                    synchronize_session=False,
-                )
-            )
-            total_updated += updated
-
-        return total_updated
+        return deleted
 
     def _relink_worker(self) -> None:
-        """Background worker: re-link EPG rows for all active, EPG-enabled providers."""
-        session = self.db.get_session()
-        with write_gate.background_write_gate():  # DB-10
-            try:
-                # Same gate as the fetch scan above, and for the same reason: an
-                # EXPIRED subscription stays is_active until removed — an earlier change fixed
-                # the fetch loop and left this one + the watchlist check behind,
-                # applied at one call site instead of the three sharing the mistake.
-                hidden = set(RepositoryFactory(session).providers.get_hidden_provider_ids())
-                providers = [
-                    p for p in session.query(ProviderDB).filter_by(is_active=True).all()
-                    if p.id not in hidden
-                ]
-                grand_total = 0
-                changed_provider_ids: list[str] = []
-                for provider in providers:
-                    if not getattr(provider, "epg_enabled", True):
-                        continue
-                    if provider.id in self._active_refreshes:
-                        logger.debug(
-                            f"EPG relink: skipping {provider.name!r} — fetch in progress"
-                        )
-                        continue
-                    self._active_refreshes.add(provider.id)
-                    try:
-                        relinked = self._relink_provider(session, provider.id)
-                        if relinked:
-                            session.commit()
-                            grand_total += relinked
-                            changed_provider_ids.append(provider.id)
-                            logger.debug(
-                                f"EPG relink: {relinked} rows updated for {provider.name!r}"
-                            )
-                    except Exception as exc:
-                        session.rollback()
-                        logger.warning(f"EPG relink failed for {provider.id}: {exc}")
-                    finally:
-                        self._active_refreshes.discard(provider.id)
+        """Background worker: re-link EPG rows for all active, EPG-enabled providers.
 
-                if grand_total:
-                    logger.info(
-                        f"EPG relink complete: {grand_total} rows updated across "
-                        f"{len(changed_provider_ids)} provider(s)"
+        Each source re-links in its own gated write (``data.epg_store.relink``),
+        so another background writer waits one source at most."""
+        try:
+            # Hidden sources are left out here too: an expired subscription
+            # stays active until removed (the fetch loop, this one and the
+            # watchlist check share the one active_sources answer).
+            providers, _hidden = self._data.epg_store.active_sources()
+            grand_total = 0
+            changed_provider_ids: list[str] = []
+            for provider in providers:
+                if not getattr(provider, "epg_enabled", True):
+                    continue
+                if provider.id in self._active_refreshes:
+                    logger.debug(
+                        f"EPG relink: skipping {provider.name!r} — fetch in progress"
                     )
-                    # Reuse refresh_finished so the already-wired handlers reload
-                    # On Now / Watchlist without any new signal plumbing.
-                    for pid in changed_provider_ids:
-                        count = (
-                            session.query(EpgProgramDB)
-                            .filter_by(provider_id=pid)
-                            .count()
+                    continue
+                self._active_refreshes.add(provider.id)
+                try:
+                    relinked = self._data.epg_store.relink(provider.id, self.config)
+                    if relinked:
+                        grand_total += relinked
+                        changed_provider_ids.append(provider.id)
+                        logger.debug(
+                            f"EPG relink: {relinked} rows updated for {provider.name!r}"
                         )
-                        self.refresh_finished.emit(pid, count)
-                else:
-                    logger.debug("EPG relink: no rows needed updating")
-            except Exception as exc:
-                logger.error(f"EPG relink worker error: {exc}")
-            finally:
-                session.close()
+                except Exception as exc:
+                    logger.warning(f"EPG relink failed for {provider.id}: {exc}")
+                finally:
+                    self._active_refreshes.discard(provider.id)
+
+            if grand_total:
+                logger.info(
+                    f"EPG relink complete: {grand_total} rows updated across "
+                    f"{len(changed_provider_ids)} provider(s)"
+                )
+                # Reuse refresh_finished so the already-wired handlers reload
+                # On Now / Watchlist without any new signal plumbing.
+                for pid in changed_provider_ids:
+                    self.refresh_finished.emit(pid, self._data.epg_store.programme_count(pid))
+            else:
+                logger.debug("EPG relink: no rows needed updating")
+        except Exception as exc:
+            logger.error(f"EPG relink worker error: {exc}")
 
     def relink_all(self) -> None:
         """Re-run channel matching for all providers using existing EPG rows.
@@ -725,19 +577,8 @@ class EpgManager(_EpgFetchMixin, QObject):
 
     def _clear_channel_epg_link_worker(self, channel_id: str) -> None:
         """Background worker: null the channel's EPG link + linked programme rows."""
-        provider_id: str | None = None
-        updated = 0
         try:
-            with self.db.session_scope(background=True) as session:
-                channel = session.query(ChannelDB).filter_by(id=channel_id).first()
-                if channel is not None:
-                    provider_id = channel.provider_id
-                    channel.epg_channel_id = None
-                updated = (
-                    session.query(EpgProgramDB)
-                    .filter(EpgProgramDB.channel_db_id == channel_id)
-                    .update({"channel_db_id": None}, synchronize_session=False)
-                )
+            provider_id, updated = self._data.epg_store.unlink_channel(channel_id)
             logger.info(
                 f"EPG link cleared for channel {channel_id} "
                 f"({updated} programme row(s) unlinked, provider={provider_id})"
@@ -774,39 +615,35 @@ class EpgManager(_EpgFetchMixin, QObject):
 
     def get_status_text(self, provider_id: str) -> str:
         """Human-readable EPG status for a provider."""
-        session = self.db.get_session()
-        try:
-            provider = session.query(ProviderDB).filter_by(id=provider_id).first()
-            if not provider:
-                return "No EPG data"
+        provider = self._data.epg_store.source(provider_id)
+        if not provider:
+            return "No EPG data"
 
-            last = getattr(provider, "epg_last_fetched", None)
-            end  = getattr(provider, "epg_data_end", None)
+        last = getattr(provider, "epg_last_fetched", None)
+        end  = getattr(provider, "epg_data_end", None)
 
-            if last is None:
-                return "No EPG data — click ⟳ to fetch"
+        if last is None:
+            return "No EPG data — click ⟳ to fetch"
 
-            now = now_utc()
-            age = now - last
-            if age.total_seconds() < 3600:
-                age_str = f"{int(age.total_seconds() / 60)}m ago"
-            elif age.total_seconds() < 86400:
-                age_str = f"{int(age.total_seconds() / 3600)}h ago"
-            else:
-                age_str = f"{age.days}d ago"
+        now = now_utc()
+        age = now - last
+        if age.total_seconds() < 3600:
+            age_str = f"{int(age.total_seconds() / 60)}m ago"
+        elif age.total_seconds() < 86400:
+            age_str = f"{int(age.total_seconds() / 3600)}h ago"
+        else:
+            age_str = f"{age.days}d ago"
 
-            end_str = ""
-            if end:
-                # epg_data_end is UTC-naive — convert to local before display
-                # (per the EPG timezone rule) so the day/time isn't off by the
-                # local offset (or a whole day near midnight).
-                local_end = to_local(end)
-                end_str = (f" · data through {weekday_date_text(local_end)} "
-                           f"{clock_text(local_end)}")
+        end_str = ""
+        if end:
+            # epg_data_end is UTC-naive — convert to local before display
+            # (per the EPG timezone rule) so the day/time isn't off by the
+            # local offset (or a whole day near midnight).
+            local_end = to_local(end)
+            end_str = (f" · data through {weekday_date_text(local_end)} "
+                       f"{clock_text(local_end)}")
 
-            return f"Updated {age_str}{end_str}"
-        finally:
-            session.close()
+        return f"Updated {age_str}{end_str}"
 
     # ------------------------------------------------------------------
     # Notification timer
@@ -843,11 +680,9 @@ class EpgManager(_EpgFetchMixin, QObject):
         if not self.config.epg_auto_refresh:
             return None
         margin, now = self.runout_margin(), now_utc()
-        with self.db.session_scope(commit=False) as session:
-            hidden = set(RepositoryFactory(session).providers.get_hidden_provider_ids())
-            starts = [p.epg_last_start for p in session.query(ProviderDB).filter_by(is_active=True)
-                      if p.id not in hidden and getattr(p, "epg_enabled", True)
-                      and p.epg_last_start is not None]
+        providers, _hidden = self._data.epg_store.active_sources()
+        starts = [p.epg_last_start for p in providers
+                  if getattr(p, "epg_enabled", True) and p.epg_last_start is not None]
         due = [s - margin for s in starts if s - margin > now]
         return min(due) if due else None
 
@@ -925,51 +760,41 @@ class EpgManager(_EpgFetchMixin, QObject):
         try:
             minutes = self.config.epg_notification_minutes_before
             rules = watchlist.rules(self.config)
-            with self.db.session_scope(commit=False) as session:
-                from streamselect.core.repositories.epg import EpgRepository
-                repo = EpgRepository(session)
-                # Hidden sources must not raise watch alerts — a notification
-                # for a programme on an expired source is the "disabled/expired
-                # is an absolute gate" rule failing in the most visible way.
-                hidden = set(RepositoryFactory(session).providers.get_hidden_provider_ids())
-                providers = [
-                    p for p in session.query(ProviderDB).filter_by(is_active=True).all()
-                    if p.id not in hidden
-                ]
-                provider_ids = [p.id for p in providers if self.effective_epg_url(p)]
-                if not provider_ids:
-                    return
+            store = self._data.epg_store
+            # Hidden sources must not raise watch alerts — a notification for a
+            # programme on an expired source is the "disabled/expired is an
+            # absolute gate" rule failing in the most visible way.
+            providers, hidden = store.active_sources()
+            provider_ids = [p.id for p in providers if self.effective_epg_url(p)]
+            if not provider_ids:
+                return
 
-                # `hidden` on BOTH axes (feed list above, matched CHANNEL here,
-                # deliberately different sets) — doing only the first once let
-                # 18 future programmes on 6 channels raise a toast.
-                upcoming = repo.get_programs_starting_soon(
-                    minutes, provider_ids, excluded_channel_provider_ids=hidden)
+            # `hidden` on BOTH axes (feed list above, matched CHANNEL here,
+            # deliberately different sets) — doing only the first once let
+            # 18 future programmes on 6 channels raise a toast.
+            upcoming = store.starting_soon(
+                minutes, provider_ids, excluded_channel_provider_ids=hidden)
 
-                pending = []
-                for prog in upcoming:
-                    if prog.id in self._notified_this_session:
-                        continue
-                    # The only match test — shares the matcher with the
-                    # watchlist queries so a toast can't announce what the list
-                    # never shows.
-                    if not matches_any(prog.title, rules,
-                                       prog.description, prog.is_live):
-                        continue
-                    self._notified_this_session.add(prog.id)
+            matched = []
+            for prog in upcoming:
+                if prog.id in self._notified_this_session:
+                    continue
+                # The only match test — shares the matcher with the
+                # watchlist queries so a toast can't announce what the list
+                # never shows.
+                if not matches_any(prog.title, rules, prog.description, prog.is_live):
+                    continue
+                self._notified_this_session.add(prog.id)
+                matched.append(prog)
 
-                    channel = None
-                    if prog.channel_db_id:
-                        channel = session.query(ChannelDB).filter_by(
-                            id=prog.channel_db_id).first()
-                    channel_name = channel.name if channel else prog.channel_epg_id
-
-                    mins_away = max(
-                        0, int((prog.start_time - now_utc()).total_seconds() / 60))
-                    time_str = f"in {mins_away} min" if mins_away > 0 else "now"
-                    # Plain strings by this point, so nothing detached
-                    # crosses the session boundary when emitted below.
-                    pending.append((prog.title, channel_name, time_str))
+            names = store.channel_names(p.channel_db_id for p in matched)
+            pending = []
+            for prog in matched:
+                channel_name = names.get(prog.channel_db_id) or prog.channel_epg_id
+                mins_away = max(
+                    0, int((prog.start_time - now_utc()).total_seconds() / 60))
+                time_str = f"in {mins_away} min" if mins_away > 0 else "now"
+                pending.append((prog.title, channel_name, time_str))
 
             if not self._shutting_down and pending:
                 title, message, dismiss_ms = burst_banner(pending)

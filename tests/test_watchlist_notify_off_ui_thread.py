@@ -56,7 +56,8 @@ def test_the_timer_tick_opens_no_session():
     """The main-thread half may read config and submit. Nothing else."""
     calls = _calls(_func("_check_watchlist_notifications"))
     for banned in ("session_scope", "get_session", "query",
-                   "get_programs_starting_soon", "get_hidden_provider_ids"):
+                   "get_programs_starting_soon", "get_hidden_provider_ids",
+                   "starting_soon", "active_sources", "channel_names"):
         assert banned not in calls, (
             f"_check_watchlist_notifications calls {banned}() on the UI thread — "
             "that is the stall-every-minute this was split to fix")
@@ -70,8 +71,8 @@ def test_the_tick_hands_the_work_to_the_executor():
 def test_the_worker_is_the_one_doing_the_database_work():
     """Non-degeneracy: the query must still happen SOMEWHERE."""
     calls = _calls(_func("_watchlist_notification_worker"))
-    assert "get_programs_starting_soon" in calls
-    assert "get_hidden_provider_ids" in calls, (
+    assert "starting_soon" in calls
+    assert "active_sources" in calls, (
         "the hidden-provider gate went missing in the move — a notification "
         "for an expired source is the absolute gate failing where it shows")
 

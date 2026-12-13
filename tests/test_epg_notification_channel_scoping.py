@@ -112,21 +112,21 @@ def test_the_notification_path_threads_it(db):
     # _watchlist_notification_worker to get it off the UI thread, which would
     # have left this guard passing against a method that no longer contains the
     # query. Finding the caller by what it CALLS survives that.
-    src = (pathlib.Path(__file__).resolve().parent.parent
-           / "streamselect/core/epg_manager.py").read_text(encoding="utf-8")
-    tree = ast.parse(src)
+    # The manager asks the guide store (data.epg_store.starting_soon), which
+    # asks the repository: both hops must carry the gate, so both are walked.
+    root = pathlib.Path(__file__).resolve().parent.parent / "streamselect"
+    hops = {"core/epg_manager.py": "starting_soon",
+            "data/areas/epg_store.py": "get_programs_starting_soon"}
 
     callers = []
-    for fn in ast.walk(tree):
-        if not isinstance(fn, ast.FunctionDef):
-            continue
-        for node in ast.walk(fn):
-            if (isinstance(node, ast.Call)
-                    and isinstance(node.func, ast.Attribute)
-                    and node.func.attr == "get_programs_starting_soon"):
-                callers.append((fn.name, node))
-
-    assert callers, "nothing calls get_programs_starting_soon any more"
+    for rel, attr in hops.items():
+        tree = ast.parse((root / rel).read_text(encoding="utf-8"))
+        found = [(fn.name, node) for fn in ast.walk(tree) if isinstance(fn, ast.FunctionDef)
+                 for node in ast.walk(fn)
+                 if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+                 and node.func.attr == attr]
+        assert found, f"nothing in {rel} calls {attr} any more"
+        callers += found
     for fn_name, call in callers:
         kwargs = {kw.arg for kw in call.keywords}
         assert "excluded_channel_provider_ids" in kwargs, (

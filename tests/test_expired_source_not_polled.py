@@ -114,15 +114,14 @@ def test_the_epg_refresh_scan_consults_the_same_gate():
     """
     import inspect
 
-    from streamselect.core import epg_manager
+    from streamselect.core.epg_manager import EpgManager
+    from streamselect.data.areas.epg_store import EpgStoreArea
 
-    src = inspect.getsource(epg_manager)
-    block = src[src.index("providers = session.query(ProviderDB).filter_by(is_active=True).all()"):]
-    block = block[:2000]
-    assert "get_hidden_provider_ids" in src, (
-        "epg_manager never consults the canonical hidden-provider gate"
-    )
-    assert "hidden" in block, (
+    scan = inspect.getsource(EpgManager.refresh_all_if_needed)
+    assert "active_sources()" in scan, (
+        "the auto-refresh scan no longer asks the guide store's gated answer")
+    answer = inspect.getsource(EpgStoreArea.active_sources)
+    assert "get_hidden_provider_ids" in answer and "not in hidden" in answer, (
         "the auto-refresh scan selects providers by is_active alone, so an "
         "expired source is still fetched every pass"
     )

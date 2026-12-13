@@ -28,10 +28,13 @@ import pathlib
 
 import pytest
 
-MODULE = pathlib.Path("streamselect/core/epg_manager.py")
+#: The manager and the guide store it reads sources through
+#: (``data.epg_store.active_sources``, the one gated answer its loops share).
+MODULES = (pathlib.Path("streamselect/core/epg_manager.py"),
+           pathlib.Path("streamselect/data/areas/epg_store.py"))
 
 
-def _provider_query_functions() -> "list[tuple[str, int]]":
+def _provider_query_functions() -> "list[tuple[str, str, int]]":
     """Functions that loop over ALL providers via ``is_active``.
 
     The distinction matters and the first version of this helper missed it. It
@@ -45,40 +48,52 @@ def _provider_query_functions() -> "list[tuple[str, int]]":
     ``is_active`` as the whole answer, because an expired subscription stays
     active until the user removes it.
     """
-    tree = ast.parse(MODULE.read_text(encoding="utf-8"))
     found = []
-    for fn in [n for n in ast.walk(tree)
-               if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))]:
-        for call in [n for n in ast.walk(fn) if isinstance(n, ast.Call)]:
-            if getattr(call.func, "attr", None) != "filter_by":
-                continue
-            kw = {k.arg for k in call.keywords}
-            # is_active present and NOT narrowed to one provider.
-            if "is_active" in kw and "id" not in kw:
-                found.append((fn.name, fn.lineno))
-                break
+    for module in MODULES:
+        tree = ast.parse(module.read_text(encoding="utf-8"))
+        for fn in [n for n in ast.walk(tree)
+                   if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))]:
+            for call in [n for n in ast.walk(fn) if isinstance(n, ast.Call)]:
+                if getattr(call.func, "attr", None) != "filter_by":
+                    continue
+                kw = {k.arg for k in call.keywords}
+                # is_active present and NOT narrowed to one provider.
+                if "is_active" in kw and "id" not in kw:
+                    found.append((str(module), fn.name, fn.lineno))
+                    break
     return found
 
 
 def test_the_scan_finds_the_provider_loops():
     """Guards the guard: a broken walk would pass every test below."""
     fns = _provider_query_functions()
-    names = {n for n, _ in fns}
-    assert len(fns) >= 2, f"expected the all-provider loops, found {names}"
+    assert fns, "expected the all-provider loop (data.epg_store.active_sources), found none"
+
+
+def test_the_manager_loops_over_the_one_gated_answer():
+    """The fetch scan, the relink, the watch-alert check and the run-out timer
+    all walk every source; each asks ``active_sources`` rather than querying
+    on its own, so the gate is applied in one place for all four."""
+    tree = ast.parse(MODULES[0].read_text(encoding="utf-8"))
+    callers = {fn.name for fn in ast.walk(tree) if isinstance(fn, ast.FunctionDef)
+               and any(getattr(n.func, "attr", None) == "active_sources"
+                       for n in ast.walk(fn) if isinstance(n, ast.Call))}
+    assert {"refresh_all_if_needed", "_relink_worker", "_watchlist_notification_worker",
+            "runout_due_at"} <= callers, f"only these ask the gated answer: {callers}"
 
 
 @pytest.mark.parametrize(
-    "fn_name,lineno",
+    "module,fn_name,lineno",
     _provider_query_functions(),
-    ids=[n for n, _ in _provider_query_functions()],
+    ids=[n for _m, n, _ in _provider_query_functions()],
 )
-def test_a_provider_loop_applies_the_hidden_gate(fn_name, lineno):
+def test_a_provider_loop_applies_the_hidden_gate(module, fn_name, lineno):
     """THE assertion. is_active alone admits expired subscriptions.
 
     Checked per function, so a failure names WHICH loop is unguarded rather
     than reporting that "the module" is wrong.
     """
-    tree = ast.parse(MODULE.read_text(encoding="utf-8"))
+    tree = ast.parse(pathlib.Path(module).read_text(encoding="utf-8"))
     fn = next(
         n for n in ast.walk(tree)
         if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))
@@ -95,7 +110,7 @@ def test_a_provider_loop_applies_the_hidden_gate(fn_name, lineno):
 
 def test_the_gate_uses_the_canonical_helper_not_a_local_rule():
     """One definition of 'hidden', per the project's scoping rule."""
-    body = MODULE.read_text(encoding="utf-8")
+    body = "".join(m.read_text(encoding="utf-8") for m in MODULES)
     assert "account_status" not in body, (
         "epg_manager appears to re-derive expiry itself instead of asking "
         "get_hidden_provider_ids — that is a second definition of hidden"
@@ -104,8 +119,8 @@ def test_the_gate_uses_the_canonical_helper_not_a_local_rule():
 
 def test_every_gate_actually_filters_with_what_it_fetched():
     """Fetching the hidden set and not using it would pass the check above."""
-    tree = ast.parse(MODULE.read_text(encoding="utf-8"))
-    for fn in [n for n in ast.walk(tree)
+    trees = [ast.parse(m.read_text(encoding="utf-8")) for m in MODULES]
+    for fn in [n for tree in trees for n in ast.walk(tree)
                if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))]:
         body = ast.unparse(fn)
         if "get_hidden_provider_ids" not in body:

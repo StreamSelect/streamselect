@@ -35,18 +35,6 @@
   "query": 1,
   "schema_import": 1
  },
- "streamselect/core/epg_fetch.py": {
-  "query": 8,
-  "schema_import": 1,
-  "session": 4,
-  "sqlalchemy_import": 1
- },
- "streamselect/core/epg_manager.py": {
-  "query": 12,
-  "schema_import": 1,
-  "session": 10,
-  "sqlalchemy_import": 1
- },
  "streamselect/core/epg_matching.py": {
   "query": 2,
   "schema_import": 1

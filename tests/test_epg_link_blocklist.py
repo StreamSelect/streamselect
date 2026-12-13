@@ -1,6 +1,6 @@
 """Behavioral tests for Wave 3 Slice 3B: EPG link blocklist + region gate.
 
-Covers three independent guards inside ``EpgManager._build_match_map``
+Covers three independent guards inside the guide matcher (``data.epg_store.match_map``)
 (core/epg_manager.py), all consulted at match time so ``relink_all()`` — which
 re-runs on every EPG view activation — can never silently undo them:
 
@@ -16,7 +16,7 @@ re-runs on every EPG view activation — can never silently undo them:
    a known show-loop/rotation marker (default: EAR, 24/7, 24-7) never enters
    fuzzy tiers 2/3, but a tier-1 exact epg_channel_id match still applies.
 
-Tests drive the real ``_build_match_map`` / ``_relink_provider`` methods
+Tests drive the real ``data.epg_store.match_map`` / ``relink``
 against a file-backed Database (NOT :memory:), matching the existing
 test_epg_match_preference.py conventions.
 """
@@ -46,7 +46,7 @@ def manager(db):
 
     epg_link_blocklist / epg_fuzzy_prefix_blocklist default to real lists
     (mirroring Config's actual defaults) rather than auto-MagicMocks, since
-    _build_match_map does ``self.config.epg_link_blocklist or []``.
+    build_match_map does ``config.epg_link_blocklist or []``.
     """
     config = MagicMock()
     config.epg_default_refresh_interval = "3d"
@@ -136,7 +136,7 @@ def test_blocklisted_channel_never_relinked_by_relink_pass(db, manager):
     manager.config.epg_link_blocklist = [cid]
 
     with db.session_scope() as session:
-        updated = manager._relink_provider(session, "prov-a")
+        updated = manager._data.epg_store.relink("prov-a", manager.config)
 
     assert updated == 0, "Blocklisted channel must not be re-linked by relink"
 
@@ -170,7 +170,7 @@ def test_reallow_removes_blocklist_and_relink_rematches(db, manager):
     assert manager.config.epg_link_blocklist == []
 
     with db.session_scope() as session:
-        updated = manager._relink_provider(session, "prov-a")
+        updated = manager._data.epg_store.relink("prov-a", manager.config)
 
     assert updated == 1, "Re-allowed channel must be re-matched by the next relink"
 
@@ -198,7 +198,7 @@ def test_blocklist_suppresses_tier1_exact_id_too(db, manager):
 
     xmltv = [XmltvChannel(epg_id="exact.001", display_name="Random Name")]
     with db.session_scope(commit=False) as session:
-        result = manager._build_match_map(session, xmltv, provider_id="prov-a")
+        result = manager._data.epg_store.match_map(xmltv, "prov-a", manager.config)
 
     assert result.get("exact.001") is None, (
         "Blocklisted channel must be excluded from tier-1 exact matching too"
@@ -220,7 +220,7 @@ def test_region_gate_rejects_en_prefix_vs_es_tld(db, manager):
 
     xmltv = [XmltvChannel(epg_id="feed.sports1.es", display_name="Sports Channel 1")]
     with db.session_scope(commit=False) as session:
-        result = manager._build_match_map(session, xmltv, provider_id="prov-a")
+        result = manager._data.epg_store.match_map(xmltv, "prov-a", manager.config)
 
     assert result.get("feed.sports1.es") is None, (
         "US-prefixed channel must be rejected against a .es EPG feed"
@@ -239,7 +239,7 @@ def test_region_gate_allows_en_prefix_vs_uk_tld(db, manager):
 
     xmltv = [XmltvChannel(epg_id="feed.sports1.uk", display_name="Sports Channel 1")]
     with db.session_scope(commit=False) as session:
-        result = manager._build_match_map(session, xmltv, provider_id="prov-a")
+        result = manager._data.epg_store.match_map(xmltv, "prov-a", manager.config)
 
     assert result.get("feed.sports1.uk") == cid, (
         "US-prefixed channel must match a compatible .uk EPG feed"
@@ -258,7 +258,7 @@ def test_region_gate_abstains_on_unknown_prefix(db, manager):
 
     xmltv = [XmltvChannel(epg_id="feed.localnews.es", display_name="Local News")]
     with db.session_scope(commit=False) as session:
-        result = manager._build_match_map(session, xmltv, provider_id="prov-a")
+        result = manager._data.epg_store.match_map(xmltv, "prov-a", manager.config)
 
     assert result.get("feed.localnews.es") == cid, (
         "Unmapped prefix must abstain (match proceeds) rather than reject"
@@ -277,7 +277,7 @@ def test_region_gate_abstains_on_unparseable_tld(db, manager):
 
     xmltv = [XmltvChannel(epg_id="feed.newsnow", display_name="News Now")]
     with db.session_scope(commit=False) as session:
-        result = manager._build_match_map(session, xmltv, provider_id="prov-a")
+        result = manager._data.epg_store.match_map(xmltv, "prov-a", manager.config)
 
     assert result.get("feed.newsnow") == cid
 
@@ -308,7 +308,7 @@ def test_ear_prefix_skips_fuzzy_but_keeps_exact(db, manager):
         XmltvChannel(epg_id="exact.loop2", display_name="Movie Loop 2"),
     ]
     with db.session_scope(commit=False) as session:
-        result = manager._build_match_map(session, xmltv, provider_id="prov-a")
+        result = manager._data.epg_store.match_map(xmltv, "prov-a", manager.config)
 
     assert result.get("feed.loop1") is None, (
         "EAR-prefixed channel must be excluded from fuzzy tiers 2/3"
@@ -329,7 +329,7 @@ def test_fuzzy_prefix_blocklist_is_case_insensitive(db, manager):
 
     xmltv = [XmltvChannel(epg_id="feed.loop", display_name="Loop Channel")]
     with db.session_scope(commit=False) as session:
-        result = manager._build_match_map(session, xmltv, provider_id="prov-a")
+        result = manager._data.epg_store.match_map(xmltv, "prov-a", manager.config)
 
     assert result.get("feed.loop") is None
 

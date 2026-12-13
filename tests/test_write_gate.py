@@ -294,9 +294,9 @@ def test_session_scope_background_ignored_for_read_only(db):
 #: files belong here too, alongside their DB-10 census entry in the PR.
 _MIN_GATED_SITES = {
     "streamselect/data/areas/downloads.py": 8,   # the download manager's writes
-    # 2 real sites; it read 3 while a comment quoted the kwarg (removed 2026-11-17).
-    "streamselect/core/epg_fetch.py": 2,
-    "streamselect/core/epg_manager.py": 1,
+    # The guide manager's writes: host, fetch error, nameless-refetch marker,
+    # each source's relink, a channel unlink.
+    "streamselect/data/areas/epg_store.py": 5,
     "streamselect/core/metadata_enrichment_queue.py": 2,
     "streamselect/core/metadata_manager.py": 1,
     "streamselect/core/profile_store.py": 2,
@@ -311,9 +311,8 @@ _MIN_GATED_SITES = {
 #: (a legacy get_session()/try/finally block, or MigrationManager's dispatch
 #: chokepoint) rather than session_scope(background=True).
 _MIN_DIRECT_WRAPS = {
-    "streamselect/core/epg_fetch.py": 3,       # _run_fetch: each programme batch, the stamp
+    "streamselect/data/areas/epg_store.py": 3,  # store_guide: each programme batch, the stamp
     "streamselect/core/repositories/epg.py": 1,  # delete_programmes_chunked: each chunk
-    "streamselect/core/epg_manager.py": 1,     # _relink_worker
     "streamselect/core/migration_manager.py": 1,  # every migration task, incl. orphan sweep
 }
 
@@ -348,7 +347,7 @@ def test_background_writer_census_is_not_empty():
         total_direct_wraps += count
 
     assert total_kwarg_sites >= 30
-    assert total_direct_wraps >= 6
+    assert total_direct_wraps >= 5
 
 
 

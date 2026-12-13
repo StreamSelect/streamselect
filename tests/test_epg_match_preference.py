@@ -1,6 +1,6 @@
 """Behavioral tests for EPG match preference order in _build_match_map (PR-1).
 
-Tests drive the real ``_build_match_map`` method against a file-backed Database
+Tests drive the real ``data.epg_store.match_map`` against a file-backed Database
 (NOT :memory:) so that the session/table isolation is correct.  Each test
 asserts the concrete outcome that would break if the priority logic regressed.
 
@@ -97,7 +97,7 @@ def test_same_provider_wins_over_cross_provider(db, manager):
 
     session = db.get_session()
     try:
-        result = manager._build_match_map(session, xmltv, provider_id="prov-a")
+        result = manager._data.epg_store.match_map(xmltv, "prov-a", manager.config)
     finally:
         session.close()
 
@@ -125,7 +125,7 @@ def test_cross_provider_fallback_when_no_same_provider_match(db, manager):
 
     session = db.get_session()
     try:
-        result = manager._build_match_map(session, xmltv, provider_id="prov-a")
+        result = manager._data.epg_store.match_map(xmltv, "prov-a", manager.config)
     finally:
         session.close()
 
@@ -152,7 +152,7 @@ def test_hidden_inactive_provider_excluded_from_fuzzy(db, manager):
 
     session = db.get_session()
     try:
-        result = manager._build_match_map(session, xmltv, provider_id="prov-active")
+        result = manager._data.epg_store.match_map(xmltv, "prov-active", manager.config)
     finally:
         session.close()
 
@@ -180,7 +180,7 @@ def test_hidden_expired_provider_excluded_from_fuzzy(db, manager):
 
     session = db.get_session()
     try:
-        result = manager._build_match_map(session, xmltv, provider_id="prov-live")
+        result = manager._data.epg_store.match_map(xmltv, "prov-live", manager.config)
     finally:
         session.close()
 
@@ -206,7 +206,7 @@ def test_hidden_provider_excluded_even_as_same_provider(db, manager):
 
     session = db.get_session()
     try:
-        result = manager._build_match_map(session, xmltv, provider_id="prov-self-inactive")
+        result = manager._data.epg_store.match_map(xmltv, "prov-self-inactive", manager.config)
     finally:
         session.close()
 
@@ -240,7 +240,7 @@ def test_exact_epg_channel_id_match_wins(db, manager):
 
     session = db.get_session()
     try:
-        result = manager._build_match_map(session, xmltv, provider_id="prov-x")
+        result = manager._data.epg_store.match_map(xmltv, "prov-x", manager.config)
     finally:
         session.close()
 
@@ -270,7 +270,7 @@ def test_hidden_provider_skipped_active_cross_provider_wins(db, manager):
 
     session = db.get_session()
     try:
-        result = manager._build_match_map(session, xmltv, provider_id="prov-feed")
+        result = manager._data.epg_store.match_map(xmltv, "prov-feed", manager.config)
     finally:
         session.close()
 
@@ -299,8 +299,7 @@ def test_shared_exact_id_goes_to_the_feeds_own_source(db, manager, own_first):
                for i, pid in enumerate(order)}
     session = db.get_session()
     try:
-        result = manager._build_match_map(session, [XmltvChannel(epg_id="cnn.us", display_name="CNN")],
-                                          provider_id="a-own")
+        result = manager._data.epg_store.match_map([XmltvChannel(epg_id="cnn.us", display_name="CNN")], "a-own", manager.config)
     finally:
         session.close()
     assert result["cnn.us"] == ids["a-own"]
@@ -317,8 +316,7 @@ def test_shared_exact_id_never_goes_to_an_expired_source(db, manager):
         _add_channel(session, provider_id="birch", name="BBC One", epg_channel_id="bbc1.uk")
     session = db.get_session()
     try:
-        result = manager._build_match_map(session, [XmltvChannel(epg_id="bbc1.uk", display_name="BBC One")],
-                                          provider_id="delta")
+        result = manager._data.epg_store.match_map([XmltvChannel(epg_id="bbc1.uk", display_name="BBC One")], "delta", manager.config)
     finally:
         session.close()
     assert result["bbc1.uk"] == cedar, "an active source, never the expired one"

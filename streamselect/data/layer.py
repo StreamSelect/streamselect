@@ -14,6 +14,7 @@ from streamselect.data.areas.channels import ChannelsArea
 from streamselect.data.areas.details import DetailsArea
 from streamselect.data.areas.discover import DiscoverArea
 from streamselect.data.areas.downloads import DownloadsArea
+from streamselect.data.areas.epg_store import EpgStoreArea
 from streamselect.data.areas.exclusions import ExclusionsArea
 from streamselect.data.areas.explore import ExploreArea
 from streamselect.data.areas.guide import GuideArea
@@ -38,6 +39,7 @@ class Data:
         self.details = DetailsArea(db)
         self.discover = DiscoverArea(db)
         self.downloads = DownloadsArea(db)
+        self.epg_store = EpgStoreArea(db)
         self.exclusions = ExclusionsArea(db)
         self.explore = ExploreArea(db)
         self.guide = GuideArea(db)

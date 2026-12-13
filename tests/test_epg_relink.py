@@ -402,7 +402,7 @@ def test_relink_provider_links_via_epg_channel_id(db):
 
     manager = _make_manager(db)
     with db.session_scope() as session:
-        updated = manager._relink_provider(session, pid)
+        updated = manager._data.epg_store.relink(pid, manager.config)
 
     assert updated == 1, f"Expected 1 row relinked, got {updated}"
 
@@ -423,7 +423,7 @@ def test_relink_provider_partial_match_case(db):
     case).  The old code gated the re-fetch on has_unmatched_epg → it never triggered
     for providers where some channels matched but others didn't (the common case).
 
-    This test proves that _relink_provider links the NULL row even though
+    This test proves that data.epg_store.relink links the NULL row even though
     has_unmatched_epg returns False — the relink does NOT use that predicate.
     """
     pid = "prov-partial"
@@ -460,7 +460,7 @@ def test_relink_provider_partial_match_case(db):
     # Now relink — must fix the unmatched row despite has_unmatched_epg being False
     manager = _make_manager(db)
     with db.session_scope() as session:
-        updated = manager._relink_provider(session, pid)
+        updated = manager._data.epg_store.relink(pid, manager.config)
 
     assert updated == 1, (
         f"Expected 1 row relinked (the partial NULL); got {updated}"
@@ -470,7 +470,7 @@ def test_relink_provider_partial_match_case(db):
     with db.session_scope(commit=False) as session:
         prog = session.query(EpgProgramDB).filter_by(id=unmatched_prog_id).first()
         assert prog.channel_db_id == ch_unmatched_id, (
-            "The partial-match NULL row must be linked after _relink_provider"
+            "The partial-match NULL row must be linked after relink"
         )
 
     manager._executor.shutdown(wait=False)
@@ -492,7 +492,7 @@ def test_relink_provider_no_match_stays_null(db):
 
     manager = _make_manager(db)
     with db.session_scope() as session:
-        updated = manager._relink_provider(session, pid)
+        updated = manager._data.epg_store.relink(pid, manager.config)
 
     assert updated == 0, (
         f"No matching channel → 0 rows should be updated; got {updated}"
@@ -525,12 +525,12 @@ def test_relink_provider_idempotent(db):
 
     # First run links the row
     with db.session_scope() as session:
-        first_updated = manager._relink_provider(session, pid)
+        first_updated = manager._data.epg_store.relink(pid, manager.config)
     assert first_updated == 1, f"First run must link 1 row; got {first_updated}"
 
     # Second run finds nothing to change
     with db.session_scope() as session:
-        second_updated = manager._relink_provider(session, pid)
+        second_updated = manager._data.epg_store.relink(pid, manager.config)
     assert second_updated == 0, (
         f"Second run must update 0 rows (idempotent); got {second_updated}"
     )
@@ -556,7 +556,7 @@ def test_relink_provider_already_linked_rows_not_changed(db):
 
     manager = _make_manager(db)
     with db.session_scope() as session:
-        updated = manager._relink_provider(session, pid)
+        updated = manager._data.epg_store.relink(pid, manager.config)
 
     assert updated == 0, (
         f"Already-linked rows must not be counted as updated; got {updated}"
@@ -598,7 +598,7 @@ def test_relink_provider_links_via_fuzzy_name(db):
 
     manager = _make_manager(db)
     with db.session_scope() as session:
-        updated = manager._relink_provider(session, pid)
+        updated = manager._data.epg_store.relink(pid, manager.config)
 
     assert updated == 1, f"Expected 1 fuzzy-linked row, got {updated}"
     with db.session_scope(commit=False) as session:
@@ -628,7 +628,7 @@ def test_relink_legacy_row_without_name_still_links_via_epg_id(db):
 
     manager = _make_manager(db)
     with db.session_scope() as session:
-        updated = manager._relink_provider(session, pid)
+        updated = manager._data.epg_store.relink(pid, manager.config)
 
     assert updated == 1
     with db.session_scope(commit=False) as session:

@@ -3382,7 +3382,10 @@ def wire_epg_manager_skeleton(mgr, db, *, accountant=None) -> None:
             unconditionally, so a test that is not about arbitration does not
             have to build one.
     """
+    from streamselect.data.layer import Data
+
     mgr.db = db
+    mgr._data = Data(db)          # the guide store the fetch path reads through
     mgr._shutting_down = False
     mgr._accountant = accountant
     # EPG-2b: _resolve_and_fetch_guide's finally clause discards the fetch

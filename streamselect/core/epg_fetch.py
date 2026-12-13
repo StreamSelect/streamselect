@@ -19,7 +19,8 @@ and STAY on ``EpgManager``; this mixin calls ``self.effective_epg_url(...)`` /
 Attributes/methods the host (``EpgManager``) must provide — all created in
 ``EpgManager.__init__`` except where noted:
 
-- ``self.db`` — the ``Database`` instance.
+- ``self.db`` — the ``Database`` instance (for ``persist_url_stats``).
+- ``self._data`` — the data layer; the guide store is ``self._data.epg_store``.
 - ``self._executor`` — the single-worker ``ThreadPoolExecutor``.
 - ``self._active_refreshes`` — ``set[str]`` of provider IDs mid-refresh.
 - ``self._accountant`` — ``ConnectionAccountant`` or ``None`` (headless/tests).
@@ -31,8 +32,7 @@ Attributes/methods the host (``EpgManager``) must provide — all created in
 - ``self._show_notification(...)`` — thread-safe toast helper.
 - ``self.effective_epg_url(...)`` / ``self.build_epg_url(...)`` — stay defined
   on ``EpgManager`` (public API); called here via ``self``.
-- ``self._build_match_map(...)`` / ``self.prune_expired(...)`` — stay defined
-  on ``EpgManager``; called here via ``self``.
+- ``self.prune_expired()`` — stays defined on ``EpgManager``; called here via ``self``.
 """
 
 from __future__ import annotations
@@ -42,17 +42,12 @@ from datetime import datetime
 from typing import Callable
 
 from loguru import logger
-from sqlalchemy import insert
 
 from streamselect.core.connection_accountant import acquire_or_proceed, release_quietly
-from streamselect.core.database import EpgProgramDB, ProviderDB
 from streamselect.core.epg_utils import EPG_FILLER_THRESHOLD, now_utc
 from streamselect.core.notifications import condense_error
-from streamselect.core.repositories import RepositoryFactory
-from streamselect.core.repositories.epg import delete_programmes_chunked
 from streamselect.core.repositories.provider import persist_url_stats
 from streamselect.core.url_cycle import UrlCycler
-from streamselect.core import write_gate
 from streamselect.core.xmltv_parser import (
     XmltvAborted,
     XmltvChannel,
@@ -189,15 +184,10 @@ class _EpgFetchMixin:
             Exception: whatever the last attempt raised, or ``RuntimeError``
                 if there were no hosts, or every host returned an empty guide.
         """
-        with self.db.session_scope(commit=False) as session:
-            provider_db = session.query(ProviderDB).filter_by(id=provider_id).first()
-            if provider_db is None:
-                raise RuntimeError(f"Provider {provider_id} not found")
-            override = (getattr(provider_db, "epg_url_override", None) or "").strip()
-            provider_model = (
-                None if override
-                else RepositoryFactory(session).providers.to_model(provider_db)
-            )
+        target = self._data.epg_store.fetch_target(provider_id)
+        if target is None:
+            raise RuntimeError(f"Provider {provider_id} not found")
+        override, provider_model = target
 
         if override:
             try:
@@ -292,16 +282,10 @@ class _EpgFetchMixin:
         build, so this cannot go stale like the cached ``epg_url`` column did.
         """
         try:
-            with self.db.session_scope(background=True) as session:
-                row = session.query(ProviderDB).filter_by(id=provider_id).first()
-                if row is not None and getattr(
-                    row, "epg_last_good_base_url", None
-                ) != base_url:
-                    row.epg_last_good_base_url = base_url
-                    logger.info(
-                        "EPG: remembering {} as the working guide host for {}",
-                        base_url, row.name,
-                    )
+            name = self._data.epg_store.remember_good_host(provider_id, base_url)
+            if name is not None:
+                logger.info("EPG: remembering {} as the working guide host for {}",
+                            base_url, name)
         except Exception:
             # A bookkeeping write must never fail a fetch that already
             # succeeded — the guide is parsed and about to be stored.
@@ -323,11 +307,7 @@ class _EpgFetchMixin:
         """
         cause = condense_error(str(error))
         try:
-            with self.db.session_scope(background=True) as session:
-                row = session.query(ProviderDB).filter_by(id=provider_id).first()
-                if row is not None:
-                    row.epg_last_fetch_error = cause
-                    row.epg_last_fetch_error_at = now_utc()
+            self._data.epg_store.record_fetch_failure(provider_id, cause, now_utc())
         except Exception:
             # Bookkeeping about a failure must never become a second failure.
             logger.exception("EPG: could not record the guide fetch error")
@@ -406,158 +386,56 @@ class _EpgFetchMixin:
             return
 
         channels, programmes = fetch.channels, fetch.programmes
-        session = self.db.get_session()
-        # The background-write gate is taken per write below (each batch, the
-        # provider stamp, and per chunk inside delete_programmes_chunked), not
-        # around the whole store: held for the whole run it blocked every other
-        # background writer for 26-57 s a night (measured 2026-11-17) while
-        # SQLite itself was only ever locked one ~0.2 s batch at a time.
+        # The store (data.epg_store.store_guide) takes the background write gate
+        # per write (each batch, the stamp, each delete chunk), never for the
+        # whole run: held for the run it blocked every other background writer
+        # for 26-57 s a night (measured 2026-11-17).
         try:
-            total_progs = len(programmes)
+            def progress(current: int, total: int, message: str) -> None:
+                self._emit_or_abort(self._progress_update, notif_id or "",
+                                    current, total, message)
 
-            if fetch.partial:
-                # EPG-2b: an evicted fetch only REPLACES the stored guide when
-                # it holds more than what's already there — otherwise leave
-                # the existing guide alone and let the next scheduler tick
-                # (epg_last_fetched stays untouched below) retry the fetch.
-                stored = session.query(EpgProgramDB).filter_by(
-                    provider_id=provider_id).count()
-                if total_progs <= stored:
-                    logger.info(
-                        f"EPG: {provider_name} partial fetch ({total_progs}) did "
-                        f"not beat the stored guide ({stored}) — keeping it"
-                    )
-                    self._emit_or_abort(
-                        self._progress_done, notif_id or "",
-                        f"Guide fetch for {provider_name} paused for playback — "
-                        f"kept the current guide ({stored:,} programmes); will retry",
-                    )
-                    return
+            def on_matched(n: int) -> None:
+                logger.info(f"EPG: matched {n} channels for {provider_name}")
 
-            # Phase 2: channel matching — indeterminate (fast, no useful fraction)
-            self._emit_or_abort(self._progress_update,
-                notif_id or "", 0, -1,
-                "Matching channels to your streams…"
-            )
-
-            # Build channel match map: epg_id → channel_db_id
-            match_map = self._build_match_map(session, channels, provider_id)
-            logger.info(f"EPG: matched {len(match_map)} channels for {provider_name}")
-            # Denormalized display-name per epg_id, stored on each programme row so a
-            # later DB-only relink can fuzzy-match (tiers 2/3) without re-downloading.
-            chan_name_map = {ch.epg_id: ch.display_name for ch in channels}
-
-            # Phase 3: clear old guide — indeterminate (one DELETE, fast)
-            self._emit_or_abort(self._progress_update,
-                notif_id or "", 0, -1, "Clearing old guide…"
-            )
-            # Chunked: this delete held the write lock 69.3s on a 3 GB database
-            # and failed every concurrent writer. Commits per chunk.
-            delete_programmes_chunked(
-                session, EpgProgramDB.provider_id == provider_id
-            )
-
-            # Phase 4: bulk insert — now we know total, switch to determinate
-            self._emit_or_abort(self._progress_update,
-                notif_id or "", 0, total_progs, f"Saving {total_progs:,} programmes…"
-            )
-
-            # Plain rows through a Core INSERT, not ORM objects: 5.4 s instead of
-            # 8.8 s (and 3.4 s less CPU taken from the UI thread) for a real
-            # 288,213-programme guide (measured 2026-11-17).
-            batch: list[dict] = []
-            min_start: datetime | None = None
-            max_start: datetime | None = None    # when the guide runs out (refresh timing)
-            saved = 0
-            _report_every = max(1, total_progs // 20)  # ~5% increments
-
-            for prog in programmes:
-                channel_db_id = match_map.get(prog.channel_id)
-                row = {
-                    "provider_id": provider_id,
-                    "channel_epg_id": prog.channel_id,
-                    "channel_db_id": channel_db_id,
-                    "channel_name": chan_name_map.get(prog.channel_id, ""),
-                    "title": prog.title,
-                    "description": prog.description,
-                    "start_time": prog.start_time,
-                    "stop_time": prog.stop_time,
-                    "is_live": prog.is_live,
-                    "is_new": prog.is_new,
-                }
-                batch.append(row)
-
-                if min_start is None or prog.start_time < min_start:
-                    min_start = prog.start_time
-                if max_start is None or prog.start_time > max_start:
-                    max_start = prog.start_time
-
-                if len(batch) >= 2000:
-                    with write_gate.background_write_gate():
-                        session.execute(insert(EpgProgramDB), batch)
-                        session.commit()  # release lock between batches
-                    saved += len(batch)
-                    batch.clear()
-                    if saved % _report_every < 2000:
-                        pct = int(saved / total_progs * 100)
-                        self._emit_or_abort(self._progress_update,
-                            notif_id or "", saved, total_progs,
-                            f"Saving… {saved:,}/{total_progs:,} ({pct}%)",
-                        )
-
-            if batch:
-                with write_gate.background_write_gate():
-                    session.execute(insert(EpgProgramDB), batch)
-                    session.commit()
-                saved += len(batch)
-
-            # Update provider timestamps
+            # Filler programmes (> 12 h) are left out of the guide's end, so
+            # multi-day placeholder slots do not claim coverage it lacks.
+            honest_end = _compute_honest_guide_end(programmes)
             now = now_utc()
-            provider = session.query(ProviderDB).filter_by(id=provider_id).first()
-            if provider:
-                # Compute the honest guide depth — filler programmes (>12 h) are
-                # excluded so multi-day placeholder slots do not inflate epg_data_end
-                # and falsely indicate coverage far beyond the real schedule depth.
-                honest_end = _compute_honest_guide_end(programmes)
-                # EPG-2b: a partial fetch never stamps epg_last_fetched, so
-                # needs_refresh() retries at the next scheduler tick instead of
-                # believing this incomplete guide is the finished article.
-                if not fetch.partial:
-                    provider.epg_last_fetched = now
-                    # This attempt reached the feed and parsed a guide, so
-                    # whatever the last one failed on no longer describes
-                    # reality (EPGF-1). A PARTIAL fetch deliberately clears
-                    # nothing: it does not stamp epg_last_fetched either, so
-                    # the row keeps saying what it said until a whole fetch
-                    # lands.
-                    provider.epg_last_fetch_error = None
-                    provider.epg_last_fetch_error_at = None
-                provider.epg_data_start = min_start
-                provider.epg_data_end = honest_end
-                provider.epg_last_start = max_start
-                # The provider's feed can serve year-old data (one source returned a
-                # Jan-2025 snapshot). Flag it so it's not mistaken for our bug — the
-                # EPG view / provider editor surface this to the user via epg_is_stale.
-                if honest_end is not None and honest_end < now:
-                    logger.warning(
-                        f"EPG: {provider_name} returned STALE guide data — latest "
-                        f"programme ends {honest_end:%Y-%m-%d} (before now). The provider's "
-                        f"XMLTV endpoint is out of date; nothing will appear in On Now."
-                    )
+            stored = self._data.epg_store.store_guide(
+                provider_id, channels, programmes, partial=fetch.partial,
+                config=self.config, now=now, honest_end=honest_end,
+                progress=progress, on_matched=on_matched)
+            if stored.kept:
+                # EPG-2b: an evicted fetch only replaces a stored guide it beats;
+                # epg_last_fetched stays as it was, so the next tick retries.
+                logger.info(
+                    f"EPG: {provider_name} partial fetch ({len(programmes)}) did "
+                    f"not beat the stored guide ({stored.count}) — keeping it"
+                )
+                self._emit_or_abort(
+                    self._progress_done, notif_id or "",
+                    f"Guide fetch for {provider_name} paused for playback — "
+                    f"kept the current guide ({stored.count:,} programmes); will retry",
+                )
+                return
+            # The source's feed can serve year-old data (one returned a Jan-2025
+            # snapshot): say so, so it is not mistaken for our bug. The guide
+            # view and source editor show it through epg_is_stale.
+            if honest_end is not None and honest_end < now:
+                logger.warning(
+                    f"EPG: {provider_name} returned STALE guide data — latest "
+                    f"programme ends {honest_end:%Y-%m-%d} (before now). The provider's "
+                    f"XMLTV endpoint is out of date; nothing will appear in On Now."
+                )
 
-            with write_gate.background_write_gate():
-                session.commit()
+            # Age-based hygiene across ALL sources, on every successful fetch,
+            # so a source that stopped refreshing still sheds expired rows. Safe
+            # here: the single-worker executor means no other guide write runs.
+            self.prune_expired()
 
-            # Age-based EPG hygiene: sweep expired programmes across ALL providers
-            # now that this fetch's write lock is released. Reuses this already-open
-            # session — safe under the single-worker executor invariant (no other
-            # EPG write can be in flight). Catches providers that stopped refreshing
-            # too, since this runs on every SUCCESSFUL fetch, not just this provider's.
-            # prune_expired(session) reuses the passed-in session; the chunked
-            # delete commits each chunk itself, so nothing is left uncommitted.
-            self.prune_expired(session)
-
-            count = session.query(EpgProgramDB).filter_by(provider_id=provider_id).count()
+            # Counted after the prune, which can take this source's expired rows too.
+            count = self._data.epg_store.programme_count(provider_id)
             logger.info(f"EPG: stored {count:,} programmes for {provider_name}")
 
             self.refresh_finished.emit(provider_id, count)
@@ -569,11 +447,9 @@ class _EpgFetchMixin:
             self._emit_or_abort(self._progress_done, notif_id or "", done_msg)
 
         except XmltvAborted:
-            session.rollback()   # no half-written guide; finally still closes
-            raise
+            raise      # the store rolled back what was not yet committed
         except Exception as e:
             logger.error(f"EPG refresh failed for {provider_name}: {e}")
-            session.rollback()
             self._record_fetch_failure(provider_id, e)
             self.refresh_error.emit(provider_id, str(e))
             self._emit_or_abort(self._progress_error, notif_id or "")
@@ -582,5 +458,4 @@ class _EpgFetchMixin:
                 type_="error", auto_dismiss_ms=6000,
             )
         finally:
-            session.close()
             self._active_refreshes.discard(provider_id)
