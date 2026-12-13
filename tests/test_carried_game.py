@@ -14,7 +14,7 @@ from PyQt6.QtCore import QRect
 
 from streamselect.core import sports_catalog as sc
 from streamselect.core.database import ChannelDB, ProviderDB
-from streamselect.core.games.carried import CarriedGame, carried_games
+from streamselect.data.games_carried import CarriedGame, carried_games
 from streamselect.core.games.models import GameDB, GameFeedDB
 from streamselect.core.repositories import RepositoryFactory
 from streamselect.core.repositories.channel_list_rows import rows_to_dtos

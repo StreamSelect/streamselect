@@ -22,7 +22,7 @@ from streamselect.core.epg_utils import local_date
 from streamselect.core.event_datetime import DEFAULT_EVENT_DURATION
 from streamselect.core.games.models import GameDB, GameFeedDB
 
-#: The levels the Sports view lists by default (core/games/read.py load_games).
+#: The levels the Sports view lists by default (data/games_read.py load_games).
 _MAX_LEVEL = 2
 
 

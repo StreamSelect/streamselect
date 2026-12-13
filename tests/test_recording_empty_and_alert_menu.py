@@ -187,7 +187,7 @@ def playing_url():
 
 def test_after_the_limit_a_silent_recording_moves_to_the_next_channel_and_keeps_its_file(
         manager, silent_url, playing_url, monkeypatch):
-    from streamselect.core import recording_fallback
+    from streamselect.data import recording_fallback
     from streamselect.core.database import RecordingDB
     switched = []
     manager._on_switch = lambda rid, old, new: switched.append((old, new))
@@ -222,7 +222,7 @@ def test_after_the_limit_a_silent_recording_moves_to_the_next_channel_and_keeps_
 
 
 def test_never_means_the_recording_stays_on_its_channel(manager, silent_url, monkeypatch):
-    from streamselect.core import recording_fallback
+    from streamselect.data import recording_fallback
     monkeypatch.setattr(recording_fallback, "next_channel", lambda *a: pytest.fail("asked for a backup"))
     manager.config.recording_failover_seconds = 0
     start = now_utc() - timedelta(minutes=1)
@@ -233,9 +233,9 @@ def test_never_means_the_recording_stays_on_its_channel(manager, silent_url, mon
 
 def test_a_games_backups_come_in_the_order_its_card_lists_them(db):
     """The order a click plays in: the preferred collection first, the rest after."""
-    from streamselect.core.games.read import arrange_feeds, load_games, load_watch_history
+    from streamselect.data.games_read import arrange_feeds, load_games, load_watch_history
     from streamselect.core.games.store import refresh_games, sport_settings
-    from streamselect.core.recording_fallback import candidates, next_channel
+    from streamselect.data.recording_fallback import candidates, next_channel
     from tests.test_game_finder import NOW, _seed_db
 
     from streamselect.core.database import ChannelDB
@@ -259,7 +259,7 @@ def test_a_games_backups_come_in_the_order_its_card_lists_them(db):
 
 def test_a_programmes_backups_are_the_same_guide_channel_on_other_active_sources(db):
     from streamselect.core.database import ChannelDB, ProviderDB
-    from streamselect.core.recording_fallback import candidates
+    from streamselect.data.recording_fallback import candidates
     with db.session_scope() as s:
         for pid, active in (("p1", True), ("p2", True), ("off", False)):
             s.add(ProviderDB(id=pid, name=pid, type="xtream", url="http://example.com",

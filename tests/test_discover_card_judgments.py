@@ -23,7 +23,7 @@ def _card(**kw):
 
 
 def test_a_judgment_belongs_to_the_title_across_its_copies(tmp_path):
-    from streamselect.core.card_judgments import with_judgments
+    from streamselect.data.card_judgments import with_judgments
     from streamselect.core.database import ChannelDB, Database, ProviderDB, UserRatingDB
 
     db = Database(f"sqlite:///{tmp_path / 'j.db'}")

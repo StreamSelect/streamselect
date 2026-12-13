@@ -63,7 +63,7 @@ def candidates(session: "Session", config, channel_id: str, programme_start: dat
 def _game_of(session, config, channel_id, programme_start, hidden):
     """The stored game this recording is of, its feeds ordered as its card orders them."""
     from streamselect.core.games.models import GameDB, GameFeedDB
-    from streamselect.core.games.read import arrange_feeds, load_games, load_watch_history
+    from streamselect.data.games_read import arrange_feeds, load_games, load_watch_history
     from streamselect.core.games.store import sport_settings
 
     row = session.execute(

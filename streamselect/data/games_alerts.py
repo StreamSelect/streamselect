@@ -23,7 +23,7 @@ from sqlalchemy import select
 
 from streamselect.core.database import AlertPatternDB
 from streamselect.core.games.finder import SportSettings
-from streamselect.core.games.read import OVER, GameDTO, game_key, game_state
+from streamselect.data.games_read import OVER, GameDTO, game_key, game_state
 from streamselect.core.playback_models import PlaybackEventDB
 from streamselect.core.watchlist_matching import ALL_WORDS, ANY_WORD, NOTIFY, RECORD
 

@@ -13,7 +13,7 @@ import pytest
 from PyQt6.QtCore import QPoint
 
 from streamselect.core.database import ChannelDB, EpgProgramDB
-from streamselect.core.games.broadcasts import load_broadcasts
+from streamselect.data.games_broadcasts import load_broadcasts
 from streamselect.core.games.models import GameBroadcastDB
 from streamselect.core.games.store import refresh_games, sport_settings
 from tests.conftest import inline_run_data

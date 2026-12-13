@@ -36,7 +36,7 @@ _CONTENT_READ_TIMEOUT = aiohttp.ClientTimeout(sock_connect=15, sock_read=60)
 # One-per-media-type Xtream URL path segment (DB-2). Single source of truth for
 # this shape, shared by convert_to_channel (bakes the transitional
 # ChannelDB.stream_url column at ingestion) and
-# core/stream_url_derivation.py (rebuilds the same shape at play time against
+# data/stream_url_derivation.py (rebuilds the same shape at play time against
 # the CURRENT best host/credentials instead of trusting that stored snapshot).
 _STREAM_PATH_SEGMENT = {MediaType.LIVE: "live", MediaType.MOVIE: "movie"}
 

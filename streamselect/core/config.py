@@ -777,7 +777,7 @@ class Config(_WatchStateMixin, _ConfigMigrationsMixin, BaseModel):
     recording_default_minutes: int = 120
     #: Seconds a recording's channel may send nothing before the recording moves
     #: to the next channel carrying the same game or guide channel
-    #: (core/recording_fallback.py; owner, 2026-12-03). 0 = never switch.
+    #: (data/recording_fallback.py; owner, 2026-12-03). 0 = never switch.
     recording_failover_seconds: int = Field(default=30, json_schema_extra=PROFILE)
     #: Two recordings on one source at once (one connection): False keeps the one
     #: set first; True lets a sports game replace one that isn't (owner, 2026-12-09).

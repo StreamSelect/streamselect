@@ -116,7 +116,7 @@ def test_alerted_items_keep_only_matching_games_that_are_not_over():
 
 def test_a_live_alerted_game_carries_its_preferred_feed_and_an_upcoming_one_none():
     from dataclasses import replace
-    from streamselect.core.games.read import GameDTO, GameFeedDTO
+    from streamselect.data.games_read import GameDTO, GameFeedDTO
 
     feeds = (GameFeedDTO("ch-first", "One", "Pack A", False), GameFeedDTO("ch-pref", "Two", "Pack B", False))
 

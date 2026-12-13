@@ -14,11 +14,11 @@ import pytest
 from PyQt6.QtCore import QPoint
 from PyQt6.QtWidgets import QPushButton
 
-from streamselect.core.games.alerts import (
+from streamselect.data.games_alerts import (
     EITHER_SIDE, THIS_EVENT, EventAlert, add_alert, expired_event_rules, load_alerts, rule_for,
     waiting_events, watched_game_ids,
 )
-from streamselect.core.games.read import GameDTO, GameFeedDTO, load_games
+from streamselect.data.games_read import GameDTO, GameFeedDTO, load_games
 from streamselect.core.games.store import refresh_games, sport_settings
 from streamselect.core.watchlist_matching import ANY_WORD
 from tests.conftest import destroy_widget

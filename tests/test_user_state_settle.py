@@ -1,5 +1,5 @@
 """After a refresh the user's state lets go of a reused number and comes back to
-a channel listed again (core/user_state_settle.py).
+a channel listed again (data/user_state_settle.py).
 
 Real Database on a file; the last test drives the refresh's own store path.
 """
@@ -11,7 +11,7 @@ from sqlalchemy import text
 from streamselect.core.database import ChannelDB, Database
 from streamselect.core.models import Provider
 from streamselect.core.provider_loader import ProviderLoadThread
-from streamselect.core.user_state_settle import RELEASED, settle_after_refresh
+from streamselect.data.user_state_settle import RELEASED, settle_after_refresh
 from tests.conftest import make_channel_double
 
 

@@ -12,7 +12,7 @@ from types import SimpleNamespace
 
 from PyQt6.QtWidgets import QMenu
 
-from streamselect.core.games.read import GameDTO, GameFeedDTO
+from streamselect.data.games_read import GameDTO, GameFeedDTO
 from streamselect.gui.sports_game_record import add_record_action, record_choice, record_window
 
 START = datetime(2026, 11, 29, 19, 0)

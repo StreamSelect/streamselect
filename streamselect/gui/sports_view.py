@@ -32,11 +32,11 @@ from loguru import logger
 
 from streamselect.core import sports_catalog
 from streamselect.core.epg_utils import browse_day_separator_label, fmt_time, now_utc, past_day_label, to_local
-from streamselect.core.games.read import (
+from streamselect.data.games_read import (
     CHANNEL_REPORTS, ENDING, ON_NOW, UPCOMING, WRONG_CONTENT, GameDTO, arrange_feeds, best_feed, game_key, game_state,
     can_mark_not_finished, watched_game,
 )
-from streamselect.core.games.alerts import alerts_for, rule_for
+from streamselect.data.games_alerts import alerts_for, rule_for
 from streamselect.core.watchlist_matching import NOTIFY
 from streamselect.core.games.store import sport_settings
 from streamselect.gui import cursor_affordance

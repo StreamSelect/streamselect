@@ -170,7 +170,7 @@ class RecordingsArea:
         """Move a recording onto the next backup channel not in *tried*
         (``recording_fallback.next_channel``); ``(channel id, name)``, or None
         when there is none or the recording is gone."""
-        from streamselect.core import recording_fallback
+        from streamselect.data import recording_fallback
 
         with self._db.session_scope(background=True) as session:
             backup = recording_fallback.next_channel(session, config, channel_id,

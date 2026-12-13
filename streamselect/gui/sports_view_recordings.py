@@ -75,7 +75,7 @@ class SportsRecordingsMixin:
 
     def _add_record_actions(self, menu: QMenu, game, *, finished: bool = False) -> None:
         """The recording half of a game's menu. A finished game offers only the rules."""
-        from streamselect.core.games.alerts import EITHER_SIDE, THESE_TWO, WHOLE_LEAGUE, rule_for
+        from streamselect.data.games_alerts import EITHER_SIDE, THESE_TWO, WHOLE_LEAGUE, rule_for
         from streamselect.core.watchlist_matching import RECORD
         from streamselect.gui.sports_game_record import add_record_action
 

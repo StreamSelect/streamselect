@@ -68,7 +68,7 @@ class DiscoverArea:
 
     def kept_recommendations(self, config) -> tuple[bool, list]:
         """``(still current, the cards kept from last time)`` for Recommended."""
-        from streamselect.core.recommended_shelf import is_current, stale_cards
+        from streamselect.data.recommended_shelf import is_current, stale_cards
         return self._read(lambda s: (is_current(s, config), stale_cards(s, config)))
 
     def platform_shelves(self, config, excluded_provider_ids) -> list:
@@ -91,7 +91,7 @@ class DiscoverArea:
         Weighted by taste, unweighted if the weights cannot be read."""
         from loguru import logger
 
-        from streamselect.core.card_judgments import with_judgments
+        from streamselect.data.card_judgments import with_judgments
         from streamselect.data.discover_queries import get_featured_actor
         from streamselect.core.preference_engine import RecScoringSettings, compute_weights
 

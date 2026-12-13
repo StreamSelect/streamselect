@@ -60,7 +60,7 @@ def fetch_cards_for_key(
 
     Returns an empty list for unknown keys.
     """
-    from streamselect.core.card_judgments import with_judgments
+    from streamselect.data.card_judgments import with_judgments
     return with_judgments(session, _cards_for_key(session, config, shelf_key, limit, sk, fk, af, ek))
 
 
@@ -70,7 +70,7 @@ def _cards_for_key(session, config, shelf_key, limit, sk, fk, af, ek) -> list[Co
         get_recently_added, get_top_rated, get_by_genre,
         get_by_decade, get_by_actor, get_by_user_category, get_by_collection,
     )
-    from streamselect.core.recommended_shelf import get_recommended
+    from streamselect.data.recommended_shelf import get_recommended
 
     if shelf_key == "recommended":
         # Takes no sk/fk/af/ek: every exclusion axis comes from
@@ -93,7 +93,7 @@ def _cards_for_key(session, config, shelf_key, limit, sk, fk, af, ek) -> list[Co
         return get_by_decade(session, int(shelf_key[len(_YEAR_PREFIX):]), limit=limit, years=1,
                              **sk, **fk, **af, **ek)
     if shelf_key == "queue":
-        from streamselect.core.discover_queue_shelf import get_queue_cards
+        from streamselect.data.discover_queue_shelf import get_queue_cards
         return get_queue_cards(session, limit, **sk, excluded_provider_ids=ek["excluded_provider_ids"])
     if shelf_key.startswith(_ACTOR_PREFIX):
         return get_by_actor(session, shelf_key[len(_ACTOR_PREFIX):], limit=limit, **sk, **fk, **af, **ek)

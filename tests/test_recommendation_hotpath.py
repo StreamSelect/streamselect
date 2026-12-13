@@ -393,7 +393,7 @@ class TestScoreCandidatesEquivalence:
 
     def test_exact_scores_unchanged_after_perf21a(self, tmp_path):
         """PERF-21a moved the candidate fetch to a column-only DTO feed
-        (streamselect.core.preference_candidates.fetch_candidates), replacing the
+        (streamselect.data.preference_candidates.fetch_candidates), replacing the
         full ChannelDB/MetadataDB materialisation `score_candidates` used to
         do itself.
 
@@ -621,7 +621,7 @@ class TestFetchCandidatesDTO:
     Pre-PERF-21a, `score_candidates` fetched candidates via
     `session.query(ChannelDB).options(defer(ChannelDB.raw_data)).all()` plus a
     second chunked `session.query(MetadataDB).filter(MetadataDB.id.in_(...))`
-    — both fully materialised ORM rows. `streamselect.core.preference_candidates`
+    — both fully materialised ORM rows. `streamselect.data.preference_candidates`
     did not exist before this change (confirmed via a `git stash`
     before/after comparison — see the PR body), so this whole class raised
     ImportError against the pre-fix tree; that IS the proof it fails there.
@@ -634,7 +634,7 @@ class TestFetchCandidatesDTO:
         """
         from streamselect.core import channel_visibility
         from streamselect.core.database import ChannelDB, MetadataDB
-        from streamselect.core.preference_candidates import (
+        from streamselect.data.preference_candidates import (
             Candidate, _build_candidates_query, fetch_candidates,
         )
 
@@ -687,7 +687,7 @@ class TestFetchCandidatesDTO:
         """
         from streamselect.core import channel_visibility
         from streamselect.core.content_dedup import build_dedup_key
-        from streamselect.core.preference_candidates import fetch_candidates
+        from streamselect.data.preference_candidates import fetch_candidates
 
         db = _make_db(tmp_path / "parity.db")
         Session = sessionmaker(bind=db.engine)

@@ -217,7 +217,7 @@ class ChannelListDTO:
     #: rather than wrong — Q13: show it only when a parsed time corroborates it.
     event_start_time: "datetime | None" = None
     event_stop_time: "datetime | None" = None
-    #: An event slot's game now (core/games/carried.py), read per page, never stored.
+    #: An event slot's game now (data/games_carried.py), read per page, never stored.
     carried_game: "object | None" = None
 
     @property

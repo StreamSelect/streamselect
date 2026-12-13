@@ -26,7 +26,7 @@ from sqlalchemy import select
 from streamselect.core.database import ChannelDB
 from streamselect.core.games.listing_text import norm
 from streamselect.core.games.models import GameBroadcastDB
-from streamselect.core.games.read import GameFeedDTO
+from streamselect.data.games_read import GameFeedDTO
 
 
 @dataclass(frozen=True)

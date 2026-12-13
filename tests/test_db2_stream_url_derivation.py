@@ -54,7 +54,7 @@ class _FakeChannel:
 
 class TestDeriveChannelStreamUrl:
     def test_builds_the_correct_url_from_provider_and_channel_alone(self, db):
-        from streamselect.core.stream_url_derivation import derive_channel_stream_url
+        from streamselect.data.stream_url_derivation import derive_channel_stream_url
 
         _add_xtream_provider(db)
         channel = _FakeChannel(
@@ -67,7 +67,7 @@ class TestDeriveChannelStreamUrl:
         )
 
     def test_defaults_extension_to_ts_when_raw_data_carries_none(self, db):
-        from streamselect.core.stream_url_derivation import derive_channel_stream_url
+        from streamselect.data.stream_url_derivation import derive_channel_stream_url
 
         _add_xtream_provider(db)
         channel = _FakeChannel(provider_id="p1", source_id="999", media_type="live", raw_data=None)
@@ -75,7 +75,7 @@ class TestDeriveChannelStreamUrl:
         assert url == "http://host.example.com/live/user1/pass1/999.ts"
 
     def test_series_media_type_builds_the_series_path(self, db):
-        from streamselect.core.stream_url_derivation import derive_channel_stream_url
+        from streamselect.data.stream_url_derivation import derive_channel_stream_url
 
         _add_xtream_provider(db)
         channel = _FakeChannel(provider_id="p1", source_id="45619", media_type="series")
@@ -84,7 +84,7 @@ class TestDeriveChannelStreamUrl:
 
     def test_unknown_provider_id_returns_none(self, db):
         """Falls back to the caller reading the transitional stored column."""
-        from streamselect.core.stream_url_derivation import derive_channel_stream_url
+        from streamselect.data.stream_url_derivation import derive_channel_stream_url
 
         channel = _FakeChannel(provider_id="does-not-exist", source_id="1", media_type="movie")
         assert derive_channel_stream_url(db, channel) is None
@@ -92,7 +92,7 @@ class TestDeriveChannelStreamUrl:
     def test_non_xtream_provider_type_returns_none(self, db):
         """No other provider plugin exists yet — the derivation must not guess
         a URL shape for a type it does not know how to build."""
-        from streamselect.core.stream_url_derivation import derive_channel_stream_url
+        from streamselect.data.stream_url_derivation import derive_channel_stream_url
 
         _add_xtream_provider(db, provider_id="p2")
         with db.session_scope() as session:

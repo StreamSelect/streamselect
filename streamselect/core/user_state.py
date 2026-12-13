@@ -5,7 +5,7 @@ Favorites, hidden, watch progress, play counts and the user's categories live in
 catalog wipe or a source that reuses a stream id never takes them along. A row is
 keyed by the channel's (episode's) id, with the title as it stood when the user
 first acted, so a reused id can be told from the same title
-(:mod:`streamselect.core.user_state_settle`).
+(:mod:`streamselect.data.user_state_settle`).
 
 ``ChannelDB.is_favorite`` and the other field names still work on a channel or
 episode row: :func:`wire_user_state` makes each one a property over the row's

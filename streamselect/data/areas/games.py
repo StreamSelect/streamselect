@@ -69,7 +69,7 @@ class GamesArea:
     def identify_by_teams(self) -> None:
         """Name the games nothing identified by the teams the book now holds
         (``games.identify.identify_by_teams``)."""
-        from streamselect.core.games.identify import identify_by_teams
+        from streamselect.data.games_identify import identify_by_teams
 
         with self._db.session_scope(background=True) as session:
             identify_by_teams(session)

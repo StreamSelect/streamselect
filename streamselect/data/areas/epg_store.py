@@ -3,7 +3,7 @@
 Every method opens its own session and returns plain data (``plain_row`` for a
 source's settings and a programme). The manager keeps the rules: when to
 refresh, which host to fetch from, how to match a guide channel to a stream
-(``core/epg_matching.py``, called here with the session it reads through).
+(``data/epg_matching.py``, called here with the session it reads through).
 
 Write locking follows the store's measured shape (2026-11-17): the guide store
 and the chunked deletes take the background write gate PER WRITE, never for a
@@ -138,7 +138,7 @@ class EpgStoreArea:
 
     def match_map(self, channels, provider_id: str, config) -> dict[str, str]:
         """Guide channel id -> stream channel id (``epg_matching.build_match_map``)."""
-        from streamselect.core.epg_matching import build_match_map
+        from streamselect.data.epg_matching import build_match_map
 
         return self._read(lambda s: build_match_map(s, channels, provider_id, config))
 
@@ -149,7 +149,7 @@ class EpgStoreArea:
         number of programme rows updated."""
         import types
 
-        from streamselect.core.epg_matching import build_match_map
+        from streamselect.data.epg_matching import build_match_map
 
         with self._db.session_scope(background=True) as session:
             pairs = (session.query(EpgProgramDB.channel_epg_id, EpgProgramDB.channel_name)
@@ -212,7 +212,7 @@ class EpgStoreArea:
         reports each phase (total -1 while indeterminate); an exception from it
         stops the run, rolling back what is not yet committed.
         """
-        from streamselect.core.epg_matching import build_match_map
+        from streamselect.data.epg_matching import build_match_map
 
         total = len(programmes)
         with self._db.session_scope() as session:

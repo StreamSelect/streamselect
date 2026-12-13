@@ -130,7 +130,7 @@ def test_a_nonpositive_chunk_size_is_refused():
 # ── the scoring path uses it, and does not load raw_data ────────────────────
 #
 # PERF-21a moved the candidate fetch out of ``score_candidates`` entirely, into
-# ``streamselect.core.preference_candidates.fetch_candidates`` — a column-only
+# ``streamselect.data.preference_candidates.fetch_candidates`` — a column-only
 # statement that joins straight to ``MetadataDB`` (1:1 on ``metadata_id ==
 # MetadataDB.id``, so it cannot fan out rows) instead of running a second query
 # with a per-candidate ``metadata_id`` ``IN (...)`` list. That removes the
@@ -151,7 +151,7 @@ def test_fetch_candidates_joins_metadata_instead_of_a_chunked_lookup():
     """
     import inspect
 
-    from streamselect.core import preference_candidates
+    from streamselect.data import preference_candidates
 
     src = inspect.getsource(preference_candidates._build_candidates_query)
     assert ".join(MetadataDB" in src, (
@@ -176,7 +176,7 @@ def test_fetch_candidates_does_not_select_raw_data():
     """
     import inspect
 
-    from streamselect.core import preference_candidates
+    from streamselect.data import preference_candidates
 
     src = inspect.getsource(preference_candidates._build_candidates_query)
     assert "raw_data" not in src, (

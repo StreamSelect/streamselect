@@ -66,7 +66,7 @@ def test_the_finder_and_view_get_the_users_numbers():
 
 
 def test_a_longer_usual_length_keeps_a_game_on_now_longer():
-    from streamselect.core.games.read import ON_NOW, ENDING, game_state
+    from streamselect.data.games_read import ON_NOW, ENDING, game_state
     from streamselect.core.games.store import sport_settings
     from tests.test_game_finder import START
     from tests.test_sports_view import GameDTO

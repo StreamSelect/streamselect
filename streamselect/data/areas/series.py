@@ -7,7 +7,7 @@ Each method opens its own session and returns plain data (DTOs).
 from __future__ import annotations
 
 from streamselect.core.repositories import RepositoryFactory
-from streamselect.core.series_copies import other_copies
+from streamselect.data.series_copies import other_copies
 
 
 class SeriesArea:

@@ -18,7 +18,7 @@ from PyQt6.QtWidgets import QMenu
 
 from streamselect.core.epg_utils import to_local
 from streamselect.core.time_display import clock_text
-from streamselect.core.games.read import GameDTO, best_feed
+from streamselect.data.games_read import GameDTO, best_feed
 from streamselect.gui.game_card import preferred_feed_id
 
 #: A sport with no settings: long enough for most games; the recording can be extended.

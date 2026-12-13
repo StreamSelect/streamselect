@@ -14,7 +14,7 @@ from typing import Any
 from loguru import logger
 
 from streamselect.core.stream_details_probe import probe_details
-from streamselect.core.stream_url_derivation import derive_channel_stream_url
+from streamselect.data.stream_url_derivation import derive_channel_stream_url
 
 _HOLDER_PREFIX = "details-probe:"
 

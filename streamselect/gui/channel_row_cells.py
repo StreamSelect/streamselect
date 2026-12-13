@@ -331,7 +331,7 @@ def _sport_cell(sport: str, carried=None, now=None) -> Optional[_Cell]:
     The stored value is a key (``american_football``, or a kind such as
     ``network``); the one sports list names it (``sports_catalog.sport_label``).
     A row stored as a kind (event slot, many sports, unknown) that carries a
-    game (*carried*, ``core/games/carried.py``) reads as that game's sport, and
+    game (*carried*, ``data/games_carried.py``) reads as that game's sport, and
     the tooltip says where it came from (owner, 2026-11-27: the cell reads like
     any other row, the tooltip says why).
     """

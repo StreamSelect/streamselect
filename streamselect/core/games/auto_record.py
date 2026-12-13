@@ -12,8 +12,8 @@ from __future__ import annotations
 from datetime import datetime, timedelta
 from typing import Iterable, Mapping
 
-from streamselect.core.games.alerts import EventAlert
-from streamselect.core.games.read import GameDTO
+from streamselect.data.games_alerts import EventAlert
+from streamselect.data.games_read import GameDTO
 
 #: How far ahead games are scheduled: far enough to show RECORD ON early.
 HORIZON = timedelta(days=2)

@@ -1,9 +1,4 @@
 {
- "streamselect/core/card_judgments.py": {
-  "query": 1,
-  "schema_import": 1,
-  "sqlalchemy_import": 1
- },
  "streamselect/core/category_headings.py": {
   "query": 1,
   "schema_import": 1
@@ -31,43 +26,10 @@
  "streamselect/core/db_lock.py": {
   "sqlalchemy_import": 1
  },
- "streamselect/core/discover_queue_shelf.py": {
-  "query": 1,
-  "schema_import": 1
- },
- "streamselect/core/epg_matching.py": {
-  "query": 2,
-  "schema_import": 1
- },
  "streamselect/core/filter_utils.py": {
   "query": 1,
   "schema_import": 1,
   "sqlalchemy_import": 4
- },
- "streamselect/core/games/alerts.py": {
-  "query": 3,
-  "schema_import": 2,
-  "sqlalchemy_import": 1
- },
- "streamselect/core/games/broadcasts.py": {
-  "query": 2,
-  "schema_import": 2,
-  "sqlalchemy_import": 1
- },
- "streamselect/core/games/carried.py": {
-  "query": 1,
-  "schema_import": 1,
-  "sqlalchemy_import": 1
- },
- "streamselect/core/games/identify.py": {
-  "query": 2,
-  "schema_import": 2,
-  "sqlalchemy_import": 1
- },
- "streamselect/core/games/read.py": {
-  "query": 6,
-  "schema_import": 3,
-  "sqlalchemy_import": 1
  },
  "streamselect/core/genres.py": {
   "query": 10,
@@ -102,11 +64,6 @@
   "schema_import": 1,
   "sqlalchemy_import": 1
  },
- "streamselect/core/preference_candidates.py": {
-  "query": 1,
-  "schema_import": 1,
-  "sqlalchemy_import": 1
- },
  "streamselect/core/preference_engine.py": {
   "query": 12,
   "schema_import": 3,
@@ -128,22 +85,9 @@
   "repos_session": 3,
   "schema_import": 1
  },
- "streamselect/core/recommended_shelf.py": {
-  "query": 1,
-  "schema_import": 1
- },
- "streamselect/core/recording_fallback.py": {
-  "query": 3,
-  "schema_import": 2,
-  "sqlalchemy_import": 1
- },
  "streamselect/core/refresh_worker.py": {
   "schema_import": 1,
   "session": 1
- },
- "streamselect/core/series_copies.py": {
-  "query": 3,
-  "schema_import": 1
  },
  "streamselect/core/series_monitor.py": {
   "query": 2,
@@ -160,9 +104,6 @@
  },
  "streamselect/core/stream_retry_manager.py": {
   "session": 4
- },
- "streamselect/core/stream_url_derivation.py": {
-  "session": 1
  },
  "streamselect/core/tag_exclusions.py": {
   "query": 10,
@@ -186,10 +127,6 @@
   "query": 1,
   "schema_import": 1,
   "sqlalchemy_import": 3
- },
- "streamselect/core/user_state_settle.py": {
-  "query": 3,
-  "sqlalchemy_import": 1
  },
  "streamselect/core/vod_watch_alert_manager.py": {
   "query": 1,

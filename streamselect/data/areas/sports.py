@@ -9,9 +9,9 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from streamselect.core.games.alerts import add_alert, load_alerts, remove_alerts
-from streamselect.core.games.broadcasts import load_broadcasts
-from streamselect.core.games.read import load_games, load_watch_history, mark_finished, mark_not_finished
+from streamselect.data.games_alerts import add_alert, load_alerts, remove_alerts
+from streamselect.data.games_broadcasts import load_broadcasts
+from streamselect.data.games_read import load_games, load_watch_history, mark_finished, mark_not_finished
 from streamselect.core.repositories.provider import ProviderRepository
 from streamselect.core.watchlist_matching import NOTIFY, RECORD
 from streamselect.data.games_store import load_league_watch
@@ -34,7 +34,7 @@ class SportsArea:
     def waiting_alerts(self, settings, now: datetime) -> tuple:
         """Watch Alerts' Sports group: ``(alerted events still to come or on now, on
         shown sources; their watch history)``; ``([], {})`` with no alerts set."""
-        from streamselect.core.games.alerts import waiting_events, watched_game_ids
+        from streamselect.data.games_alerts import waiting_events, watched_game_ids
 
         with self._db.session_scope(commit=False) as session:
             alerts = load_alerts(session)

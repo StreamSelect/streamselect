@@ -166,7 +166,7 @@ def test_the_discover_shelf_is_registered_and_routes_through_the_scope(tmp_path,
     assert ("recommended", "Recommended for You") in sent, "Discover has no Recommended shelf"
 
     calls = []
-    monkeypatch.setattr("streamselect.core.recommended_shelf.get_recommended",
+    monkeypatch.setattr("streamselect.data.recommended_shelf.get_recommended",
                         lambda *a, **k: calls.append((a, k)) or [])
     fetch_cards_for_key(None, "cfg", "recommended", 30, sk={"x": 1}, fk={"y": 1}, af={}, ek={})
     assert calls == [((None, "cfg"), {"limit": 30})], (

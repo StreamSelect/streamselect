@@ -17,8 +17,8 @@ from PyQt6.QtWidgets import QFrame, QHBoxLayout, QLabel, QWidget
 
 from streamselect.core import sports_catalog
 from streamselect.core.epg_utils import fmt_time
-from streamselect.core.games.alerts import alerts_for
-from streamselect.core.games.read import event_is_live as event_live
+from streamselect.data.games_alerts import alerts_for
+from streamselect.data.games_read import event_is_live as event_live
 from streamselect.gui import cursor_affordance
 from streamselect.gui import icon_utils as _icon_utils
 from streamselect.gui import theme as _theme

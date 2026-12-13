@@ -25,7 +25,7 @@ from streamselect.core.repositories.provider import persist_url_stats
 from streamselect.gui.recording_playback import play_recording_instead
 from streamselect.gui.stale_source_offer import read_last_refresh, stale_source_offer
 from streamselect.core.stream_diagnostics import _redact, explain_stream_error, is_connection_limit_error
-from streamselect.core.stream_url_derivation import derive_channel_stream_url
+from streamselect.data.stream_url_derivation import derive_channel_stream_url
 from streamselect.core.url_cycle import UrlCycler, rebase_stream_url
 from streamselect.gui import icon_utils as _icon_utils
 from streamselect.gui import playback_start_watch as _startwatch

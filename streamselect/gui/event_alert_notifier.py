@@ -13,9 +13,9 @@ from PyQt6.QtCore import QObject, QTimer, pyqtSignal
 from loguru import logger
 
 from streamselect.core.epg_utils import now_utc
-from streamselect.core.games.alerts import due_notices, expired_event_rules
+from streamselect.data.games_alerts import due_notices, expired_event_rules
 from streamselect.core.games.auto_record import games_to_record
-from streamselect.core.games.read import (ON_NOW, ENDING, arrange_feeds, best_feed, game_key, game_state)
+from streamselect.data.games_read import (ON_NOW, ENDING, arrange_feeds, best_feed, game_key, game_state)
 from streamselect.core.games.store import sport_settings
 from streamselect.core.tray_state import KIND_GAME, TrayItem
 

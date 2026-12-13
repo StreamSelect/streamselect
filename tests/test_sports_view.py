@@ -17,7 +17,7 @@ from PyQt6.QtGui import QColor
 from PyQt6.QtTest import QTest
 from PyQt6.QtWidgets import QLabel, QPushButton, QVBoxLayout, QWidget
 
-from streamselect.core.games.read import (
+from streamselect.data.games_read import (
     ENDING, ON_NOW, OVER, UPCOMING, GameDTO, GameFeedDTO, arrange_feeds, game_state, load_games,
 )
 from streamselect.core.epg_utils import fmt_time, to_local
@@ -106,7 +106,7 @@ def test_feeds_order_preferred_then_last_watched_then_minutes_and_hidden_are_cou
 def test_a_short_bail_is_not_the_channel_you_last_watched(games_db):
     """Owner, 2026-11-12: a 27 s try of one channel took over a card whose channel
     should have been the one then watched for minutes."""
-    from streamselect.core.games.read import load_watch_history
+    from streamselect.data.games_read import load_watch_history
     from streamselect.core.playback_models import PlaybackEventDB
     with games_db.session_scope() as s:
         s.add(PlaybackEventDB(provider_id="p1", channel_id="b1", outcome="started",
@@ -586,7 +586,7 @@ def test_recommended_opens_from_a_gear_on_its_sidebar_header(qapp, owned_widgets
 # ── channel reports (SV-Q37-Q39) ──────────────────────────────────────────
 
 def test_a_report_counts_thirty_days_more_reports_extend_it_and_a_real_watch_cancels_one():
-    from streamselect.core.games.read import DIDNT_PLAY, report_text
+    from streamselect.data.games_read import DIDNT_PLAY, report_text
     g = GameDTO(1, "hockey", "NHL", "A", "B", START, 1, False, 2, ())
     at = datetime(2026, 11, 1)
     one = [{"kind": DIDNT_PLAY, "at": at.isoformat()}]
@@ -600,7 +600,7 @@ def test_a_report_counts_thirty_days_more_reports_extend_it_and_a_real_watch_can
 
 
 def test_wrong_content_counts_only_for_the_game_it_was_reported_on():
-    from streamselect.core.games.read import WRONG_CONTENT, game_key, report_text
+    from streamselect.data.games_read import WRONG_CONTENT, game_key, report_text
     g = GameDTO(1, "hockey", "NHL", "A", "B", START, 1, False, 2, ())
     other = GameDTO(2, "hockey", "NHL", "C", "D", START, 1, False, 2, ())
     rep = [{"kind": WRONG_CONTENT, "at": START.isoformat(), "game": game_key(g)}]
@@ -703,7 +703,7 @@ def test_a_card_whose_channel_is_reported_dims_and_flags_it_and_its_menu_is_tick
     anything" — the game doesn't hide, so it dims, flags the channel, ticks the menu."""
     from dataclasses import replace
 
-    from streamselect.core.games.read import DIDNT_PLAY
+    from streamselect.data.games_read import DIDNT_PLAY
     from streamselect.gui.game_card import GameCard
     plain = _feed("a", "ONE")
     bad = replace(plain, report="Reported once in NHL games: nothing showing. Listed last.", reported=(DIDNT_PLAY,))
@@ -752,7 +752,7 @@ def test_no_picture_is_one_channel_not_its_package(qapp):
     """Owner, 2026-11-13: two false games sat on two slots of one package; a "No
     picture" on one slot flagged the whole package, the other slot's game and the
     working slots of real games with it."""
-    from streamselect.core.games.read import CHANNEL_REPORTS, DIDNT_PLAY
+    from streamselect.data.games_read import CHANNEL_REPORTS, DIDNT_PLAY
     slot_11, slot_6 = _feed("slot11", "PACKAGE"), _feed("slot06", "PACKAGE")
     other = GameDTO(2, "hockey", "NHL", "C", "D", START, 2, False, 1, (slot_6,))
     prefs = {CHANNEL_REPORTS: {"slot11": [{"kind": DIDNT_PLAY, "at": START.isoformat(),
@@ -763,7 +763,7 @@ def test_no_picture_is_one_channel_not_its_package(qapp):
 
 
 def test_a_watch_of_that_channel_takes_a_report_back_and_a_sibling_slot_does_not(games_db):
-    from streamselect.core.games.read import CHANNEL_REPORTS, DIDNT_PLAY, channel_history_key, load_watch_history
+    from streamselect.data.games_read import CHANNEL_REPORTS, DIDNT_PLAY, channel_history_key, load_watch_history
     from streamselect.core.playback_models import PlaybackEventDB
     with games_db.session_scope() as s:
         g = next(x for x in load_games(s, "hockey", set(), 1, 2) if x.team_a == "Buffalo Sabres")
@@ -790,7 +790,7 @@ def test_only_watching_long_enough_takes_a_report_back(games_db, seconds, minute
     default 5 min, kept apart from "counts as watched"."""
     from dataclasses import replace
 
-    from streamselect.core.games.read import CHANNEL_REPORTS, DIDNT_PLAY, load_watch_history
+    from streamselect.data.games_read import CHANNEL_REPORTS, DIDNT_PLAY, load_watch_history
     from streamselect.core.playback_models import PlaybackEventDB
     with games_db.session_scope() as s:
         g = next(x for x in load_games(s, "hockey", set(), 1, 2) if x.team_a == "Buffalo Sabres")
@@ -820,7 +820,7 @@ def test_not_this_game_flags_the_card_but_does_not_dim_it(qapp, owned_widgets):
     """A channel that shows another game works; only "Nothing showing" on every channel dims."""
     from dataclasses import replace
 
-    from streamselect.core.games.read import WRONG_CONTENT
+    from streamselect.data.games_read import WRONG_CONTENT
     from streamselect.gui.game_card import GameCard
     feed = replace(_feed("a", "ONE"), report="Reported once in NHL games: not this game. Listed last.",
                    reported=(WRONG_CONTENT,))
@@ -842,7 +842,7 @@ def test_the_card_tooltip_names_its_channel_like_a_channel_row(qapp, owned_widge
 # ── event alerts: the bell (SV-Q24-Q26, Q42) ──────────────────────────────
 
 def test_an_alert_rule_matches_one_event_either_side_or_the_pair():
-    from streamselect.core.games.alerts import EITHER_SIDE, THESE_TWO, THIS_EVENT, rule_for
+    from streamselect.data.games_alerts import EITHER_SIDE, THESE_TWO, THIS_EVENT, rule_for
     g = GameDTO(1, "hockey", "NHL", "Buffalo Sabres", "Chicago Blackhawks", START, 1, False, 2, ())
     later = GameDTO(2, "hockey", "NHL", "Buffalo Sabres", "Chicago Blackhawks", START + timedelta(days=9), 1, False, 2, ())
     other = GameDTO(3, "hockey", "NHL", "Buffalo Sabres", "Dallas Stars", START, 1, False, 2, ())
@@ -855,7 +855,7 @@ def test_an_alert_rule_matches_one_event_either_side_or_the_pair():
 
 
 def test_the_bell_sets_an_alert_for_this_event_and_lights(games_db, qapp, owned_widgets):
-    from streamselect.core.games.alerts import load_alerts
+    from streamselect.data.games_alerts import load_alerts
     view = _view(games_db, qapp, owned_widgets, START - timedelta(hours=3))   # still to come
 
     def row(team):
@@ -881,7 +881,7 @@ def test_a_live_games_bell_offers_team_and_rematch_alerts_on_a_left_click(
     as a finished game's bell does, and sets nothing by itself."""
     from PyQt6.QtWidgets import QMenu
 
-    from streamselect.core.games.alerts import load_alerts
+    from streamselect.data.games_alerts import load_alerts
     view = _view(games_db, qapp, owned_widgets, LIVE_AT)
     bell = _card(view, "Sabres").bell
     labels = [a.text() for a in bell.build_menu().actions()]
@@ -916,7 +916,7 @@ def test_a_team_alert_lights_every_event_of_that_team_and_says_alert_on_before_i
 # ── event alert notices (SV-Q43) ──────────────────────────────────────────
 
 def test_an_alerted_event_is_announced_once_before_and_once_at_its_start():
-    from streamselect.core.games.alerts import THIS_EVENT, due_notices, rule_for
+    from streamselect.data.games_alerts import THIS_EVENT, due_notices, rule_for
     g = GameDTO(1, "hockey", "NHL", "A", "B", START, 1, False, 2, ())
     other = GameDTO(2, "hockey", "NHL", "C", "D", START, 1, False, 2, ())
     alerts = [rule_for(THIS_EVENT, g)]
@@ -938,8 +938,8 @@ def test_the_notifier_shows_the_notice_with_play_on_the_cards_channel(games_db, 
     from unittest.mock import MagicMock
 
     from streamselect.core.config import Config
-    from streamselect.core.games.alerts import THIS_EVENT, add_alert, rule_for
-    from streamselect.core.games.read import load_games
+    from streamselect.data.games_alerts import THIS_EVENT, add_alert, rule_for
+    from streamselect.data.games_read import load_games
     from streamselect.gui.event_alert_notifier import EventAlertNotifier
     with games_db.session_scope() as s:
         sabres = next(g for g in load_games(s, "hockey", set(), 1, 1) if g.team_a == "Buffalo Sabres")
@@ -966,8 +966,8 @@ def test_the_alert_check_runs_at_start_not_one_poll_later(games_db, qapp):
     from unittest.mock import MagicMock
 
     from streamselect.core.config import Config
-    from streamselect.core.games.alerts import THIS_EVENT, add_alert, rule_for
-    from streamselect.core.games.read import load_games
+    from streamselect.data.games_alerts import THIS_EVENT, add_alert, rule_for
+    from streamselect.data.games_read import load_games
     from streamselect.gui.event_alert_notifier import EventAlertNotifier
     with games_db.session_scope() as s:
         sabres = next(g for g in load_games(s, "hockey", set(), 1, 1) if g.team_a == "Buffalo Sabres")
@@ -1369,7 +1369,7 @@ def test_one_tier_then_codec_words_and_a_measurement_wins():
 def test_look_alike_rows_get_a_note_that_never_repeats_a_chip():
     """Owner: "ENG after VIAPLAY PPV VIP is useless … the same information in a worse
     way than the EN chip"; NBC rows differ by city."""
-    from streamselect.core.games.read import look_alike_details
+    from streamselect.data.games_read import look_alike_details
     a = _row_feed("a", own_name="NHL CAROLINA vs SEATTLE (ENG)", language="EN")
     b = _row_feed("b", own_name="NHL CAROLINA vs SEATTLE (SE) Sat 14 Nov 19:04", language="EN")
     seattle = _row_feed("s", from_guide=True, own_name="NBC 5 SEATTLE WA (KING)", region="US",
@@ -1816,8 +1816,8 @@ def test_hidden_leagues_leave_the_count_and_hiding_all_says_so(games_db, qapp, o
 # ── a collapsed list says how many of its games have alerts (owner, 2026-11-18) ──
 
 def _alert_sabres(games_db):
-    from streamselect.core.games.alerts import THIS_EVENT, add_alert, rule_for
-    from streamselect.core.games.read import load_games
+    from streamselect.data.games_alerts import THIS_EVENT, add_alert, rule_for
+    from streamselect.data.games_read import load_games
     with games_db.session_scope() as s:
         sabres = next(g for g in load_games(s, "hockey", set(), 1, 1) if g.team_a == "Buffalo Sabres")
         add_alert(s, rule_for(THIS_EVENT, sabres))

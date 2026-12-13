@@ -20,7 +20,7 @@ from PyQt6.QtWidgets import QHBoxLayout, QListWidgetItem, QWidget
 from loguru import logger
 
 from streamselect.core.epg_utils import is_local_today, now_utc, to_local
-from streamselect.core.games.read import (
+from streamselect.data.games_read import (
     UPCOMING, GameDTO, arrange_feeds, best_feed, game_state,
 )
 from streamselect.core.games.store import sport_settings

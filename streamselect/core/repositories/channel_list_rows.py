@@ -15,7 +15,7 @@ from __future__ import annotations
 
 from streamselect.core import sports_catalog
 from streamselect.core.epg_utils import now_utc
-from streamselect.core.games.carried import carried_games
+from streamselect.data.games_carried import carried_games
 from streamselect.core.repositories import search_ranking
 
 def rows_to_dtos(repos, rows: list, search_query: str | None) -> list:

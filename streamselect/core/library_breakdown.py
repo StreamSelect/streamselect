@@ -23,7 +23,7 @@ from sqlalchemy import func, or_, select
 
 from streamselect.core import sports_catalog
 from streamselect.core.database import ChannelDB
-from streamselect.core.games.identify import fitting_leagues, load_leagues
+from streamselect.data.games_identify import fitting_leagues, load_leagues
 from streamselect.core.games.models import SportTeamDB
 from streamselect.core.repositories.provider import ProviderRepository
 

@@ -61,7 +61,7 @@ def test_a_year_shelf_holds_only_its_year(tmp_path):
 
 def test_the_queue_shelf_is_its_films_and_series_in_queue_order(tmp_path):
     from streamselect.core.database import ChannelDB, Database, ProviderDB, WatchQueueDB
-    from streamselect.core.discover_queue_shelf import get_queue_cards
+    from streamselect.data.discover_queue_shelf import get_queue_cards
 
     db = Database(f"sqlite:///{tmp_path / 'q.db'}")
     db.create_tables()
@@ -372,7 +372,7 @@ def test_a_pinned_shelf_collapses_in_place_and_stays_pinned(page):
 
 
 def test_kept_recommendations_show_without_working_them_out_again(tmp_path, monkeypatch):
-    from streamselect.core import recommended_shelf as rs
+    from streamselect.data import recommended_shelf as rs
     from streamselect.core.config import Config
     from streamselect.core.database import ChannelDB, Database, ProviderDB, UserRatingDB
 

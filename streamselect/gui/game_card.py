@@ -32,7 +32,7 @@ from PyQt6.QtWidgets import (
 from streamselect.core.epg_utils import fmt_time
 from streamselect.core.quality_vocab import quality_tooltip
 from streamselect.core.stream_info import _rate as rate_text
-from streamselect.core.games.read import (
+from streamselect.data.games_read import (
     DIDNT_PLAY, ENDING, ON_NOW, UPCOMING, WRONG_CONTENT, GameDTO, GameFeedDTO, reported_before_words,
 )
 from streamselect.gui import cursor_affordance, icons
@@ -412,7 +412,7 @@ class AlertBell(QPushButton):
 
     def __init__(self, game: GameDTO, covering: list, parent=None, *, over: bool = False):
         super().__init__(parent)
-        from streamselect.core.games.alerts import EITHER_SIDE, THESE_TWO, THIS_EVENT, rule_for
+        from streamselect.data.games_alerts import EITHER_SIDE, THESE_TWO, THIS_EVENT, rule_for
         self.game = game
         self._over = over
         # Over: a one-event rule still on file for it (until it expires) lights nothing.
@@ -447,7 +447,7 @@ class AlertBell(QPushButton):
                    for a in self.covering)
 
     def _toggle_this(self) -> None:
-        from streamselect.core.games.alerts import THIS_EVENT
+        from streamselect.data.games_alerts import THIS_EVENT
         if self._over or (self.covering and not self._has(THIS_EVENT, "")):
             self.build_menu().exec(self.mapToGlobal(QPoint(0, self.height())))
             return

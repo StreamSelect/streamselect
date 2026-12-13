@@ -8,7 +8,7 @@ from datetime import datetime, timedelta
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
-from streamselect.core.games.read import GameDTO, GameFeedDTO
+from streamselect.data.games_read import GameDTO, GameFeedDTO
 
 NOW = datetime(2026, 12, 1, 12, 0)
 HOCKEY = {"hockey": SimpleNamespace(usual_length=timedelta(minutes=165))}
@@ -21,14 +21,14 @@ def _game(a="Chicago Blackhawks", b="Minnesota Wild", hours=5, level=1, replay=F
 
 
 def _rule(kind, game, side=""):
-    from streamselect.core.games.alerts import rule_for
+    from streamselect.data.games_alerts import rule_for
     from streamselect.core.watchlist_matching import RECORD
     from dataclasses import replace
     return replace(rule_for(kind, game, side), action=RECORD)
 
 
 def test_each_rule_kind_picks_its_games():
-    from streamselect.core.games.alerts import EITHER_SIDE, THESE_TWO, WHOLE_LEAGUE
+    from streamselect.data.games_alerts import EITHER_SIDE, THESE_TWO, WHOLE_LEAGUE
     from streamselect.core.games.auto_record import games_to_record
     wild, other, nba = _game(), _game("Dallas Stars", "St. Louis Blues"), _game("Bulls", "Heat", league="NBA")
     games = [wild, other, nba]
@@ -41,7 +41,7 @@ def test_each_rule_kind_picks_its_games():
 
 
 def test_skips_replays_less_certain_far_off_and_already_recorded_or_cancelled():
-    from streamselect.core.games.alerts import WHOLE_LEAGUE
+    from streamselect.data.games_alerts import WHOLE_LEAGUE
     from streamselect.core.games.auto_record import games_to_record
     g = _game()
     rule = _rule(WHOLE_LEAGUE, g)
@@ -55,7 +55,7 @@ def test_skips_replays_less_certain_far_off_and_already_recorded_or_cancelled():
 
 def test_alert_rules_and_record_rules_are_kept_apart(tmp_path):
     from streamselect.core.database import Database
-    from streamselect.core.games.alerts import EITHER_SIDE, add_alert, load_alerts, rule_for
+    from streamselect.data.games_alerts import EITHER_SIDE, add_alert, load_alerts, rule_for
     from streamselect.core.watchlist_matching import RECORD
     db = Database(f"sqlite:///{tmp_path / 't.db'}")
     db.create_tables()
@@ -131,7 +131,7 @@ def test_one_game_menu_bell_card_and_row_are_mirrored(qapp, owned_widgets, monke
     """The bell's menu, the card's right-click and a row's right-click show the same alert
     and record items (owner, 2026-12-01)."""
     from PyQt6.QtWidgets import QMenu
-    from streamselect.core.games.read import ON_NOW, UPCOMING
+    from streamselect.data.games_read import ON_NOW, UPCOMING
     from streamselect.gui.game_card import GameCard
 
     g = _game()

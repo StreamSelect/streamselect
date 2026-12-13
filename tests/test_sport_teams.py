@@ -63,7 +63,7 @@ def _unknown(s, cid, name):
 
 
 def test_a_game_nothing_identified_is_named_by_two_confirmed_teams_of_one_league(db):
-    from streamselect.core.games.identify import identify_by_teams
+    from streamselect.data.games_identify import identify_by_teams
 
     with db.session_scope() as s:
         for league, name, confirmed in (
@@ -121,7 +121,7 @@ def test_the_list_renames_utah_and_a_stored_former_name_goes(db):
 
 
 def test_a_game_listed_under_a_former_name_is_named_by_its_teams(db):
-    from streamselect.core.games.identify import identify_by_teams
+    from streamselect.data.games_identify import identify_by_teams
 
     with db.session_scope() as s:
         for name in ("Utah Mammoth", "Nashville Predators"):

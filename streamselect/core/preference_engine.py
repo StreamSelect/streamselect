@@ -563,7 +563,7 @@ def score_candidates(session, weights: AttributeWeights, limit: int = 30,
     from datetime import datetime
     from streamselect.core import channel_visibility
     from streamselect.core.database import ChannelDB, UserRatingDB, WatchQueueDB
-    from streamselect.core.preference_candidates import fetch_candidates
+    from streamselect.data.preference_candidates import fetch_candidates
 
     from streamselect.core.content_dedup import (
         build_dedup_key, build_engaged_normalized, is_content_key_dedup,

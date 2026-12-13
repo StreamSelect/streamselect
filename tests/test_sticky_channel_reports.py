@@ -19,7 +19,7 @@ import pytest
 from PyQt6.QtCore import QPoint
 from PyQt6.QtWidgets import QVBoxLayout, QWidget
 
-from streamselect.core.games.read import (
+from streamselect.data.games_read import (
     CHANNEL_REPORTS, DIDNT_PLAY, ON_NOW, WRONG_CONTENT, GameDTO, arrange_feeds, channel_history_key,
     game_key, reported_before,
 )
