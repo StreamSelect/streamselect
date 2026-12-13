@@ -308,7 +308,9 @@ class NotificationManager:
         notif = Notification(
             title=title,
             type=NotificationType.PROGRESS,
-            progress=0.0,
+            # No total yet: a busy bar, not a 0% bar that sits still until the
+            # first fraction (the guide download sat at 0% for 20-40 s).
+            progress=None if total is None else 0.0,
             progress_current=0,
             progress_total=total,
             dismissible=False,

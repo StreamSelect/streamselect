@@ -76,3 +76,27 @@ def test_the_metadata_scan_shows_its_count_beside_the_bar(qapp):
             bar.mapTo(view, bar.rect().topRight()).x()
     finally:
         destroy_widget(view)
+
+
+def test_a_progress_with_no_total_yet_is_a_busy_bar_not_zero_percent(qapp):
+    """The guide download, its parse and clearing the old guide have no fraction yet:
+    the bar is busy, with no "0%" beside it, until the first real fraction."""
+    from PyQt6.QtWidgets import QProgressBar
+
+    from streamselect.core.config import Config
+    from streamselect.core.notifications import NotificationManager
+    from streamselect.gui.notification_widget import NotificationCard
+    from tests.conftest import destroy_widget
+
+    nm = NotificationManager()
+    nid = nm.show_progress(title="EPG: One", total=None)
+    n = next(x for x in nm.notifications if x.id == nid)
+    card = NotificationCard(n, Config())
+    try:
+        card.show()
+        qapp.processEvents()
+        bar = card.findChild(QProgressBar)
+        assert bar.maximum() == 0, "no fraction yet must be a busy bar"
+        assert card.progress_percent.isHidden()
+    finally:
+        destroy_widget(card)

@@ -238,7 +238,7 @@ class EpgStoreArea:
             min_start: datetime | None = None
             max_start: datetime | None = None    # when the guide runs out
             saved = 0
-            report_every = max(1, total // 20)    # ~5% steps
+            report_every = max(1, total // 100)   # ~1% steps
             for prog in programmes:
                 batch.append({
                     "provider_id": provider_id,
