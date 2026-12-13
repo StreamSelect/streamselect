@@ -69,12 +69,6 @@
   "schema_import": 3,
   "sqlalchemy_import": 1
  },
- "streamselect/core/games/store.py": {
-  "query": 15,
-  "schema_import": 3,
-  "session": 4,
-  "sqlalchemy_import": 1
- },
  "streamselect/core/genres.py": {
   "query": 10,
   "schema_import": 1,

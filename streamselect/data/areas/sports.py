@@ -12,9 +12,9 @@ from datetime import datetime
 from streamselect.core.games.alerts import add_alert, load_alerts, remove_alerts
 from streamselect.core.games.broadcasts import load_broadcasts
 from streamselect.core.games.read import load_games, load_watch_history, mark_finished, mark_not_finished
-from streamselect.core.games.store import load_league_watch
 from streamselect.core.repositories.provider import ProviderRepository
 from streamselect.core.watchlist_matching import NOTIFY, RECORD
+from streamselect.data.games_store import load_league_watch
 
 
 class SportsArea:

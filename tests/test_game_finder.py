@@ -188,7 +188,7 @@ def test_the_read_leaves_out_only_channels_that_cannot_name_a_game(db):
     as reading every live channel."""
     from unittest import mock
 
-    from streamselect.core.games import store
+    from streamselect.data import games_store as store
     _seed_db(db)
     with db.session_scope() as s:
         for cid, name, coll in [
@@ -369,7 +369,7 @@ def test_credited_plays_are_kept_for_thirty_days_then_dropped():
 
 
 def test_a_refresh_stores_the_leagues_watched_days(db):
-    from streamselect.core.games.store import load_league_watch
+    from streamselect.data.games_store import load_league_watch
     from streamselect.core.playback_models import PlaybackEventDB
     _seed_db(db)
     with db.session_scope() as s:
@@ -463,7 +463,7 @@ def test_a_past_game_behind_the_window_is_remembered_for_the_replay_rule():
 
 
 def test_the_guide_is_read_back_as_far_as_the_replay_rule_looks(db):
-    from streamselect.core.games.store import _read_listings
+    from streamselect.data.games_store import _read_listings
     _seed_db(db)
     with db.session_scope() as s:
         s.add(EpgProgramDB(provider_id="p1", channel_epg_id="g7", channel_db_id="a1", channel_name="Guide 7",

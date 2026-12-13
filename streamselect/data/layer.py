@@ -17,6 +17,7 @@ from streamselect.data.areas.downloads import DownloadsArea
 from streamselect.data.areas.epg_store import EpgStoreArea
 from streamselect.data.areas.exclusions import ExclusionsArea
 from streamselect.data.areas.explore import ExploreArea
+from streamselect.data.areas.games import GamesArea
 from streamselect.data.areas.guide import GuideArea
 from streamselect.data.areas.library import LibraryArea
 from streamselect.data.areas.playback import PlaybackArea
@@ -42,6 +43,7 @@ class Data:
         self.epg_store = EpgStoreArea(db)
         self.exclusions = ExclusionsArea(db)
         self.explore = ExploreArea(db)
+        self.games = GamesArea(db)
         self.guide = GuideArea(db)
         self.library = LibraryArea(db)
         self.playback = PlaybackArea(db)
