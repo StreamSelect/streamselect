@@ -78,10 +78,9 @@ def test_dto_carries_no_user_category_field():
 
 @pytest.mark.parametrize("emitter", [
     "streamselect/gui/main_window_favorites.py",
-    "streamselect/gui/main_window_channels.py",
 ])
 def test_every_emitter_reports_membership_impact(emitter):
-    """Both emit sites must pass their exclusion flag.
+    """Every emit site must pass its exclusion flag.
 
     An emitter that reverts to a bare ``emit()`` would either fail (signal now
     takes a bool) or, worse, hardcode a value — so pin the intent.

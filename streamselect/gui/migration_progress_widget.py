@@ -82,7 +82,7 @@ class _TaskRow(QWidget):
         self._pct = QLabel("")
         self._pct.setFixedWidth(36)
         self._pct.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
-        _theme.style(self._pct, "PROGRESS_PERCENT")
+        _theme.style(self._pct, "TEXT_XS")
         bottom.addWidget(self._pct)
         outer.addLayout(bottom)
 

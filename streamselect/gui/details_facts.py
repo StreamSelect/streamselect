@@ -295,7 +295,7 @@ class _DetailsSection(CollapsibleMixin, QWidget):
             widgets = [value]
             if r == 0:
                 cap = QLabel(f"· {self._stream_caption}")
-                _theme.style(cap, "DETAIL_FACT_REASON")
+                _theme.style(cap, "TEXT_XS")
                 widgets.append(cap)
             grid.addWidget(make_flow(widgets), r, 1)
         offset = len(self._stream_rows)
@@ -313,7 +313,7 @@ class _DetailsSection(CollapsibleMixin, QWidget):
                 else:
                     widgets.append(self._make_value_chip(display, ftype, value, guessed))
                 cap = QLabel(f"· {caption}")
-                _theme.style(cap, "DETAIL_FACT_REASON")
+                _theme.style(cap, "TEXT_XS")
                 widgets.append(cap)
             grid.addWidget(make_flow(widgets), r, 1)
         rule_lay.addWidget(grid_w)

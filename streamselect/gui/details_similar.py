@@ -171,7 +171,7 @@ class _SimilarSection(CollapsibleMixin, QWidget):
             self._header.show()
             empty = QLabel("Nothing in your library matches." if self._mode == "content"
                            else "No titles with similar names.")
-            _theme.style(empty, "DETAIL_FACT_REASON")
+            _theme.style(empty, "TEXT_XS")
             self._body_layout.addWidget(empty)
             self._apply_collapsed()
             return

@@ -160,7 +160,8 @@ def build(t: Mapping[str, object]) -> dict[str, str]:
         ),
         # A Similar row's title button (its eliding label uses SIDEBAR_ROW_TITLE).
         "DETAIL_ROW_TITLE_BTN": f"QPushButton {{ font-size: {font_md}; border: none; }}",
-        "DETAIL_FACT_REASON": (
-            f"color: {text}; font-size: {font_xs};"
-        ),
+        # Small body text, named by LOOK like theme.py's TEXT_MD / TEXT_SM_MUTED: a
+        # fact's reason line, the percentage beside a progress bar (was
+        # DETAIL_FACT_REASON and PROGRESS_PERCENT: one sheet, two names).
+        "TEXT_XS": f"color: {text}; font-size: {font_xs};",
     }

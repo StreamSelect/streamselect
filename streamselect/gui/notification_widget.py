@@ -218,7 +218,7 @@ class NotificationCard(QFrame):
             else:
                 # Indeterminate: busy/marquee animation — no fraction known yet
                 self.progress_bar.setRange(0, 0)
-            # The percentage sits beside the bar, never on it (PROGRESS_PERCENT
+            # The percentage sits beside the bar, never on it (TEXT_XS
             # says why); there is no "N / total" line either: a caller with real
             # counts puts them in its message.
             self.progress_bar.setTextVisible(False)
@@ -226,7 +226,7 @@ class NotificationCard(QFrame):
             progress_layout.addWidget(self.progress_bar, 1)
             self.progress_percent = QLabel("")
             self.progress_percent.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
-            _theme.style(self.progress_percent, "PROGRESS_PERCENT")
+            _theme.style(self.progress_percent, "TEXT_XS")
             progress_layout.addWidget(self.progress_percent)
             self._show_percent()
 

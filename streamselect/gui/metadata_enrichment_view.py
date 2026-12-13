@@ -77,13 +77,13 @@ class MetadataEnrichmentView(ToolView):
         self._progress_bar = QProgressBar()
         self._progress_bar.setMinimum(0)
         self._progress_bar.setMaximum(0)  # indeterminate until a total is known
-        # The count sits beside the bar, never on it (theme PROGRESS_PERCENT).
+        # The count sits beside the bar, never on it (theme TEXT_XS).
         self._progress_bar.setTextVisible(False)
         _theme.style(self._progress_bar, "PROGRESS_BAR")
         bar_row = QHBoxLayout()
         bar_row.addWidget(self._progress_bar, 1)
         self._progress_count = QLabel("")
-        _theme.style(self._progress_count, "PROGRESS_PERCENT")
+        _theme.style(self._progress_count, "TEXT_XS")
         bar_row.addWidget(self._progress_count)
         content_layout.addLayout(bar_row)
 
