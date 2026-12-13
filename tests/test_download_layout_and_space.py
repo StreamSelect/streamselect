@@ -135,9 +135,21 @@ def _config(tmp_path, **over):
     return SimpleNamespace(**base)
 
 
+def _enqueued_dest(db, config, channel_id, name, url):
+    """Where a download is queued to: the channel's facts, read in the same
+    write that adds the row (``data.downloads.add``), through ``destination_for``."""
+    from pathlib import Path
+
+    from streamselect.core.download_manager import destination_for
+    from streamselect.data.areas.downloads import DownloadsArea
+
+    area = DownloadsArea(db)
+    area.add(channel_id, "p", name, url, lambda facts: destination_for(config, facts, url))
+    return Path(area.rows()[0].dest_path)
+
+
 def test_destination_for_reads_the_channel_and_builds_the_tree(tmp_path):
     from streamselect.core.database import ChannelDB
-    from streamselect.core.download_manager import destination_for
 
     db = _db(tmp_path)
     with db.session_scope() as session:
@@ -145,21 +157,17 @@ def test_destination_for_reads_the_channel_and_builds_the_tree(tmp_path):
                               name="EN| Severance S02E01",
                               detected_title="Severance",
                               detected_season=2, detected_episode=1))
-    with db.session_scope(commit=False) as session:
-        dest = destination_for(session, _config(tmp_path), "c1",
-                               "EN| Severance S02E01", "http://x/y/1.mkv")
+    dest = _enqueued_dest(db, _config(tmp_path), "c1",
+                          "EN| Severance S02E01", "http://x/y/1.mkv")
     assert dest.match("Series/Severance/Season 02/Severance - S02E01.mkv")
 
 
 def test_destination_for_survives_a_download_whose_channel_is_gone(tmp_path):
     """A queue row can outlive its channel. Losing the row must not fail the
     enqueue — it just means there is nothing to build a tree from."""
-    from streamselect.core.download_manager import destination_for
-
     db = _db(tmp_path)
-    with db.session_scope(commit=False) as session:
-        dest = destination_for(session, _config(tmp_path), "missing",
-                               "Some Film", "http://x/y/1.mp4")
+    dest = _enqueued_dest(db, _config(tmp_path), "missing",
+                          "Some Film", "http://x/y/1.mp4")
     assert dest.name == "Some Film.mp4"
 
 

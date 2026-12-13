@@ -293,7 +293,7 @@ def test_session_scope_background_ignored_for_read_only(db):
 #: kwarg (or the whole gated block) from a file DOES. New background-writer
 #: files belong here too, alongside their DB-10 census entry in the PR.
 _MIN_GATED_SITES = {
-    "streamselect/core/download_manager.py": 8,
+    "streamselect/data/areas/downloads.py": 8,   # the download manager's writes
     # 2 real sites; it read 3 while a comment quoted the kwarg (removed 2026-11-17).
     "streamselect/core/epg_fetch.py": 2,
     "streamselect/core/epg_manager.py": 1,

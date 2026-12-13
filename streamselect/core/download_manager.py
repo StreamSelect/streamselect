@@ -29,7 +29,6 @@ from __future__ import annotations
 import shutil
 import threading
 import time
-import uuid
 from collections import deque
 from dataclasses import dataclass
 from datetime import datetime
@@ -43,6 +42,7 @@ from loguru import logger
 from streamselect.core import app_paths, file_ops
 from streamselect.core.download_naming import safe_component
 from streamselect.core.http_headers import STREAM_HTTP_HEADERS
+from streamselect.data.layer import Data
 
 if TYPE_CHECKING:                                    # pragma: no cover
     from streamselect.core.connection_accountant import ConnectionAccountant
@@ -150,27 +150,12 @@ def safe_filename(name: str, url: str, *, default_suffix: str = ".mp4") -> str:
     return f"{safe_component(name)}{suffix}"
 
 
-def destination_for(session, config, channel_id: str, channel_name: str,
-                    source_url: str) -> Path:
-    """The absolute path this download should be written to.
-
-    Reads the channel's stored ``detected_*`` fields through
-    ``download_naming.facts_from_channel``. A channel row that cannot be found
-    — a queue entry outliving its channel — falls back to the flat name built
-    from what the caller already handed us, rather than failing the enqueue.
-
-    Takes the caller's session rather than opening one: ``enqueue`` is already
-    inside a write transaction, and a second connection here would be a second
-    writer against a single-writer database for no reason.
-    """
-    from streamselect.core.database import ChannelDB
-    from streamselect.core.download_naming import (
-        LAYOUT_TREE, MediaFacts, facts_from_channel, relative_path)
+def destination_for(config, facts, source_url: str) -> Path:
+    """The absolute path a download of *facts* (``download_naming.MediaFacts``,
+    the channel's stored ``detected_*`` fields) should be written to."""
+    from streamselect.core.download_naming import LAYOUT_TREE, relative_path
 
     suffix = Path(source_url.split("?")[0]).suffix or ".mp4"
-    channel = session.query(ChannelDB).filter(ChannelDB.id == channel_id).first()
-    facts = (facts_from_channel(channel) if channel is not None
-             else MediaFacts(name=channel_name))
     layout = getattr(config, "download_layout", LAYOUT_TREE) or LAYOUT_TREE
     return library_dir(config) / relative_path(facts, suffix, layout)
 
@@ -198,7 +183,7 @@ class DownloadManager:
                 sleeping — never read the real clock underneath a caller-
                 supplied one (this bug has shipped from this codebase before).
         """
-        self._db = db
+        self._data = Data(db)
         self._config = config
         self._accountant = accountant
         self._on_change = on_change
@@ -253,33 +238,12 @@ class DownloadManager:
         De-duplicated on channel_id: asking twice for the same film is a
         double-click, not a request for two copies.
         """
-        from streamselect.core.database import DownloadDB
-
-        # DB-10: called from the Qt main thread (a "Download" click) — the
-        # gate's main-thread bypass (write_gate.py) makes background=True
-        # safe here too, so this shares one write helper with the transfer
-        # loop's own writes rather than forking a gated/ungated copy.
-        with self._db.session_scope(background=True) as session:
-            existing = (session.query(DownloadDB)
-                        .filter(DownloadDB.channel_id == channel_id)
-                        .filter(DownloadDB.state != "failed")
-                        .first())
-            if existing is not None:
-                return None
-            position = (session.query(DownloadDB).count() or 0)
-            row_id = str(uuid.uuid4())
-            session.add(DownloadDB(
-                id=row_id,
-                channel_id=channel_id,
-                provider_id=provider_id,
-                channel_name=channel_name or channel_id,
-                source_url=source_url,
-                dest_path=str(destination_for(
-                    session, self._config, channel_id,
-                    channel_name or channel_id, source_url)),
-                state="queued",
-                position=position,
-            ))
+        name = channel_name or channel_id
+        row_id = self._data.downloads.add(
+            channel_id, provider_id, name, source_url,
+            lambda facts: destination_for(self._config, facts, source_url))
+        if row_id is None:
+            return None
         self._notify()
         self._wake.set()
         return row_id
@@ -296,18 +260,12 @@ class DownloadManager:
 
     def cancel(self, download_id: str) -> None:
         """Remove a download and its partial file."""
-        from streamselect.core.database import DownloadDB
-
         if self._active_id == download_id:
             self._preempted.set()
-        # DB-10: called from the Qt main thread (a "Cancel" click) — see
-        # enqueue()'s note above.
-        with self._db.session_scope(background=True) as session:
-            row = session.query(DownloadDB).filter_by(id=download_id).first()
-            if row is None:
-                return
-            partial = Path(row.dest_path + ".part")
-            session.delete(row)
+        dest = self._data.downloads.remove(download_id)
+        if dest is None:
+            return
+        partial = Path(dest + ".part")
         if not file_ops.remove(partial):
             self._discard_when_closed.add(partial)
         self._notify()
@@ -355,26 +313,8 @@ class DownloadManager:
             via :meth:`restore_history_snapshot`. Already-hidden rows are
             skipped, so re-clearing an emptied group reports 0.
         """
-        from streamselect.core.database import DownloadDB
-
-        # DB-10: called from the Qt main thread (a "Clear history" click) —
-        # see enqueue()'s note above.
-        with self._db.session_scope(background=True) as session:
-            query = session.query(DownloadDB).filter(
-                DownloadDB.state.in_(TERMINAL_STATES),
-                DownloadDB.history_cleared.is_(False))
-            if not_before is not None:
-                query = query.filter(DownloadDB.updated_at >= not_before)
-            if not_after is not None:
-                query = query.filter(DownloadDB.updated_at < not_after)
-            rows = query.all()
-            snapshot = [
-                {col: getattr(row, col) for col in self._SNAPSHOT_COLUMNS}
-                for row in rows
-            ]
-            count = len(rows)
-            for row in rows:
-                row.history_cleared = True
+        count, snapshot = self._data.downloads.hide_history(
+            TERMINAL_STATES, not_before, not_after, self._SNAPSHOT_COLUMNS)
         self._notify()
         return count, snapshot
 
@@ -391,18 +331,7 @@ class DownloadManager:
         Returns:
             How many rows were actually restored.
         """
-        from streamselect.core.database import DownloadDB
-
-        restored = 0
-        # DB-10: called from the Qt main thread (an Undo click) — see
-        # enqueue()'s note above.
-        with self._db.session_scope(background=True) as session:
-            for data in snapshot:
-                row = session.query(DownloadDB).filter_by(id=data["id"]).first()
-                if row is None:
-                    continue
-                row.history_cleared = False
-                restored += 1
+        restored = self._data.downloads.unhide_history(d["id"] for d in snapshot)
         self._notify()
         logger.info("Restored {} download(s) from a history-clear snapshot", restored)
         return restored
@@ -415,20 +344,10 @@ class DownloadManager:
         capacity that is actually full right now. Empty when nothing is
         waiting on a connection.
         """
-        from streamselect.core.database import DownloadDB, ProviderDB
-
-        with self._db.session_scope(commit=False) as session:
-            provider_ids = {
-                r[0] for r in session.query(DownloadDB.provider_id)
-                .filter(DownloadDB.state.in_(("queued", "running"))).all()
-            }
-            if not provider_ids:
-                return []
-            names = {
-                p.id: p.name for p in
-                session.query(ProviderDB.id, ProviderDB.name)
-                .filter(ProviderDB.id.in_(provider_ids)).all()
-            }
+        names = self._data.downloads.sources_in_states(("queued", "running"))
+        provider_ids = set(names)
+        if not provider_ids:
+            return []
 
         lines = []
         for provider_id in sorted(provider_ids):
@@ -444,36 +363,24 @@ class DownloadManager:
 
     def progress(self) -> list[DownloadProgress]:
         """Every download, queue order. DTOs — never ORM rows across the seam."""
-        from streamselect.core.database import DownloadDB, ProviderDB
-
-        with self._db.session_scope(commit=False) as session:
-            rows = (session.query(DownloadDB)
-                    .order_by(DownloadDB.position, DownloadDB.created_at).all())
-            provider_ids = {r.provider_id for r in rows}
-            names = ({} if not provider_ids else {
-                p.id: p.name for p in
-                session.query(ProviderDB.id, ProviderDB.name)
-                .filter(ProviderDB.id.in_(provider_ids)).all()
-            })
-            out = []
-            for r in rows:
-                rate = eta = None
-                if r.state == "running":
-                    rate, eta = self._rate_and_eta(
-                        r.id, r.total_bytes, r.downloaded_bytes or 0)
-                out.append(DownloadProgress(
-                    id=r.id, channel_id=r.channel_id, channel_name=r.channel_name,
-                    provider_id=r.provider_id, state=r.state,
-                    downloaded_bytes=r.downloaded_bytes or 0, total_bytes=r.total_bytes,
-                    dest_path=r.dest_path, error=r.error,
-                    paused_by_playback=bool(r.paused_by_playback),
-                    reason=self._reason_for(r),
-                    bytes_per_second=rate, eta_seconds=eta,
-                    updated_at=r.updated_at,
-                    provider_name=names.get(r.provider_id, ""),
-                    history_cleared=bool(r.history_cleared),
-                ))
-            return out
+        out = []
+        for r in self._data.downloads.rows():
+            rate = eta = None
+            if r.state == "running":
+                rate, eta = self._rate_and_eta(r.id, r.total_bytes, r.downloaded_bytes)
+            out.append(DownloadProgress(
+                id=r.id, channel_id=r.channel_id, channel_name=r.channel_name,
+                provider_id=r.provider_id, state=r.state,
+                downloaded_bytes=r.downloaded_bytes, total_bytes=r.total_bytes,
+                dest_path=r.dest_path, error=r.error,
+                paused_by_playback=r.paused_by_playback,
+                reason=self._reason_for(r),
+                bytes_per_second=rate, eta_seconds=eta,
+                updated_at=r.updated_at,
+                provider_name=r.provider_name,
+                history_cleared=r.history_cleared,
+            ))
+        return out
 
     def _reason_for(self, r) -> Optional[str]:
         """Why *r* is not transferring right now, or None (running, terminal).
@@ -632,16 +539,10 @@ class DownloadManager:
         Per-source: a busy provider is skipped rather than blocking the queue,
         so a download on B runs while A is playing.
         """
-        from streamselect.core.database import DownloadDB
-
-        with self._db.session_scope(commit=False) as session:
-            rows = (session.query(DownloadDB)
-                    .filter(DownloadDB.state == "queued")
-                    .order_by(DownloadDB.position, DownloadDB.created_at).all())
-            candidates = [{
-                "id": r.id, "provider_id": r.provider_id, "url": r.source_url,
-                "dest": r.dest_path, "downloaded": r.downloaded_bytes or 0,
-            } for r in rows]
+        candidates = [{
+            "id": r.id, "provider_id": r.provider_id, "url": r.source_url,
+            "dest": r.dest_path, "downloaded": r.downloaded_bytes,
+        } for r in self._data.downloads.rows(("queued",))]
 
         shortfall = self._space_shortfall()
         if shortfall is not None and candidates:
@@ -666,24 +567,13 @@ class DownloadManager:
 
     def _resume_anything_playback_freed(self) -> None:
         """Re-queue rows that playback paused, once its provider is free again."""
-        from streamselect.core.database import DownloadDB
-
-        # DB-10: only ever called from _step(), on the download worker
-        # thread. self._accountant.holders() below only briefly takes the
-        # accountant's OWN lock (never a DB call while held — see
-        # write_gate.py's "Not the ConnectionAccountant" note) and releases it
-        # before returning, so nesting it inside this gated scope cannot
-        # deadlock.
-        with self._db.session_scope(background=True) as session:
-            rows = (session.query(DownloadDB)
-                    .filter(DownloadDB.state == "paused")
-                    .filter(DownloadDB.paused_by_playback.is_(True)).all())
-            for row in rows:
-                busy = any(h.kind != "download"
-                           for h in self._accountant.holders(row.provider_id))
-                if not busy:
-                    row.state = "queued"
-                    row.paused_by_playback = False
+        # Only ever called from _step(), on the download worker thread. The
+        # accountant's holders() only briefly takes its OWN lock (never a DB
+        # call while held, see write_gate.py's "Not the ConnectionAccountant"
+        # note), so asking it inside the write cannot deadlock.
+        self._data.downloads.requeue_paused_by_playback(
+            lambda provider_id: not any(h.kind != "download"
+                                        for h in self._accountant.holders(provider_id)))
 
     def _transfer(self, row: dict) -> bool:
         """Stream one file to disk, resuming from whatever is already there."""
@@ -796,33 +686,19 @@ class DownloadManager:
     def _set_state(self, download_id: str, state: str, *,
                    paused_by_playback: Optional[bool] = None,
                    error: Optional[str] = None) -> None:
-        from streamselect.core.database import DownloadDB
-
-        # DB-10: shared between the transfer loop (download worker thread)
-        # and pause()/resume()/on_preempted() (Qt main thread, or the
-        # accountant's preempt callback) — see enqueue()'s note above.
-        with self._db.session_scope(background=True) as session:
-            row = session.query(DownloadDB).filter_by(id=download_id).first()
-            if row is None:
-                return
-            row.state = state
-            if paused_by_playback is not None:
-                row.paused_by_playback = paused_by_playback
-            if error is not None:
-                row.error = error
-        self._notify()
+        # Shared between the transfer loop (download worker thread) and
+        # pause()/resume()/on_preempted() (Qt main thread, or the accountant's
+        # preempt callback): the area's writes take the background gate, whose
+        # main-thread bypass makes that safe from both.
+        if self._data.downloads.set_state(download_id, state,
+                                          paused_by_playback=paused_by_playback,
+                                          error=error):
+            self._notify()
 
     def _set_total(self, download_id: str, total: Optional[int]) -> None:
-        from streamselect.core.database import DownloadDB
-
         if total is None:
             return
-        # DB-10: only ever called from _transfer(), which only runs on the
-        # download worker thread (self._thread, started in start()).
-        with self._db.session_scope(background=True) as session:
-            row = session.query(DownloadDB).filter_by(id=download_id).first()
-            if row is not None:
-                row.total_bytes = total
+        self._data.downloads.set_total(download_id, total)
 
     def _flush_progress(self, download_id: str, written: int, *,
                         force: bool = False) -> None:
@@ -838,19 +714,12 @@ class DownloadManager:
         completed file a quarter done. Every exit from the transfer loop —
         finished, paused, preempted — flushes unconditionally.
         """
-        from streamselect.core.database import DownloadDB
-
         now = time.monotonic()
         last = getattr(self, "_last_flush", 0.0)
         if not force and now - last < 1.0:
             return
         self._last_flush = now
-        # DB-10: only ever called from _transfer(), on the download worker
-        # thread — see _set_total's note above.
-        with self._db.session_scope(background=True) as session:
-            row = session.query(DownloadDB).filter_by(id=download_id).first()
-            if row is not None:
-                row.downloaded_bytes = written
+        self._data.downloads.set_downloaded(download_id, written)
         self._notify()
 
     def _notify(self) -> None:
