@@ -259,7 +259,7 @@ CONTENT_DESCRIPTOR_GROUPS: frozenset[str] = frozenset({
 })
 
 # ── Platform values that never get their own Discover shelf (PLAT-1) ─────────── #
-# A `platform:` tag value here is skipped by platform_shelves.platform_shelf_values()
+# A `platform:` tag value here is skipped by data.platform_shelves.platform_shelf_values()
 # however many titles carry it.  Curated data lives here, never a parallel set in
 # the shelf module — a decomposer rename must move BOTH the shelf and this gate.
 PLATFORM_SHELF_EXCLUDED_VALUES: frozenset[str] = frozenset({

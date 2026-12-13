@@ -68,7 +68,7 @@ from loguru import logger
 from sqlalchemy import text
 
 from streamselect.core.migrations import tag_backfill_targets as targets
-from streamselect.core.title_years import span_text_column
+from streamselect.data.title_years import span_text_column
 
 if TYPE_CHECKING:
     from streamselect.core.config import Config
@@ -945,7 +945,7 @@ def _collect_tags(
     # 1.0 per feeder except the low weight on "region_inference" (LANG-1).
     # A genre carries its position (``ord``): the source's genre field in its
     # listed order, then the rest in the order the feeders found them. The
-    # first genre is the one a row leads with (core/genres.py reads it back).
+    # first genre is the one a row leads with (data/genres.py reads it back).
     genre_ord = {g: i for i, g in enumerate(dict.fromkeys(
         field_genres + [v for (t, v) in feeder_map if t == "genre"]))}
     result: list[tuple] = []

@@ -24,7 +24,7 @@ from typing import TYPE_CHECKING, List, Optional, Set
 
 from loguru import logger
 
-from streamselect.core import channel_visibility
+from streamselect.data.conditions import channel_visibility
 from streamselect.core.visibility_resolver import resolve_scope
 from sqlalchemy import or_
 
@@ -107,7 +107,7 @@ def genre_predicate(genre: str):
     Args:
         genre: Genre as displayed; canonicalised by ``core.genres.has_genre``.
     """
-    from streamselect.core.genres import has_genre
+    from streamselect.data.genres import has_genre
     return has_genre(genre)
 
 

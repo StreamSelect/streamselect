@@ -198,7 +198,7 @@ def _engagement_fixture(session):
 
 
 def test_media_engagement_counts_sums_positive_signals(tmp_path):
-    from streamselect.core.media_mix import media_engagement_counts
+    from streamselect.data.media_mix import media_engagement_counts
 
     db = _make_db(tmp_path / "engagement.db")
     session = db.get_session()
@@ -211,7 +211,8 @@ def test_media_engagement_counts_sums_positive_signals(tmp_path):
 
 
 def test_resolve_media_share_automatic_uses_engagement(tmp_path):
-    from streamselect.core.media_mix import MEDIA_MIX_AUTOMATIC, resolve_media_share
+    from streamselect.core.media_mix import MEDIA_MIX_AUTOMATIC
+    from streamselect.data.media_mix import resolve_media_share
 
     db = _make_db(tmp_path / "resolve_auto.db")
     session = db.get_session()
@@ -226,7 +227,7 @@ def test_resolve_media_share_automatic_uses_engagement(tmp_path):
 
 
 def test_resolve_media_share_honors_explicit_override_and_none(tmp_path):
-    from streamselect.core.media_mix import resolve_media_share
+    from streamselect.data.media_mix import resolve_media_share
 
     db = _make_db(tmp_path / "resolve_explicit.db")
     session = db.get_session()
@@ -242,7 +243,8 @@ def test_resolve_media_share_honors_explicit_override_and_none(tmp_path):
 
 def test_resolve_media_share_cold_start_is_even(tmp_path):
     """A library with no engagement at all resolves to 50/50."""
-    from streamselect.core.media_mix import MEDIA_MIX_AUTOMATIC, resolve_media_share
+    from streamselect.core.media_mix import MEDIA_MIX_AUTOMATIC
+    from streamselect.data.media_mix import resolve_media_share
 
     db = _make_db(tmp_path / "resolve_cold.db")
     session = db.get_session()

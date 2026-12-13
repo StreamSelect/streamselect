@@ -17,7 +17,7 @@ from collections import Counter, defaultdict
 from loguru import logger
 from sqlalchemy import func, literal_column, text
 
-from streamselect.core import channel_visibility
+from streamselect.data.conditions import channel_visibility
 from streamselect.core.content_identity import title_key
 from streamselect.core.discovery_engine import (
     MIN_COLLECTION_SHELF_MEMBERS,
@@ -43,7 +43,7 @@ def _apply_prefix_filter(query, excluded_prefixes, include_uncategorized,
     """Apply global category exclusion filter to a SQLAlchemy query on ChannelDB.
 
     Routes through the single visibility chokepoint,
-    :func:`~streamselect.core.channel_visibility.apply` — the prefix axis is now the
+    :func:`~streamselect.data.conditions.channel_visibility.apply` — the prefix axis is now the
     **canonical, region-aware** predicate (``filter_utils.channel_exclusion_
     criterion``, "language wins over region"), matching the channel list /
     tag-facet counts / EPG On-Now.  This is a deliberate behavior change from
@@ -255,7 +255,7 @@ def get_by_genre(session, genre: str, limit: int = 30, fav_ids=None,
     that took 15-20 s per shelf).
     """
     from streamselect.core.database import ChannelDB, MetadataDB
-    from streamselect.core.genres import has_genre
+    from streamselect.data.genres import has_genre
     q = (
         session.query(ChannelDB, MetadataDB)
         .outerjoin(MetadataDB, ChannelDB.metadata_id == MetadataDB.id)
@@ -288,7 +288,7 @@ def get_by_decade(session, decade: int, limit: int = 30, fav_ids=None, years: in
     shelf passes ``years=1`` (``decade=2026`` → 2026 only). A title is on the shelf
     when any year of its stored span falls in the window (title_years.overlaps)."""
     from streamselect.core.database import ChannelDB, MetadataDB
-    from streamselect.core.title_years import overlaps
+    from streamselect.data.title_years import overlaps
     q = (
         session.query(ChannelDB, MetadataDB)
         .outerjoin(MetadataDB, ChannelDB.metadata_id == MetadataDB.id)
@@ -420,7 +420,7 @@ def get_all_genres(session, min_count: int = 10,
     movies and series that pass the caller's filters, in one grouped query.
     """
     from streamselect.core.database import ChannelDB
-    from streamselect.core.genres import genre_counts
+    from streamselect.data.genres import genre_counts
     q = (
         session.query(ChannelDB.channel_key)
         .filter(
@@ -448,7 +448,7 @@ def get_year_counts(session,
     the stored (first, last) pairs, expanded here: there are few distinct pairs.
     Every year the data holds counts: no range limit."""
     from streamselect.core.database import ChannelDB
-    from streamselect.core.title_years import last_year_column
+    from streamselect.data.title_years import last_year_column
     last = last_year_column(ChannelDB)
     q = (
         session.query(ChannelDB.detected_release_year, last, func.count(ChannelDB.id))
@@ -484,7 +484,7 @@ def _rank_genres_by_preference(genres: list[str], liked_ids: set,
     if not liked_ids:
         return genres
     from streamselect.core.database import ChannelDB
-    from streamselect.core.genres import genres_by_id
+    from streamselect.data.genres import genres_by_id
     genre_score: dict[str, int] = dict.fromkeys(genres, 0)
     q = session.query(ChannelDB.id).filter(ChannelDB.id.in_(liked_ids))
     q = _apply_prefix_filter(q, excluded_prefixes, include_uncategorized, excluded_content_types, excluded_keywords, excluded_categories)

@@ -38,10 +38,17 @@ _PKG = _REPO / "streamselect"
 _BUDGET = Path(__file__).with_name("data_layer_budget.json")
 
 _INSIDE_DIRS = ("data", "core/repositories", "core/migrations", "scripts")
+#: The schema and its plumbing: the table models, the index DDL
+#: (channel_index_policy), the column types (tag_source), the user-state tables
+#: (user_state) and the one lock-retry policy (db_lock). They ARE the connector
+#: the layer is built on, as database.py is, not code that should ask it.
 _INSIDE_FILES = {"core/database.py", "core/db_base.py", "core/schema_migrations.py",
-                 "core/games/models.py", "core/playback_models.py"}
+                 "core/games/models.py", "core/playback_models.py",
+                 "core/channel_index_policy.py", "core/tag_source.py",
+                 "core/user_state.py", "core/db_lock.py"}
 _SCHEMA_MODULES = {"streamselect.core.database", "streamselect.core.db_base",
-                   "streamselect.core.games.models", "streamselect.core.playback_models"}
+                   "streamselect.core.games.models", "streamselect.core.playback_models",
+                   "streamselect.core.user_state"}
 _SA_BUILDERS = {"select", "text", "update", "delete", "insert"}
 
 

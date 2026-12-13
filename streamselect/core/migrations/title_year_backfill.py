@@ -74,7 +74,8 @@ class TitleYearBackfillTask:
             is_cancelled: Callable[[], bool], config: "Config | None" = None) -> None:
         """Every channel's years, ranges shared among copies, then decade tags."""
         from streamselect.core.repositories.tag import TagRepository
-        from streamselect.core.title_years import ingest_years, share_ranges_among_copies, year_tags
+        from streamselect.core.title_years import ingest_years, year_tags
+        from streamselect.data.title_years import share_ranges_among_copies
 
         with self._db.engine.connect() as conn:
             total = conn.execute(text("SELECT COUNT(*) FROM channels")).scalar() or 0

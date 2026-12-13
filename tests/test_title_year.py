@@ -89,6 +89,7 @@ def test_a_metadata_save_gives_a_yearless_title_its_year(db):
 from collections import Counter  # noqa: E402
 
 from streamselect.core import title_years as ty  # noqa: E402
+from streamselect.data import title_years as ty_data  # noqa: E402
 
 
 def test_a_span_reads_first_dash_last_and_a_running_show_first_dash():
@@ -150,7 +151,7 @@ def test_opening_a_series_gives_it_its_episodes_span(db, mode, running):
     _series(db, name="EN - South Park 4K (1997)", detected_year="1997", source="s2")   # another copy
     _episodes(db, ["1997-08-13", "2026-02-04"])
     with db.session_scope() as s:
-        assert ty.apply_episode_years(s, "p", "s1", mode, now=2026)
+        assert ty_data.apply_episode_years(s, "p", "s1", mode, now=2026)
     with db.session_scope(commit=False) as s:
         for cid in ("p_s1", "p_s2"):
             ch = s.get(ChannelDB, cid)

@@ -75,7 +75,7 @@ class DiscoverArea:
         """``(platform value, distinct titles)`` for each platform that earns a
         shelf: at least ``discover_platform_shelf_min_titles`` titles (PLAT-1)."""
         from streamselect.core.content_labels import PLATFORM_SHELF_EXCLUDED_VALUES
-        from streamselect.core.platform_shelves import platform_shelf_values
+        from streamselect.data.platform_shelves import platform_shelf_values
         from streamselect.core.visibility_resolver import resolve_scope
 
         def read(session):

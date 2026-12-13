@@ -16,7 +16,7 @@ Analytics tab's parts (``gui/analytics_parts.py``, BV-Q3):
 
 A name selects; a count (or a tile) opens those channels in Search through the
 host's strict context filter (BV-Q4). Both reads run off the UI thread through
-the host's ``_run_data`` seam; the data is ``core/library_breakdown.py``'s.
+the host's ``_run_data`` seam; the data is ``data/library_breakdown.py``'s.
 """
 
 from __future__ import annotations
@@ -24,7 +24,7 @@ from __future__ import annotations
 from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtWidgets import QHBoxLayout, QScrollArea, QTabWidget, QVBoxLayout, QWidget
 
-from streamselect.core import library_breakdown as lb
+from streamselect.data import library_breakdown as lb
 from streamselect.core import sports_catalog as sc
 from streamselect.gui import cursor_affordance
 from streamselect.gui.analytics_parts import AnalyticsCard, FigureTile, LinkLabel, short_bar, text_label

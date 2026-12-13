@@ -52,19 +52,18 @@ from streamselect.core.content_labels import (
     AI_VOICEOVER_VALUE, AGE_RATING_PREFIXES, detect_ai_provenance, is_restricted,
 )
 from streamselect.core.quality_vocab import QUALITY_TOKENS, quality_from_name_words
-from streamselect.core.category_headings import collection_group_key, headings_by_provider, read_category
+from streamselect.core.category_headings import collection_group_key, read_category
+from streamselect.data.category_headings import headings_by_provider
 from streamselect.core.collection_quality import collection_quality_text
 from streamselect.core.region_codes import (
-    AUDIO_LANG_WORD_MAP,
-    CODE_FACETS,
-    exclusion_code,
-    normalize_region_code,
+    AUDIO_LANG_WORD_MAP, CODE_FACETS, exclusion_code, normalize_region_code,
 )
 from streamselect.core.content_identity import added_from_raw, content_key_for, valid_tmdb_id
-from streamselect.core.title_years import ingest_years, share_ranges_among_copies
+from streamselect.core.title_years import ingest_years
+from streamselect.data.title_years import share_ranges_among_copies
 from streamselect.core.fixture_titles import fixture_ingest_title
 from streamselect.core.repositories.channel_lens import metadata_years_for_chunk
-from streamselect.core.genres import has_any_genre
+from streamselect.data.genres import has_any_genre
 from streamselect.core.repositories.sweep_guard import single_flight
 from streamselect.core.database import ChannelDB, MetadataDB
 from streamselect.core.filter_utils import extract_prefix

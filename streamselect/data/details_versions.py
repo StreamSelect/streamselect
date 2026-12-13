@@ -95,7 +95,7 @@ def version_rows(session, channel_id: str, config) -> "list[dict] | None":
     from streamselect.core.filter_utils import global_exclusion_set, is_channel_excluded
     from streamselect.core.preference_engine import version_score
     from streamselect.core.stream_info import summarize
-    from streamselect.core.tag_exclusions import excluded_tag_content_types
+    from streamselect.data.tag_exclusions import excluded_tag_content_types
 
     channel = session.get(ChannelDB, channel_id)
     if channel is None:
@@ -198,8 +198,8 @@ def similar_content_keys(session, channel_id: str, tmdb_settings, config) -> lis
     keys = _tmdb_recommended_keys(session, channel_id, tmdb_settings)
     if keys:
         return keys
-    from streamselect.core.credits import credits_for
-    from streamselect.core.genres import genres_of
+    from streamselect.data.credits import credits_for
+    from streamselect.data.genres import genres_of
     from streamselect.core.preference_engine import (
         AttributeWeights, recommendation_scope, score_candidates,
     )

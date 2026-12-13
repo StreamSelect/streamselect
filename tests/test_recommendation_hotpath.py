@@ -440,7 +440,8 @@ class TestBuildEngagedNormalizedEquivalence:
     """Batched fetch must produce the same fingerprint set as the original N+1 path."""
 
     def test_engaged_includes_favorited_and_watched(self, tmp_path):
-        from streamselect.core.content_dedup import build_engaged_normalized, build_dedup_key
+        from streamselect.core.content_dedup import build_dedup_key
+        from streamselect.data.content_dedup import build_engaged_normalized
 
         db = _make_db(tmp_path / "eng.db")
         Session = sessionmaker(bind=db.engine)
@@ -472,7 +473,8 @@ class TestBuildEngagedNormalizedEquivalence:
         db.close()
 
     def test_overrides_excluded_from_engaged(self, tmp_path):
-        from streamselect.core.content_dedup import build_engaged_normalized, build_dedup_key
+        from streamselect.core.content_dedup import build_dedup_key
+        from streamselect.data.content_dedup import build_engaged_normalized
 
         db = _make_db(tmp_path / "ovr.db")
         Session = sessionmaker(bind=db.engine)
@@ -497,7 +499,8 @@ class TestBuildEngagedNormalizedEquivalence:
 
     def test_watched_without_metadata(self, tmp_path):
         """Watched channels with no metadata_id still produce a fingerprint (no year/director)."""
-        from streamselect.core.content_dedup import build_engaged_normalized, normalize_title
+        from streamselect.core.content_dedup import normalize_title
+        from streamselect.data.content_dedup import build_engaged_normalized
 
         db = _make_db(tmp_path / "no_meta.db")
         Session = sessionmaker(bind=db.engine)
@@ -632,7 +635,7 @@ class TestFetchCandidatesDTO:
         REAL statement it executes (not a hand-reconstructed lookalike)
         selects no mapped entity and never names `raw_data`.
         """
-        from streamselect.core import channel_visibility
+        from streamselect.data.conditions import channel_visibility
         from streamselect.core.database import ChannelDB, MetadataDB
         from streamselect.data.preference_candidates import (
             Candidate, _build_candidates_query, fetch_candidates,
@@ -685,7 +688,7 @@ class TestFetchCandidatesDTO:
         (`build_engaged_normalized`, the Similar-titles path in
         `repositories/channel.py`) via plain attribute access, unmodified.
         """
-        from streamselect.core import channel_visibility
+        from streamselect.data.conditions import channel_visibility
         from streamselect.core.content_dedup import build_dedup_key
         from streamselect.data.preference_candidates import fetch_candidates
 

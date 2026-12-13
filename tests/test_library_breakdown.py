@@ -17,7 +17,7 @@ from PyQt6.QtCore import QPointF, Qt
 from PyQt6.QtGui import QMouseEvent
 from PyQt6.QtWidgets import QLabel
 
-from streamselect.core import library_breakdown as lb
+from streamselect.data import library_breakdown as lb
 from streamselect.core import sports_catalog as sc
 from streamselect.core.database import ChannelDB, ProviderDB
 from streamselect.core.games.models import SportTeamDB

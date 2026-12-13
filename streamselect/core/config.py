@@ -1090,7 +1090,7 @@ class Config(_WatchStateMixin, _ConfigMigrationsMixin, BaseModel):
     # explicitly excluded.
     global_filter_excluded_tag_content_types: list = Field(default_factory=list, json_schema_extra=PROFILE)
     # Channel categories (``category`` tags: Sports, News, Kids, …) and genres
-    # (``genre`` tags) to hide — see core/tag_exclusions.py. The genre mode is
+    # (``genre`` tags) to hide — see data/tag_exclusions.py. The genre mode is
     # "only" (hide a title whose genres are ALL excluded) or "any".
     global_filter_excluded_channel_categories: list = Field(default_factory=list, json_schema_extra=PROFILE)
     global_filter_excluded_genres: list = Field(default_factory=list, json_schema_extra=PROFILE)
@@ -1102,7 +1102,7 @@ class Config(_WatchStateMixin, _ConfigMigrationsMixin, BaseModel):
     # Excluded collections, keyed by source: [[provider_id, collection tag value], …].
     global_filter_excluded_collections: list = Field(default_factory=list, json_schema_extra=PROFILE)
     # "Hide live events that start more than [amount] [unit] in the future";
-    # unit "refresh" = each source's own refresh cycle (core/tag_exclusions.py).
+    # unit "refresh" = each source's own refresh cycle (data/tag_exclusions.py).
     hide_upcoming_events: bool = Field(default=True, json_schema_extra=PROFILE)
     upcoming_events_amount: int = Field(default=24, json_schema_extra=PROFILE)
     upcoming_events_unit: str = Field(default="refresh", json_schema_extra=PROFILE)

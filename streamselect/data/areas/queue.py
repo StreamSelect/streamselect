@@ -101,7 +101,7 @@ class QueueArea:
     def stranded(self, config=None) -> list:
         """Every channel-grain queue item on an unusable source, in queue order,
         with the copies that could replace it (``queue_replacement.find_stranded``)."""
-        from streamselect.core.queue_replacement import SCOPE_ALL, find_stranded
+        from streamselect.data.queue_replacement import SCOPE_ALL, find_stranded
 
         with self._db.session_scope(commit=False) as session:
             return find_stranded(RepositoryFactory(session), SCOPE_ALL, config)
@@ -109,14 +109,14 @@ class QueueArea:
     def replace_stranded(self, choices, removals=()):
         """Swap each chosen item for its copy and drop the struck ones; the ``Outcome``
         carries the snapshot :meth:`undo_replace` takes."""
-        from streamselect.core.queue_replacement import replace
+        from streamselect.data.queue_replacement import replace
 
         with self._db.session_scope() as session:
             return replace(session, choices, removals)
 
     def undo_replace(self, snapshot) -> int:
         """Put back what :meth:`replace_stranded` changed; how many items were restored."""
-        from streamselect.core.queue_replacement import undo
+        from streamselect.data.queue_replacement import undo
 
         with self._db.session_scope() as session:
             return undo(session, snapshot)

@@ -17,16 +17,15 @@ from dataclasses import dataclass, field
 from loguru import logger
 
 from streamselect.core.filter_utils import normalize_genre
-from streamselect.core.idf_corpus import corpus_idf, extract_keywords
+from streamselect.data.idf_corpus import corpus_idf, extract_keywords
 from streamselect.core.preference_ranking import (
     PEOPLE_DIVERSITY_DECAY,
     _diversify_people,
     _interleave_media_types,
     _matched_mean,
 )
-from streamselect.core.media_mix import (
-    MEDIA_MIX_AUTOMATIC, mix_media_types, resolve_media_share,
-)
+from streamselect.core.media_mix import MEDIA_MIX_AUTOMATIC, mix_media_types
+from streamselect.data.media_mix import resolve_media_share
 
 
 # A single performer/director appearing in one liked title is noise, not taste:
@@ -399,8 +398,8 @@ def compute_weights(session, settings: RecScoringSettings | None = None) -> Attr
         for meta in session.query(MetadataDB).filter(MetadataDB.id.in_(all_metadata_ids)).all():
             meta_map[meta.id] = meta
 
-    from streamselect.core.credits import credits_for
-    from streamselect.core.genres import genres_by_id
+    from streamselect.data.credits import credits_for
+    from streamselect.data.genres import genres_by_id
     credits = credits_for(session, [ch.id for ch, _ in signal_pairs if ch])
     genre_map = genres_by_id(session, [ch.id for ch, _ in signal_pairs if ch])
 
@@ -474,7 +473,7 @@ def recommendation_scope(session, config) -> dict:
         get_active_category_filter, get_excluded_prefixes, global_exclusion_sets,
         keyword_exclusion_list,
     )
-    from streamselect.core.tag_exclusions import excluded_tag_content_types
+    from streamselect.data.tag_exclusions import excluded_tag_content_types
     from streamselect.core.repositories import RepositoryFactory
     from streamselect.core.visibility_resolver import (
         dead_signal_streak_floor as _dead_signal_streak_floor,
@@ -540,7 +539,7 @@ def score_candidates(session, weights: AttributeWeights, limit: int = 30,
     which still works when no mix is given.
 
     Exclusion rules (applied via the single ``channel_visibility.apply()``
-    chokepoint — see ``streamselect/core/channel_visibility.py``):
+    chokepoint — see ``streamselect/data/conditions/channel_visibility.py``):
     - From an inactive/expired source (excluded_provider_ids) → excluded
     - Matches a Global Exclusions prefix/category (excluded_prefixes) — the
       canonical, region-aware predicate: a candidate WITH a detected_prefix is
@@ -561,13 +560,12 @@ def score_candidates(session, weights: AttributeWeights, limit: int = 30,
     Returns a ranked list, highest score first.
     """
     from datetime import datetime
-    from streamselect.core import channel_visibility
+    from streamselect.data.conditions import channel_visibility
     from streamselect.core.database import ChannelDB, UserRatingDB, WatchQueueDB
     from streamselect.data.preference_candidates import fetch_candidates
 
-    from streamselect.core.content_dedup import (
-        build_dedup_key, build_engaged_normalized, is_content_key_dedup,
-    )
+    from streamselect.core.content_dedup import build_dedup_key, is_content_key_dedup
+    from streamselect.data.content_dedup import build_engaged_normalized
 
     if weights.is_empty():
         return []

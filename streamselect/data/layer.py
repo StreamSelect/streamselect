@@ -32,6 +32,15 @@ from streamselect.data.areas.user_state import UserStateArea
 from streamselect.data.areas.watch import WatchArea
 
 
+def open_database(url: str):
+    """Open the library at *url*: the one place the app picks its connector
+    (SQLite through SQLAlchemy today). The handle goes to ``Data`` and the
+    background managers; nothing outside the layer queries through it."""
+    from streamselect.core.database import Database
+
+    return Database(url)
+
+
 class Data:
     def __init__(self, db) -> None:
         self.analytics = AnalyticsArea(db)

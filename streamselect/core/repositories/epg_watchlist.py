@@ -22,7 +22,8 @@ from loguru import logger
 
 from streamselect.core.database import EpgProgramDB, ChannelDB
 from streamselect.core.epg_utils import now_utc as _now_utc
-from streamselect.core.watchlist_matching import as_rules, refine, sql_prefilter
+from streamselect.core.watchlist_matching import as_rules, refine
+from streamselect.data.conditions.watch_rules import sql_prefilter
 from streamselect.data.conditions.text import like_ci
 
 #: Prefilter candidates pulled before whole-word refinement. The prefilter is

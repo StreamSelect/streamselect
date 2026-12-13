@@ -25,7 +25,7 @@ from pathlib import Path
 import pytest
 from sqlalchemy import func
 
-from streamselect.core import idf_corpus
+from streamselect.data import idf_corpus
 from streamselect.core.database import MetadataDB
 
 

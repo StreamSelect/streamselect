@@ -5,7 +5,7 @@ same tag — so a recipe pick matches every title the person is attached to.
 """
 from sqlalchemy import text
 
-from streamselect.core.credits import credits_for
+from streamselect.data.credits import credits_for
 from streamselect.core.database import ChannelDB
 from streamselect.core.migrations.person_identity import PersonIdentityTask
 from streamselect.core.repositories import RepositoryFactory

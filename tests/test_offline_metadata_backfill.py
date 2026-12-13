@@ -75,9 +75,9 @@ def test_a_series_gets_its_plot_cast_and_genre_from_raw_data(db):
         assert ch.metadata_id, "no metadata row was linked"
         meta = session.get(MetadataDB, ch.metadata_id)
         assert meta.plot.startswith("With a documentary")
-        from streamselect.core.genres import genres_of
+        from streamselect.data.genres import genres_of
         assert set(genres_of(session, "c1")) == {"Drama", "Crime"}, "genres land as tags"
-        from streamselect.core.credits import credits_for
+        from streamselect.data.credits import credits_for
         assert [n for n, _c in credits_for(session, ["c1"])["c1"].cast] == ["Hugo Speer", "Sharon Small"]
         assert ch.detected_rating == 7.0, "the rating lives on the channel"
         assert meta.release_date == "2019-02-25"
@@ -124,7 +124,7 @@ def test_an_existing_enriched_row_is_never_overwritten(db):
         assert meta.plot == "A carefully fetched synopsis.", "enriched plot was clobbered"
         assert meta.title == "Proper Title"
         # ...but what it lacked still arrives: its genres, as tags.
-        from streamselect.core.genres import genres_of
+        from streamselect.data.genres import genres_of
         assert set(genres_of(session, "c1")) == {"Drama", "Crime"}
 
 

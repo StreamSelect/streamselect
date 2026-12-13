@@ -16,7 +16,8 @@ from streamselect.core.db_lock import (
 from streamselect.core.database import (
     ChannelDB, MetadataDB, StreamRetryDB,
 )
-from streamselect.core import channel_visibility, visibility_resolver
+from streamselect.core import visibility_resolver
+from streamselect.data.conditions import channel_visibility
 from streamselect.core.repositories import channel_downloads
 from streamselect.core.repositories.search_ranking import (
     channel_text_search_predicate, search_order_terms)
@@ -229,7 +230,7 @@ class ChannelRepository(ChannelIngestionMixin, ChannelEnrichmentMixin,
         From the genre tags, the one home of genre (``core.genres``). One
         indexed lookup — safe to call from a click handler.
         """
-        from streamselect.core.genres import genres_of
+        from streamselect.data.genres import genres_of
         genres = genres_of(self.session, channel_id)
         return genres[0] if genres else None
 
@@ -575,7 +576,7 @@ class ChannelRepository(ChannelIngestionMixin, ChannelEnrichmentMixin,
 
         inner = filtered_query.subquery(name="inner_ch")
 
-        from streamselect.core.content_identity import title_key_expr
+        from streamselect.data.conditions.identity import title_key_expr
         group_key = title_key_expr(inner.c.content_key, inner.c.id)
 
         # Invert QUALITY_TIER_RANK (higher int = better quality) into an

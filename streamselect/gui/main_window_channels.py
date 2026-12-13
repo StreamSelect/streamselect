@@ -311,7 +311,7 @@ class _ChannelListMixin:
         excluded_ids = set(filter_state.get('excluded_provider_ids', []))
 
         from streamselect.core.filter_utils import global_exclusion_set, keyword_exclusion_list
-        from streamselect.core.tag_exclusions import excluded_tag_content_types
+        from streamselect.data.tag_exclusions import excluded_tag_content_types
         from streamselect.core.visibility_resolver import dead_signal_streak_floor as _resolve_dead_signal_streak_floor
         _filter_paused = self.config.global_filter_paused
         # Canonical paused-aware builder: category blacklist (group→leaf) ∪ "Block [PREFIX]".

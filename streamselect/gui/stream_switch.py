@@ -25,7 +25,7 @@ switch, and if so what does it change":
   list (never routes traffic somewhere ``UrlCycler`` wouldn't have tried).
 
 Both are pure functions over caller-supplied objects — this module holds no
-``Config`` and makes no I/O, same as ``core/channel_visibility.py`` and
+``Config`` and makes no I/O, same as ``data/conditions/channel_visibility.py`` and
 ``core/url_policy.py``.
 """
 

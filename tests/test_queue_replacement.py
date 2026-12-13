@@ -13,7 +13,7 @@ from datetime import datetime, timedelta
 from PyQt6.QtCore import Qt
 
 from streamselect.core.database import ChannelDB, ProviderDB, WatchQueueDB
-from streamselect.core.queue_replacement import (
+from streamselect.data.queue_replacement import (
     SCOPE_ALL, SCOPE_EXPIRED, find_stranded, replace, undo,
 )
 from streamselect.core.repositories import RepositoryFactory
@@ -84,7 +84,7 @@ def test_items_on_unusable_sources_are_found_with_their_copies_language_first(db
 
 
 def test_an_item_on_a_deleted_source_names_it_in_words_not_by_its_id(db):
-    from streamselect.core.queue_replacement import REMOVED_SOURCE
+    from streamselect.data.queue_replacement import REMOVED_SOURCE
     _seed(db)
     with db.session_scope() as s:
         s.add(ChannelDB(id="gone_8", source_id="gone_8", provider_id="deleted-source-id",
@@ -396,7 +396,7 @@ def test_a_queue_entry_whose_number_now_lists_another_title_is_unavailable(db):
     """STREAM-ID REUSE: the queued series' number now lists a live channel. It
     must not play the stranger: unavailable, cleared by Clear Unavailable, and
     offered in the replace window by its queued title (owner, 2026-11-17)."""
-    from streamselect.core.queue_replacement import SCOPE_EXPIRED
+    from streamselect.data.queue_replacement import SCOPE_EXPIRED
     _seed(db)
     with db.session_scope() as s:
         s.add(ChannelDB(id="live_9", source_id="9", provider_id="live", name="LAT| TNT HD",

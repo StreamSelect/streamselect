@@ -77,7 +77,7 @@ from sqlalchemy import or_
 
 from streamselect.core.database import ChannelDB
 from streamselect.core.filter_utils import channel_exclusion_criterion, keyword_exclusion_criterion
-from streamselect.core.tag_exclusions import tag_content_type_exclusion_criterion
+from streamselect.data.tag_exclusions import tag_content_type_exclusion_criterion
 
 
 @dataclass(frozen=True)

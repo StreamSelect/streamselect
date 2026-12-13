@@ -806,7 +806,7 @@ class GlobalFilterDialog(QDialog):
 
     def _populate_tag_sections(self) -> None:
         """Channel Categories, Genres, Content Provenance and Collections — the
-        tag axes, enforced by one predicate (``core/tag_exclusions.py``). Genre
+        tag axes, enforced by one predicate (``data/tag_exclusions.py``). Genre
         counts are TITLES; genres under 100 titles fold behind "N more"."""
         from streamselect.core.content_labels import (
             AI_GENERATED_VALUE, AI_VOICEOVER_VALUE, content_type_display, genre_display,

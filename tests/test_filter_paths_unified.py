@@ -1,5 +1,5 @@
 """Proves the three remaining visibility engines were migrated onto the single
-``streamselect.core.channel_visibility`` chokepoint (the follow-up half of the
+``streamselect.data.conditions.channel_visibility`` chokepoint (the follow-up half of the
 refactor started by ``channel_visibility.py`` / ``tests/test_channel_visibility.py``).
 
 Covers:

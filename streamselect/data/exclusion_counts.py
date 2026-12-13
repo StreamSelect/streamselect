@@ -95,7 +95,7 @@ def tag_counts(session, tag_type: str, *, by_title: bool = False,
     the genre tags of a 300k-channel library — so it loads with the dialog.
     """
     if by_title:
-        from streamselect.core.content_identity import title_key_expr
+        from streamselect.data.conditions.identity import title_key_expr
         unit = func.count(func.distinct(title_key_expr(ChannelDB.content_key, ChannelDB.id)))
     else:
         unit = func.count(func.distinct(ContentTagDB.channel_key))

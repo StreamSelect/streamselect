@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from streamselect.core.database import ChannelDB, MetadataDB, ProviderDB, UserRatingDB
 from streamselect.core.discovery_engine import channel_thumbnail
-from streamselect.core.genres import genres_of
+from streamselect.data.genres import genres_of
 from streamselect.core.quality_vocab import quality_display
 from streamselect.core.repositories import RepositoryFactory
 from streamselect.core.repositories.provider import parse_provider_urls

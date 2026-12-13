@@ -26,7 +26,7 @@ _NEW_ALIASES = frozenset({"AMAZON PRIME", "AMAZONE PRIME", "PRIME VIDEO", "APPLE
 
 def headings(db) -> dict[str, frozenset[str]]:
     """``{provider_id: category headings}`` — one query, read once per run."""
-    from streamselect.core.category_headings import headings_by_provider
+    from streamselect.data.category_headings import headings_by_provider
     with db.session_scope(commit=False) as session:
         return headings_by_provider(session)
 

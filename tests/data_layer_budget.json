@@ -1,55 +1,8 @@
 {
- "streamselect/core/category_headings.py": {
-  "query": 1,
-  "schema_import": 1
- },
- "streamselect/core/channel_index_policy.py": {
-  "query": 4,
-  "sqlalchemy_import": 1
- },
- "streamselect/core/channel_visibility.py": {
-  "schema_import": 1,
-  "sqlalchemy_import": 1
- },
- "streamselect/core/content_dedup.py": {
-  "query": 3,
-  "schema_import": 1
- },
- "streamselect/core/content_identity.py": {
-  "sqlalchemy_import": 1
- },
- "streamselect/core/credits.py": {
-  "query": 3,
-  "schema_import": 2,
-  "sqlalchemy_import": 1
- },
- "streamselect/core/db_lock.py": {
-  "sqlalchemy_import": 1
- },
  "streamselect/core/filter_utils.py": {
   "query": 1,
   "schema_import": 1,
   "sqlalchemy_import": 4
- },
- "streamselect/core/genres.py": {
-  "query": 10,
-  "schema_import": 1,
-  "sqlalchemy_import": 3
- },
- "streamselect/core/idf_corpus.py": {
-  "query": 2,
-  "schema_import": 1,
-  "sqlalchemy_import": 1
- },
- "streamselect/core/library_breakdown.py": {
-  "query": 4,
-  "schema_import": 2,
-  "sqlalchemy_import": 1
- },
- "streamselect/core/media_mix.py": {
-  "query": 1,
-  "schema_import": 1,
-  "sqlalchemy_import": 1
  },
  "streamselect/core/metadata_enrichment_queue.py": {
   "session": 3
@@ -58,11 +11,6 @@
   "query": 5,
   "schema_import": 2,
   "session": 2
- },
- "streamselect/core/platform_shelves.py": {
-  "query": 1,
-  "schema_import": 1,
-  "sqlalchemy_import": 1
  },
  "streamselect/core/preference_engine.py": {
   "query": 12,
@@ -80,11 +28,6 @@
   "session": 8,
   "sqlalchemy_import": 1
  },
- "streamselect/core/queue_replacement.py": {
-  "query": 4,
-  "repos_session": 3,
-  "schema_import": 1
- },
  "streamselect/core/refresh_worker.py": {
   "schema_import": 1,
   "session": 1
@@ -99,34 +42,13 @@
   "schema_import": 2,
   "session": 2
  },
- "streamselect/core/special_content.py": {
-  "schema_import": 1
- },
  "streamselect/core/stream_retry_manager.py": {
   "session": 4
- },
- "streamselect/core/tag_exclusions.py": {
-  "query": 10,
-  "schema_import": 7,
-  "sqlalchemy_import": 14
- },
- "streamselect/core/tag_source.py": {
-  "sqlalchemy_import": 5
- },
- "streamselect/core/title_years.py": {
-  "query": 4,
-  "schema_import": 1,
-  "sqlalchemy_import": 4
  },
  "streamselect/core/tmdb_enrichment_manager.py": {
   "query": 1,
   "schema_import": 1,
   "session": 7
- },
- "streamselect/core/user_state.py": {
-  "query": 1,
-  "schema_import": 1,
-  "sqlalchemy_import": 3
  },
  "streamselect/core/vod_watch_alert_manager.py": {
   "query": 1,
@@ -137,15 +59,6 @@
   "query": 4,
   "schema_import": 5,
   "session": 5
- },
- "streamselect/core/watchlist_matching.py": {
-  "sqlalchemy_import": 1
- },
- "streamselect/gui/details_pane.py": {
-  "schema_import": 1
- },
- "streamselect/gui/main_window.py": {
-  "schema_import": 1
  },
  "streamselect/metadata_providers/omdb.py": {
   "query": 2,

@@ -310,7 +310,7 @@ def collection_section(db, config, select_links) -> "TagExclusionSection | None"
     """The excluded collections, each "value · source (N channels)", checked;
     unchecking one includes it again. Collections are added from the details
     chip and the row menu, not here — many+ would bury this dialog."""
-    from streamselect.core.tag_exclusions import collection_slug
+    from streamselect.data.tag_exclusions import collection_slug
     from streamselect.data.layer import Data
 
     pairs = [tuple(p) for p in getattr(config, "global_filter_excluded_collections", None) or []]
@@ -328,7 +328,7 @@ def collection_section(db, config, select_links) -> "TagExclusionSection | None"
 
 def collection_pairs(slugs) -> list[list[str]]:
     """Decode checked collection slugs back into ``[provider_id, value]`` pairs."""
-    from streamselect.core.tag_exclusions import split_tag_exclusions
+    from streamselect.data.tag_exclusions import split_tag_exclusions
 
     return sorted([list(p) for p in split_tag_exclusions(slugs).collections])
 
@@ -339,7 +339,7 @@ class ExclusionToggles(QWidget):
     future — "after the next source refresh" by default. ``save`` writes all three."""
 
     def __init__(self, config, db=None, parent: QWidget | None = None) -> None:
-        from streamselect.core.tag_exclusions import UPCOMING_REFRESH, UPCOMING_UNITS
+        from streamselect.data.tag_exclusions import UPCOMING_REFRESH, UPCOMING_UNITS
 
         super().__init__(parent)
         vl = QVBoxLayout(self)
@@ -397,7 +397,7 @@ class ExclusionToggles(QWidget):
         self._sync_enabled()
 
     def _sync_enabled(self) -> None:
-        from streamselect.core.tag_exclusions import UPCOMING_REFRESH
+        from streamselect.data.tag_exclusions import UPCOMING_REFRESH
 
         on = self.upcoming.isChecked()
         custom = self.unit.currentData() != UPCOMING_REFRESH

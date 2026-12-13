@@ -281,7 +281,7 @@ class _EpgOnNowMixin(_EpgChannelMaps):
             logger.warning("EpgView on-now: no EPG provider IDs — is EPG loaded?")
             self._data_loaded.emit({"tab": "on_now", "programs": []})
             return
-        from streamselect.core.tag_exclusions import excluded_tag_content_types
+        from streamselect.data.tag_exclusions import excluded_tag_content_types
         from streamselect.data.layer import Data
         try:
             page = Data(self.db).guide.on_now_page(

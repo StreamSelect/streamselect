@@ -22,9 +22,10 @@ from datetime import timedelta
 
 import pytest
 
+from streamselect.data.conditions.watch_rules import sql_prefilter
 from streamselect.core.watchlist_matching import (
     ACTIONS, ALL_WORDS, ANY_WORD, MATCH_MODES, NOTIFY, PHRASE, WatchRule,
-    matches, sql_prefilter,
+    matches,
 )
 
 

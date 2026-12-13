@@ -21,7 +21,7 @@ import pytest
 from streamselect.core.config import Config
 from streamselect.core.database import ChannelDB
 from streamselect.core.repositories import RepositoryFactory
-from streamselect.core.tag_exclusions import (
+from streamselect.data.tag_exclusions import (
     excluded_channel_ids,
     excluded_tag_content_types,
     tag_content_type_exclusion_criterion,

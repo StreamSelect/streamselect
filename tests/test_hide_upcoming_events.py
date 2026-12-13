@@ -21,7 +21,7 @@ from streamselect.core.database import ChannelDB
 from streamselect.core.epg_utils import now_utc
 from streamselect.core.event_datetime import placeholder_slot_start
 from streamselect.core.special_content import update_channel_special_content
-from streamselect.core.tag_exclusions import (
+from streamselect.data.tag_exclusions import (
     excluded_channel_ids,
     excluded_tag_content_types,
     tag_content_type_exclusion_criterion,
@@ -94,7 +94,7 @@ def test_threshold_is_the_sources_next_scheduled_refresh(file_db):
     """Weekly source refreshed 5 days ago → next refresh in 2 days: a game in
     1 day stays, one in 3 days (after the refresh re-reads it) hides."""
     from streamselect.core.database import ProviderDB
-    from streamselect.core.tag_exclusions import next_refresh_times
+    from streamselect.data.tag_exclusions import next_refresh_times
 
     now = now_utc()
     with file_db.session_scope() as s:

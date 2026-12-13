@@ -5,8 +5,8 @@ the bulk SQL columns give the same answer.
 """
 import uuid
 
-from streamselect.core.credits import (cast_column, cast_names, credits_for, director_column,
-                                 director_names)
+from streamselect.core.credits import cast_names, director_names
+from streamselect.data.credits import cast_column, credits_for, director_column
 from streamselect.core.database import ChannelDB, MetadataDB
 from streamselect.core.repositories import RepositoryFactory
 from streamselect.core.tag_decomposer import credit_tags

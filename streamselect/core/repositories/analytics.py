@@ -23,7 +23,8 @@ from streamselect.core.repositories.dtos import (
     TitleOverlapDTO,
     ViewingDTO,
 )
-from streamselect.core.content_identity import title_key, title_key_expr
+from streamselect.core.content_identity import title_key
+from streamselect.data.conditions.identity import title_key_expr
 from streamselect.core.prefix_vocabulary import is_known_prefix
 
 _SAMPLE_NAMES = 5

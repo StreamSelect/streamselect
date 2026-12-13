@@ -70,7 +70,7 @@ def resolve_scope(session, config, *, excluded_provider_ids=(),
     Returns:
         A fully-resolved ``VisibilityScope``.
     """
-    from streamselect.core.channel_visibility import VisibilityScope
+    from streamselect.data.conditions.channel_visibility import VisibilityScope
     from streamselect.core.repositories.stream_info import StreamInfoRepository
     from streamselect.data.discover_queries import build_adult_filter
     from streamselect.core.filter_utils import (

@@ -1,6 +1,6 @@
 """Details pane — thin orchestrator that assembles section widgets."""
 import time
-from typing import Optional
+from typing import TYPE_CHECKING, Optional
 
 from loguru import logger
 
@@ -11,16 +11,16 @@ from PyQt6.QtCore import Qt, QEvent, pyqtSignal
 from PyQt6.QtGui import QPixmap
 
 from streamselect.core import watchlist
-from streamselect.core.database import Database
 from streamselect.core.models import MediaType
 from streamselect.core.stream_info import summarize
 from streamselect.gui.epg_agenda_widget import EpgAgendaWidget
 from streamselect.metadata_providers.base import MetadataResult
 
+if TYPE_CHECKING:                                    # pragma: no cover
+    from streamselect.core.database import Database
+
 # Section widgets
-from streamselect.gui.details_sections import (
-    _PosterSection, _PlotSection, _CastSection, _no_width_force,
-)
+from streamselect.gui.details_sections import _CastSection, _no_width_force, _PlotSection, _PosterSection
 from streamselect.gui.details_facts import _DetailsSection
 from streamselect.gui.details_title import _MetadataSection, _rating_rich_text, rating_tooltip
 from streamselect.gui.flow_layout import enable_height_for_width
@@ -82,7 +82,7 @@ class DetailsPaneWidget(QWidget):
     play_episode_requested     = pyqtSignal()           # play the episode shown in the pane (read current_episode)
     resume_episode_requested   = pyqtSignal()           # resume the episode shown in the pane (read current_episode)
 
-    def __init__(self, config, image_cache, db: Database | None = None, parent=None):
+    def __init__(self, config, image_cache, db: "Database | None" = None, parent=None):
         super().__init__(parent)
         self.config = config
         self.image_cache = image_cache

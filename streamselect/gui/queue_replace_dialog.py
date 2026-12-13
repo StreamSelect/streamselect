@@ -3,7 +3,7 @@
 Lists queue items on sources that cannot play, each beside the copy that would
 replace it — ``[queued copy] → [copy on an active source]`` — so the user sees
 exactly what changes and unticks what they want kept (owner, 2026-11-17). The
-work is ``core/queue_replacement.py``; this is the window and the hand-off:
+work is ``data/queue_replacement.py``; this is the window and the hand-off:
 :func:`open_queue_replace` reads off the UI thread, and the swap ends in an
 Undo toast rather than a confirmation.
 
@@ -38,7 +38,7 @@ from PyQt6.QtWidgets import (
     QPushButton, QRadioButton, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget,
 )
 
-from streamselect.core.queue_replacement import (
+from streamselect.data.queue_replacement import (
     SCOPE_ALL, SCOPE_EXPIRED, Copy, Stranded,
 )
 from streamselect.gui import icon_utils as _icon_utils

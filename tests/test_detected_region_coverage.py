@@ -409,7 +409,7 @@ def test_bare_category_fill_excluded_by_visibility_scope(db):
     """Integration: once the category fill runs, Global Exclusions on 'AR'
     hides the beIN row via channel_visibility.apply() — closing the leak
     where a channel's region lived only in its category, never its name."""
-    from streamselect.core.channel_visibility import VisibilityScope, apply as apply_visibility
+    from streamselect.data.conditions.channel_visibility import VisibilityScope, apply as apply_visibility
     from streamselect.core.database import ChannelDB
 
     with db.session_scope() as session:

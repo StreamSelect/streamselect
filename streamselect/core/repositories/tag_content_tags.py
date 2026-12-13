@@ -620,6 +620,6 @@ class ContentTagCrudMixin:
         point for the row-by-row surfaces (channel list, EPG On-Now, details
         "Other Versions"). Empty *values* → empty set.
         """
-        from streamselect.core.tag_exclusions import excluded_channel_ids
+        from streamselect.data.tag_exclusions import excluded_channel_ids
 
         return excluded_channel_ids(self.session, values)

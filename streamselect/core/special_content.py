@@ -1,13 +1,17 @@
 """Special content detection and parsing for PPV, Live Events, and Sports"""
 
+from __future__ import annotations
+
 import re
-from typing import Optional, Dict, Any
+from typing import TYPE_CHECKING, Any, Dict, Optional
 
 from streamselect.core import sports_catalog
-from streamselect.core.database import ChannelDB
 from streamselect.core.channel_name_utils import parse_platform_event
 from streamselect.core.event_datetime import parse_event_window, placeholder_slot_start
 from streamselect.core.fixture_titles import fixture_display_title, parse_fixture_opponents
+
+if TYPE_CHECKING:                                    # pragma: no cover
+    from streamselect.core.database import ChannelDB
 
 
 _VS_PATTERN = re.compile(r'\s+(?:vs\.?|v\.?)\s+', re.IGNORECASE)

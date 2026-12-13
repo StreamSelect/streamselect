@@ -21,7 +21,7 @@ from streamselect.core.database import ChannelDB, Database, MetadataDB, Provider
 from streamselect.core.repositories import RepositoryFactory
 from streamselect.core.repositories.tag import _clear_tag_cache
 from streamselect.core.tmdb_enrichment_manager import TmdbEnrichmentManager
-from streamselect.core.genres import genres_of
+from streamselect.data.genres import genres_of
 from tests.conftest import tag_genres_like_ingestion, with_genres
 
 
@@ -139,7 +139,7 @@ def test_harvest_fills_empty_genres_and_marks_fetched(db):
         meta = session.query(MetadataDB).filter_by(id=meta_id).one()
         assert genres_of(session, cid) == ("Action", "Thriller"), "genres land as tags"
         assert meta.plot == "Boom."
-        from streamselect.core.credits import credits_for
+        from streamselect.data.credits import credits_for
         assert credits_for(session, [cid])[cid].directors == ("Y",), "credits land as tags"
         state = session.query(ChannelDB.genre_enrich_state).filter_by(id=cid).scalar()
         assert state == "fetched"

@@ -176,7 +176,7 @@ class ChannelDB(Base):
     # NOT in _CATALOG_COLS / _CATALOG_UPDATE_COLS — the provider upsert never overwrites it.
     detected_audio = Column(JSONEncoded, nullable=True)
 
-    # Genre lives only in the genre tags (core/genres.py).
+    # Genre lives only in the genre tags (data/genres.py).
 
     # Restricted content, the ONE value every adult gate reads: the provider's own
     # is_adult flag (kept in raw_data) OR the naming detection (XXX/ADULT/X-prefix,
@@ -267,7 +267,7 @@ class MetadataDB(Base):
     year = Column(Integer, index=True)
     runtime = Column(Integer)
     
-    # No genres column: a title's genres are tags (core/genres.py). The physical
+    # No genres column: a title's genres are tags (data/genres.py). The physical
     # column stays, emptied, because an older build still reads it.
     media_type = Column(String, default="unknown", index=True)
 

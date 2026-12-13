@@ -92,7 +92,7 @@ def _old_columns(db):
 
 
 def test_an_upgraded_library_keeps_its_genre_order_and_loses_the_old_columns(db):
-    from streamselect.core.genres import genres_of
+    from streamselect.data.genres import genres_of
     _old_columns(db)
     with db.session_scope() as s:
         ch = ChannelDB(id=str(uuid.uuid4()), source_id="2", provider_id="p", media_type="series",

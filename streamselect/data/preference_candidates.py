@@ -35,7 +35,7 @@ from datetime import datetime
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from streamselect.core.channel_visibility import VisibilityScope
+    from streamselect.data.conditions.channel_visibility import VisibilityScope
 
 
 @dataclass(frozen=True, slots=True)
@@ -113,7 +113,7 @@ def fetch_candidates(session, scope: "VisibilityScope") -> list[Candidate]:
     query = _build_candidates_query(session, scope)
 
     from streamselect.core.credits import cast_names
-    from streamselect.core.genres import genre_names
+    from streamselect.data.genres import genre_names
 
     from streamselect.core.ui_yield import yield_to_ui
 
@@ -147,9 +147,9 @@ def _build_candidates_query(session, scope: "VisibilityScope"):
     project: a guard on a reconstruction proves the reconstruction is correct,
     not that the production code is.
     """
-    from streamselect.core import channel_visibility
-    from streamselect.core.credits import cast_column, director_column
-    from streamselect.core.genres import genre_column
+    from streamselect.data.conditions import channel_visibility
+    from streamselect.data.credits import cast_column, director_column
+    from streamselect.data.genres import genre_column
     from sqlalchemy import func
 
     from streamselect.core.database import ChannelDB, MetadataDB

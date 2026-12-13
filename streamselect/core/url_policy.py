@@ -5,7 +5,7 @@ Why this module exists
 ``Provider.ordered_urls()`` (``core/models.py``) needs three tunables to rank
 hosts.  Reading them straight from ``Config`` there would put application
 settings inside a plain data model — the same mistake ``VisibilityScope``
-(``core/channel_visibility.py``) exists to avoid: *the control layer resolves
+(``data/conditions/channel_visibility.py``) exists to avoid: *the control layer resolves
 the values, the low-level object holds a frozen bag of already-resolved ones,
 never a ``Config``.*
 

@@ -31,9 +31,8 @@ import pytest
 from tests.conftest import collect_loader_shelves
 
 from streamselect.core.content_labels import PLATFORM_SHELF_EXCLUDED_VALUES
-from streamselect.core.platform_shelves import (
-    PLATFORM_SHELF_MEDIA_TYPES, platform_shelf_values, representative_version,
-)
+from streamselect.core.platform_shelves import PLATFORM_SHELF_MEDIA_TYPES, representative_version
+from streamselect.data.platform_shelves import platform_shelf_values
 
 # The fixture's shape, named once so the assertions below read as claims about
 # the library rather than as magic numbers.

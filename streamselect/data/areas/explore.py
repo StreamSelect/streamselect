@@ -59,7 +59,7 @@ class ExploreArea:
                 session, parent_id, excluded_provider_ids=hidden, config=config, limit=limit)
 
     def genres(self, channel_id: str) -> list[str]:
-        from streamselect.core.genres import genres_of
+        from streamselect.data.genres import genres_of
 
         with self._db.session_scope(commit=False) as session:
             return list(genres_of(session, channel_id))

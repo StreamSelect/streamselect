@@ -14,7 +14,7 @@ the taste-keyed ``_WEIGHTS_CACHE`` in ``test_preference_weights_cache.py``:
 different scoring dials produce different taste signatures (and so different
 cache entries there), but they should all share ONE IDF build here.
 
-The cache and its build function live in ``streamselect.core.idf_corpus`` — a
+The cache and its build function live in ``streamselect.data.idf_corpus`` — a
 standalone module, not ``preference_engine`` — because the IDF depends on
 nothing in the preference engine (only ``MetadataDB``) and that file sits at
 its code-health ratchet baseline. Tests of ``corpus_idf``/``build_idf``'s OWN
@@ -29,7 +29,7 @@ from datetime import datetime
 
 import pytest
 
-from streamselect.core import idf_corpus
+from streamselect.data import idf_corpus
 from streamselect.core import preference_engine as pe
 from streamselect.core.database import ChannelDB, MetadataDB, UserRatingDB
 from tests.conftest import with_genres
@@ -154,7 +154,7 @@ def test_compute_weights_uses_the_shared_corpus(db, monkeypatch):
 
     # Patched on `pe`, not `idf_corpus`: compute_weights resolves the bare
     # name `corpus_idf` through preference_engine's own module globals (its
-    # `from streamselect.core.idf_corpus import corpus_idf`), so that is the
+    # `from streamselect.data.idf_corpus import corpus_idf`), so that is the
     # reference it actually sees — patching the defining module's copy would
     # not touch it, same trap as the project rules's epg_view.parse_channel_name case.
     monkeypatch.setattr(pe, "corpus_idf", stub_corpus_idf)

@@ -49,7 +49,7 @@ from typing import TYPE_CHECKING, Callable
 
 from loguru import logger
 
-from streamselect.core.title_years import span_text_column
+from streamselect.data.title_years import span_text_column
 
 if TYPE_CHECKING:
     from streamselect.core.config import Config

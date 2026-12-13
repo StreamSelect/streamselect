@@ -11,7 +11,8 @@ import ast
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1] / "streamselect"
-HOME = ROOT / "core" / "content_identity.py"
+#: The rule's two halves: the Python key and its SQL twin.
+HOMES = {ROOT / "core" / "content_identity.py", ROOT / "data" / "conditions" / "identity.py"}
 
 
 def test_title_key():
@@ -24,7 +25,7 @@ def test_title_key():
 def test_title_key_expr_groups_like_title_key(db):
     from sqlalchemy import func
 
-    from streamselect.core.content_identity import title_key_expr
+    from streamselect.data.conditions.identity import title_key_expr
     from streamselect.core.database import ChannelDB
     with db.session_scope() as s:
         for cid, key in (("a", "k1"), ("b", "k1"), ("c", None), ("d", None)):
@@ -47,7 +48,7 @@ def _hand_built_keys(path: Path) -> list[int]:
 
 def test_no_site_builds_the_title_key_by_hand():
     offenders = {str(p.relative_to(ROOT)): ln for p in ROOT.rglob("*.py")
-                 if p != HOME and (ln := _hand_built_keys(p))}
+                 if p not in HOMES and (ln := _hand_built_keys(p))}
     assert offenders == {}, f"build the title key with content_identity.title_key(_expr): {offenders}"
 
 

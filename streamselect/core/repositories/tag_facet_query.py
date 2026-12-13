@@ -310,7 +310,7 @@ class FacetQueryMixin:
             # The match query selects distinct channel_ids; we join ChannelDB to
             # read content_key, then count distinct group keys.
             matching = query.subquery()
-            from streamselect.core.content_identity import title_key_expr
+            from streamselect.data.conditions.identity import title_key_expr
             _group_key = title_key_expr(ChannelDB.content_key, ChannelDB.id)
             return (
                 self.session.query(
@@ -451,7 +451,7 @@ class FacetQueryMixin:
         # ── MIDDLE ── window functions over the inner set.
         # GROUP KEY: COALESCE(content_key, 'id:' || id) — NULL-safe per the spec.
         # REP RANK:  quality CASE (lower = better), tiebreak by id.
-        from streamselect.core.content_identity import title_key_expr
+        from streamselect.data.conditions.identity import title_key_expr
         _group_key = title_key_expr(inner.c.content_key, inner.c.id)
         # Built from QUALITY_TIER_RANK, not a local ladder. The hardcoded CASE
         # this replaced DISAGREED with the canonical table on ORDERING, not just

@@ -22,7 +22,7 @@ from streamselect.core.repositories.channel_upsert import flush_channel_batch
 from streamselect.core.db_lock import retry_on_lock
 from streamselect.core.sql_batching import fetch_in_chunks
 from streamselect.providers.factory import get_provider
-from streamselect.core.title_years import apply_episode_years, span_text_column
+from streamselect.data.title_years import apply_episode_years, span_text_column
 from streamselect.data.user_state_settle import settle_after_refresh
 from streamselect.data.conditions.user_state import engaged_channel
 
@@ -661,7 +661,7 @@ class ProviderLoadThread(QThread):
 
         from streamselect.core.config import Config as _Config
         from streamselect.core.database import ChannelDB
-        from streamselect.core.category_headings import headings_by_provider
+        from streamselect.data.category_headings import headings_by_provider
         from streamselect.core.migrations.tag_backfill import _collect_tags, is_backfill_active
         from streamselect.core.repositories import RepositoryFactory
         from sqlalchemy import text as _text

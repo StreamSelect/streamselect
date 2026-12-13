@@ -33,10 +33,10 @@ def _predicate(shelf_key: str, include_live: bool):
     kind, _, value = shelf_key.partition(":")
     films = ChannelDB.media_type.in_(["movie", "series"])
     if kind == "genre":
-        from streamselect.core.genres import has_genre
+        from streamselect.data.genres import has_genre
         return [films, has_genre(value)]
     if kind in ("year", "decade"):
-        from streamselect.core.title_years import overlaps    # any year of its span
+        from streamselect.data.title_years import overlaps
         start = int(value)
         return [films, overlaps(ChannelDB, start, start + (0 if kind == "year" else 9))]
     if kind == "collection":

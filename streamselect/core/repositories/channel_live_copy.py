@@ -60,7 +60,7 @@ def live_siblings(repos: "RepositoryFactory", requested: ChannelDB, hidden_ids: 
     the ranking "Other Versions" uses for ``is_preferred``; ties keep query
     order, and ``config=None`` skips scoring. Shared by the details pane
     (:func:`resolve_live_copy`) and the Watch Queue's replace window
-    (``core/queue_replacement.py``), so the two can never pick differently.
+    (``data/queue_replacement.py``), so the two can never pick differently.
 
     A row with no ``content_key`` is its own singleton group by construction,
     so it has no siblings — querying ``content_key == None`` would match every

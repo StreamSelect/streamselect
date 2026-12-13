@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from streamselect.core import library_breakdown as lb
+from streamselect.data import library_breakdown as lb
 from streamselect.core.repositories import RepositoryFactory
 
 

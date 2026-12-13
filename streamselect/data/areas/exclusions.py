@@ -36,7 +36,7 @@ class ExclusionsArea:
 
     def next_refresh_times(self, now) -> list:
         """``(source name, when)`` for each active source's next scheduled refresh."""
-        from streamselect.core.tag_exclusions import next_refresh_times
+        from streamselect.data.tag_exclusions import next_refresh_times
         return self._read(lambda s: next_refresh_times(s, now))
 
     def rescan_prefixes(self, separators) -> int:

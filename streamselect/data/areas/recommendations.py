@@ -20,7 +20,7 @@ class RecommendationsArea:
         Scoped by ``recommendation_scope`` (the one exclusion assembly), people
         diversified, version preference applied; the mix is resolved here so the
         view can show the ratio it was built with."""
-        from streamselect.core.media_mix import resolve_media_share
+        from streamselect.data.media_mix import resolve_media_share
 
         with self._db.session_scope(commit=False) as session:
             weights = preference_engine.compute_weights(session, settings=settings)

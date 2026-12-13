@@ -463,11 +463,11 @@ class MetadataManager:
         """Convert MetadataDB to MetadataResult. Cast and directors come from
         ``core.credits`` (the one reader of credits) and genres from
         ``core.genres`` (the one reader of genre) when the channel is known."""
-        from streamselect.core.genres import genres_of
+        from streamselect.data.genres import genres_of
         facts = self._channel_facts(session, channel_id)
         cast, director = metadata.cast or [], metadata.director
         if session is not None and channel_id:
-            from streamselect.core.credits import credits_for
+            from streamselect.data.credits import credits_for
             found = credits_for(session, [channel_id]).get(channel_id)
             if found is not None:
                 cast = [{"name": n, "character": c, "photo_url": None} for n, c in found.cast]

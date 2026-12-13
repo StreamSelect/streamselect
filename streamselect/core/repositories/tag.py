@@ -266,7 +266,7 @@ class TagRepository(ContentTagCrudMixin, FacetQueryMixin):
         un-excluded language prefix keeps the row despite an excluded region tag.
         Every axis here (provider/hidden/prefix/content-type/category/keyword)
         is applied via the single visibility chokepoint,
-        ``streamselect.core.channel_visibility.apply()`` — see that module's docstring
+        ``streamselect.data.conditions.channel_visibility.apply()`` — see that module's docstring
         for the full predicate — so this surface never forks a parallel
         prefix/region rule.  This is a pure caller-supplied scope: the engine
         never reads ``Config`` (DR-0007 — the control layer resolves the sets
@@ -321,7 +321,7 @@ class TagRepository(ContentTagCrudMixin, FacetQueryMixin):
         Returns:
             The query restricted to visible channels.
         """
-        from streamselect.core import channel_visibility
+        from streamselect.data.conditions import channel_visibility
         from streamselect.core.database import ChannelDB
 
         # join_channel=False for a caller whose query ALREADY selects from

@@ -294,7 +294,7 @@ def channel_exclusion_criterion(excluded: set[str], channel_cls, keep_ids=None):
 
 
 # Tag-valued exclusions (content type, channel category, genre) live in
-# ``streamselect.core.tag_exclusions`` — one encoded set, one predicate.
+# ``streamselect.data.tag_exclusions`` — one encoded set, one predicate.
 
 
 # ---------------------------------------------------------------------------
@@ -348,7 +348,7 @@ def global_exclusion_sets(config) -> "tuple[set[str], set[str], set[str], set[st
     if getattr(config, "global_filter_paused", False):
         return set(), set(), set(), set()
 
-    from streamselect.core.tag_exclusions import excluded_tag_content_types
+    from streamselect.data.tag_exclusions import excluded_tag_content_types
 
     excluded_prefixes = global_exclusion_set(config)
     excluded_categories = set(
@@ -966,7 +966,7 @@ def genres_from_raw(genre_str: str | None) -> list[str]:
     first-seen order.
 
     A splitter, not a store: a title's genres are read from the genre tags
-    (``core/genres.py``), never re-derived from the raw field at runtime.
+    (``data/genres.py``), never re-derived from the raw field at runtime.
 
     Args:
         genre_str: The raw ``raw_data["genre"]`` string, or None/empty.

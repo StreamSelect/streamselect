@@ -1,4 +1,4 @@
-"""Proves ``streamselect.core.channel_visibility`` is a faithful extraction.
+"""Proves ``streamselect.data.conditions.channel_visibility`` is a faithful extraction.
 
 This is a PURE REFACTOR slice (see PR description): ``channel_visibility.py``
 is the new single definition of "which channels are visible", and
@@ -43,7 +43,7 @@ import uuid
 import pytest
 from sqlalchemy import or_, text
 
-from streamselect.core.channel_visibility import VisibilityScope, apply as apply_visibility
+from streamselect.data.conditions.channel_visibility import VisibilityScope, apply as apply_visibility
 from streamselect.core.database import ChannelDB
 from streamselect.core.filter_utils import keyword_exclusion_criterion
 from streamselect.core.repositories import RepositoryFactory
