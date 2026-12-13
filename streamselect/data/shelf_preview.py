@@ -15,8 +15,11 @@ from streamselect.data.conditions.user_state import not_hidden
 
 from sqlalchemy import func
 
-from streamselect.core.discovery_engine import (
-    ContentCard, _apply_adult_filter, _apply_prefix_filter, _apply_provider_exclusion, _dedup_cards, _to_card,
+from streamselect.core.discovery_engine import ContentCard, _dedup_cards, _to_card
+from streamselect.data.discover_queries import (
+    _apply_adult_filter,
+    _apply_prefix_filter,
+    _apply_provider_exclusion,
 )
 
 _NEWEST_POOL = 40      # rows read to find four distinct titles after the cross-source collapse

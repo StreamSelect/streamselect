@@ -933,7 +933,7 @@ class ChannelRepository(ChannelIngestionMixin, ChannelEnrichmentMixin,
 
         # Strict genre filter — from details-pane genre chip clicks. No passthrough:
         # only movies/series carrying the requested genre tag (genre_predicate,
-        # the same match discovery_engine.get_by_genre uses).
+        # the same match discover_queries.get_by_genre uses).
         if strict_genre_filter:
             query = query.filter(
                 ChannelDB.media_type.in_(GENRE_MEDIA_TYPES),
@@ -1488,7 +1488,7 @@ class ChannelRepository(ChannelIngestionMixin, ChannelEnrichmentMixin,
           blacklist ∪ the explicit "Block [PREFIX]" codes), honoring
           ``include_uncategorized`` (untagged rows stay visible unless it is False).
         - Resolved via the shared ``filter_utils`` resolvers and applied with the
-          canonical ``discovery_engine._apply_prefix_filter`` predicate (single
+          canonical ``discover_queries._apply_prefix_filter`` predicate (single
           source of truth — never a parallel excluded-set). ``config=None`` or paused
           applies nothing.
 

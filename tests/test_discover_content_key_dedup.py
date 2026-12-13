@@ -249,7 +249,7 @@ class TestGetRecentlyAddedContentKeyDedup:
             )
 
         with db.session_scope(commit=False) as session:
-            from streamselect.core.discovery_engine import get_recently_added
+            from streamselect.data.discover_queries import get_recently_added
             cards = get_recently_added(session, limit=30)
 
         assert len(cards) == 2, (
@@ -287,7 +287,7 @@ class TestGetRecentlyAddedContentKeyDedup:
             )
 
         with db.session_scope(commit=False) as session:
-            from streamselect.core.discovery_engine import get_recently_added
+            from streamselect.data.discover_queries import get_recently_added
             cards = get_recently_added(session, limit=30)
 
         assert len(cards) == 2, (

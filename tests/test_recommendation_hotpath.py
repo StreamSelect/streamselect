@@ -525,7 +525,7 @@ class TestBuildStatusSetsEquivalence:
     """Column-only queries for fav_ids and watched_ids must return correct id sets."""
 
     def test_fav_ids_correct(self, tmp_path):
-        from streamselect.core.discovery_engine import build_status_sets
+        from streamselect.data.discover_queries import build_status_sets
 
         db = _make_db(tmp_path / "bss.db")
         Session = sessionmaker(bind=db.engine)
@@ -551,7 +551,7 @@ class TestBuildStatusSetsEquivalence:
         user actually *finished*, not merely launched.  Channels with only
         last_played set (no watch_completed) must NOT be in watched_ids.
         """
-        from streamselect.core.discovery_engine import build_status_sets
+        from streamselect.data.discover_queries import build_status_sets
 
         db = _make_db(tmp_path / "watched_ids.db")
         Session = sessionmaker(bind=db.engine)
@@ -576,7 +576,7 @@ class TestBuildStatusSetsEquivalence:
 
     def test_all_sets_populated_correctly(self, tmp_path):
         """All four status sets are correct simultaneously."""
-        from streamselect.core.discovery_engine import build_status_sets
+        from streamselect.data.discover_queries import build_status_sets
         from streamselect.core.database import WatchQueueDB, UserRatingDB
 
         db = _make_db(tmp_path / "all_sets.db")

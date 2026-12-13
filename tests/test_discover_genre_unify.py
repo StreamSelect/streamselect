@@ -54,7 +54,7 @@ def genre_db(tmp_path):
 
 def test_get_all_genres_collapses_language_aliases(genre_db):
     """Drama/Drame/Dramma → one 'Drama'; Comedy/Comédie → one 'Comedy'."""
-    from streamselect.core.discovery_engine import get_all_genres
+    from streamselect.data.discover_queries import get_all_genres
     session = genre_db.get_session()
     try:
         genres = get_all_genres(session, min_count=1)
@@ -75,7 +75,7 @@ def test_get_by_genre_matches_foreign_aliases(genre_db):
     Note: a plain LIKE '%drama%' would miss 'Dramma' ('dramm', not 'drama') and
     'Drame' — proving the alias OR-match is necessary, not incidental.
     """
-    from streamselect.core.discovery_engine import get_by_genre
+    from streamselect.data.discover_queries import get_by_genre
     session = genre_db.get_session()
     try:
         cards = get_by_genre(session, "Drama", limit=50)

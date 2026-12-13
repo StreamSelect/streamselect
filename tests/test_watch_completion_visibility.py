@@ -525,7 +525,7 @@ def _make_channel_db(session, name="Movie", media_type="movie",
 
 def test_build_status_sets_watched_ids_uses_watch_completed(tmp_path):
     """watched_ids = {channels where watch_completed=True}, not last_played."""
-    from streamselect.core.discovery_engine import build_status_sets
+    from streamselect.data.discover_queries import build_status_sets
     from sqlalchemy.orm import sessionmaker
 
     db = _make_db(tmp_path / "ws.db")
@@ -550,7 +550,7 @@ def test_build_status_sets_watched_ids_uses_watch_completed(tmp_path):
 
 def test_build_status_sets_progress_map_populated(tmp_path):
     """progress_map contains fraction for partial-play movies with runtimes."""
-    from streamselect.core.discovery_engine import build_status_sets
+    from streamselect.data.discover_queries import build_status_sets
     from streamselect.core.database import MetadataDB
     from sqlalchemy.orm import sessionmaker
 
@@ -591,7 +591,7 @@ def test_build_status_sets_progress_map_populated(tmp_path):
 
 def test_build_status_sets_progress_map_empty_without_metadata(tmp_path):
     """progress_map stays empty for movies without metadata (no runtime)."""
-    from streamselect.core.discovery_engine import build_status_sets
+    from streamselect.data.discover_queries import build_status_sets
     from sqlalchemy.orm import sessionmaker
 
     db = _make_db(tmp_path / "pm2.db")

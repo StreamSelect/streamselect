@@ -66,7 +66,7 @@ def fetch_cards_for_key(
 
 def _cards_for_key(session, config, shelf_key, limit, sk, fk, af, ek) -> list[ContentCard]:
     """The shelf's cards (``fetch_cards_for_key`` adds your judgments)."""
-    from streamselect.core.discovery_engine import (
+    from streamselect.data.discover_queries import (
         get_recently_added, get_top_rated, get_by_genre,
         get_by_decade, get_by_actor, get_by_user_category, get_by_collection,
     )
@@ -268,7 +268,7 @@ def scope_kwargs(session, config) -> tuple[dict, dict, dict]:
     dead-signal floor. The one builder for the loader, See-all, lazy-expand and
     the tile previews (it was three hand-copied blocks).
     """
-    from streamselect.core.discovery_engine import build_adult_filter
+    from streamselect.data.discover_queries import build_adult_filter
     from streamselect.core.filter_utils import (
         get_active_category_filter, get_excluded_prefixes, keyword_exclusion_list, global_exclusion_sets,
     )
@@ -291,7 +291,7 @@ def scope_kwargs(session, config) -> tuple[dict, dict, dict]:
 def status_kwargs(session) -> dict:
     """``sk``: the user's favourite, queued, watched and liked ids and progress,
     which every shelf marks its cards with."""
-    from streamselect.core.discovery_engine import build_status_sets
+    from streamselect.data.discover_queries import build_status_sets
     ss = build_status_sets(session)
     return {"fav_ids": ss.fav_ids, "queue_ids": ss.queue_ids,
             "watched_ids": ss.watched_ids, "liked_ids": ss.liked_ids,

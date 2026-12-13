@@ -7,7 +7,7 @@ content-descriptor group) were not caught when the provider failed to flag them,
 so they leaked into general surfaces (Discover shelves, recommendations, browse).
 
 ``ChannelDB.detected_restricted`` was added so the shared adult-mode gate
-(``ChannelRepository._apply_channel_filters`` / ``discovery_engine._apply_adult_filter``)
+(``ChannelRepository._apply_channel_filters`` / ``discover_queries._apply_adult_filter``)
 can read a small, ingestion-computed stored field — via
 ``channel_name_utils.is_restricted_name()`` — alongside ``is_adult``, instead of
 missing name-flagged-but-provider-unflagged channels entirely. New channels get

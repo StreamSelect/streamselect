@@ -366,7 +366,7 @@ class TestAdultModeGateReadsDetectedRestricted:
         assert "Regular Drama Movie" not in names
 
     def test_hide_excludes_name_flagged_channel_from_discover_genre_query(self, seeded):
-        from streamselect.core.discovery_engine import get_by_genre
+        from streamselect.data.discover_queries import get_by_genre
 
         session = seeded.get_session()
         try:
@@ -379,7 +379,7 @@ class TestAdultModeGateReadsDetectedRestricted:
         assert "Regular Drama Movie" in titles
 
     def test_only_includes_name_flagged_channel_in_discover_genre_query(self, seeded):
-        from streamselect.core.discovery_engine import get_by_genre
+        from streamselect.data.discover_queries import get_by_genre
 
         session = seeded.get_session()
         try:

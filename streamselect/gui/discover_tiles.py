@@ -7,7 +7,7 @@ in a grid whose column count follows the width, cards stretched to fill each row
 Clicking a tile opens the shelf as a row where the tile was (``discover_groups``);
 pin and hide show on hover, as on a row.
 
-Posters and counts come from ``core/shelf_preview.py``, asked for only for tiles
+Posters and counts come from ``data/shelf_preview.py``, asked for only for tiles
 on screen (``DiscoverTilesMixin``), one background fetch at a time.
 """
 

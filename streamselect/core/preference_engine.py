@@ -469,7 +469,7 @@ def recommendation_scope(session, config) -> dict:
     Returns:
         Keyword arguments to splat into :func:`score_candidates`.
     """
-    from streamselect.core.discovery_engine import build_adult_filter
+    from streamselect.data.discover_queries import build_adult_filter
     from streamselect.core.filter_utils import (
         get_active_category_filter, get_excluded_prefixes, global_exclusion_sets,
         keyword_exclusion_list,

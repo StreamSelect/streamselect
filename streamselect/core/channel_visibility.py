@@ -27,7 +27,7 @@ call sites move):
 - ``ChannelRepository._apply_channel_filters`` — MIGRATED (this module's
   first, proof-of-faithfulness caller; see that method for exactly which
   lines moved).
-- ``discovery_engine.py`` (``_apply_prefix_filter`` — the single chokepoint
+- ``data/discover_queries.py`` (``_apply_prefix_filter`` — the single chokepoint
   every card-returning/counting shelf function threads its own
   ``excluded_prefixes``/``excluded_content_types``/``excluded_keywords``/
   ``excluded_categories`` through, plus the separate ``_apply_provider_
@@ -36,7 +36,7 @@ call sites move):
   kwargs chokepoint), and ``TagRepository._scope_to_visible_channels`` —
   MIGRATED. The one known divergence flagged below was reconciled onto this
   module's region-aware ``filter_utils.channel_exclusion_criterion``:
-  ``discovery_engine._apply_prefix_filter``'s old flat prefix-only ``NOT IN``
+  ``discover_queries._apply_prefix_filter``'s old flat prefix-only ``NOT IN``
   (which never consulted ``detected_region`` for prefix-less channels) is
   gone — Discover shelves and Recommendations (``preference_engine.
   score_candidates``, which used to call ``discovery_engine.
@@ -58,7 +58,7 @@ call sites move):
   all until it did) and were deleted, What's New an earlier change.
 - ``dead_signal_streak_floor`` (VE-1) — the "hide dead events" setting. Wired
   into ``ChannelRepository.get_all()`` (channel list + search),
-  ``discovery_engine.py``'s card-returning shelf functions (Discover), and
+  ``data/discover_queries.py``'s card-returning shelf functions (Discover), and
   ``preference_engine.score_candidates`` (Recommendations); resolved from
   config in ``visibility_resolver.resolve_scope`` (which also reaches
   ``get_similar_channels`` and the person/genre lens for free) and at each of
@@ -185,7 +185,7 @@ def apply(query: Any, scope: VisibilityScope, *, channel_cls: type = ChannelDB) 
     # ── Keyword axis — moved verbatim from ``_apply_channel_filters``
     # (pre-refactor: ``if excluded_keywords: query = query.filter(keyword_
     # exclusion_criterion(excluded_keywords, ChannelDB))``). Same canonical
-    # helper discovery_engine._apply_prefix_filter and TagRepository.
+    # helper discover_queries._apply_prefix_filter and TagRepository.
     # _scope_to_visible_channels already call — single chokepoint, unchanged
     # here. ──────────────────────────────────────────────────────────────
     if scope.excluded_keywords:
@@ -197,7 +197,7 @@ def apply(query: Any, scope: VisibilityScope, *, channel_cls: type = ChannelDB) 
     # are left untouched). Provisioned here for the discovery_engine.py /
     # tag.py migration slice, built on the already-canonical filter_utils.
     # channel_exclusion_criterion (see module docstring for the known
-    # divergence from discovery_engine._apply_prefix_filter's simpler flat
+    # divergence from discover_queries._apply_prefix_filter's simpler flat
     # NOT IN). ───────────────────────────────────────────────────────────
     if scope.excluded_prefixes:
         query = query.filter(channel_exclusion_criterion(
@@ -229,7 +229,7 @@ def apply(query: Any, scope: VisibilityScope, *, channel_cls: type = ChannelDB) 
 
     # ── Adult-content gate — moved verbatim from ``_apply_channel_filters``
     # (pre-refactor: the ``if adult_mode != "all": ...`` block, identical in
-    # shape to discovery_engine._apply_adult_filter). ───────────────────
+    # shape to discover_queries._apply_adult_filter). ───────────────────
     if scope.adult_mode != "all":
         force_ids = scope.force_adult_provider_ids or []
         # ONE "restricted" value: the source's is_adult flag is folded in at ingestion.

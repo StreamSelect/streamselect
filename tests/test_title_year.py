@@ -169,7 +169,8 @@ def test_the_backfill_shares_a_range_with_every_copy_and_tags_each_decade(db):
 
 
 def test_discover_counts_every_year_of_a_span_and_offers_every_decade_with_data(db):
-    from streamselect.core.discovery_engine import get_year_counts, time_shelf_keys
+    from streamselect.core.discovery_engine import time_shelf_keys
+    from streamselect.data.discover_queries import get_year_counts
     with db.session_scope() as s:
         s.add(ChannelDB(id="house", source_id="1", provider_id="p", media_type="series", name="House",
                         detected_release_year=2004, detected_last_year=2012))

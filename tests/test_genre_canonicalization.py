@@ -119,7 +119,7 @@ class TestHtmlEntityUnescaping:
         The HTML-entity variant in raw_data must collapse into the canonical
         unescaped name so only one shelf is produced.
         """
-        from streamselect.core.discovery_engine import get_all_genres
+        from streamselect.data.discover_queries import get_all_genres
 
         session = genre_compound_db.get_session()
         try:
@@ -140,7 +140,7 @@ class TestHtmlEntityUnescaping:
         """get_by_genre('Action & Adventure') must include rows whose raw_data
         genre is 'Action &amp; Adventure' (the HTML-encoded variant).
         """
-        from streamselect.core.discovery_engine import get_by_genre
+        from streamselect.data.discover_queries import get_by_genre
 
         session = genre_compound_db.get_session()
         try:
@@ -167,7 +167,7 @@ class TestCompoundComponentSeparation:
 
     def test_science_fiction_shelf_excludes_scifi_and_fantasy(self, genre_compound_db):
         """get_by_genre('Science Fiction') must NOT return 'Sci-Fi & Fantasy' rows."""
-        from streamselect.core.discovery_engine import get_by_genre
+        from streamselect.data.discover_queries import get_by_genre
 
         session = genre_compound_db.get_session()
         try:
@@ -187,7 +187,7 @@ class TestCompoundComponentSeparation:
 
     def test_scifi_fantasy_shelf_excludes_pure_science_fiction(self, genre_compound_db):
         """get_by_genre('Sci-Fi & Fantasy') must NOT include pure 'Science Fiction' rows."""
-        from streamselect.core.discovery_engine import get_by_genre
+        from streamselect.data.discover_queries import get_by_genre
 
         session = genre_compound_db.get_session()
         try:
@@ -208,7 +208,7 @@ class TestCompoundComponentSeparation:
 
     def test_action_shelf_excludes_action_and_adventure(self, genre_compound_db):
         """get_by_genre('Action') must NOT return 'Action & Adventure' rows."""
-        from streamselect.core.discovery_engine import get_by_genre
+        from streamselect.data.discover_queries import get_by_genre
 
         session = genre_compound_db.get_session()
         try:
@@ -228,7 +228,7 @@ class TestCompoundComponentSeparation:
 
     def test_war_shelf_excludes_war_and_politics(self, genre_compound_db):
         """get_by_genre('War') must NOT return 'War & Politics' rows."""
-        from streamselect.core.discovery_engine import get_by_genre
+        from streamselect.data.discover_queries import get_by_genre
 
         session = genre_compound_db.get_session()
         try:
@@ -247,7 +247,7 @@ class TestCompoundComponentSeparation:
 
     def test_fantasy_shelf_excludes_scifi_and_fantasy(self, genre_compound_db):
         """get_by_genre('Fantasy') must NOT return 'Sci-Fi & Fantasy' rows."""
-        from streamselect.core.discovery_engine import get_by_genre
+        from streamselect.data.discover_queries import get_by_genre
 
         session = genre_compound_db.get_session()
         try:
@@ -268,7 +268,7 @@ class TestCompoundComponentSeparation:
         """get_all_genres must not return both 'Action & Adventure' and
         'Action &amp; Adventure' simultaneously.
         """
-        from streamselect.core.discovery_engine import get_all_genres
+        from streamselect.data.discover_queries import get_all_genres
 
         session = genre_compound_db.get_session()
         try:
@@ -287,7 +287,7 @@ class TestCompoundComponentSeparation:
         in the pure 'Action' shelf.
         """
         from streamselect.core.database import Database, ChannelDB, ProviderDB
-        from streamselect.core.discovery_engine import get_by_genre
+        from streamselect.data.discover_queries import get_by_genre
         from streamselect.core.repositories import RepositoryFactory
 
         db = Database(f"sqlite:///{tmp_path / 'multi.db'}")

@@ -105,7 +105,7 @@ def _hidden_provider_ids(db) -> list[str]:
 # ---------------------------------------------------------------------------
 
 def test_multi_member_collections_produce_shelves_excluding_hidden_provider(collection_db):
-    from streamselect.core.discovery_engine import get_all_collections
+    from streamselect.data.discover_queries import get_all_collections
 
     excl_ids = _hidden_provider_ids(collection_db)
     assert "p2" in excl_ids
@@ -123,7 +123,7 @@ def test_multi_member_collections_produce_shelves_excluding_hidden_provider(coll
 
 
 def test_single_member_collection_is_absent(collection_db):
-    from streamselect.core.discovery_engine import get_all_collections
+    from streamselect.data.discover_queries import get_all_collections
 
     excl_ids = _hidden_provider_ids(collection_db)
     session = collection_db.get_session()
@@ -136,7 +136,7 @@ def test_single_member_collection_is_absent(collection_db):
 
 
 def test_null_collection_never_forms_a_shelf(collection_db):
-    from streamselect.core.discovery_engine import get_all_collections
+    from streamselect.data.discover_queries import get_all_collections
 
     excl_ids = _hidden_provider_ids(collection_db)
     session = collection_db.get_session()
@@ -152,7 +152,7 @@ def test_null_collection_never_forms_a_shelf(collection_db):
 def test_hidden_provider_only_collection_never_appears(collection_db):
     """A collection whose members exist SOLELY under an excluded provider must
     never surface as a shelf at all (not merely under-counted)."""
-    from streamselect.core.discovery_engine import get_all_collections
+    from streamselect.data.discover_queries import get_all_collections
 
     excl_ids = _hidden_provider_ids(collection_db)
     session = collection_db.get_session()
@@ -169,7 +169,7 @@ def test_hidden_provider_content_not_counted_toward_shared_collection(collection
     count from 3 to 8 — proving the exclusion parameter (not fixture luck) is
     what keeps the count correct when it's passed.
     """
-    from streamselect.core.discovery_engine import get_all_collections
+    from streamselect.data.discover_queries import get_all_collections
     from streamselect.core.database import ChannelDB
     from sqlalchemy import func
 
@@ -199,7 +199,7 @@ def test_hidden_provider_content_not_counted_toward_shared_collection(collection
 
 
 def test_ordering_is_deterministic_across_repeated_calls(collection_db):
-    from streamselect.core.discovery_engine import get_all_collections
+    from streamselect.data.discover_queries import get_all_collections
 
     excl_ids = _hidden_provider_ids(collection_db)
     session = collection_db.get_session()
@@ -223,7 +223,7 @@ def test_min_collection_shelf_members_is_a_named_constant():
 # ---------------------------------------------------------------------------
 
 def test_get_by_collection_excludes_hidden_provider_cards(collection_db):
-    from streamselect.core.discovery_engine import get_by_collection
+    from streamselect.data.discover_queries import get_by_collection
 
     excl_ids = _hidden_provider_ids(collection_db)
     session = collection_db.get_session()
@@ -242,7 +242,7 @@ def test_get_by_collection_excludes_hidden_provider_cards(collection_db):
 def test_get_by_collection_without_exclusion_leaks_hidden_provider_cards(collection_db):
     """Contrast case proving the exclusion in the test above is load-bearing:
     omitting excluded_provider_ids really does let p2's cards through."""
-    from streamselect.core.discovery_engine import get_by_collection
+    from streamselect.data.discover_queries import get_by_collection
 
     session = collection_db.get_session()
     try:

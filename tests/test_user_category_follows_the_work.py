@@ -1,7 +1,7 @@
 """A user category names WORKS: a title filed under it on any source (even a
 disabled one) shows its copies on every active source, once per title."""
 from streamselect.core.database import ChannelDB
-from streamselect.core.discovery_engine import get_by_user_category
+from streamselect.data.discover_queries import get_by_user_category
 
 
 def _ch(session, cid, provider, *, key, cat=None):

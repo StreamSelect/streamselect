@@ -78,7 +78,7 @@ def shelves_db(tmp_path):
 
 
 def test_one_shelf_per_group_titled_by_its_commonest_label_with_its_regions(shelves_db):
-    from streamselect.core.discovery_engine import get_all_collections
+    from streamselect.data.discover_queries import get_all_collections
 
     with shelves_db.session_scope(commit=False) as s:
         got = get_all_collections(s)
@@ -87,7 +87,7 @@ def test_one_shelf_per_group_titled_by_its_commonest_label_with_its_regions(shel
 
 
 def test_live_packages_are_categories_only_when_asked(shelves_db):
-    from streamselect.core.discovery_engine import get_all_collections, get_by_collection
+    from streamselect.data.discover_queries import get_all_collections, get_by_collection
 
     with shelves_db.session_scope(commit=False) as s:
         assert "MAX PPV VIP" not in {c.key for c in get_all_collections(s)}

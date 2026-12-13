@@ -43,7 +43,7 @@ class DiscoverArea:
         ``([], None)``."""
         from loguru import logger
 
-        from streamselect.core.shelf_preview import shelf_preview
+        from streamselect.data.shelf_preview import shelf_preview
 
         with self._db.session_scope(commit=False) as session:
             fk, af, ek = shelves.scope_kwargs(session, config)
@@ -62,7 +62,7 @@ class DiscoverArea:
 
     def user_lists(self, excluded_user_categories) -> list:
         """The user's own lists, as ``get_all_user_categories`` gives them."""
-        from streamselect.core.discovery_engine import get_all_user_categories
+        from streamselect.data.discover_queries import get_all_user_categories
         return self._read(lambda s: get_all_user_categories(
             s, excluded_user_categories=excluded_user_categories))
 
@@ -92,7 +92,7 @@ class DiscoverArea:
         from loguru import logger
 
         from streamselect.core.card_judgments import with_judgments
-        from streamselect.core.discovery_engine import get_featured_actor
+        from streamselect.data.discover_queries import get_featured_actor
         from streamselect.core.preference_engine import RecScoringSettings, compute_weights
 
         sk, fk, af, ek = scope
@@ -110,7 +110,7 @@ class DiscoverArea:
 
     def genres(self, scope, *, min_count: int = 10) -> list:
         """Genre names with a shelf's worth of titles, the user's liked ones first."""
-        from streamselect.core.discovery_engine import _rank_genres_by_preference, get_all_genres
+        from streamselect.data.discover_queries import _rank_genres_by_preference, get_all_genres
 
         sk, fk, af, ek = scope
 
@@ -121,7 +121,8 @@ class DiscoverArea:
 
     def time_shelf_keys(self, scope, today: date) -> list:
         """This decade a year at a time, then the decades (``time_shelf_keys``)."""
-        from streamselect.core.discovery_engine import get_year_counts, time_shelf_keys
+        from streamselect.core.discovery_engine import time_shelf_keys
+        from streamselect.data.discover_queries import get_year_counts
 
         _sk, fk, af, ek = scope
         return self._read(lambda s: list(time_shelf_keys(
@@ -129,9 +130,8 @@ class DiscoverArea:
 
     def collections(self, scope, *, include_live: bool) -> list:
         """The provider's own folders big enough for a shelf."""
-        from streamselect.core.discovery_engine import (
-            MIN_COLLECTION_SHELF_MEMBERS, get_all_collections,
-        )
+        from streamselect.core.discovery_engine import MIN_COLLECTION_SHELF_MEMBERS
+        from streamselect.data.discover_queries import get_all_collections
 
         _sk, fk, af, ek = scope
         return self._read(lambda s: list(get_all_collections(

@@ -236,7 +236,7 @@ class TestExpandFetchLoadingFeedback:
     def test_start_expand_fetch_failure_shows_error_row(self, qapp, config, tmp_path, monkeypatch):
         """On a failed fetch, a visible error row replaces the loading row —
         never a silently-empty shelf (the project rules async-background-DB-reads rule)."""
-        from streamselect.core import discovery_engine
+        from streamselect.data import discover_queries
 
         db, view, shelf = self._build_real_view(tmp_path, config)
         _seed_genre_channel(db, "Test")
@@ -244,7 +244,7 @@ class TestExpandFetchLoadingFeedback:
         def _boom(session):
             raise RuntimeError("synthetic DB failure")
 
-        monkeypatch.setattr(discovery_engine, "build_status_sets", _boom)
+        monkeypatch.setattr(discover_queries, "build_status_sets", _boom)
 
         try:
             view._start_expand_fetch("genre:Test")

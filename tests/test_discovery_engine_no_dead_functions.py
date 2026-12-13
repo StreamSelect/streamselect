@@ -1,4 +1,5 @@
-"""Zero-caller guard for ``core/discovery_engine.py`` (What's New an earlier change).
+"""Zero-caller guard for ``core/discovery_engine.py`` and the shelf queries
+split out of it into ``data/discover_queries.py`` (What's New an earlier change).
 
 The audit that drove an earlier change found three module-level helpers —
 ``_apply_content_type_exclusion``, ``_apply_keyword_exclusion``,
@@ -28,7 +29,10 @@ import ast
 import pathlib
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
-TARGET = REPO_ROOT / "streamselect" / "core" / "discovery_engine.py"
+TARGETS = (
+    REPO_ROOT / "streamselect" / "core" / "discovery_engine.py",
+    REPO_ROOT / "streamselect" / "data" / "discover_queries.py",   # its queries, moved
+)
 
 
 def _module_level_function_names(path: pathlib.Path) -> set[str]:
@@ -58,7 +62,7 @@ def _called_names(path: pathlib.Path) -> set[str]:
 
 
 def test_every_discovery_engine_function_has_at_least_one_caller():
-    defined = _module_level_function_names(TARGET)
+    defined = set().union(*(_module_level_function_names(t) for t in TARGETS))
     assert defined, "sweep found no functions — it is looking in the wrong place"
 
     called: set[str] = set()
@@ -69,7 +73,7 @@ def test_every_discovery_engine_function_has_at_least_one_caller():
 
     dead = sorted(defined - called)
     assert not dead, (
-        f"discovery_engine.py defines but nothing calls: {dead}\n\n"
+        f"discovery_engine.py / discover_queries.py define but nothing calls: {dead}\n\n"
         "A docstring/comment mention is not a call — check for a real "
         "ast.Call site, or delete the function (the earlier precedent)."
     )

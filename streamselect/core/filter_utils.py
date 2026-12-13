@@ -316,7 +316,7 @@ def channel_exclusion_criterion(excluded: set[str], channel_cls, keep_ids=None):
 # ``keyword_exclusion_criterion`` (SQLAlchemy KEEP clause) is the ONLY
 # implementation of this rule — every surface that filters by keyword (channel
 # list via ``ChannelRepository._apply_channel_filters``, Discover via
-# ``discovery_engine._apply_prefix_filter``, Recommendations via
+# ``discover_queries._apply_prefix_filter``, Recommendations via
 # ``preference_engine.score_candidates``) routes through it; never fork a parallel
 # substring check. ``keyword_exclusion_list`` is the single paused-aware builder of
 # the keyword list every one of those callers reads from ``Config``.

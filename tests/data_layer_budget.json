@@ -35,11 +35,6 @@
   "query": 1,
   "schema_import": 1
  },
- "streamselect/core/discovery_engine.py": {
-  "query": 22,
-  "schema_import": 19,
-  "sqlalchemy_import": 3
- },
  "streamselect/core/download_manager.py": {
   "query": 15,
   "schema_import": 12,
@@ -182,11 +177,6 @@
   "query": 2,
   "schema_import": 1,
   "session": 4
- },
- "streamselect/core/shelf_preview.py": {
-  "query": 2,
-  "schema_import": 2,
-  "sqlalchemy_import": 1
  },
  "streamselect/core/signal_check_manager.py": {
   "query": 1,

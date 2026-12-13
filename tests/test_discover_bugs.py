@@ -113,7 +113,7 @@ class TestGetAllGenresScalar:
         Pure "Action" stays "Action" — it is NOT folded into the "Action &
         Adventure" compound (de-pollution: pures and compounds are distinct).
         """
-        from streamselect.core.discovery_engine import get_all_genres
+        from streamselect.data.discover_queries import get_all_genres
         session = seeded_db.get_session()
         try:
             genres = get_all_genres(session, min_count=10)
@@ -125,7 +125,7 @@ class TestGetAllGenresScalar:
 
     def test_min_count_threshold(self, seeded_db):
         """Genres below min_count are excluded; Action+Drama both exceed it."""
-        from streamselect.core.discovery_engine import get_all_genres
+        from streamselect.data.discover_queries import get_all_genres
         session = seeded_db.get_session()
         try:
             genres_high = get_all_genres(session, min_count=100)
@@ -146,7 +146,7 @@ class TestGetAllGenresExcludesSentinels:
 
     def test_null_genre_excluded(self, seeded_db):
         """get_all_genres must not return the literal string 'null'."""
-        from streamselect.core.discovery_engine import get_all_genres
+        from streamselect.data.discover_queries import get_all_genres
         session = seeded_db.get_session()
         try:
             # Use min_count=1 so even single-channel genres would show up.
@@ -161,7 +161,7 @@ class TestGetAllGenresExcludesSentinels:
 
     def test_undefined_genre_excluded(self, seeded_db):
         """get_all_genres must not return the literal string 'undefined'."""
-        from streamselect.core.discovery_engine import get_all_genres
+        from streamselect.data.discover_queries import get_all_genres
         session = seeded_db.get_session()
         try:
             genres = get_all_genres(session, min_count=1)
@@ -178,7 +178,8 @@ class TestGetAllGenresExcludesSentinels:
 class TestGetAllDecadesScalar:
 
     def _keys(self, seeded_db, this_year=2026):
-        from streamselect.core.discovery_engine import get_year_counts, time_shelf_keys
+        from streamselect.core.discovery_engine import time_shelf_keys
+        from streamselect.data.discover_queries import get_year_counts
         session = seeded_db.get_session()
         try:
             return time_shelf_keys(get_year_counts(session), this_year)

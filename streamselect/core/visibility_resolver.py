@@ -72,7 +72,7 @@ def resolve_scope(session, config, *, excluded_provider_ids=(),
     """
     from streamselect.core.channel_visibility import VisibilityScope
     from streamselect.core.repositories.stream_info import StreamInfoRepository
-    from streamselect.core.discovery_engine import build_adult_filter
+    from streamselect.data.discover_queries import build_adult_filter
     from streamselect.core.filter_utils import (
         get_active_category_filter, global_exclusion_sets,
     )

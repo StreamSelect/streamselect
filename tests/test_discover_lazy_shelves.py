@@ -220,7 +220,7 @@ class TestFetchCardsForKey:
     def test_genre_key_returns_cards(self, seeded_db):
         """fetch_cards_for_key('genre:Action', limit=30) returns Action movie cards."""
         from streamselect.core.config import Config
-        from streamselect.core.discovery_engine import build_status_sets, build_adult_filter
+        from streamselect.data.discover_queries import build_status_sets, build_adult_filter
         from streamselect.core.repositories import RepositoryFactory
         from streamselect.data.discover_shelves import fetch_cards_for_key
 
@@ -247,7 +247,7 @@ class TestFetchCardsForKey:
     def test_recently_added_key(self, seeded_db):
         """fetch_cards_for_key('recently_added', limit=30) returns cards."""
         from streamselect.core.config import Config
-        from streamselect.core.discovery_engine import build_status_sets, build_adult_filter
+        from streamselect.data.discover_queries import build_status_sets, build_adult_filter
         from streamselect.core.repositories import RepositoryFactory
         from streamselect.data.discover_shelves import fetch_cards_for_key
 
@@ -331,17 +331,17 @@ class TestLazyExpandWorker:
         "query legitimately returned zero cards".
         """
         from streamselect.core.config import Config
-        from streamselect.core import discovery_engine
+        from streamselect.data import discover_queries
         from streamselect.gui.discover_workers import _ShelfCardsWorker
 
         def _boom(session):
             raise RuntimeError("synthetic DB failure")
 
         # _ShelfCardsWorker.run() does a LOCAL
-        # "from streamselect.core.discovery_engine import build_status_sets" — patch
+        # "from streamselect.data.discover_queries import build_status_sets" — patch
         # the real source attribute, not a re-export, so the local import
         # inside run() picks it up.
-        monkeypatch.setattr(discovery_engine, "build_status_sets", _boom)
+        monkeypatch.setattr(discover_queries, "build_status_sets", _boom)
 
         w = _ShelfCardsWorker(seeded_db, Config(), "genre:Action", limit=30)
         ready_results: list = []

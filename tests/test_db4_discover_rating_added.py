@@ -190,7 +190,7 @@ class TestShelfQueriesReadStoredColumns:
                          raw_data={"rating": "2.0"}, detected_rating=9.0)
 
         with db.session_scope(commit=False) as session:
-            from streamselect.core.discovery_engine import get_top_rated
+            from streamselect.data.discover_queries import get_top_rated
             cards = get_top_rated(session, media_type="movie", limit=10, min_rating=0)
 
         assert [c.title for c in cards] == ["Movie B", "Movie A"], (
@@ -208,7 +208,7 @@ class TestShelfQueriesReadStoredColumns:
                          raw_data={"added": "1000000000"}, detected_added=2000000000)
 
         with db.session_scope(commit=False) as session:
-            from streamselect.core.discovery_engine import get_recently_added
+            from streamselect.data.discover_queries import get_recently_added
             cards = get_recently_added(session, limit=10)
 
         assert [c.title for c in cards] == ["Movie B", "Movie A"], (
@@ -228,7 +228,7 @@ class TestShelfQueriesReadStoredColumns:
                          raw_data={"rating": "1.0"}, detected_rating=9.0)
 
         with db.session_scope(commit=False) as session:
-            from streamselect.core.discovery_engine import get_top_rated
+            from streamselect.data.discover_queries import get_top_rated
             cards = get_top_rated(session, media_type="movie", limit=10, min_rating=5.0)
 
         assert [c.title for c in cards] == ["Above Floor"], (

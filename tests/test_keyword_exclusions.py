@@ -20,7 +20,7 @@ is a genuine no-op when empty:
     signal).
 (f) The reveal path (dropping ``excluded_keywords`` for one load) returns the
     hidden rows — mirror-not-cage recoverability.
-(g) Discover's ``discovery_engine.get_by_genre`` honours the axis.
+(g) Discover's ``discover_queries.get_by_genre`` honours the axis.
 (h) Recommendations' ``preference_engine.score_candidates`` honours the axis.
 (i) Benchmark — a few-thousand-row seed proves the query shape stays SQL-side:
     fast, and the compiled criterion is a real ``ILIKE`` clause (SQLite: a
@@ -292,7 +292,7 @@ def test_reveal_bypass_returns_hidden_rows(seeded):
 
 
 def test_discover_get_by_genre_honours_keyword_exclusion(file_db):
-    from streamselect.core import discovery_engine
+    from streamselect.data import discover_queries
 
     with file_db.session_scope() as session:
         _add_channel(
@@ -306,8 +306,8 @@ def test_discover_get_by_genre_honours_keyword_exclusion(file_db):
         tag_genres_like_ingestion(session)
 
     with file_db.session_scope(commit=False) as session:
-        without_kw = discovery_engine.get_by_genre(session, "Drama", limit=30)
-        with_kw = discovery_engine.get_by_genre(
+        without_kw = discover_queries.get_by_genre(session, "Drama", limit=30)
+        with_kw = discover_queries.get_by_genre(
             session, "Drama", limit=30, excluded_keywords=["wrestling"]
         )
 
