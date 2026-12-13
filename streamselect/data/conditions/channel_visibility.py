@@ -35,7 +35,7 @@ call sites move):
   score_candidates`` (reached via ``recommendation_scope``, its own resolved-
   kwargs chokepoint), and ``TagRepository._scope_to_visible_channels`` —
   MIGRATED. The one known divergence flagged below was reconciled onto this
-  module's region-aware ``filter_utils.channel_exclusion_criterion``:
+  module's region-aware ``conditions.exclusions.channel_exclusion_criterion``:
   ``discover_queries._apply_prefix_filter``'s old flat prefix-only ``NOT IN``
   (which never consulted ``detected_region`` for prefix-less channels) is
   gone — Discover shelves and Recommendations (``preference_engine.
@@ -76,7 +76,7 @@ from typing import Any
 from sqlalchemy import or_
 
 from streamselect.core.database import ChannelDB
-from streamselect.core.filter_utils import channel_exclusion_criterion, keyword_exclusion_criterion
+from streamselect.data.conditions.exclusions import channel_exclusion_criterion, keyword_exclusion_criterion
 from streamselect.data.tag_exclusions import tag_content_type_exclusion_criterion
 
 
@@ -99,7 +99,7 @@ class VisibilityScope:
         excluded_prefixes: ``detected_prefix``/``detected_region`` codes the
             user has globally excluded (Global Exclusions category/prefix
             axis). Applied via the canonical
-            ``filter_utils.channel_exclusion_criterion`` ("language wins
+            ``conditions.exclusions.channel_exclusion_criterion`` ("language wins
             over region" — see that function's docstring). Build with
             ``filter_utils.global_exclusion_set(config)``.
         excluded_categories: ``user_category`` values to drop (the
@@ -110,7 +110,7 @@ class VisibilityScope:
             ``filter_utils.excluded_tag_content_types(config)``.
         excluded_keywords: Free-text keywords matched case-insensitively
             against ``detected_title``/``name`` via the canonical
-            ``filter_utils.keyword_exclusion_criterion``. Build with
+            ``conditions.exclusions.keyword_exclusion_criterion``. Build with
             ``filter_utils.keyword_exclusion_list(config)``.
         adult_mode: ``"all"`` (no-op) / ``"hide"`` / ``"only"``. A channel is
             "restricted" when ``is_adult`` OR ``detected_restricted`` OR its

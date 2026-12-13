@@ -200,9 +200,8 @@ def similar_content_keys(session, channel_id: str, tmdb_settings, config) -> lis
         return keys
     from streamselect.data.credits import credits_for
     from streamselect.data.genres import genres_of
-    from streamselect.core.preference_engine import (
-        AttributeWeights, recommendation_scope, score_candidates,
-    )
+    from streamselect.core.preference_engine import AttributeWeights
+    from streamselect.data.preference_scoring import recommendation_scope, score_candidates
     if session.get(ChannelDB, channel_id) is None:
         return []
     people = credits_for(session, [channel_id]).get(channel_id)

@@ -361,9 +361,8 @@ def load_recommended_ids(
 
     Returns an empty list when the user has no taste weights yet.
     """
-    from streamselect.core.preference_engine import (
-        compute_weights, recommendation_scope, score_candidates, version_score,
-    )
+    from streamselect.core.preference_engine import version_score
+    from streamselect.data.preference_scoring import compute_weights, recommendation_scope, score_candidates
 
     weights = compute_weights(session)
     if weights.is_empty():

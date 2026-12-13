@@ -23,7 +23,8 @@ from __future__ import annotations
 
 import pytest
 
-from streamselect.core import preference_engine as pe
+from streamselect.core.preference_engine import DEFAULT_REC_SETTINGS
+from streamselect.data import preference_scoring as pe
 from streamselect.core.database import ChannelDB, MetadataDB, UserRatingDB
 from tests.conftest import with_genres
 
@@ -222,7 +223,7 @@ def test_the_signature_is_cheap_enough_to_ask_every_time(db):
             return original(stmt, *a, **k)
 
         s.execute = _recording
-        pe._taste_signature(s, pe.DEFAULT_REC_SETTINGS)
+        pe._taste_signature(s, DEFAULT_REC_SETTINGS)
 
     assert len(statements) == 2, (
         f"signature took {len(statements)} queries; it runs on every call to "

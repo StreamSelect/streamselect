@@ -26,7 +26,7 @@ from datetime import datetime
 from streamselect.core.database import (
     ChannelDB, MetadataDB, TagDB, UserRatingDB,
 )
-from streamselect.core.preference_engine import compute_weights, score_candidates
+from streamselect.data.preference_scoring import compute_weights, score_candidates
 from tests.conftest import tag_genres_like_ingestion, with_genres
 
 
@@ -164,7 +164,7 @@ def test_every_axis_is_resolved_where_the_surfaces_share_it():
     """
     import inspect
 
-    from streamselect.core.preference_engine import recommendation_scope
+    from streamselect.data.preference_scoring import recommendation_scope
 
     source = inspect.getsource(recommendation_scope)
     for name in ("build_adult_filter", "excluded_tag_content_types",

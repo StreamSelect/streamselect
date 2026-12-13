@@ -30,7 +30,7 @@ from datetime import datetime
 import pytest
 
 from streamselect.data import idf_corpus
-from streamselect.core import preference_engine as pe
+from streamselect.data import preference_scoring as pe
 from streamselect.core.database import ChannelDB, MetadataDB, UserRatingDB
 from tests.conftest import with_genres
 

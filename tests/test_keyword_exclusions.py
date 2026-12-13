@@ -221,7 +221,7 @@ def test_paused_reveals_channel_end_to_end(seeded):
 
 def test_empty_keywords_criterion_is_tautology():
     from sqlalchemy import true
-    from streamselect.core.filter_utils import keyword_exclusion_criterion
+    from streamselect.data.conditions.exclusions import keyword_exclusion_criterion
 
     assert str(keyword_exclusion_criterion([], ChannelDB)) == str(true())
     assert str(keyword_exclusion_criterion(None, ChannelDB)) == str(true())
@@ -323,7 +323,7 @@ def test_discover_get_by_genre_honours_keyword_exclusion(file_db):
 
 
 def test_recommendations_score_candidates_honours_keyword_exclusion(file_db):
-    from streamselect.core.preference_engine import compute_weights, score_candidates
+    from streamselect.data.preference_scoring import compute_weights, score_candidates
 
     with file_db.session_scope() as session:
         meta_drama = with_genres(MetadataDB(
@@ -392,7 +392,7 @@ def test_keyword_exclusion_query_shape_and_benchmark(tmp_path: Path):
        from the UI thread is exactly what the project rules's rule forbids). The time
        ceiling is deliberately loose; see the comment on the assertion.
     """
-    from streamselect.core.filter_utils import keyword_exclusion_criterion
+    from streamselect.data.conditions.exclusions import keyword_exclusion_criterion
 
     db = Database(f"sqlite:///{tmp_path / 'keyword_bench.db'}")
     db.create_tables()

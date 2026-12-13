@@ -187,7 +187,6 @@ def test_real_tree_passes_the_ratchet() -> None:
 #: here has ZERO known slack, so any new gap must be added explicitly.
 _KNOWN_SLACK: dict[str, int] = {
     "streamselect/core/channel_name_utils.py": 1,
-    "streamselect/core/filter_utils.py": 25,
     "streamselect/core/repositories/channel.py": 53,
     "streamselect/core/repositories/channel_ingestion.py": 3,
     "streamselect/gui/details_sections.py": 4,

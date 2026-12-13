@@ -171,7 +171,7 @@ def _collapse_rank_penalty(
     """
     from sqlalchemy import case as _case, not_ as _not, or_ as _or
 
-    from streamselect.core.filter_utils import channel_exclusion_criterion
+    from streamselect.data.conditions.exclusions import channel_exclusion_criterion
 
     drop = []
     if excluded_prefixes:
@@ -377,7 +377,7 @@ class ChannelRepository(ChannelIngestionMixin, ChannelEnrichmentMixin,
                 footer toggle the user has UNCHECKED. For those, the include
                 criterion reverts to its strict form (must carry a ticked
                 value); every other facet lets untagged content through. See
-                filter_utils.facet_include_criterion.
+                conditions.exclusions.facet_include_criterion.
             tag_excludes: Faceted tag exclusion — same shape as tag_includes.  A channel
                 is rejected if it carries *any* matching tag.  Currently unused (reserved
                 for the tri-state slice).
@@ -958,9 +958,9 @@ class ChannelRepository(ChannelIngestionMixin, ChannelEnrichmentMixin,
             # EXISTS(matching tag), which made ABSENCE indistinguishable from a
             # wrong value — and since the tag corpus is deliberately sparse,
             # that made one unticked box cull the library (see
-            # filter_utils.facet_include_criterion for the measured numbers).
+            # conditions.exclusions.facet_include_criterion for the measured numbers).
             # Unticking a VALUE still excludes it exactly as strictly as before.
-            from streamselect.core.filter_utils import facet_include_criterion
+            from streamselect.data.conditions.exclusions import facet_include_criterion
 
             _strict = facets_hiding_untagged or set()
             for _ftype, _allowed in tag_includes.items():
@@ -1117,7 +1117,7 @@ class ChannelRepository(ChannelIngestionMixin, ChannelEnrichmentMixin,
 
         Runs one bounded ``COUNT(*)`` per keyword — an indexed-column scan plus an
         ``ilike`` substring test against ``COALESCE(detected_title, name)``, the
-        SAME expression :func:`~streamselect.core.filter_utils.keyword_exclusion_criterion`
+        SAME expression :func:`~streamselect.data.conditions.exclusions.keyword_exclusion_criterion`
         filters on, so a count shown here always matches what that keyword would
         actually hide. No id-set materialisation; safe to call off the UI thread
         against the full ``channels`` table (240k+ rows) — a leading-wildcard

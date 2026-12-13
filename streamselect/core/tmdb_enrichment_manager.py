@@ -65,6 +65,7 @@ from loguru import logger
 from streamselect.core.connection_accountant import acquire_or_proceed, release_quietly
 from streamselect.core.content_identity import valid_tmdb_id
 from streamselect.core.migration_gate import wait_until_idle
+from streamselect.data.layer import Data
 
 if TYPE_CHECKING:
     from streamselect.core.config import Config
@@ -194,6 +195,7 @@ class TmdbEnrichmentManager(QObject):
         """
         super().__init__(parent)
         self.db = db
+        self._data = Data(db).enrichment
         self.config = config
         #: ``player_manager``'s ConnectionAccountant, or None in headless contexts.
         #:
@@ -289,9 +291,6 @@ class TmdbEnrichmentManager(QObject):
         Returns:
             ``{"attempted": n, "fetched": n, "filled": n, "errors": n}``.
         """
-        from streamselect.core.database import ChannelDB
-        from streamselect.core.repositories import RepositoryFactory
-
         ids = [cid for cid in dict.fromkeys(channel_ids) if cid]
         totals = {"attempted": len(ids), "fetched": 0, "filled": 0, "errors": 0}
         if not ids:
@@ -302,25 +301,11 @@ class TmdbEnrichmentManager(QObject):
         throttle = max(0.0, float(getattr(
             self.config, "tmdb_enrichment_throttle_ms", _DEFAULT_THROTTLE_MS)) / 1000.0)
 
-        with self.db.session_scope(commit=False) as session:
-            repos = RepositoryFactory(session)
-            rows = [
-                {"id": r[0], "source_id": r[1], "media_type": r[2], "provider_id": r[3]}
-                for r in session.query(
-                    ChannelDB.id, ChannelDB.source_id,
-                    ChannelDB.media_type, ChannelDB.provider_id,
-                ).filter(ChannelDB.id.in_(ids)).all()
-            ]
-            by_provider: dict[str, list[dict]] = {}
-            for row in rows:
-                by_provider.setdefault(row["provider_id"], []).append(row)
-            providers = {}
-            for pid in list(by_provider):
-                pdb = repos.providers.get_by_id(pid)
-                if pdb is None:
-                    del by_provider[pid]
-                    continue
-                providers[pid] = repos.providers.to_model(pdb)
+        by_provider: dict[str, list[dict]] = {}
+        for row in self._data.fetch_targets(ids):
+            by_provider.setdefault(row["provider_id"], []).append(row)
+        providers = self._data.source_models(list(by_provider))
+        by_provider = {pid: rows for pid, rows in by_provider.items() if pid in providers}
 
         for pid, prows in by_provider.items():
             _hits, _misses, meta_by_id, errors, _deferred = asyncio.run(
@@ -329,9 +314,7 @@ class TmdbEnrichmentManager(QObject):
             totals["fetched"] += len(meta_by_id)
             totals["errors"] += errors
             if meta_by_id:
-                with self.db.session_scope(background=True) as session:
-                    repos = RepositoryFactory(session)
-                    totals["filled"] += repos.channels.apply_metadata_harvest(meta_by_id)
+                totals["filled"] += self._data.apply_harvest(meta_by_id)
         return totals
 
     def enqueue(self, channel_ids) -> None:
@@ -465,13 +448,9 @@ class TmdbEnrichmentManager(QObject):
         if not wrote or self._shutdown:
             return
 
-        from streamselect.core.repositories import RepositoryFactory
-
         try:
             self._defer_for_migration()
-            with self.db.session_scope(background=True) as session:
-                adopted = RepositoryFactory(session).channels.\
-                    propagate_tmdb_from_title_siblings()
+            adopted = self._data.propagate_tmdb_from_siblings()
         except Exception:
             logger.exception("tmdb_enrich: post-drain sibling propagation failed")
             return
@@ -516,49 +495,37 @@ class TmdbEnrichmentManager(QObject):
 
     def _process_batch(self, batch_ids: list[str]) -> None:
         """Resolve → fetch → persist one drain batch; signal progress + collapses."""
-        from streamselect.core.repositories import RepositoryFactory
-
         self._defer_for_migration()
 
         concurrency = max(1, int(getattr(self.config, "tmdb_enrichment_concurrency", _DEFAULT_CONCURRENCY)))
         throttle = max(0.0, float(getattr(self.config, "tmdb_enrichment_throttle_ms", _DEFAULT_THROTTLE_MS)) / 1000.0)
 
         # 1. (read) narrow the queued ids to real candidates, group by provider,
-        #    and resolve each provider's credentials to a domain model while the
-        #    session is open (ORM → domain boundary).
-        with self.db.session_scope(commit=False) as session:
-            repos = RepositoryFactory(session)
-            excluded = set(repos.providers.get_hidden_provider_ids())
-            rows = repos.channels.select_tmdb_candidates_by_ids(batch_ids, excluded)
-            if not rows:
-                return
+        #    and resolve each provider's credentials to its plain model.
+        rows = self._data.tmdb_candidates(batch_ids)
+        if not rows:
+            return
 
-            by_provider: dict[str, list[dict]] = {}
-            for r in rows:
-                by_provider.setdefault(r["provider_id"], []).append(r)
+        by_provider: dict[str, list[dict]] = {}
+        for r in rows:
+            by_provider.setdefault(r["provider_id"], []).append(r)
 
-            # Drop any provider still resting from an ENRICH-1 empty-batch
-            # backoff. Their ids are simply not attempted this drain — the row
-            # state stays pending, so the next browse's enqueue re-offers them
-            # once the backoff expires. Logged when the backoff is SET (in
-            # _update_empty_streak below), not here, so a long drain doesn't
-            # spam one line per skipped batch.
-            now = time.monotonic()
-            with self._lock:
-                for pid in list(by_provider):
-                    deadline = self._provider_backoff_until.get(pid)
-                    if deadline is not None and deadline > now:
-                        del by_provider[pid]
-
-            providers: dict[str, "Provider"] = {}
-            names: dict[str, str] = {}
+        # Drop any provider still resting from an ENRICH-1 empty-batch
+        # backoff. Their ids are simply not attempted this drain — the row
+        # state stays pending, so the next browse's enqueue re-offers them
+        # once the backoff expires. Logged when the backoff is SET (in
+        # _update_empty_streak below), not here, so a long drain doesn't
+        # spam one line per skipped batch.
+        now = time.monotonic()
+        with self._lock:
             for pid in list(by_provider):
-                pdb = repos.providers.get_by_id(pid)
-                if pdb is None:
+                deadline = self._provider_backoff_until.get(pid)
+                if deadline is not None and deadline > now:
                     del by_provider[pid]
-                    continue
-                providers[pid] = repos.providers.to_model(pdb)
-                names[pid] = pdb.name
+
+        providers: dict[str, "Provider"] = self._data.source_models(list(by_provider))
+        by_provider = {pid: prows for pid, prows in by_provider.items() if pid in providers}
+        names: dict[str, str] = {pid: p.name for pid, p in providers.items()}
 
         if not by_provider:
             return
@@ -572,18 +539,15 @@ class TmdbEnrichmentManager(QObject):
             hits, misses, meta_by_id, errors, _deferred = asyncio.run(
                 self._fetch_provider(providers[pid], prows, concurrency, throttle)
             )
-            with self.db.session_scope(background=True) as session:
-                repos = RepositoryFactory(session)
-                total_collapses += repos.channels.apply_tmdb_enrichment(hits, misses)
-                if hits:
-                    # Arms the end-of-drain sibling propagation: these ids
-                    # are new to the library and may identify idless siblings.
-                    with self._lock:
-                        self._ids_written_this_drain += len(hits)
-                # Same detail blob carried the movie's genre/plot/cast — fill empty
-                # metadata so an idless movie also becomes recommendable, not just
-                # collapsible (fill-only-empty; never overwrites richer data).
-                repos.channels.apply_metadata_harvest(meta_by_id)
+            # The same detail blob carried the movie's genre/plot/cast, so the
+            # write also fills empty metadata: an idless movie becomes
+            # recommendable, not just collapsible (fill-only-empty).
+            total_collapses += self._data.apply_tmdb(hits, misses, meta_by_id)
+            if hits:
+                # Arms the end-of-drain sibling propagation: these ids
+                # are new to the library and may identify idless siblings.
+                with self._lock:
+                    self._ids_written_this_drain += len(hits)
             if errors:
                 logger.info(
                     "tmdb_enrich: provider {} had {} error(s) this batch", pid, errors
@@ -632,7 +596,6 @@ class TmdbEnrichmentManager(QObject):
         Counting *attempted* (not just marked) toward the return guarantees the drain
         terminates even against a dead provider.
         """
-        from streamselect.core.repositories import RepositoryFactory
 
         self._defer_for_migration()
 
@@ -640,26 +603,16 @@ class TmdbEnrichmentManager(QObject):
         throttle = max(0.0, float(getattr(self.config, "tmdb_enrichment_throttle_ms", _DEFAULT_THROTTLE_MS)) / 1000.0)
         batch = min(_DRAIN_BATCH, remaining)
 
-        with self.db.session_scope(commit=False) as session:
-            repos = RepositoryFactory(session)
-            excluded = set(repos.providers.get_hidden_provider_ids())
-            rows = repos.channels.select_genre_backfill_candidates(batch, excluded)
-            if not rows:
-                return 0
+        rows = self._data.genre_backfill_candidates(batch)
+        if not rows:
+            return 0
 
-            by_provider: dict[str, list[dict]] = {}
-            for r in rows:
-                by_provider.setdefault(r["provider_id"], []).append(r)
-
-            providers: dict[str, "Provider"] = {}
-            names: dict[str, str] = {}
-            for pid in list(by_provider):
-                pdb = repos.providers.get_by_id(pid)
-                if pdb is None:
-                    del by_provider[pid]
-                    continue
-                providers[pid] = repos.providers.to_model(pdb)
-                names[pid] = pdb.name
+        by_provider: dict[str, list[dict]] = {}
+        for r in rows:
+            by_provider.setdefault(r["provider_id"], []).append(r)
+        providers: dict[str, "Provider"] = self._data.source_models(list(by_provider))
+        by_provider = {pid: prows for pid, prows in by_provider.items() if pid in providers}
+        names: dict[str, str] = {pid: p.name for pid, p in providers.items()}
 
         if not by_provider:
             # 0 → stop; candidates (if any) were on gone providers.
@@ -683,9 +636,7 @@ class TmdbEnrichmentManager(QObject):
                     names.get(pid, pid), len(prows))
                 continue
             attempted += len(prows)
-            with self.db.session_scope(background=True) as session:
-                repos = RepositoryFactory(session)
-                filled = repos.channels.apply_metadata_harvest(meta_by_id)
+            filled = self._data.apply_harvest(meta_by_id)
             logger.debug(
                 "tmdb_enrich: genre backfill {} — filled {} of {} movie(s), {} error(s)",
                 names.get(pid, pid), filled, len(prows), errors,

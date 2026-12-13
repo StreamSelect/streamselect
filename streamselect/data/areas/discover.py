@@ -93,7 +93,8 @@ class DiscoverArea:
 
         from streamselect.data.card_judgments import with_judgments
         from streamselect.data.discover_queries import get_featured_actor
-        from streamselect.core.preference_engine import RecScoringSettings, compute_weights
+        from streamselect.core.preference_engine import RecScoringSettings
+        from streamselect.data.preference_scoring import compute_weights
 
         sk, fk, af, ek = scope
 

@@ -16,9 +16,8 @@ from sqlalchemy import select
 
 from streamselect.core.config import Config
 from streamselect.core.database import ChannelDB, Database
-from streamselect.core.filter_utils import (
-    channel_exclusion_criterion, global_exclusion_set, is_channel_excluded,
-)
+from streamselect.core.filter_utils import global_exclusion_set, is_channel_excluded
+from streamselect.data.conditions.exclusions import channel_exclusion_criterion
 
 
 @pytest.fixture()

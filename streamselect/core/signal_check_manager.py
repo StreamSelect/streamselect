@@ -40,6 +40,7 @@ from typing import TYPE_CHECKING, Optional
 from loguru import logger
 
 from streamselect.core.epg_utils import now_utc
+from streamselect.data.areas.live_checks import LiveChecksArea
 from streamselect.core.event_datetime import DEFAULT_EVENT_DURATION
 from streamselect.core.stream_probe import (FAILED_VERDICTS, LIVE, ProbeSettings,
                                       ffmpeg_available, probe_stream)
@@ -74,6 +75,7 @@ class SignalCheckManager:
 
     def __init__(self, db: "Database", config, accountant: "ConnectionAccountant"):
         self.db = db
+        self._checks = LiveChecksArea(db)
         self.config = config
         self.accountant = accountant
         self._thread: Optional[threading.Thread] = None
@@ -151,28 +153,7 @@ class SignalCheckManager:
         column. The candidate set is small — events currently airing — not the
         whole catalogue.
         """
-        from streamselect.core.database import ChannelDB
-
-        now = now_utc()
-        cutoff = now - RECHECK_AFTER
-        with self.db.session_scope() as session:
-            rows = (
-                session.query(ChannelDB)
-                .filter(
-                    ChannelDB.event_start_time.isnot(None),
-                    ChannelDB.event_start_time <= now,
-                    ChannelDB.event_start_time > now - LIVE_WINDOW,
-                    (ChannelDB.signal_checked_at.is_(None)
-                     | (ChannelDB.signal_checked_at < cutoff)),
-                )
-                .order_by(ChannelDB.signal_checked_at.asc().nulls_first())
-                .limit(1).all()
-            )
-            if not rows:
-                return None
-            r = rows[0]
-            return {"id": r.id, "provider_id": r.provider_id, "name": r.name,
-                    "url": r.stream_url, "streak": r.signal_dead_streak or 0}
+        return self._checks.next_candidate(now_utc(), RECHECK_AFTER, LIVE_WINDOW)
 
     def _probe(self, row: dict) -> bool:
         """Take the slot if it is free, probe, record. False if we could not."""
@@ -200,22 +181,13 @@ class SignalCheckManager:
         a channel whose provider keeps refusing would be retried every twenty
         seconds forever — but it must not touch the streak.
         """
-        from streamselect.core.database import ChannelDB
-
         # DB-10: this write only ever runs on the signal-check worker thread
         # (self._thread, started in start()) — never called synchronously
         # from the UI. The accountant slot from _probe() is already released
-        # before _record() opens this scope (see write_gate.py's "Not the
+        # before _record() opens its scope (see write_gate.py's "Not the
         # ConnectionAccountant" note), so this cannot deadlock against it.
-        with self.db.session_scope(background=True) as session:
-            ch = session.get(ChannelDB, row["id"])
-            if ch is None:
-                return
-            ch.signal_verdict = result.verdict
-            ch.signal_checked_at = now_utc()
-            if result.verdict == LIVE:
-                ch.signal_dead_streak = 0
-            elif result.verdict in FAILED_VERDICTS:
-                ch.signal_dead_streak = (ch.signal_dead_streak or 0) + 1
+        self._checks.record(row["id"], result.verdict, now_utc(),
+                            live=result.verdict == LIVE,
+                            failed=result.verdict in FAILED_VERDICTS)
         logger.debug("signal check: {} -> {} ({})",
                      row["name"][:50], result.verdict, result.detail)

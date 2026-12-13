@@ -92,6 +92,7 @@ PLUMBING_FILES = {
     "streamselect/core/config_watch_state.py",
     "streamselect/core/database.py",
     "streamselect/core/profile_store.py",
+    "streamselect/data/profile_rows.py",   # profile_store's reads and writes
     "streamselect/core/repositories/dtos.py",
     "streamselect/gui/provider_editor.py",
     "streamselect/gui/global_filter_dialog.py",

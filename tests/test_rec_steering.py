@@ -287,7 +287,7 @@ def _mix_fixture(session, *, series_signals: int = 0):
 def test_automatic_mix_reflects_engagement_without_starving_series(tmp_path):
     """4 movie signals : 1 series signal → 2:1 damped → series still get slots."""
     from streamselect.core.media_mix import MEDIA_MIX_AUTOMATIC
-    from streamselect.core.preference_engine import compute_weights, score_candidates
+    from streamselect.data.preference_scoring import compute_weights, score_candidates
 
     db = _make_db(tmp_path / "mix_auto.db")
     session = db.get_session()
@@ -309,7 +309,7 @@ def test_automatic_mix_reflects_engagement_without_starving_series(tmp_path):
 
 def test_explicit_mix_overrides_the_automatic_share(tmp_path):
     """The user's slider wins over engagement, even against the score order."""
-    from streamselect.core.preference_engine import compute_weights, score_candidates
+    from streamselect.data.preference_scoring import compute_weights, score_candidates
 
     db = _make_db(tmp_path / "mix_explicit.db")
     session = db.get_session()
@@ -327,9 +327,8 @@ def test_explicit_mix_overrides_the_automatic_share(tmp_path):
 
 def test_bare_engine_call_is_unchanged_by_the_new_parameters(tmp_path):
     """No settings, no mix → the raw ranking, exactly as before this feature."""
-    from streamselect.core.preference_engine import (
-        DEFAULT_REC_SETTINGS, compute_weights, score_candidates,
-    )
+    from streamselect.core.preference_engine import DEFAULT_REC_SETTINGS
+    from streamselect.data.preference_scoring import compute_weights, score_candidates
 
     db = _make_db(tmp_path / "mix_default.db")
     session = db.get_session()
@@ -351,9 +350,8 @@ def test_bare_engine_call_is_unchanged_by_the_new_parameters(tmp_path):
 
 def test_settings_media_mix_applies_without_an_explicit_parameter(tmp_path):
     """Call sites can steer purely through RecScoringSettings.from_config()."""
-    from streamselect.core.preference_engine import (
-        RecScoringSettings, compute_weights, score_candidates,
-    )
+    from streamselect.core.preference_engine import RecScoringSettings
+    from streamselect.data.preference_scoring import compute_weights, score_candidates
 
     db = _make_db(tmp_path / "mix_via_settings.db")
     session = db.get_session()
@@ -375,7 +373,8 @@ def test_settings_media_mix_applies_without_an_explicit_parameter(tmp_path):
 # --------------------------------------------------------------------------- #
 
 def test_dial_actor_min_support_lets_a_single_title_actor_count(tmp_path):
-    from streamselect.core.preference_engine import RecScoringSettings, compute_weights
+    from streamselect.core.preference_engine import RecScoringSettings
+    from streamselect.data.preference_scoring import compute_weights
 
     db = _make_db(tmp_path / "dial_support.db")
     session = db.get_session()
@@ -395,7 +394,8 @@ def test_dial_actor_min_support_lets_a_single_title_actor_count(tmp_path):
 
 
 def test_dial_cast_weight_zero_removes_cast_affinity(tmp_path):
-    from streamselect.core.preference_engine import RecScoringSettings, compute_weights
+    from streamselect.core.preference_engine import RecScoringSettings
+    from streamselect.data.preference_scoring import compute_weights
 
     db = _make_db(tmp_path / "dial_actor_weight.db")
     session = db.get_session()
@@ -418,9 +418,8 @@ def test_dial_cast_weight_zero_removes_cast_affinity(tmp_path):
 
 def test_dial_impression_decay_changes_the_score(tmp_path):
     """A shown item is penalized by the configured rate — 0 disables the fade."""
-    from streamselect.core.preference_engine import (
-        RecScoringSettings, compute_weights, score_candidates,
-    )
+    from streamselect.core.preference_engine import RecScoringSettings
+    from streamselect.data.preference_scoring import compute_weights, score_candidates
 
     db = _make_db(tmp_path / "dial_impression.db")
     session = db.get_session()
@@ -450,9 +449,8 @@ def test_dial_impression_decay_changes_the_score(tmp_path):
 
 
 def test_dial_liked_cap_limits_already_liked_slots(tmp_path):
-    from streamselect.core.preference_engine import (
-        RecScoringSettings, compute_weights, score_candidates,
-    )
+    from streamselect.core.preference_engine import RecScoringSettings
+    from streamselect.data.preference_scoring import compute_weights, score_candidates
 
     db = _make_db(tmp_path / "dial_liked_cap.db")
     session = db.get_session()

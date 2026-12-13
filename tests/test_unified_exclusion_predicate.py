@@ -5,7 +5,7 @@ The user's Global Exclusions are interpreted by a single canonical rule
 never fork:
 
   * ``filter_utils.is_channel_excluded``          — the Python predicate
-  * ``filter_utils.channel_exclusion_criterion``  — the SQLAlchemy KEEP twin
+  * ``conditions.exclusions.channel_exclusion_criterion``  — the SQLAlchemy KEEP twin
   * ``filter_utils.global_exclusion_set``         — the set builder
   * ``main_window_channels._apply_python_exclusions`` — the batch Python twin
 
@@ -27,11 +27,8 @@ from unittest.mock import MagicMock
 import pytest
 
 from streamselect.core.database import ChannelDB, ProviderDB
-from streamselect.core.filter_utils import (
-    channel_exclusion_criterion,
-    global_exclusion_set,
-    is_channel_excluded,
-)
+from streamselect.core.filter_utils import global_exclusion_set, is_channel_excluded
+from streamselect.data.conditions.exclusions import channel_exclusion_criterion
 from streamselect.core.repositories import RepositoryFactory
 
 

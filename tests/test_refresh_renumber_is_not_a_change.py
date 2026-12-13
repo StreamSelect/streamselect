@@ -15,7 +15,7 @@ import sqlite3
 from datetime import datetime, timedelta
 
 from streamselect.core.database import ChannelDB, StreamInfoDB
-from streamselect.core.provider_loader import _CATALOG_UPDATE_COLS
+from streamselect.data.catalog_store import _CATALOG_UPDATE_COLS
 from streamselect.core.repositories import RepositoryFactory
 from streamselect.core.repositories.channel_change_detection import diff_batch_for_upsert
 from streamselect.core.repositories.channel_upsert import flush_channel_batch

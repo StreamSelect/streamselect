@@ -113,7 +113,8 @@ def test_matched_mean_kills_volume_inflation():
 # --------------------------------------------------------------------------- #
 
 def test_actor_needs_two_titles_to_count(tmp_path):
-    from streamselect.core.preference_engine import compute_weights, ACTOR_MIN_SUPPORT
+    from streamselect.core.preference_engine import ACTOR_MIN_SUPPORT
+    from streamselect.data.preference_scoring import compute_weights
     assert ACTOR_MIN_SUPPORT == 2
 
     db = _make_db(tmp_path / "actors.db")
@@ -228,7 +229,7 @@ def _build_movie_heavy_fixture(session):
 def test_balance_off_yields_movies_only(tmp_path):
     """Default (no balancing): the small top-N fills entirely with the higher-
     scoring, more-numerous movies — reproducing the reported starvation."""
-    from streamselect.core.preference_engine import compute_weights, score_candidates
+    from streamselect.data.preference_scoring import compute_weights, score_candidates
 
     db = _make_db(tmp_path / "unbalanced.db")
     session = db.get_session()
@@ -248,7 +249,7 @@ def test_balance_off_yields_movies_only(tmp_path):
 
 def test_balance_on_yields_mix(tmp_path):
     """balance_media_types=True: the same capped list now carries BOTH types."""
-    from streamselect.core.preference_engine import compute_weights, score_candidates
+    from streamselect.data.preference_scoring import compute_weights, score_candidates
 
     db = _make_db(tmp_path / "balanced.db")
     session = db.get_session()
@@ -287,7 +288,7 @@ def _build_actor_repeat_fixture(session):
 
 def test_diversify_off_stacks_same_actor(tmp_path):
     """Default: both higher-scoring same-actor movies stack at the top."""
-    from streamselect.core.preference_engine import compute_weights, score_candidates
+    from streamselect.data.preference_scoring import compute_weights, score_candidates
 
     db = _make_db(tmp_path / "div_off.db")
     session = db.get_session()
@@ -305,7 +306,7 @@ def test_diversify_off_stacks_same_actor(tmp_path):
 
 def test_diversify_on_surfaces_other_content(tmp_path):
     """diversify_people=True: a genre-only movie leapfrogs the second Star movie."""
-    from streamselect.core.preference_engine import compute_weights, score_candidates
+    from streamselect.data.preference_scoring import compute_weights, score_candidates
 
     db = _make_db(tmp_path / "div_on.db")
     session = db.get_session()

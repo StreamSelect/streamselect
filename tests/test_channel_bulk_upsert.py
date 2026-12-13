@@ -21,7 +21,8 @@ import pytest
 from tests.conftest import capture_sql_statements, make_channel_double
 
 from streamselect.core.database import Database, ChannelDB
-from streamselect.core.provider_loader import ProviderLoadThread, _STORE_BATCH
+from streamselect.core.provider_loader import ProviderLoadThread
+from streamselect.data.catalog_store import _STORE_BATCH
 from streamselect.core.models import Provider
 from streamselect.core.migrations.sports_reclassify import DERIVED_FIELDS
 from streamselect.core.special_content import update_channel_special_content
@@ -316,7 +317,7 @@ def test_hash_header_channels_are_not_stored(store_thread, tmp_db):
 
 def test_parse_hash_header_matches_trailing_token_form():
     """Regex guard: a closing-hash run may be followed by a trailing token."""
-    from streamselect.core.provider_loader import _parse_hash_header
+    from streamselect.core.hash_headers import _parse_hash_header
     assert _parse_hash_header("#### BAMBINI HD/4K ##### · UHD") == ("BAMBINI HD/4K", "")
     assert _parse_hash_header("### M. LIGA DE CAMPEONES ###")[0] == "M. LIGA DE CAMPEONES"
     assert _parse_hash_header("Real Channel HD") is None       # not a header

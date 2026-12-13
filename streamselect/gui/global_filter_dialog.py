@@ -916,7 +916,7 @@ class GlobalFilterDialog(QDialog):
         A DISPLAY-TIME axis: a keyword here is matched case-insensitively as a
         SUBSTRING against a channel's title on every load (channel list /
         Discover / Recommendations) via
-        ``filter_utils.keyword_exclusion_criterion`` — there is no ingestion
+        ``conditions.exclusions.keyword_exclusion_criterion`` — there is no ingestion
         step and no stored field, so editing this list takes effect the very
         next load. Deliberately distinct from the "Restricted Content" keyword
         list in Settings (``Config.restricted_keywords`` /

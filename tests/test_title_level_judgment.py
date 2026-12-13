@@ -93,9 +93,7 @@ def _make_rating(session, channel_id: str, rating: int):
 
 def test_weights_do_not_multiply_across_rated_variants(tmp_path):
     """Three variants of one title, all rated +1, must weigh the same as one."""
-    from streamselect.core.preference_engine import compute_weights
-
-    # Control: a single rated channel for the title.
+    from streamselect.data.preference_scoring import compute_weights
     db_ctrl = _make_db(tmp_path / "control.db")
     with db_ctrl.session_scope() as session:
         meta = _make_metadata(session, "Control Movie", genres=["Action"])
@@ -135,7 +133,7 @@ def test_weights_do_not_multiply_across_rated_variants(tmp_path):
 
 def test_actor_corroboration_gate_survives_variant_collapse(tmp_path):
     """An actor seen only in ONE title (via 3 rated rows) must not clear the gate."""
-    from streamselect.core.preference_engine import compute_weights
+    from streamselect.data.preference_scoring import compute_weights
 
     db = _make_db(tmp_path / "actor.db")
     with db.session_scope() as session:
@@ -164,7 +162,7 @@ def test_actor_corroboration_gate_survives_variant_collapse(tmp_path):
 # ---------------------------------------------------------------------------
 
 def test_counts_describe_titles_not_rows(tmp_path):
-    from streamselect.core.preference_engine import compute_weights
+    from streamselect.data.preference_scoring import compute_weights
 
     db = _make_db(tmp_path / "counts.db")
     with db.session_scope() as session:
@@ -210,7 +208,7 @@ def test_counts_describe_titles_not_rows(tmp_path):
 # ---------------------------------------------------------------------------
 
 def test_no_content_key_rows_stay_distinct(tmp_path):
-    from streamselect.core.preference_engine import compute_weights
+    from streamselect.data.preference_scoring import compute_weights
 
     db = _make_db(tmp_path / "nock.db")
     with db.session_scope() as session:
@@ -239,7 +237,7 @@ def test_no_content_key_rows_stay_distinct(tmp_path):
 # ---------------------------------------------------------------------------
 
 def test_explicit_rating_beats_favorite_in_same_title(tmp_path):
-    from streamselect.core.preference_engine import compute_weights
+    from streamselect.data.preference_scoring import compute_weights
 
     db = _make_db(tmp_path / "explicit_vs_fav.db")
     with db.session_scope() as session:

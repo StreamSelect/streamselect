@@ -57,6 +57,7 @@ from typing import TYPE_CHECKING, Any, Optional
 from loguru import logger
 
 from streamselect.core.queued_writer import SingleWriter
+from streamselect.data import profile_rows
 
 if TYPE_CHECKING:                                    # pragma: no cover
     from streamselect.core.database import Database
@@ -148,11 +149,8 @@ def read_all() -> dict[str, Any]:
     """
     if _db is None:
         return {}
-    from streamselect.core.database import ProfileDB
-
     try:
-        with _db.session_scope(commit=False) as session:
-            return {row.key: row.value for row in session.query(ProfileDB).all()}
+        return profile_rows.read_all(_db)
     except Exception:
         logger.exception("profile: could not read the stored profile")
         return {}
@@ -162,20 +160,10 @@ def _write_now(values: dict[str, Any]) -> None:
     """UPSERT *values*. Runs on the writer thread (or the caller's, in attach)."""
     if _db is None or not values:
         return
-    from streamselect.core.database import ProfileDB
-
-    # DB-10: this is also called synchronously from attach() (startup, main
-    # thread, before any window exists) as well as from the _writer pool
-    # thread via record()/forget() — write_gate's main-thread bypass makes
-    # background=True safe for both callers without forking a gated/ungated
-    # copy of this helper.
-    with _db.session_scope(background=True) as session:
-        for key, value in values.items():
-            row = session.get(ProfileDB, key)
-            if row is None:
-                session.add(ProfileDB(key=key, value=value))
-            else:
-                row.value = value
+    # DB-10: also called synchronously from attach() (startup, main thread,
+    # before any window exists) as well as from the _writer pool thread via
+    # record()/forget(); the write gate lets the main thread straight through.
+    profile_rows.write(_db, values)
 
 
 def record(values: dict[str, Any]) -> None:
@@ -229,14 +217,8 @@ def _delete_now(keys) -> None:
     """DELETE *keys*' rows. Runs on the writer thread."""
     if _db is None or not keys:
         return
-    from streamselect.core.database import ProfileDB
-
     # DB-10: writer-pool thread only (forget() -> _writer.submit).
-    with _db.session_scope(background=True) as session:
-        for key in keys:
-            row = session.get(ProfileDB, key)
-            if row is not None:
-                session.delete(row)
+    profile_rows.delete(_db, keys)
 
 
 def attach(config, field_names) -> frozenset[str]:

@@ -7,13 +7,14 @@ on the Qt main thread via private signals (same pattern as ``EpgManager`` and
 """
 
 from __future__ import annotations
-from streamselect.data.conditions.user_state import not_hidden
 
 from concurrent.futures import ThreadPoolExecutor
 from typing import TYPE_CHECKING
 
 from PyQt6.QtCore import QObject, pyqtSignal
 from loguru import logger
+
+from streamselect.data.watch_patterns import vod_candidates
 
 if TYPE_CHECKING:
     from streamselect.core.config import Config
@@ -179,34 +180,9 @@ class VodWatchAlertManager(QObject):
                 so seeding costs one config write and no notifications. Same
                 query and same matcher either way; only the reporting differs.
         """
-        from streamselect.core.database import ChannelDB
-        from streamselect.core.repositories import RepositoryFactory
-
         try:
-            with self.db.session_scope(commit=False) as session:
-                repos = RepositoryFactory(session)
-
-                # Scope to active/visible providers to avoid surfacing content
-                # from disabled or expired sources.
-                excluded_ids = set(repos.providers.get_hidden_provider_ids())
-
-                q = session.query(
-                    ChannelDB.id,
-                    ChannelDB.name,
-                    ChannelDB.detected_title,
-                    ChannelDB.media_type,
-                    ChannelDB.provider_id,
-                ).filter(
-                    ChannelDB.media_type.in_(["movie", "series"]),
-                    not_hidden(ChannelDB),
-                )
-                if provider_id is not None:
-                    q = q.filter(ChannelDB.provider_id == provider_id)
-                if excluded_ids:
-                    q = q.filter(ChannelDB.provider_id.notin_(excluded_ids))
-
-                channels = q.all()
-
+            # Scoped to visible sources: disabled or expired ones never surface.
+            channels = vod_candidates(self.db, provider_id)
         except Exception:
             logger.exception("vod_watch_alert: error querying channels")
             return

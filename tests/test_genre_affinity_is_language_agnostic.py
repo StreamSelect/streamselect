@@ -24,9 +24,8 @@ import pytest
 from tests.conftest import tag_genres_like_ingestion, with_genres
 
 from streamselect.core.database import ChannelDB, Database, MetadataDB, UserRatingDB
-from streamselect.core.preference_engine import (
-    _split_genres, compute_weights, score_candidates,
-)
+from streamselect.core.preference_engine import _split_genres
+from streamselect.data.preference_scoring import compute_weights, score_candidates
 
 
 @pytest.fixture

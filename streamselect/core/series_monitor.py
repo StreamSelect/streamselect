@@ -31,6 +31,7 @@ from PyQt6.QtCore import QObject, QTimer, pyqtSignal
 from loguru import logger
 
 from streamselect.core.connection_accountant import acquire_or_proceed, release_quietly
+from streamselect.data.layer import Data
 
 if TYPE_CHECKING:
     from streamselect.core.config import Config
@@ -351,6 +352,7 @@ class SeriesMonitorManager(QObject):
     ) -> None:
         super().__init__(parent)
         self.db = db
+        self._data = Data(db)
         self.config = config
         self.notifications = notifications
         #: ``player_manager``'s accountant — never a second one, which could
@@ -533,62 +535,6 @@ class SeriesMonitorManager(QObject):
     # Worker — runs in executor (NO widget/config access)
     # ------------------------------------------------------------------
 
-    def _resolve_mirrors(self, session, cid: str, primary_provider_id: str,
-                          primary_source_id: str) -> list[tuple[str, str]]:
-        """Return every (provider_id, source_id) currently carrying this series.
-
-        Starts from the entry's primary provider, then adds any content_key
-        siblings on OTHER (non-hidden) providers — the same series mirrored
-        across sources.  Runs inside the caller's session (read-only).
-        """
-        from streamselect.core.repositories import RepositoryFactory
-
-        repos = RepositoryFactory(session)
-        hidden = repos.providers.get_hidden_provider_ids()
-
-        # The PRIMARY is gated too, not just the siblings below. It used to be
-        # added unconditionally, so an expired source kept being polled: every
-        # entry whose primary is that source ran a live fetch per pass, and each
-        # fetch cycled all twenty of its hosts because every one answers 451.
-        # Measured on a user's machine the evening a source expired at 16:00 —
-        # three hours of continuous fetching at 130% CPU against a subscription
-        # that cannot serve anything, with the app laggy throughout.
-        #
-        # get_hidden_provider_ids is the canonical gate (inactive ∪ expired ∪
-        # orphaned) and the visibility layer already routes through it. A fetch
-        # path that skips it is asking a source for content the app would refuse
-        # to display even if it arrived.
-        mirrors: list[tuple[str, str]] = []
-        if primary_provider_id not in hidden:
-            mirrors.append((primary_provider_id, primary_source_id))
-
-        primary_channel = repos.channels.get_by_id(cid)
-        if not primary_channel or not primary_channel.content_key:
-            return mirrors
-        # Dedupe on the full (provider, source) pair. content_key is a
-        # deliberately generous identity, so a single provider can contribute
-        # several distinct listings here — that is legitimate (each is a real
-        # separate listing with its own episode count) and each now gets its own
-        # baseline slot. What must not happen is the SAME pair being checked
-        # twice in one pass, which would fetch twice and compare the second
-        # result against a baseline the first just wrote.
-        seen = {(primary_provider_id, str(primary_source_id))}
-        for sib in repos.channels.get_content_key_siblings(
-            primary_channel.content_key, cid, excluded_provider_ids=hidden,
-        ):
-            if not (
-                sib.get("media_type") == "series"
-                and sib.get("source_id")
-                and sib.get("provider_id")
-            ):
-                continue
-            pair = (sib["provider_id"], str(sib["source_id"]))
-            if pair in seen:
-                continue
-            seen.add(pair)
-            mirrors.append((sib["provider_id"], sib["source_id"]))
-        return mirrors
-
     #: Mirrors any one series may cost in a single pass. A title on a user's
     #: watchlist can carry 21 of them, and each is a live network fetch that
     #: cycles up to 20 hosts on failure — 153 mirrors made one pass longer than
@@ -658,7 +604,6 @@ class SeriesMonitorManager(QObject):
         display names of the provider(s) that grew (for toast/tooltip
         attribution).
         """
-        from streamselect.core.repositories import RepositoryFactory
         from streamselect.core.repositories.provider import persist_url_stats
         from streamselect.providers.factory import get_provider
 
@@ -683,10 +628,7 @@ class SeriesMonitorManager(QObject):
                 continue
 
             try:
-                with self.db.session_scope(commit=False) as session:
-                    mirrors = self._resolve_mirrors(
-                        session, cid, primary_provider_id, primary_source_id
-                    )
+                mirrors = self._data.series.mirrors(cid, primary_provider_id, primary_source_id)
             except Exception:
                 logger.exception(f"series_monitor: error resolving mirrors for {title}")
                 mirrors = [(primary_provider_id, primary_source_id)]
@@ -717,16 +659,13 @@ class SeriesMonitorManager(QObject):
                 if self._stopping.is_set():
                     return
                 try:
-                    with self.db.session_scope(commit=False) as session:
-                        repos = RepositoryFactory(session)
-                        provider_db = repos.providers.get_by_id(provider_id)
-                        if not provider_db:
-                            logger.warning(
-                                f"series_monitor: provider {provider_id} not found, "
-                                f"skipping {title}"
-                            )
-                            continue
-                        provider = repos.providers.to_model(provider_db)
+                    provider = self._data.sources.model(provider_id)
+                    if provider is None:
+                        logger.warning(
+                            f"series_monitor: provider {provider_id} not found, "
+                            f"skipping {title}"
+                        )
+                        continue
 
                     plugin = get_provider(provider.type)
                     if not plugin:
@@ -848,8 +787,6 @@ class SeriesMonitorManager(QObject):
 
     def _worker_set_baseline(self, series_channel_id: str) -> None:
         """Compute and persist the current baseline for a series' PRIMARY provider."""
-        from streamselect.core.database import EpisodeDB, SeasonDB
-        from streamselect.core.repositories import RepositoryFactory
         from streamselect.core.repositories.provider import persist_url_stats
         from streamselect.providers.factory import get_provider
 
@@ -877,20 +814,7 @@ class SeriesMonitorManager(QObject):
 
         try:
             # Fast path: from DB (seasons/episodes stored); series_id holds source_id, not id.
-            with self.db.session_scope(commit=False) as session:
-                season_rows = (
-                    session.query(SeasonDB)
-                    .filter(SeasonDB.series_id == source_id, SeasonDB.provider_id == provider_id)
-                    .all()
-                )
-                season_ids = [s.id for s in season_rows]
-                episode_count = 0
-                if season_ids:
-                    episode_count = (
-                        session.query(EpisodeDB)
-                        .filter(EpisodeDB.season_id.in_(season_ids))
-                        .count()
-                    )
+            episode_count = self._data.series.stored_episode_count(source_id, provider_id)
 
             if episode_count > 0:
                 logger.info(
@@ -900,16 +824,13 @@ class SeriesMonitorManager(QObject):
                 return
 
             # Slow path: no stored episodes yet — fetch live
-            with self.db.session_scope(commit=False) as session:
-                repos = RepositoryFactory(session)
-                provider_db = repos.providers.get_by_id(provider_id)
-                if not provider_db:
-                    logger.warning(
-                        f"series_monitor: provider {provider_id} not found for "
-                        f"baseline of {title}"
-                    )
-                    return
-                provider = repos.providers.to_model(provider_db)
+            provider = self._data.sources.model(provider_id)
+            if provider is None:
+                logger.warning(
+                    f"series_monitor: provider {provider_id} not found for "
+                    f"baseline of {title}"
+                )
+                return
 
             plugin = get_provider(provider.type)
             if not plugin:

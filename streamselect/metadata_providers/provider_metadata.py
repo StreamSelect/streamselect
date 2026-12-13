@@ -352,29 +352,27 @@ class ProviderMetadataProvider(MetadataProviderPlugin):
             MetadataResult with fields from raw_data, or None if not available
         """
         try:
-            with self.db.session_scope() as session:
-                from streamselect.core.database import ChannelDB
-                channel = session.query(ChannelDB).filter_by(id=channel_id).first()
+            from streamselect.data.metadata_lookup import lookup_fields
+            channel = lookup_fields(self.db, channel_id)
+            if not channel:
+                logger.debug(f"Channel not found: {channel_id}")
+                return None
 
-                if not channel:
-                    logger.debug(f"Channel not found: {channel_id}")
-                    return None
+            if not channel.raw_data:
+                logger.debug(f"No raw_data for channel: {channel.name}")
+                return None
 
-                if not channel.raw_data:
-                    logger.debug(f"No raw_data for channel: {channel.name}")
-                    return None
+            result = metadata_from_raw(
+                channel.raw_data,
+                name=channel.name,
+                detected_title=channel.detected_title,
+                logo_url=channel.logo_url,
+            )
+            if result is None:
+                return None
 
-                result = metadata_from_raw(
-                    channel.raw_data,
-                    name=channel.name,
-                    detected_title=channel.detected_title,
-                    logo_url=channel.logo_url,
-                )
-                if result is None:
-                    return None
-
-                logger.debug(f"Extracted metadata: title={result.title}, plot_len={len(result.plot) if result.plot else 0}, poster={bool(result.poster_url)}, cast={len(result.cast) if result.cast else 0}, rating={result.rating}")
-                return result
+            logger.debug(f"Extracted metadata: title={result.title}, plot_len={len(result.plot) if result.plot else 0}, poster={bool(result.poster_url)}, cast={len(result.cast) if result.cast else 0}, rating={result.rating}")
+            return result
 
         except Exception as e:
             logger.warning(f"Failed to extract provider metadata for {channel_id}: {e}", exc_info=True)

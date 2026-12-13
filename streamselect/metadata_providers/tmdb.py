@@ -189,14 +189,12 @@ class TMDbProvider(MetadataProviderPlugin):
         if self.db is None:
             logger.debug("TMDbProvider.get_details called with no database configured")
             return None
-        from streamselect.core.database import ChannelDB
-        with self.db.session_scope(commit=False) as session:
-            channel = session.query(ChannelDB).filter_by(id=channel_id).first()
-            if not channel:
-                return None
-            title = channel.detected_title or channel.name
-            year = self._parse_stored_year(channel.detected_year)
-            return (channel.detected_tmdb_id, title, year, channel.media_type or "movie")
+        from streamselect.data.metadata_lookup import lookup_fields
+        channel = lookup_fields(self.db, channel_id)
+        if channel is None:
+            return None
+        return (channel.detected_tmdb_id, channel.detected_title or channel.name,
+                self._parse_stored_year(channel.detected_year), channel.media_type or "movie")
 
     async def _get_details_by_id(self, tmdb_id: str,
                                   media_type: str = "movie") -> Optional[MetadataResult]:

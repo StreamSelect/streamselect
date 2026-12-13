@@ -431,7 +431,7 @@ def test_the_ingestion_filter_that_made_this_necessary_is_still_there():
     discovering the redundancy later.
     """
     from pathlib import Path
-    import streamselect.core.provider_loader as pl
+    import streamselect.data.catalog_store as pl
     source = Path(pl.__file__).read_text()
     assert "ChannelDB.special_view.is_(None)" in source
 

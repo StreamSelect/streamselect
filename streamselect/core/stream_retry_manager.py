@@ -2,30 +2,15 @@
 from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
-from datetime import datetime
 from typing import TYPE_CHECKING, Callable
 
 from loguru import logger
 from PyQt6.QtCore import QObject, QTimer, pyqtSignal
 
-from streamselect.core.repositories.stream_retry import StreamRetryRepository
+from streamselect.data.areas.stream_retry import StreamRetryArea, StreamRetryEntry
 
 if TYPE_CHECKING:
     from streamselect.core.database import Database
-
-
-@dataclass
-class StreamRetryEntry:
-    """Plain-data snapshot of a StreamRetryDB row — safe to use after session closes."""
-    id: str
-    channel_id: str
-    channel_name: str
-    stream_url: str
-    status: str
-    attempt_count: int
-    last_error: str | None
-    next_check_at: datetime | None
 
 
 class StreamRetryManager(QObject):
@@ -51,6 +36,7 @@ class StreamRetryManager(QObject):
     ) -> None:
         super().__init__(parent)
         self._db = db
+        self._retries = StreamRetryArea(db)
         self._validate_fn = validate_fn
         self._executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="stream_retry")
         self._timer = QTimer(self)
@@ -103,8 +89,7 @@ class StreamRetryManager(QObject):
                 # DB-10: always runs on self._executor's single worker thread —
                 # never on the caller's (main) thread, which is the whole point
                 # of this method (see its docstring).
-                with self._db.session_scope(background=True) as session:
-                    apply(StreamRetryRepository(session))
+                apply(self._retries)
             except Exception:
                 logger.exception("stream retry: {} failed", label)
                 return
@@ -122,25 +107,23 @@ class StreamRetryManager(QObject):
         """Record a stream failure. Returns immediately; the write is off-thread."""
         self._write(
             "add_failure",
-            lambda repo: repo.add(channel_id, channel_name, stream_url, error))
+            lambda area: area.add_failure(channel_id, channel_name, stream_url, error))
 
     def remove(self, entry_id: str) -> None:
-        self._write("remove", lambda repo: repo.remove(entry_id))
+        self._write("remove", lambda area: area.remove(entry_id))
 
     def remove_by_channel(self, channel_id: str) -> None:
         self._write("remove_by_channel",
-                    lambda repo: repo.remove_by_channel(channel_id))
+                    lambda area: area.remove_by_channel(channel_id))
 
     def clear_all(self) -> None:
-        self._write("clear_all", lambda repo: repo.clear_all())
+        self._write("clear_all", lambda area: area.clear_all())
 
     def get_all_pending(self) -> list[StreamRetryEntry]:
-        with self._db.session_scope() as session:
-            rows = StreamRetryRepository(session).get_all_pending()
-            return self._to_entries(rows)
+        return self._retries.pending()
 
     def get_all_display(self) -> list[StreamRetryEntry]:
-        """Pending + online rows for the sidebar — see StreamRetryRepository.get_all_display.
+        """Pending + online rows for the sidebar.
 
         Empty while re-checking is off: the list promises re-checks, so it
         shows nothing rather than entries nobody is checking.
@@ -151,25 +134,7 @@ class StreamRetryManager(QObject):
         """
         if not self._enabled():
             return []
-        with self._db.session_scope() as session:
-            rows = StreamRetryRepository(session).get_all_display()
-            return self._to_entries(rows)
-
-    @staticmethod
-    def _to_entries(rows) -> list[StreamRetryEntry]:
-        return [
-            StreamRetryEntry(
-                id=r.id,
-                channel_id=r.channel_id,
-                channel_name=r.channel_name,
-                stream_url=r.stream_url,
-                status=r.status,
-                attempt_count=r.attempt_count or 0,
-                last_error=r.last_error,
-                next_check_at=r.next_check_at,
-            )
-            for r in rows
-        ]
+        return self._retries.display()
 
     def check_all_now(self) -> None:
         """Force-check all pending entries regardless of schedule (e.g. after source refresh)."""
@@ -201,27 +166,10 @@ class StreamRetryManager(QObject):
         try:
             # DB-10: submitted to self._executor by _check_due()/check_all_now()
             # only — never called on the main thread.
-            with self._db.session_scope(background=True) as session:
-                repo = StreamRetryRepository(session)
-                entries = repo.get_all_pending() if force_all else repo.get_due()
-                if not entries:
-                    return
+            def online(entry: StreamRetryEntry) -> None:
+                self.stream_online.emit(entry.channel_id, entry.channel_name, entry.stream_url)
 
-                changed = False
-                for entry in entries:
-                    try:
-                        ok, err = self._validate_fn(entry.stream_url)
-                        repo.mark_checked(entry, ok, err)
-                        changed = True
-                        if ok:
-                            logger.info(f"StreamRetry: {entry.channel_name} is back online")
-                            self.stream_online.emit(entry.channel_id, entry.channel_name, entry.stream_url)
-                    except Exception as exc:
-                        logger.warning(f"StreamRetry check error for {entry.channel_name}: {exc}")
-                        repo.mark_checked(entry, False, str(exc))
-                        changed = True
-
-                if changed:
-                    self.retry_list_changed.emit()
+            if self._retries.check(force_all, self._validate_fn, online):
+                self.retry_list_changed.emit()
         finally:
             self._busy = False

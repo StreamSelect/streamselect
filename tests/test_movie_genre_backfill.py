@@ -210,7 +210,8 @@ def test_candidate_predicate_only_genreless_movies_with_metadata(db):
 
 
 def test_backfill_makes_genreless_movie_recommendable(db, config_obj, monkeypatch, qapp):
-    from streamselect.core.preference_engine import AttributeWeights, score_candidates
+    from streamselect.core.preference_engine import AttributeWeights
+    from streamselect.data.preference_scoring import score_candidates
 
     with db.session_scope() as session:
         _provider(session)

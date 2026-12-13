@@ -297,14 +297,15 @@ _MIN_GATED_SITES = {
     # The guide manager's writes: host, fetch error, nameless-refetch marker,
     # each source's relink, a channel unlink.
     "streamselect/data/areas/epg_store.py": 5,
-    "streamselect/core/metadata_enrichment_queue.py": 2,
-    "streamselect/core/metadata_manager.py": 1,
-    "streamselect/core/profile_store.py": 2,
+    # Both enrichment managers' writes (metadata success/failure, TMDb ids,
+    # harvests, sibling propagation) share the area's one gated helper.
+    "streamselect/data/areas/enrichment.py": 1,
+    "streamselect/data/metadata_cache.py": 1,
+    "streamselect/data/profile_rows.py": 2,
     "streamselect/data/areas/recordings.py": 8,  # the recording manager's writes
-    "streamselect/core/signal_check_manager.py": 1,
-    "streamselect/core/stream_retry_manager.py": 2,
-    "streamselect/core/tmdb_enrichment_manager.py": 4,
-    "streamselect/core/watchlist.py": 3,
+    "streamselect/data/areas/live_checks.py": 1,   # the signal checker's verdict
+    "streamselect/data/areas/stream_retry.py": 2,  # each mutation, and a check pass
+    "streamselect/data/watch_patterns.py": 3,      # watch-list add, update, remove
 }
 
 #: files gated via a direct ``with write_gate.background_write_gate():`` wrap

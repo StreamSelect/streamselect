@@ -141,10 +141,10 @@ def pane(qapp, tmp_path, db):
 def test_the_render_path_never_computes_taste_weights(pane, monkeypatch):
     """show_channel() must paint without touching compute_weights.
 
-    Patched on ``preference_engine`` — the module that DEFINES it — because the
+    Patched on ``data.preference_scoring`` — the module that DEFINES it — because the
     host resolves the name at call time from there.
     """
-    import streamselect.core.preference_engine as pe
+    import streamselect.data.preference_scoring as pe
 
     def _explode(*a, **kw):  # pragma: no cover - the assertion is that it never runs
         raise AssertionError(
@@ -211,7 +211,7 @@ def _host(db, tmp_path):
 
 def test_the_host_reads_the_weights_through_the_run_data_seam(db, tmp_path, monkeypatch):
     """One _run_data call, with a job, the pane's token and an on_error."""
-    import streamselect.core.preference_engine as pe
+    import streamselect.data.preference_scoring as pe
 
     computed = _weights()
     seen_sessions: list = []
@@ -242,7 +242,7 @@ def test_the_host_reads_the_weights_through_the_run_data_seam(db, tmp_path, monk
 
 def test_an_empty_taste_profile_reaches_the_pane_as_none(db, tmp_path, monkeypatch):
     """is_empty() weights are None to the pane — the pre-fix contract, kept."""
-    import streamselect.core.preference_engine as pe
+    import streamselect.data.preference_scoring as pe
 
     monkeypatch.setattr(
         pe, "compute_weights", lambda *a, **kw: pe.AttributeWeights()
@@ -256,7 +256,7 @@ def test_an_empty_taste_profile_reaches_the_pane_as_none(db, tmp_path, monkeypat
 
 
 def test_a_failed_read_logs_and_leaves_the_render_alone(db, tmp_path, monkeypatch):
-    import streamselect.core.preference_engine as pe
+    import streamselect.data.preference_scoring as pe
 
     def _boom(*a, **kw):
         raise RuntimeError("database is locked")

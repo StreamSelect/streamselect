@@ -14,12 +14,14 @@ from streamselect.data.areas.channels import ChannelsArea
 from streamselect.data.areas.details import DetailsArea
 from streamselect.data.areas.discover import DiscoverArea
 from streamselect.data.areas.downloads import DownloadsArea
+from streamselect.data.areas.enrichment import EnrichmentArea
 from streamselect.data.areas.epg_store import EpgStoreArea
 from streamselect.data.areas.exclusions import ExclusionsArea
 from streamselect.data.areas.explore import ExploreArea
 from streamselect.data.areas.games import GamesArea
 from streamselect.data.areas.guide import GuideArea
 from streamselect.data.areas.library import LibraryArea
+from streamselect.data.areas.live_checks import LiveChecksArea
 from streamselect.data.areas.playback import PlaybackArea
 from streamselect.data.areas.queue import QueueArea
 from streamselect.data.areas.recipes import RecipesArea
@@ -28,6 +30,7 @@ from streamselect.data.areas.series import SeriesArea
 from streamselect.data.areas.recommendations import RecommendationsArea
 from streamselect.data.areas.sources import SourcesArea
 from streamselect.data.areas.sports import SportsArea
+from streamselect.data.areas.stream_retry import StreamRetryArea
 from streamselect.data.areas.user_state import UserStateArea
 from streamselect.data.areas.watch import WatchArea
 
@@ -49,12 +52,14 @@ class Data:
         self.details = DetailsArea(db)
         self.discover = DiscoverArea(db)
         self.downloads = DownloadsArea(db)
+        self.enrichment = EnrichmentArea(db)
         self.epg_store = EpgStoreArea(db)
         self.exclusions = ExclusionsArea(db)
         self.explore = ExploreArea(db)
         self.games = GamesArea(db)
         self.guide = GuideArea(db)
         self.library = LibraryArea(db)
+        self.live_checks = LiveChecksArea(db)
         self.playback = PlaybackArea(db)
         self.queue = QueueArea(db)
         self.recipes = RecipesArea(db)
@@ -63,5 +68,6 @@ class Data:
         self.series = SeriesArea(db)
         self.sources = SourcesArea(db)
         self.sports = SportsArea(db)
+        self.stream_retry = StreamRetryArea(db)
         self.user_state = UserStateArea(db)
         self.watch = WatchArea(db)

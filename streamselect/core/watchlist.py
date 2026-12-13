@@ -62,6 +62,7 @@ from loguru import logger
 
 from streamselect.core.db_lock import retry_on_lock
 from streamselect.core.queued_writer import SingleWriter
+from streamselect.data import watch_patterns
 
 if TYPE_CHECKING:                                    # pragma: no cover
     from streamselect.core.config import Config
@@ -271,45 +272,12 @@ def rules(config: "Config") -> "tuple[WatchRule, ...]":
 def _db_rule_flags() -> "dict[str, dict]":
     """casefolded term -> the stored rule fields, as WatchRule kwargs.
 
-    Every field reads NULL as the settled default: a row written by an older
-    build has no opinion, and the default is the one to apply. The migration
-    stamps those rows anyway — this is the belt to its braces, and it is what
-    makes the reader safe against a database read mid-upgrade.
-
     Errors return an EMPTY map rather than raising, matching ``_db_patterns``:
     a flag read that fails should fall back to default behaviour, not take down
     the EPG view that asked for it.
     """
-    from streamselect.core.database import AlertPatternDB
-    from streamselect.core.watchlist_matching import ACTIONS, MATCH_MODES, NOTIFY, PHRASE
     try:
-        with _db.session_scope(commit=False) as session:
-            rows = (session.query(AlertPatternDB.pattern_value,
-                                  AlertPatternDB.whole_word,
-                                  AlertPatternDB.exclude_terms,
-                                  AlertPatternDB.match_mode,
-                                  AlertPatternDB.search_description,
-                                  AlertPatternDB.live_only,
-                                  AlertPatternDB.action)
-                    .filter(AlertPatternDB.pattern_type == PATTERN_TYPE)
-                    .all())
-        out: dict[str, dict] = {}
-        for value, whole_word, excludes, mode, desc, live, action in rows:
-            if not value:
-                continue
-            out[value.casefold()] = {
-                "whole_word": True if whole_word is None else bool(whole_word),
-                "exclude": tuple(str(x).strip() for x in (excludes or [])
-                                 if str(x).strip()),
-                # An unrecognised stored value falls back to the default rather
-                # than reaching the matcher: a typo in the column should not be
-                # able to change what a rule matches.
-                "match_mode": mode if mode in MATCH_MODES else PHRASE,
-                "search_description": bool(desc),
-                "live_only": bool(live),
-                "action": action if action in ACTIONS else NOTIFY,
-            }
-        return out
+        return watch_patterns.rule_flags(_db, PATTERN_TYPE)
     except Exception:
         logger.exception("watchlist: could not read rule flags from the database")
         return {}
@@ -359,17 +327,8 @@ def add(config: "Config", pattern: str) -> bool:
     return True
 
 
-#: Rule kwarg -> ``AlertPatternDB`` column. The public API speaks WatchRule's
-#: vocabulary so a caller never has to know the column names; ``exclude`` is
-#: the one that differs, and this table is the only place that knows it.
-_RULE_COLUMNS = {
-    "whole_word": "whole_word",
-    "exclude": "exclude_terms",
-    "match_mode": "match_mode",
-    "search_description": "search_description",
-    "live_only": "live_only",
-    "action": "action",
-}
+#: Rule kwarg -> stored column; the table lives with the store.
+_RULE_COLUMNS = watch_patterns.RULE_COLUMNS
 
 
 def update(config: "Config", pattern: str, **fields) -> bool:
@@ -409,19 +368,9 @@ def _pending_rule_fields() -> "dict[str, dict]":
 
 def _db_update(target_casefold: str, fields: dict) -> None:
     """Apply field changes to every row matching *target_casefold*. RAISES."""
-    from streamselect.core.database import AlertPatternDB
     # DB-10: only ever called (via _apply_write) from _run_write, which runs
-    # on the watchlist-write pool thread — never the UI thread (see
-    # _run_write's own docstring).
-    with _db.session_scope(background=True) as session:
-        rows = (session.query(AlertPatternDB)
-                .filter(AlertPatternDB.pattern_type == PATTERN_TYPE).all())
-        for row in rows:
-            if (row.pattern_value or "").casefold() != target_casefold:
-                continue
-            for key, value in fields.items():
-                setattr(row, _RULE_COLUMNS[key],
-                        list(value) if key == "exclude" else value)
+    # on the watchlist-write pool thread — never the UI thread.
+    watch_patterns.update(_db, PATTERN_TYPE, target_casefold, fields)
 
 
 def remove(config: "Config", pattern: str) -> bool:
@@ -571,14 +520,8 @@ def _db_patterns() -> list:
     list that fails to load should show as empty and recover on the next read,
     not take down the EPG view that asked for it.
     """
-    from streamselect.core.database import AlertPatternDB
     try:
-        with _db.session_scope(commit=False) as session:
-            rows = (session.query(AlertPatternDB.pattern_value)
-                    .filter(AlertPatternDB.pattern_type == PATTERN_TYPE)
-                    .order_by(AlertPatternDB.created_at, AlertPatternDB.id)
-                    .all())
-        return [r[0] for r in rows if r[0]]
+        return watch_patterns.patterns(_db, PATTERN_TYPE)
     except Exception:
         logger.exception("watchlist: could not read patterns from the database")
         return []
@@ -586,20 +529,8 @@ def _db_patterns() -> list:
 
 def _db_add(text: str) -> None:
     """Insert one pattern. RAISES on failure — see the note on ``_db_remove``."""
-    import uuid
-    from streamselect.core.database import AlertPatternDB
     # DB-10: watchlist-write pool thread only — see _db_update's note above.
-    with _db.session_scope(background=True) as session:
-        session.add(AlertPatternDB(
-            id=str(uuid.uuid4()),
-            name=text,
-            pattern_type=PATTERN_TYPE,
-            pattern_value=text,
-            # Defaults chosen to preserve what the config list MEANT: every
-            # stored string matched anything, anywhere, always on.
-            applies_to="all",
-            is_enabled=True,
-        ))
+    watch_patterns.add(_db, PATTERN_TYPE, text)
 
 
 def _db_remove(target_casefold: str) -> None:
@@ -611,11 +542,5 @@ def _db_remove(target_casefold: str) -> None:
     remove" from "the database is locked". Their one caller now is
     :func:`_run_write`, which turns the exception into the error the user sees.
     """
-    from streamselect.core.database import AlertPatternDB
     # DB-10: watchlist-write pool thread only — see _db_update's note above.
-    with _db.session_scope(background=True) as session:
-        rows = (session.query(AlertPatternDB)
-                .filter(AlertPatternDB.pattern_type == PATTERN_TYPE).all())
-        for row in rows:
-            if (row.pattern_value or "").casefold() == target_casefold:
-                session.delete(row)
+    watch_patterns.remove(_db, PATTERN_TYPE, target_casefold)

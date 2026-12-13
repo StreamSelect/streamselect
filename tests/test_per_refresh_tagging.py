@@ -170,7 +170,7 @@ class TestSharedHelper:
         tag_backfill — not define a local copy. Verify no local definition exists.
         """
         import inspect
-        import streamselect.core.provider_loader as _loader_module
+        import streamselect.data.catalog_store as _loader_module
 
         src = inspect.getsource(_loader_module)
         # The import statement must reference tag_backfill._collect_tags.

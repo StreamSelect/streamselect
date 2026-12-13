@@ -28,7 +28,7 @@ import dataclasses
 import pytest
 
 from streamselect.core.models import Channel
-from streamselect.core.provider_loader import _CATALOG_COLS, _CATALOG_UPDATE_COLS
+from streamselect.data.catalog_store import _CATALOG_COLS, _CATALOG_UPDATE_COLS
 
 #: Channel fields that are deliberately NOT catalogue columns, each with the
 #: reason. These are user/derived state that a refresh must never overwrite.
@@ -76,7 +76,7 @@ def test_the_batch_dict_supplies_every_declared_column():
     import ast
     import pathlib
 
-    src = pathlib.Path("streamselect/core/provider_loader.py").read_text()
+    src = pathlib.Path("streamselect/data/catalog_store.py").read_text()
     tree = ast.parse(src)
     # The batch row is the dict literal whose keys include "stream_url".
     rows = [
@@ -135,7 +135,7 @@ def test_channel_double_binds_every_catalog_column() -> None:
     """
     from unittest.mock import MagicMock
 
-    from streamselect.core.provider_loader import _CATALOG_COLS
+    from streamselect.data.catalog_store import _CATALOG_COLS
     from tests.conftest import make_channel_double
 
     channel = make_channel_double(id="c1", source_id="c1", provider_id="p1")

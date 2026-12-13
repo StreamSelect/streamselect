@@ -10,7 +10,8 @@ from __future__ import annotations
 import pytest
 
 from streamselect.core.database import ChannelDB
-from streamselect.core.filter_utils import channel_exclusion_criterion, is_channel_excluded
+from streamselect.core.filter_utils import is_channel_excluded
+from streamselect.data.conditions.exclusions import channel_exclusion_criterion
 from streamselect.core.migrations.exclusion_code_backfill import ExclusionCodeBackfillTask
 from streamselect.core.region_codes import code_family, exclusion_code
 from streamselect.core.repositories import RepositoryFactory

@@ -25,7 +25,8 @@ from streamselect.data.library_marks import library_marks
 
 def fingerprint(session, config) -> str:
     """A short digest of every input the recommendations depend on."""
-    from streamselect.core.preference_engine import RecScoringSettings, recommendation_scope
+    from streamselect.core.preference_engine import RecScoringSettings
+    from streamselect.data.preference_scoring import recommendation_scope
 
     ratings_n, rated_at, channels_n, added, played_at, favourites = library_marks(session)
     ratings, channels = (ratings_n, rated_at), (channels_n, added, played_at)
@@ -73,9 +74,8 @@ def get_recommended(session, config, limit: int = 30) -> list[ContentCard]:
     Returns:
         Cards in score order; empty when there is not enough taste signal yet.
     """
-    from streamselect.core.preference_engine import (
-        RecScoringSettings, compute_weights, recommendation_scope, score_candidates, version_score,
-    )
+    from streamselect.core.preference_engine import RecScoringSettings, version_score
+    from streamselect.data.preference_scoring import compute_weights, recommendation_scope, score_candidates
 
     fp = fingerprint(session, config)
     kept = config.discover_recommended_cache or {}

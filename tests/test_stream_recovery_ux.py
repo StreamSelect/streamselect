@@ -146,7 +146,7 @@ def test_main_window_refresh_uses_display_read_not_pending(qapp, tmp_path):
 
 def test_widget_refresh_retry_renders_green_icon_and_tooltip_for_online_entry(qapp, tmp_path):
     from streamselect.core.config import Config
-    from streamselect.core.stream_retry_manager import StreamRetryEntry
+    from streamselect.data.areas.stream_retry import StreamRetryEntry
     from streamselect.gui.sidebar.alerts import WatchAlertsSection
 
     cfg = Config(config_dir=tmp_path)
@@ -172,7 +172,7 @@ def test_widget_refresh_retry_renders_green_icon_and_tooltip_for_online_entry(qa
 def test_widget_refresh_retry_renders_pending_icon_for_pending_entry(qapp, tmp_path):
     """Sanity companion: a still-pending row keeps the red/pending icon."""
     from streamselect.core.config import Config
-    from streamselect.core.stream_retry_manager import StreamRetryEntry
+    from streamselect.data.areas.stream_retry import StreamRetryEntry
     from streamselect.gui.sidebar.alerts import WatchAlertsSection
 
     cfg = Config(config_dir=tmp_path)

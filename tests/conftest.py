@@ -3223,7 +3223,7 @@ def make_channel_double(**overrides: object) -> "MagicMock":
     """
     from unittest.mock import MagicMock
 
-    from streamselect.core.provider_loader import _CATALOG_COLS
+    from streamselect.data.catalog_store import _CATALOG_COLS
 
     ch = MagicMock()
     for col in _CATALOG_COLS:

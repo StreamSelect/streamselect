@@ -54,18 +54,14 @@ def run_refresh(request: dict, conn) -> None:
     try:
         from PyQt6.QtCore import QCoreApplication
 
-        from streamselect.core.database import Database
         from streamselect.core.provider_loader import ProviderLoadThread
-        from streamselect.core.repositories import RepositoryFactory
         from streamselect.core.url_policy import UrlRankingPolicy, set_url_ranking_policy
+        from streamselect.data.layer import Data, open_database
 
         set_url_ranking_policy(UrlRankingPolicy(**request["url_policy"]))
         _app = QCoreApplication.instance() or QCoreApplication([])  # noqa: F841 — QObjects need one
-        db = Database(request["db_url"])
-        with db.session_scope() as session:
-            repos = RepositoryFactory(session)
-            row = repos.providers.get_by_id(request["provider_id"])
-            provider = repos.providers.to_model(row) if row is not None else None
+        db = open_database(request["db_url"])
+        provider = Data(db).sources.model(request["provider_id"])
         if provider is None:
             outcome[:2] = [False, "Provider not found"]
             return

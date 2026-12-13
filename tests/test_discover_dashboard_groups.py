@@ -389,8 +389,8 @@ def test_kept_recommendations_show_without_working_them_out_again(tmp_path, monk
     def scorer(*a, **k):
         runs.append(1)
         return [type("S", (), {"channel_id": "c2"})(), type("S", (), {"channel_id": "c0"})()]
-    monkeypatch.setattr("streamselect.core.preference_engine.score_candidates", scorer)
-    monkeypatch.setattr("streamselect.core.preference_engine.compute_weights",
+    monkeypatch.setattr("streamselect.data.preference_scoring.score_candidates", scorer)
+    monkeypatch.setattr("streamselect.data.preference_scoring.compute_weights",
                         lambda *a, **k: type("W", (), {"is_empty": lambda self: False})())
     with db.session_scope(commit=False) as s:
         assert [c.channel_id for c in rs.get_recommended(s, cfg)] == ["c2", "c0"]

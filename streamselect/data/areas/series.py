@@ -80,3 +80,51 @@ class SeriesArea:
                 return False
             repos.channels.mark_played(parent.id)
             return True
+
+    def mirrors(self, channel_id: str, primary_provider_id: str,
+                primary_source_id: str) -> list[tuple[str, str]]:
+        """Every ``(provider_id, source_id)`` carrying this series now: the entry's
+        own source, then its content-key siblings on other sources.
+
+        Both halves are gated on the hidden set (inactive ∪ expired ∪ orphaned).
+        The primary used to be added unconditionally, so an expired source kept
+        being polled: every pass ran a live fetch per entry, each cycling all of
+        its hosts, for a subscription that could serve nothing.
+
+        The pair, not the content key, is the dedupe: one source can list a
+        generous content key several times, each its own listing with its own
+        episode count, but the same pair must never be checked twice in a pass.
+        """
+        def read(r):
+            hidden = r.providers.get_hidden_provider_ids()
+            mirrors: list[tuple[str, str]] = []
+            if primary_provider_id not in hidden:
+                mirrors.append((primary_provider_id, primary_source_id))
+            primary = r.channels.get_by_id(channel_id)
+            if not primary or not primary.content_key:
+                return mirrors
+            seen = {(primary_provider_id, str(primary_source_id))}
+            for sib in r.channels.get_content_key_siblings(
+                    primary.content_key, channel_id, excluded_provider_ids=hidden):
+                if not (sib.get("media_type") == "series" and sib.get("source_id")
+                        and sib.get("provider_id")):
+                    continue
+                pair = (sib["provider_id"], str(sib["source_id"]))
+                if pair in seen:
+                    continue
+                seen.add(pair)
+                mirrors.append((sib["provider_id"], sib["source_id"]))
+            return mirrors
+        return self._read(read)
+
+    def stored_episode_count(self, series_source_id: str, provider_id: str) -> int:
+        """Episodes stored for one source's copy of a series (0 before it is opened)."""
+        from streamselect.core.database import EpisodeDB, SeasonDB
+
+        with self._db.session_scope(commit=False) as session:
+            season_ids = [s for (s,) in session.query(SeasonDB.id).filter(
+                SeasonDB.series_id == series_source_id,
+                SeasonDB.provider_id == provider_id)]
+            if not season_ids:
+                return 0
+            return session.query(EpisodeDB).filter(EpisodeDB.season_id.in_(season_ids)).count()

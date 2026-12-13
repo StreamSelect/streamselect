@@ -23,7 +23,7 @@ Covers:
    disagree with what the corresponding filtered list actually returns.
 
 Also pins the divergence-reconciliation decision made in this slice: the
-canonical, region-aware ``filter_utils.channel_exclusion_criterion``
+canonical, region-aware ``conditions.exclusions.channel_exclusion_criterion``
 ("language wins over region") now governs ALL THREE paths, replacing
 ``discovery_engine``'s old flat ``detected_prefix NOT IN (...)`` check that
 never consulted ``detected_region`` for prefix-less channels. A channel with
@@ -43,7 +43,7 @@ import pytest
 
 from streamselect.core.database import ChannelDB, MetadataDB, ProviderDB, UserRatingDB
 from streamselect.data.discover_queries import get_by_genre, get_recently_added, get_top_rated
-from streamselect.core.preference_engine import compute_weights, score_candidates
+from streamselect.data.preference_scoring import compute_weights, score_candidates
 from streamselect.core.repositories import RepositoryFactory
 from tests.conftest import tag_genres_like_ingestion, with_genres
 

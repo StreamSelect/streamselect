@@ -215,7 +215,7 @@ def test_no_unscoped_series_id_filter():
     Fails loudly (rather than passing vacuously) if the census itself came
     back empty — a runner that ran nothing exits 0, and that reads as "no bugs"
     instead of "the detector broke". There are at least the six known-good
-    sites in ``episode.py``, ``season.py``, ``series_monitor.py`` and
+    sites in ``episode.py``, ``season.py``, ``data/areas/series.py`` and
     ``queue.py`` alone, so zero is never a legitimate result.
     """
     total_sites = 0
@@ -234,7 +234,7 @@ def test_no_unscoped_series_id_filter():
         "censused ZERO SeasonDB/EpisodeDB.series_id filter sites across "
         f"{PACKAGE} — the detector broke (known real sites: "
         "core/repositories/episode.py, core/repositories/season.py, "
-        "core/series_monitor.py, core/repositories/queue.py)."
+        "data/areas/series.py, core/repositories/queue.py)."
     )
 
     assert not offenders, (
@@ -410,7 +410,7 @@ def test_a_run_that_finds_no_filter_calls_at_all_censuses_zero():
 @pytest.mark.parametrize("rel_path", [
     "streamselect/core/repositories/episode.py",
     "streamselect/core/repositories/season.py",
-    "streamselect/core/series_monitor.py",
+    "streamselect/data/areas/series.py",
     "streamselect/core/repositories/queue.py",
 ])
 def test_known_call_sites_are_paired_on_the_real_tree(rel_path):

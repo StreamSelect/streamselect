@@ -115,9 +115,11 @@ class SourcesArea:
             row.updated_at = _dt.now()
             session.add(row)
 
-    def store_account_info(self, provider_id: str, info: dict) -> "str | None":
+    def store_account_info(self, provider_id: str, info: dict, *,
+                           touch: bool = True) -> "str | None":
         """Keep freshly fetched account details (status, expiry, connections);
-        the source's name, or None when it is gone."""
+        the source's name, or None when it is gone. *touch* stamps
+        ``updated_at``; a catalogue refresh leaves it alone, as it always has."""
         from datetime import datetime as _dt
 
         from streamselect.core.repositories.provider import apply_account_info
@@ -127,7 +129,8 @@ class SourcesArea:
             if row is None:
                 return None
             apply_account_info(row, info)
-            row.updated_at = _dt.now()
+            if touch:
+                row.updated_at = _dt.now()
             return row.name
 
     def save_settings(self, provider_id: str, fields: dict, *, refetch_guide: bool = False,

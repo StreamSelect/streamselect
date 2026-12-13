@@ -142,7 +142,7 @@ class TestRecommendationsContentKeyDedup:
         return ch_en, ch_se
 
     def test_same_content_key_diff_titles_collapse_to_one(self, tmp_path):
-        from streamselect.core.preference_engine import compute_weights, score_candidates
+        from streamselect.data.preference_scoring import compute_weights, score_candidates
 
         db = _make_db(tmp_path / "recs_ck.db")
         with db.session_scope() as session:
@@ -166,7 +166,7 @@ class TestRecommendationsContentKeyDedup:
 
     def test_without_content_key_titles_split(self, tmp_path):
         """Contrast: with no content_key the runtime fingerprint splits the two titles."""
-        from streamselect.core.preference_engine import compute_weights, score_candidates
+        from streamselect.data.preference_scoring import compute_weights, score_candidates
 
         db = _make_db(tmp_path / "recs_nock.db")
         with db.session_scope() as session:

@@ -79,7 +79,7 @@ def test_a_write_error_cannot_reach_the_event_loop(manager, monkeypatch):
     """
     from sqlalchemy.exc import OperationalError
 
-    from streamselect.core import stream_retry_manager as module
+    from streamselect.core.repositories import stream_retry as module
 
     def _boom(self, *a, **kw):
         raise OperationalError("INSERT ...", {}, Exception("database is locked"))
@@ -117,7 +117,7 @@ def test_the_write_does_not_run_on_the_calling_thread(manager, monkeypatch):
     on the UI thread a held lock blocks the event loop for the full 30-second
     busy_timeout, and an error there aborts the process.
     """
-    from streamselect.core import stream_retry_manager as module
+    from streamselect.core.repositories import stream_retry as module
 
     caller = threading.current_thread().name
     ran_on = []

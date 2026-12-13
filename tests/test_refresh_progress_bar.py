@@ -421,7 +421,7 @@ class TestTaggingThreadEmitsProgress:
         )
         # All values must be in the _BAND_TAGS range (60-97).
         # At ~50% through the tag phase the bar must be in the 70s — NOT the 90s.
-        from streamselect.core.provider_loader import _BAND_TAGS
+        from streamselect.data.catalog_store import _BAND_TAGS
         _tag_start, _tag_end = _BAND_TAGS
         assert all(_tag_start <= c <= _tag_end for c in cur_values), (
             f"Tagging progress must stay in {_tag_start}–{_tag_end} band; got {cur_values}"
@@ -450,7 +450,7 @@ class TestBandConstantsMonotonicAndCorrectRange:
         """The sequence fetch→store→categorize→prefix→tags→stats must be
         non-decreasing so the progress bar never jumps backward.
         """
-        from streamselect.core.provider_loader import (
+        from streamselect.data.catalog_store import (
             _BAND_FETCH, _BAND_STORE, _BAND_CATEGORIZE,
             _BAND_PREFIX, _BAND_TAGS, _BAND_STATS,
         )
@@ -477,7 +477,7 @@ class TestBandConstantsMonotonicAndCorrectRange:
 
         With _BAND_TAGS=(60, 97): 50% → int(60 + 0.5 * 37) = 78.
         """
-        from streamselect.core.provider_loader import _BAND_TAGS
+        from streamselect.data.catalog_store import _BAND_TAGS
         _tag_start, _tag_end = _BAND_TAGS
         midpoint = int(_tag_start + 0.5 * (_tag_end - _tag_start))
         assert 70 <= midpoint <= 79, (
@@ -487,7 +487,7 @@ class TestBandConstantsMonotonicAndCorrectRange:
 
     def test_tag_band_is_widest_band(self):
         """The tag band must be the widest of all six bands — it dominates wall-clock."""
-        from streamselect.core.provider_loader import (
+        from streamselect.data.catalog_store import (
             _BAND_FETCH, _BAND_STORE, _BAND_CATEGORIZE,
             _BAND_PREFIX, _BAND_TAGS, _BAND_STATS,
         )

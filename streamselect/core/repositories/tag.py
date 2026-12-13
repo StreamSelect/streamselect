@@ -309,7 +309,7 @@ class TagRepository(ContentTagCrudMixin, FacetQueryMixin):
                 (``global_excluded_keywords``) — drop channels whose title
                 (``detected_title``/``name``) contains any of these, matched
                 case-insensitively, via
-                ``filter_utils.keyword_exclusion_criterion`` (the SAME SQL twin
+                ``conditions.exclusions.keyword_exclusion_criterion`` (the SAME SQL twin
                 the channel list / Discover / Recommendations already use — P1-6
                 family, single chokepoint, never a second matcher).  ``None``/
                 empty → no keyword scope.

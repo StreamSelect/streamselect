@@ -160,7 +160,7 @@ class TestTheFeederIsActuallyWired:
 
         offenders = []
         for path in [
-            pathlib.Path("streamselect/core/provider_loader.py"),
+            pathlib.Path("streamselect/data/catalog_store.py"),
             pathlib.Path("streamselect/core/migrations/tag_backfill.py"),
             pathlib.Path("streamselect/core/migrations/category_facet_refacet.py"),
         ]:

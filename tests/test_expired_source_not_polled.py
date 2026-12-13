@@ -24,7 +24,7 @@ from datetime import datetime, timedelta
 
 from streamselect.core.database import ChannelDB, ProviderDB
 from streamselect.core.repositories import RepositoryFactory
-from streamselect.core.series_monitor import SeriesMonitorManager
+from streamselect.data.layer import Data
 
 
 def _provider(session, pid, *, expired=False, active=True):
@@ -60,9 +60,7 @@ def test_an_expired_primary_is_not_polled(db):
     with db.session_scope() as s:
         _provider(s, "dead", expired=True)
         _series(s, "c1", "dead")
-    mon = SeriesMonitorManager.__new__(SeriesMonitorManager)
-    with db.session_scope(commit=False) as s:
-        mirrors = mon._resolve_mirrors(s, "c1", "dead", "c1")
+    mirrors = Data(db).series.mirrors("c1", "dead", "c1")
     assert mirrors == [], (
         f"an expired source is still going to be fetched: {mirrors}"
     )
@@ -73,9 +71,7 @@ def test_a_live_primary_is_still_polled(db):
     with db.session_scope() as s:
         _provider(s, "live")
         _series(s, "c1", "live")
-    mon = SeriesMonitorManager.__new__(SeriesMonitorManager)
-    with db.session_scope(commit=False) as s:
-        mirrors = mon._resolve_mirrors(s, "c1", "live", "c1")
+    mirrors = Data(db).series.mirrors("c1", "live", "c1")
     assert ("live", "c1") in mirrors
 
 
@@ -89,9 +85,7 @@ def test_a_live_mirror_survives_an_expired_primary(db):
         _provider(s, "live")
         _series(s, "c1", "dead")
         _series(s, "c2", "live")
-    mon = SeriesMonitorManager.__new__(SeriesMonitorManager)
-    with db.session_scope(commit=False) as s:
-        mirrors = mon._resolve_mirrors(s, "c1", "dead", "c1")
+    mirrors = Data(db).series.mirrors("c1", "dead", "c1")
     assert ("dead", "c1") not in mirrors, "the expired source is still polled"
     assert ("live", "c2") in mirrors, "the live mirror was dropped with it"
 
@@ -101,9 +95,7 @@ def test_a_switched_off_source_is_also_skipped(db):
     with db.session_scope() as s:
         _provider(s, "off", active=False)
         _series(s, "c1", "off")
-    mon = SeriesMonitorManager.__new__(SeriesMonitorManager)
-    with db.session_scope(commit=False) as s:
-        assert mon._resolve_mirrors(s, "c1", "off", "c1") == []
+    assert Data(db).series.mirrors("c1", "off", "c1") == []
 
 
 def test_the_epg_refresh_scan_consults_the_same_gate():

@@ -367,7 +367,7 @@ def test_ticking_one_country_matches_every_code_it_has(db):
     """Israel arrives as IL and ISR; the filter list shows one Israel."""
     from sqlalchemy import select
 
-    from streamselect.core.filter_utils import facet_include_criterion
+    from streamselect.data.conditions.exclusions import facet_include_criterion
 
     with db.session_scope() as session:
         _channel(session, "isr")

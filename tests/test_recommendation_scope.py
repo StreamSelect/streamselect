@@ -26,7 +26,7 @@ import inspect
 import pathlib
 import textwrap
 
-from streamselect.core.preference_engine import recommendation_scope
+from streamselect.data.preference_scoring import recommendation_scope
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
 

@@ -46,7 +46,7 @@ def captured_warnings():
     sink_id = logger.add(
         captured.append,
         level="WARNING",
-        filter=lambda r: "stream_id_reuse" in r["name"] or "provider" in r["name"],
+        filter=lambda r: "stream_id_reuse" in r["name"] or "catalog_store" in r["name"],
     )
     try:
         yield captured
@@ -310,7 +310,7 @@ def test_recycled_id_lookup_routes_through_sql_batching(tmp_db, captured_warning
     ``IN (...)`` would be the wrong shape entirely) and a spy on the real
     ``fetch_in_chunks`` so this fails if the loader ever regrows its own loop.
     """
-    import streamselect.core.provider_loader as provider_loader_module
+    import streamselect.data.catalog_store as provider_loader_module
 
     thread = _make_thread(tmp_db)
     n = 1200  # > 999 and > 2 * CHUNK_SIZE (500): forces at least 3 chunks.

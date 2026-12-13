@@ -322,30 +322,22 @@ class MetadataEnrichmentQueue(QObject):
     def _fetch_batch(self) -> list[dict]:
         """Read-only: one drain batch, plus (first call of a run only) the work-set total.
 
-        Own short ``session_scope(commit=False)`` that closes before this method
+        The read closes its session before this method
         returns — the caller never does network I/O while it is open.
         """
-        from streamselect.core.repositories import RepositoryFactory
+        from streamselect.data.areas.enrichment import EnrichmentArea
 
         ttl_days = max(1, int(getattr(self.config, "metadata_old_content_ttl_days", 90)))
         stale_before = datetime.now() - timedelta(days=ttl_days)
 
-        with self.db.session_scope(commit=False) as session:
-            repos = RepositoryFactory(session)
-            excluded = set(repos.providers.get_hidden_provider_ids())
-
+        with self._lock:
+            need_total = self._total is None
+        rows, total = EnrichmentArea(self.db).metadata_candidates(
+            _BATCH_SIZE, stale_before, with_total=need_total)
+        if need_total:
             with self._lock:
-                need_total = self._total is None
-            if need_total:
-                total = repos.channels.count_metadata_enrichment_candidates(
-                    excluded, stale_before
-                )
-                with self._lock:
-                    self._total = total
-
-            return repos.channels.select_metadata_enrichment_candidates(
-                _BATCH_SIZE, excluded, stale_before
-            )
+                self._total = total
+        return rows
 
     async def _run_batch_async(self, batch: list[dict]) -> None:
         """Fetch each candidate sequentially — single worker, never parallel.
@@ -428,22 +420,18 @@ class MetadataEnrichmentQueue(QObject):
     # ------------------------------------------------------------------
 
     def _handle_success(self, channel_id: str, title: str) -> None:
-        from streamselect.core.repositories import RepositoryFactory
+        from streamselect.data.areas.enrichment import EnrichmentArea
 
-        with self.db.session_scope(background=True) as session:
-            RepositoryFactory(session).channels.record_metadata_enrich_success(channel_id)
+        EnrichmentArea(self.db).record_metadata_success(channel_id)
         with self._lock:
             self._done += 1
             done, total = self._done, self._total or 0
         self.progress_changed.emit(done, total, title)
 
     def _handle_failure(self, channel_id: str, title: str, reason: str) -> None:
-        from streamselect.core.repositories import RepositoryFactory
+        from streamselect.data.areas.enrichment import EnrichmentArea
 
-        with self.db.session_scope(background=True) as session:
-            RepositoryFactory(session).channels.record_metadata_enrich_failure(
-                channel_id, _MAX_ENRICH_ATTEMPTS
-            )
+        EnrichmentArea(self.db).record_metadata_failure(channel_id, _MAX_ENRICH_ATTEMPTS)
         with self._lock:
             self._done += 1
             self._failed += 1

@@ -45,7 +45,7 @@ from sqlalchemy import or_, text
 
 from streamselect.data.conditions.channel_visibility import VisibilityScope, apply as apply_visibility
 from streamselect.core.database import ChannelDB
-from streamselect.core.filter_utils import keyword_exclusion_criterion
+from streamselect.data.conditions.exclusions import keyword_exclusion_criterion
 from streamselect.core.repositories import RepositoryFactory
 from streamselect.core.repositories.channel import ChannelRepository
 
@@ -352,7 +352,7 @@ def test_excluded_prefixes_language_wins_over_region(seeded):
     """A channel WITH a prefix is judged on the prefix alone — an excluded
     region tag never hides it if its own prefix isn't excluded. A channel
     with NO prefix falls back to its region. Mirrors
-    filter_utils.channel_exclusion_criterion's documented contract.
+    conditions.exclusions.channel_exclusion_criterion's documented contract.
     """
     ids, db = seeded
     with db.session_scope(commit=False) as session:

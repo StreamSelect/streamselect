@@ -182,19 +182,12 @@ class OMDbProvider(MetadataProviderPlugin):
         if self.db is None:
             logger.debug("OMDbProvider.get_details called with no database configured")
             return None
-        from streamselect.core.database import ChannelDB, MetadataDB
-        with self.db.session_scope(commit=False) as session:
-            channel = session.query(ChannelDB).filter_by(id=channel_id).first()
-            if not channel:
-                return None
-            title = channel.detected_title or channel.name
-            year = self._parse_stored_year(channel.detected_year)
-            imdb_id = None
-            if channel.metadata_id:
-                meta = session.query(MetadataDB).filter_by(id=channel.metadata_id).first()
-                if meta and meta.imdb_id:
-                    imdb_id = meta.imdb_id
-            return (title, year, imdb_id)
+        from streamselect.data.metadata_lookup import lookup_fields
+        channel = lookup_fields(self.db, channel_id)
+        if channel is None:
+            return None
+        return (channel.detected_title or channel.name,
+                self._parse_stored_year(channel.detected_year), channel.imdb_id)
 
     async def _get(self, params: dict[str, str]) -> Optional[dict[str, Any]]:
         """Shared GET + JSON decode. Network/decode/401 errors collapse to ``None``.

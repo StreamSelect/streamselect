@@ -102,7 +102,7 @@ class TestComputeWeightsEquivalence:
     """Batched channel/metadata fetch must produce identical AttributeWeights."""
 
     def test_weights_from_ratings_and_favorites(self, tmp_path):
-        from streamselect.core.preference_engine import compute_weights
+        from streamselect.data.preference_scoring import compute_weights
 
         db = _make_db(tmp_path / "w.db")
         Session = sessionmaker(bind=db.engine)
@@ -154,7 +154,7 @@ class TestComputeWeightsEquivalence:
         db.close()
 
     def test_weights_empty_when_no_ratings(self, tmp_path):
-        from streamselect.core.preference_engine import compute_weights
+        from streamselect.data.preference_scoring import compute_weights
 
         db = _make_db(tmp_path / "empty.db")
         Session = sessionmaker(bind=db.engine)
@@ -176,7 +176,7 @@ class TestComputeWeightsEquivalence:
         metadata rows with distinct plots so the IDF corpus is large enough for
         'heist' to pass the MAX_CORPUS_FREQ threshold.
         """
-        from streamselect.core.preference_engine import compute_weights
+        from streamselect.data.preference_scoring import compute_weights
 
         db = _make_db(tmp_path / "kw.db")
         Session = sessionmaker(bind=db.engine)
@@ -263,7 +263,7 @@ class TestScoreCandidatesEquivalence:
 
     def test_ranked_output_ids_and_order(self, tmp_path):
         """score_candidates returns Action candidate highest (matches liked genre)."""
-        from streamselect.core.preference_engine import compute_weights, score_candidates
+        from streamselect.data.preference_scoring import compute_weights, score_candidates
 
         db = _make_db(tmp_path / "sc.db")
         Session = sessionmaker(bind=db.engine)
@@ -289,7 +289,7 @@ class TestScoreCandidatesEquivalence:
 
     def test_watched_channels_excluded(self, tmp_path):
         """Channels with last_played set must not appear in recommendations."""
-        from streamselect.core.preference_engine import compute_weights, score_candidates
+        from streamselect.data.preference_scoring import compute_weights, score_candidates
 
         db = _make_db(tmp_path / "watched.db")
         Session = sessionmaker(bind=db.engine)
@@ -321,7 +321,7 @@ class TestScoreCandidatesEquivalence:
 
     def test_disliked_channels_excluded(self, tmp_path):
         """Channels with a dislike rating must never appear in recommendations."""
-        from streamselect.core.preference_engine import compute_weights, score_candidates
+        from streamselect.data.preference_scoring import compute_weights, score_candidates
 
         db = _make_db(tmp_path / "disliked.db")
         Session = sessionmaker(bind=db.engine)
@@ -360,7 +360,7 @@ class TestScoreCandidatesEquivalence:
 
     def test_favorited_channels_excluded(self, tmp_path):
         """Favorited channels must not appear as recommendation candidates."""
-        from streamselect.core.preference_engine import compute_weights, score_candidates
+        from streamselect.data.preference_scoring import compute_weights, score_candidates
 
         db = _make_db(tmp_path / "fav.db")
         Session = sessionmaker(bind=db.engine)
@@ -405,7 +405,7 @@ class TestScoreCandidatesEquivalence:
         raw instead of decoded, ...) would move this number even though the
         id-membership tests above would still pass.
         """
-        from streamselect.core.preference_engine import compute_weights, score_candidates
+        from streamselect.data.preference_scoring import compute_weights, score_candidates
 
         db = _make_db(tmp_path / "exact.db")
         Session = sessionmaker(bind=db.engine)
