@@ -9,8 +9,6 @@ way each page always left them out (``get_hidden_provider_ids``, DR-0007).
 
 from __future__ import annotations
 
-from loguru import logger
-
 from streamselect.core.database import ChannelDB
 from streamselect.core.repositories import RepositoryFactory
 from streamselect.core.sql_batching import fetch_in_chunks
@@ -42,10 +40,11 @@ def watchlist_page(session, rules, provider_ids, pinned_ids, dismissed) -> dict:
     repos = RepositoryFactory(session)
     hidden = set(repos.providers.get_hidden_provider_ids())
     epg = repos.epg
-    upcoming = _plain_groups(epg.get_upcoming_for_watchlist(
-        rules, hours_ahead=48, provider_ids=provider_ids, excluded_channel_provider_ids=hidden))
-    live = _plain_groups(epg.get_live_for_watchlist(
-        rules, provider_ids=provider_ids, excluded_channel_provider_ids=hidden))
+    # One read of the guide for the lists and the rule-row counts together.
+    upcoming, live, rule_counts = epg.watchlist_snapshot(
+        rules, upcoming_hours=48, count_hours=168, provider_ids=provider_ids,
+        excluded_channel_provider_ids=hidden)
+    upcoming, live = _plain_groups(upcoming), _plain_groups(live)
     # get_recommendations is still a plain ilike scan (F37): bare terms.
     recs = epg.get_recommendations(patterns=[r.key for r in rules], dismissed_ids=dismissed,
                                    provider_ids=provider_ids, limit=8,
@@ -65,14 +64,6 @@ def watchlist_page(session, rules, provider_ids, pinned_ids, dismissed) -> dict:
         f = fields.get(cid)
         channel_state[cid] = ("gone" if f is None
                               else "source_off" if f["provider_id"] in hidden else "ok")
-    # Rule-row counts degrade to none ("counting…"); they must never take the
-    # watchlist down with them.
-    try:
-        rule_counts = epg.count_for_watchlist(rules, provider_ids=provider_ids,
-                                              excluded_channel_provider_ids=hidden)
-    except Exception:
-        logger.exception("EpgView: watch-rule counts failed")
-        rule_counts = {}
     return {
         "watchlist_data": upcoming, "live_data": live, "recommendations": recs,
         "channel_now": channel_now,
