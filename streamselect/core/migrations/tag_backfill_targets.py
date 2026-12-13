@@ -107,3 +107,10 @@ def prefix_review_ids(db) -> list[str]:
             ChannelDB.detected_prefix.like("%-%"),
             ChannelDB.detected_prefix.in_(PREFIX_REVIEW_CODES),
             ChannelDB.detected_region.in_(PREFIX_REVIEW_CODES)))]
+
+
+def music_label_ids(db) -> list[str]:
+    """Rows filed under a concert or "MUSICA" label (version 24)."""
+    with db.session_scope(commit=False) as session:
+        return [r[0] for r in session.execute(text(
+            "SELECT id FROM channels WHERE category LIKE '%concert%' OR category LIKE '%musica%'"))]

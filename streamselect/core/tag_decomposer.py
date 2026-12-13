@@ -678,7 +678,7 @@ def _decompose_compound(
     # Confidence: CONF_STRONG_PRIOR (not CONF_DENOTED) — a provider category label
     # is an *inferred* genre, ranked below a source-denoted raw_data["genre"] field.
     for residual_tok in residual_parts:
-        for canon in genres_from_category(residual_tok):
+        for canon in genres_from_category(residual_tok, context=" ".join(residual_parts)):
             tags.append(("genre", canon, CONF_STRONG_PRIOR))
 
     # Build collection from the unclassified residual tokens.

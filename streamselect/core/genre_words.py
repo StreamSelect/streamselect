@@ -219,3 +219,22 @@ def resolve_genres(segment: str) -> list[str]:
     seen: set[str] = set()
     out = [g for g in found if not (g in seen or seen.add(g))]
     return out or [direct]
+
+
+#: A stage show: the French "SPECTACLE / CONCERT" label holds stand-up specials
+#: and ceremonies, not music (owner, 2026-12-13).
+_STAGE_SHOW_RE = re.compile(r"\bspectacles?\b", re.IGNORECASE)
+
+
+def concerts_are_music(genres: list[str], label: str) -> list[str]:
+    """*genres* read from a category *label*, with the concert rule applied.
+
+    A concert is music too, so Concerts brings Music as a second genre. Under a
+    stage-show label ("SPECTACLE / CONCERT") the word means a live show, so it
+    gives no Concerts and no Music.
+    """
+    if "Concerts" not in genres:
+        return genres
+    if _STAGE_SHOW_RE.search(label or ""):
+        return [g for g in genres if g != "Concerts"]
+    return genres if "Music" in genres else [*genres, "Music"]

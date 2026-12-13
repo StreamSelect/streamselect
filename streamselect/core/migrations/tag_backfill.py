@@ -276,7 +276,10 @@ def _set_backfill_active(active: bool) -> None:
 #       quality (the same collector, widened).
 #   23 — a trailing "|PT|" / "|ARABIC|" is read as the "(PT)" it stands for
 #       (204 rows; the same collector, widened again).
-CURRENT_TAG_BACKFILL_VERSION = 23
+#   24 — CONCERT(S) / MUSICA / MUSIC CONCERTS labels give Concerts and Music
+#       (owner, 2026-12-13). Targeted: ``tag_backfill_targets.music_label_ids``,
+#       re-run beside the quality-led collector.
+CURRENT_TAG_BACKFILL_VERSION = 24
 
 #: A library already at version 20 only needs its quality-led prefixes re-run.
 _TARGETED_QUALITY_PREFIX_FLOOR: int = 20
@@ -416,7 +419,8 @@ class TagBackfillTask:
             disney_ids = (targets.disney_label_ids(self._db)
                           if _TARGETED_REGION_LANGUAGE_FLOOR <= stored_version < _TARGETED_QUALITY_PREFIX_FLOOR
                           else [])
-            qprefix_ids = (targets.quality_led_prefix_ids(self._db)
+            qprefix_ids = (sorted(set(targets.quality_led_prefix_ids(self._db))
+                                  | set(targets.music_label_ids(self._db)))
                            if stored_version >= _TARGETED_REGION_LANGUAGE_FLOOR else [])
             disney_ids = sorted(set(disney_ids) | set(qprefix_ids))
             review_ids = sorted(set(review_ids) | set(disney_ids))

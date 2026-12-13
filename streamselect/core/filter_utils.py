@@ -446,7 +446,9 @@ _GENRE_NORM: dict[str, str] = {
     # Music
     "music":                    "Music",
     "musique":                  "Music",
-    "música":                   "Music",
+    "música": "Music", "musica": "Music",
+    "concert": "Concerts", "concerts": "Concerts", "concerts & music": "Concerts",
+    "music concerts":           "Music",   # MU| MUSIC CONCERTS: music TV channels, not concerts
     # Sport — canonical form is plural "Sports" (matches CONTENT_DESCRIPTOR_GROUPS
     # and BASE_PLATFORM_GROUPS).  Both singular and plural provider strings fold here
     # so the raw_data genre path and the compound-decomposer/remap path produce the
@@ -941,7 +943,7 @@ def _split_compound(text: str) -> list[str]:
     return [p for p in parts if p]
 
 
-def genres_from_category(category: str) -> list[str]:
+def genres_from_category(category: str, context: str | None = None) -> list[str]:
     """Cross-walk a provider CATEGORY string into canonical genre labels.
 
     The Xtream VOD/movie payload carries no ``raw_data["genre"]`` key at all —
@@ -960,17 +962,14 @@ def genres_from_category(category: str) -> list[str]:
     -delimited leaf of every token that :func:`genres_from_raw` applies to a
     raw genre string's segments.
 
-    Unlike :func:`genres_from_raw` (a source-DENOTED field) and unlike
-    ``tag_decomposer``'s own provider_category cross-walk, this takes no
-    ``Config`` and does not classify out region/language/platform/quality
-    tokens first — it is a coarse, best-effort, ADDITIVE guess (DR-0006
-    "capture generously"), which is why ingestion only calls it as a fallback
-    when ``genres_from_raw`` found nothing. ``tag_decomposer`` calls this same
-    helper per already-classified residual token so its own (narrower) scope
-    is unchanged — one helper, two callers, two different inputs.
+    It takes no ``Config`` and classifies out no region/language/platform
+    tokens: a coarse, ADDITIVE guess (DR-0006). ``tag_decomposer`` calls it
+    per already-classified residual token, passing the whole label as *context*.
 
     Args:
         category: The raw ``ChannelDB.category`` string, or None/empty.
+        context: The whole label *category* came from (default: *category*);
+            read by :func:`~streamselect.core.genre_words.concerts_are_music`.
 
     Returns:
         Ordered, de-duplicated canonical genre labels, e.g.
@@ -994,7 +993,8 @@ def genres_from_category(category: str) -> list[str]:
             if canon and canon not in seen:
                 seen.add(canon)
                 out.append(canon)
-    return out
+    from streamselect.core.genre_words import concerts_are_music
+    return concerts_are_music(out, context or category)
 
 
 # The canonical genre vocabulary — the set of all values produced by
