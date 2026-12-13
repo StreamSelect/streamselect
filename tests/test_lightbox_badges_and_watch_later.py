@@ -158,10 +158,8 @@ class TestBgLoadThreadsBadgeFields:
 
             repos = RepositoryFactory(session)
             repos.queue.add("ch-sim", "Interstellar Voyage", "movie")
-            from streamselect.core.database import UserRatingDB
-            session.merge(UserRatingDB(channel_id="ch-sim", rating=1,
-                                       rated_at=datetime.utcnow()))
-            session.flush()
+            from tests.conftest import rate
+            rate(session, "ch-sim", 1)
 
         data = _load(db, "ch-o")
         strip = {i["id"]: i for i in (data.get("similar") or [])}

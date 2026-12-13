@@ -225,6 +225,13 @@ def _real_db(tmp_path):
     from streamselect.core.database import Database
     db = Database(f"sqlite:///{tmp_path / 'ratings.db'}")
     db.create_tables()
+    # Ratings live on the user state, which needs the channel row to exist.
+    from streamselect.core.database import ChannelDB, ProviderDB
+    with db.session_scope() as session:
+        session.add(ProviderDB(id="p", name="p", type="xtream", url="http://example.com",
+                               username="u", password="x"))
+        session.add(ChannelDB(id="chan-42", provider_id="p", source_id="42", name="Chan 42",
+                              media_type="movie", stream_url="x"))
     return db
 
 
@@ -247,10 +254,11 @@ def _toggle_host(db):
     return host
 
 
+from streamselect.core.database import ChannelDB
+
+
 def test_rating_click_round_trips_to_the_database(qapp, tmp_path):
     """Click 👍 → the pane's signal → the app's toggle → UserRatingDB holds +1."""
-    from streamselect.core.database import UserRatingDB
-
     db = _real_db(tmp_path)
     host = _toggle_host(db)
 
@@ -261,15 +269,13 @@ def test_rating_click_round_trips_to_the_database(qapp, tmp_path):
     pane._action_bar.like_button.click()
 
     with db.session_scope(commit=False) as session:
-        row = session.get(UserRatingDB, "chan-42")
+        row = session.get(ChannelDB, "chan-42")
         assert row is not None, "clicking 👍 must persist a rating"
-        assert row.rating == 1
+        assert row.user_rating == 1
 
 
 def test_clicking_the_active_rating_again_clears_it(qapp, tmp_path):
     """Toggle semantics: 👍 then 👍 removes the rating rather than re-writing it."""
-    from streamselect.core.database import UserRatingDB
-
     db = _real_db(tmp_path)
     host = _toggle_host(db)
 
@@ -281,12 +287,10 @@ def test_clicking_the_active_rating_again_clears_it(qapp, tmp_path):
     pane._action_bar.like_button.click()
 
     with db.session_scope(commit=False) as session:
-        assert session.get(UserRatingDB, "chan-42") is None
+        assert session.get(ChannelDB, "chan-42").user_rating is None
 
 
 def test_dislike_replaces_a_like(qapp, tmp_path):
-    from streamselect.core.database import UserRatingDB
-
     db = _real_db(tmp_path)
     host = _toggle_host(db)
 
@@ -298,8 +302,8 @@ def test_dislike_replaces_a_like(qapp, tmp_path):
     pane._action_bar.dislike_button.click()
 
     with db.session_scope(commit=False) as session:
-        row = session.get(UserRatingDB, "chan-42")
-        assert row is not None and row.rating == -1
+        row = session.get(ChannelDB, "chan-42")
+        assert row is not None and row.user_rating == -1
 
 
 def test_stored_rating_reads_back_into_the_controls(qapp, tmp_path):

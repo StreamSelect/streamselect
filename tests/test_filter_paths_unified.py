@@ -39,9 +39,10 @@ from __future__ import annotations
 
 import uuid
 
+from tests.conftest import rate
 import pytest
 
-from streamselect.core.database import ChannelDB, MetadataDB, ProviderDB, UserRatingDB
+from streamselect.core.database import ChannelDB, MetadataDB, ProviderDB
 from streamselect.data.discover_queries import get_by_genre, get_recently_added, get_top_rated
 from streamselect.data.preference_scoring import compute_weights, score_candidates
 from streamselect.core.repositories import RepositoryFactory
@@ -160,7 +161,7 @@ def seeded(file_db):
         for key in ("visible", "excl_prefix", "excl_category", "excl_content_type", "hidden_provider"):
             repos.tags.set_content_tags(ids[key], [("genre", "Action", "test")])
 
-        session.add(UserRatingDB(channel_id=ids["liked_seed"], rating=1))
+        rate(session, ids["liked_seed"], 1)
 
     return ids, file_db
 

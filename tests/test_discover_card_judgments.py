@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from unittest.mock import MagicMock
 
+from tests.conftest import rate
 import pytest
 from PyQt6.QtWidgets import QApplication, QLabel
 
@@ -24,7 +25,7 @@ def _card(**kw):
 
 def test_a_judgment_belongs_to_the_title_across_its_copies(tmp_path):
     from streamselect.data.card_judgments import with_judgments
-    from streamselect.core.database import ChannelDB, Database, ProviderDB, UserRatingDB
+    from streamselect.core.database import ChannelDB, Database, ProviderDB
 
     db = Database(f"sqlite:///{tmp_path / 'j.db'}")
     db.create_tables()
@@ -33,8 +34,8 @@ def test_a_judgment_belongs_to_the_title_across_its_copies(tmp_path):
         for cid, key in (("a1", "heat|movie"), ("a2", "heat|movie"), ("b1", "ronin|movie"), ("n1", "nope|movie")):
             s.add(ChannelDB(id=cid, source_id=cid, provider_id="p1", name=cid, media_type="movie",
                             content_key=key, is_rec_suppressed=(cid == "n1")))
-        s.add(UserRatingDB(channel_id="a2", rating=-1))     # disliked under the OTHER copy
-        s.add(UserRatingDB(channel_id="b1", rating=1))
+        rate(s, "a2", -1)     # disliked under the OTHER copy
+        rate(s, "b1", 1)
     cards = [_card(channel_id="a1", content_key="heat|movie"), _card(channel_id="b1", content_key="ronin|movie"),
              _card(channel_id="n1", content_key="nope|movie"), _card(channel_id="z", content_key="other|movie")]
     with db.session_scope(commit=False) as s:

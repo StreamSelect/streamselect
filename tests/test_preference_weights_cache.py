@@ -21,11 +21,12 @@ rating cannot be served a stale answer.
 from __future__ import annotations
 
 
+from tests.conftest import rate
 import pytest
 
 from streamselect.core.preference_engine import DEFAULT_REC_SETTINGS
 from streamselect.data import preference_scoring as pe
-from streamselect.core.database import ChannelDB, MetadataDB, UserRatingDB
+from streamselect.core.database import ChannelDB, MetadataDB
 from tests.conftest import with_genres
 
 
@@ -45,7 +46,7 @@ def _rate(db, channel_id="c1", rating=1):
             s.add(ChannelDB(id=channel_id, source_id=channel_id, provider_id="p",
                             name="A Film", media_type="movie",
                             detected_title="A Film", metadata_id=meta_id))
-        s.add(UserRatingDB(channel_id=channel_id, rating=rating))
+        rate(s, channel_id, rating)
 
 
 def test_a_second_call_reuses_the_first_result(db):

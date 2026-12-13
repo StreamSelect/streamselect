@@ -16,10 +16,11 @@ from __future__ import annotations
 import dataclasses
 from datetime import datetime
 
+from tests.conftest import rate
 import pytest
 
 from streamselect.core.database import (
-    ProviderDB, ChannelDB, UserRatingDB, WatchQueueDB,
+    ProviderDB, ChannelDB, WatchQueueDB,
 )
 from streamselect.core.repositories.channel import ChannelRepository
 from streamselect.core.repositories.provider import ProviderRepository
@@ -209,7 +210,7 @@ def test_reconnect_moves_every_engagement_field_and_clears_orphan(db):
             last_played_via="manual",
         )
         _channel(session, pid_live, cid=live_id, content_key=key, detected_quality="HD")
-        session.add(UserRatingDB(channel_id=orphan_id, rating=1, rated_at=played_at))
+        rate(session, orphan_id, 1, played_at)
         session.add(WatchQueueDB(
             channel_id=orphan_id, channel_name="Orphan Five", media_type="movie",
             source_id=orphan_id, position=0,
@@ -241,10 +242,9 @@ def test_reconnect_moves_every_engagement_field_and_clears_orphan(db):
         assert orphan.last_played_via is None
 
         # Rating moved.
-        assert session.get(UserRatingDB, orphan_id) is None
-        live_rating = session.get(UserRatingDB, live_id)
-        assert live_rating is not None
-        assert live_rating.rating == 1
+        assert session.get(ChannelDB, orphan_id).user_rating is None
+        live_rating = session.get(ChannelDB, live_id)
+        assert live_rating.user_rating == 1
 
         # Queue membership moved.
         assert session.query(WatchQueueDB).filter_by(channel_id=orphan_id).count() == 0
@@ -408,17 +408,17 @@ def test_reconnect_never_overwrites_an_existing_live_rating(db):
         _provider(session, pid_live, is_active=True)
         _channel(session, pid_dead, cid=orphan_id, content_key=key, is_favorite=True)
         _channel(session, pid_live, cid=live_id, content_key=key)
-        session.add(UserRatingDB(channel_id=live_id, rating=5, rated_at=datetime.utcnow()))
-        session.add(UserRatingDB(channel_id=orphan_id, rating=2, rated_at=datetime.utcnow()))
+        rate(session, live_id, 5, datetime.utcnow())
+        rate(session, orphan_id, 2, datetime.utcnow())
 
     with db.session_scope() as session:
         ChannelRepository(session).reconnect_engaged_content(orphan_id, live_id)
 
     with db.session_scope(commit=False) as session:
-        live_rating = session.get(UserRatingDB, live_id)
-        assert live_rating is not None and live_rating.rating == 5, \
+        live_rating = session.get(ChannelDB, live_id)
+        assert live_rating.user_rating == 5, \
             "live channel's own explicit rating must survive unchanged"
-        assert session.get(UserRatingDB, orphan_id) is None, "orphan's rating row must be gone"
+        assert session.get(ChannelDB, orphan_id).user_rating is None, "orphan's rating row must be gone"
 
 
 def test_reconnect_favorites_live_when_only_orphan_was_favorited(db):
@@ -514,7 +514,7 @@ def test_reconnect_never_moves_a_live_engagement_field_backwards(db):
             watch_progress=100, watch_percent=20, watch_completed=False,
             last_played=orphan_played_at, last_played_via="queue",
         )
-        session.add(UserRatingDB(channel_id=live_id, rating=3, rated_at=live_played_at))
+        rate(session, live_id, 3, live_played_at)
 
     live_before = {
         "is_favorite": True, "play_count": 10, "watch_percent": 80,
@@ -535,8 +535,8 @@ def test_reconnect_never_moves_a_live_engagement_field_backwards(db):
         assert live.watch_completed == live_before["watch_completed"]
         assert live.last_played >= live_before["last_played"]
         assert live.last_played_via == "manual"
-        live_rating = session.get(UserRatingDB, live_id)
-        assert live_rating is not None and live_rating.rating == 3
+        live_rating = session.get(ChannelDB, live_id)
+        assert live_rating.user_rating == 3
 
         # Concrete expected values (not just "not lower than before").
         assert live.is_favorite is True

@@ -13,6 +13,7 @@ import uuid
 from collections import Counter
 from unittest.mock import MagicMock
 
+from tests.conftest import rate
 import pytest
 from PyQt6.QtCore import QPoint
 from PyQt6.QtWidgets import QApplication
@@ -374,7 +375,7 @@ def test_a_pinned_shelf_collapses_in_place_and_stays_pinned(page):
 def test_kept_recommendations_show_without_working_them_out_again(tmp_path, monkeypatch):
     from streamselect.data import recommended_shelf as rs
     from streamselect.core.config import Config
-    from streamselect.core.database import ChannelDB, Database, ProviderDB, UserRatingDB
+    from streamselect.core.database import ChannelDB, Database, ProviderDB
 
     db = Database(f"sqlite:///{tmp_path / 'r.db'}")
     db.create_tables()
@@ -397,7 +398,7 @@ def test_kept_recommendations_show_without_working_them_out_again(tmp_path, monk
         assert rs.is_current(s, cfg)
         assert [c.channel_id for c in rs.get_recommended(s, cfg)] == ["c2", "c0"] and len(runs) == 1
     with db.session_scope() as s:
-        s.add(UserRatingDB(channel_id="c1", rating=1))          # a new like: the inputs changed
+        rate(s, "c1", 1)          # a new like: the inputs changed
     with db.session_scope(commit=False) as s:
         assert not rs.is_current(s, cfg)
         assert [c.channel_id for c in rs.stale_cards(s, cfg)] == ["c2", "c0"], "still shown at once"

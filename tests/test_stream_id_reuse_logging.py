@@ -12,12 +12,13 @@ from __future__ import annotations
 
 from unittest.mock import MagicMock, patch
 
+from tests.conftest import rate
 import pytest
 
 from tests.conftest import make_channel_double
 from loguru import logger
 
-from streamselect.core.database import ChannelDB, Database, UserRatingDB, WatchQueueDB
+from streamselect.core.database import ChannelDB, Database, WatchQueueDB
 from streamselect.core.models import Provider
 from streamselect.core.provider_loader import ProviderLoadThread
 
@@ -173,7 +174,7 @@ def test_rating_only_engagement_is_warned(tmp_db, captured_warnings):
     thread = _make_thread(tmp_db)
     _seed_channel(tmp_db, id="p1_200", source_id="200", name="Old Doc")
     with tmp_db.session_scope() as session:
-        session.add(UserRatingDB(channel_id="p1_200", rating=1))
+        rate(session, "p1_200", 1)
 
     session = tmp_db.get_session()
     try:

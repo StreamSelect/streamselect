@@ -23,8 +23,9 @@ import uuid
 from datetime import datetime
 
 
+from tests.conftest import rate
 from streamselect.core.database import (
-    ChannelDB, MetadataDB, TagDB, UserRatingDB,
+    ChannelDB, MetadataDB, TagDB,
 )
 from streamselect.data.preference_scoring import compute_weights, score_candidates
 from tests.conftest import tag_genres_like_ingestion, with_genres
@@ -48,7 +49,7 @@ def _seed(session, **channel_kwargs) -> str:
     )
     session.add(liked)
     session.flush()
-    session.add(UserRatingDB(channel_id=liked.id, rating=1))
+    rate(session, liked.id, 1)
 
     candidate_id = str(uuid.uuid4())
     session.add(ChannelDB(

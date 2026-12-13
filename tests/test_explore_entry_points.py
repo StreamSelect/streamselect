@@ -30,6 +30,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
+from tests.conftest import rate
 import pytest
 from tests.conftest import wire_nav_host, with_genres, inline_run_data
 from streamselect.gui import icons as _icons
@@ -147,7 +148,7 @@ def _engaged_seed_db(path: Path):
 def _recommended_seed_db(path: Path):
     """Taste weights (one liked title) + two unrated candidates, one on a dead source."""
     from streamselect.core.database import (
-        ChannelDB, MetadataDB, ProviderDB, UserRatingDB,
+        ChannelDB, MetadataDB, ProviderDB,
     )
 
     db = _make_db(path)
@@ -181,7 +182,7 @@ def _recommended_seed_db(path: Path):
         _ch("good", "Void Sailors II", "m_good")
         _ch("dead", "Void Sailors III", "m_dead", provider_id="pz")
         session.flush()
-        session.add(UserRatingDB(channel_id="liked", rating=1))
+        rate(session, "liked", 1)
         session.flush()
     return db
 

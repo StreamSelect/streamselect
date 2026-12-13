@@ -28,6 +28,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
 
+from tests.conftest import rate
 import pytest
 from tests.conftest import with_genres
 
@@ -102,8 +103,7 @@ def _make_channel(session, *, cid, name, provider_id, content_key,
 
 
 def _set_rating(session, channel_id: str, rating: int):
-    from streamselect.core.database import UserRatingDB
-    session.merge(UserRatingDB(channel_id=channel_id, rating=rating, rated_at=datetime.utcnow()))
+    rate(session, channel_id, rating, datetime.utcnow())
     session.flush()
 
 

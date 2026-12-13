@@ -22,7 +22,8 @@ from datetime import datetime
 from pathlib import Path
 from types import SimpleNamespace
 
-from streamselect.core.database import ChannelDB, MetadataDB, UserRatingDB
+from tests.conftest import rate
+from streamselect.core.database import ChannelDB, MetadataDB
 from tests.conftest import tag_genres_like_ingestion, with_genres
 
 
@@ -70,7 +71,7 @@ def _metadata(session, title, *, genres=None, cast=None, director=None,
 
 
 def _rate(session, channel_id, rating):
-    session.add(UserRatingDB(channel_id=channel_id, rating=rating))
+    rate(session, channel_id, rating)
     session.flush()
 
 

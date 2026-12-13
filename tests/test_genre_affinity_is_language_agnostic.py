@@ -19,11 +19,12 @@ across languages instead of case.
 import uuid
 from pathlib import Path
 
+from tests.conftest import rate
 import pytest
 
 from tests.conftest import tag_genres_like_ingestion, with_genres
 
-from streamselect.core.database import ChannelDB, Database, MetadataDB, UserRatingDB
+from streamselect.core.database import ChannelDB, Database, MetadataDB
 from streamselect.core.preference_engine import _split_genres
 from streamselect.data.preference_scoring import compute_weights, score_candidates
 
@@ -48,7 +49,7 @@ def _liked_title(session, *, genres: list[str]) -> None:
     )
     session.add(ch)
     session.flush()
-    session.add(UserRatingDB(channel_id=ch.id, rating=1))
+    rate(session, ch.id, 1)
     tag_genres_like_ingestion(session)
 
 

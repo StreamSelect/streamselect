@@ -3874,3 +3874,21 @@ def show_genre_tags(section, genres) -> None:
     from streamselect.core.tag_decomposer import metadata_genre_tags
     values = list(dict.fromkeys(v for _t, v, _f in metadata_genre_tags(genres)))
     section.set_genre_tags([ChannelTagDTO("genre", v, True, 1 / 3, ("metadata",)) for v in values])
+
+
+def rate(session, channel_id: str, rating: int, rated_at=None):
+    """Like (+1) / dislike (-1) a channel on the user state, where ratings now live.
+
+    Flushes first so a channel added in the same block is found; the channel row must exist.
+    """
+    from datetime import datetime
+
+    from streamselect.core.database import ChannelDB
+
+    session.flush()
+    channel = session.get(ChannelDB, channel_id)
+    assert channel is not None, f"rate(): no channel {channel_id!r} to rate"
+    channel.user_rating = rating
+    channel.rated_at = rated_at or datetime.utcnow()
+    session.flush()
+    return channel

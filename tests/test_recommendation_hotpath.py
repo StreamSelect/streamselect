@@ -20,8 +20,9 @@ from pathlib import Path
 
 from sqlalchemy.orm import sessionmaker
 
+from tests.conftest import rate
 from streamselect.core.database import (
-    ChannelDB, MetadataDB, UserRatingDB,
+    ChannelDB, MetadataDB,
 )
 from tests.conftest import tag_genres_like_ingestion, with_genres
 
@@ -83,11 +84,8 @@ def _make_metadata(session, title: str, genres=None, director: str | None = None
     return meta
 
 
-def _make_rating(session, channel_id: str, rating: int) -> UserRatingDB:
-    r = UserRatingDB(channel_id=channel_id, rating=rating)
-    session.add(r)
-    session.flush()
-    return r
+def _make_rating(session, channel_id: str, rating: int) -> ChannelDB:
+    return rate(session, channel_id, rating)
 
 
 # ---------------------------------------------------------------------------
@@ -580,7 +578,7 @@ class TestBuildStatusSetsEquivalence:
     def test_all_sets_populated_correctly(self, tmp_path):
         """All four status sets are correct simultaneously."""
         from streamselect.data.discover_queries import build_status_sets
-        from streamselect.core.database import WatchQueueDB, UserRatingDB
+        from streamselect.core.database import WatchQueueDB
 
         db = _make_db(tmp_path / "all_sets.db")
         Session = sessionmaker(bind=db.engine)
@@ -596,7 +594,7 @@ class TestBuildStatusSetsEquivalence:
 
         session.add(WatchQueueDB(channel_id=ch_queued.id, channel_name="Queued",
                                   media_type="movie", source_id="s1", position=0))
-        session.add(UserRatingDB(channel_id=ch_liked.id, rating=1))
+        rate(session, ch_liked.id, 1)
         session.commit()
 
         result = build_status_sets(session)

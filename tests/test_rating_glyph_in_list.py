@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import uuid
 
+from tests.conftest import rate
 import pytest
 
 from streamselect.core.repositories.dtos import ChannelListDTO
@@ -163,7 +164,7 @@ def test_channel_list_dto_from_orm_defaults_user_rating_to_zero(tmp_path):
 
 def test_rating_repo_get_all_map_returns_correct_dict(tmp_path):
     """get_all_map() must return channel_id → rating for all rated channels."""
-    from streamselect.core.database import Database, ChannelDB, UserRatingDB
+    from streamselect.core.database import Database, ChannelDB
     from streamselect.core.repositories import RepositoryFactory
     from datetime import datetime
 
@@ -177,8 +178,8 @@ def test_rating_repo_get_all_map_returns_correct_dict(tmp_path):
     with db.session_scope() as session:
         for cid, name in [(liked_id, "Liked"), (disliked_id, "Disliked"), (unrated_id, "Unrated")]:
             session.add(ChannelDB(id=cid, source_id=cid, provider_id="p", name=name, media_type="movie"))
-        session.add(UserRatingDB(channel_id=liked_id, rating=1, rated_at=datetime.utcnow()))
-        session.add(UserRatingDB(channel_id=disliked_id, rating=-1, rated_at=datetime.utcnow()))
+        rate(session, liked_id, 1, datetime.utcnow())
+        rate(session, disliked_id, -1, datetime.utcnow())
 
     with db.session_scope(commit=False) as session:
         repos = RepositoryFactory(session)

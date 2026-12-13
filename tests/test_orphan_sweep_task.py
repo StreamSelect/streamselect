@@ -25,9 +25,10 @@ import uuid
 from datetime import datetime
 
 
+from tests.conftest import rate
 from streamselect.core.database import (
     ChannelDB, ContentTagDB, EpgProgramDB, MetadataDB,
-    ProviderDB, TagDB, UserRatingDB, WatchQueueDB,
+    ProviderDB, TagDB, WatchQueueDB,
 )
 from streamselect.core.migrations.orphan_sweep import OrphanSweepTask
 
@@ -148,7 +149,7 @@ def test_run_prunes_nonengaged_orphans_preserves_engaged(db):
         ))
 
         _channel(session, "pid-a", rated_id)
-        session.add(UserRatingDB(channel_id=rated_id, rating=1))
+        rate(session, rated_id, 1)
 
         _metadata(session, "meta-plain")
         _channel(session, "pid-a", plain_id, metadata_id="meta-plain")

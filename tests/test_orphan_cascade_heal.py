@@ -20,12 +20,13 @@ from __future__ import annotations
 import uuid
 from datetime import datetime
 
+from tests.conftest import rate
 import pytest
 
 from streamselect.core.database import Database, ProviderDB, ChannelDB, MetadataDB
 from streamselect.core.database import (
     EpgProgramDB, SeasonDB, EpisodeDB,
-    UserRatingDB, AlertMatchDB, WatchQueueDB,
+    AlertMatchDB, WatchQueueDB,
 )
 from streamselect.core.repositories.provider import ProviderRepository
 from streamselect.core.repositories.channel import ChannelRepository
@@ -155,11 +156,8 @@ def _queue_entry(session, channel_id: str) -> WatchQueueDB:
     return row
 
 
-def _rating(session, channel_id: str) -> UserRatingDB:
-    r = UserRatingDB(channel_id=channel_id, rating=1)
-    session.add(r)
-    session.flush()
-    return r
+def _rating(session, channel_id: str) -> ChannelDB:
+    return rate(session, channel_id, 1)
 
 
 def _alert_match(session, channel_id: str) -> AlertMatchDB:
@@ -273,7 +271,7 @@ def test_engaged_channels_preserved_after_provider_delete(db_path):
             "queued channel must survive provider deletion"
         assert session.query(ChannelDB).filter_by(id=ch_rated_id).first() is not None, \
             "rated channel must survive provider deletion"
-        assert session.query(UserRatingDB).filter_by(channel_id=ch_rated_id).count() == 1, \
+        assert session.get(ChannelDB, ch_rated_id).user_rating == 1, \
             "the rating itself must survive alongside its rated channel"
         assert session.query(ChannelDB).filter_by(id=ch_ne_id).first() is None, \
             "non-engaged channel must be deleted"

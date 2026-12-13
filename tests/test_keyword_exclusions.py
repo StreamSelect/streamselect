@@ -46,11 +46,12 @@ import uuid
 from datetime import datetime
 from pathlib import Path
 
+from tests.conftest import rate
 import pytest
 
 from tests.conftest import tag_genres_like_ingestion, with_genres
 
-from streamselect.core.database import ChannelDB, Database, MetadataDB, UserRatingDB
+from streamselect.core.database import ChannelDB, Database, MetadataDB
 from streamselect.core.repositories import RepositoryFactory
 
 
@@ -341,7 +342,7 @@ def test_recommendations_score_candidates_honours_keyword_exclusion(file_db):
         )
         session.add(liked)
         session.flush()
-        session.add(UserRatingDB(channel_id=liked.id, rating=1))
+        rate(session, liked.id, 1)
 
         # Two unwatched candidates sharing the liked genre — one matches the
         # keyword, one doesn't. Ids are pre-generated (not read back from the

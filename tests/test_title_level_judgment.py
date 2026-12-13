@@ -23,6 +23,7 @@ import uuid
 from datetime import datetime
 from pathlib import Path
 
+from tests.conftest import rate
 import pytest
 from tests.conftest import tag_genres_like_ingestion, with_genres
 
@@ -80,11 +81,7 @@ def _make_channel(session, *, cid: str | None = None, name: str,
 
 
 def _make_rating(session, channel_id: str, rating: int):
-    from streamselect.core.database import UserRatingDB
-    r = UserRatingDB(channel_id=channel_id, rating=rating)
-    session.add(r)
-    session.flush()
-    return r
+    return rate(session, channel_id, rating)
 
 
 # ---------------------------------------------------------------------------
