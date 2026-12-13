@@ -39,7 +39,6 @@ from __future__ import annotations
 
 import threading
 import time
-import uuid
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -62,6 +61,7 @@ def recordings_dir(config, *, create: bool = True) -> "Path":
     return library_dir(config, create=create) / "Recordings"
 from streamselect.core.epg_utils import now_utc
 from streamselect.core.http_headers import STREAM_HTTP_HEADERS
+from streamselect.data.layer import Data
 
 if TYPE_CHECKING:                                    # pragma: no cover
     from streamselect.core.connection_accountant import ConnectionAccountant
@@ -176,6 +176,18 @@ class RecordingProgress:
         return max(0.0, min(1.0, done / span))
 
 
+def _progress(r, *, waiting_for_slot: bool = False) -> RecordingProgress:
+    """The UI snapshot of a stored recording (``data.recordings`` row)."""
+    return RecordingProgress(
+        recording_id=r.id, channel_id=r.channel_id, channel_name=r.channel_name,
+        programme_title=r.programme_title, state=r.state,
+        starts_at=r.effective_start, ends_at=r.effective_end,
+        recorded_bytes=r.recorded_bytes, dest_path=r.dest_path, error=r.error,
+        waiting_for_slot=waiting_for_slot, provider_id=r.provider_id,
+        programme_end=r.programme_end,
+    )
+
+
 class RecordingManager:
     """Schedules and runs recordings, one worker thread, no Qt.
 
@@ -191,7 +203,7 @@ class RecordingManager:
                  on_switch: Optional[Callable[[str, str, str], None]] = None):
         """
         Args:
-            db: Database handle; every read/write goes through ``session_scope``.
+            db: Database handle; every read/write goes through ``data.recordings``.
             config: Supplies the library directory and the padding defaults.
             accountant: The ONE connection arbiter — the same instance the
                 player and the downloader use, or the counts disagree.
@@ -202,6 +214,7 @@ class RecordingManager:
                 name)`` when a silent channel is swapped for a backup. Worker thread.
         """
         self.db = db
+        self._data = Data(db)
         self.config = config
         self.accountant = accountant
         self._on_conflict = on_conflict
@@ -284,8 +297,6 @@ class RecordingManager:
                            "{} .. {}", starts_at, ends_at)
             return ScheduleOutcome(recording_id=None, reason="backwards window")
 
-        from streamselect.core.database import RecordingDB
-
         if pad_start_seconds is None:
             pad_start_seconds = int(self.config.recording_pad_start_seconds)
         if pad_end_seconds is None:
@@ -298,40 +309,21 @@ class RecordingManager:
             f"{title} {window_start:%Y-%m-%d %H%M}", source_url,
             default_suffix=".ts")
 
-        # DB-10: called from the Qt main thread (a "Record" click/context-menu
-        # action) — write_gate's main-thread bypass makes background=True
-        # safe here too, so this shares one write helper with the scheduler
-        # thread's own writes rather than forking a gated/ungated copy.
-        with self.db.session_scope(background=True) as session:
-            live = session.query(RecordingDB).filter(
-                RecordingDB.state.notin_(TERMINAL_STATES)).all()
-
-            for row in live:
-                if (row.channel_id == channel_id
-                        and row.programme_start == starts_at):
-                    return ScheduleOutcome(recording_id=None,
-                                           reason="already scheduled")
-
-            # A conflict is same SOURCE (one connection) and overlapping window.
-            # A different source is not a conflict at all — its connection is
-            # its own.
-            clashing = [row for row in live
-                        if row.provider_id == provider_id
-                        and row.effective_start < window_end
-                        and window_start < row.effective_end]
-            conflicts = [(row.id, row.programme_title or row.channel_name) for row in clashing]
-            game_conflicts = frozenset(row.id for row in clashing if row.is_game)
-
-            recording_id = str(uuid.uuid4())
-            session.add(RecordingDB(
-                id=recording_id, channel_id=channel_id, provider_id=provider_id,
-                channel_name=channel_name, programme_title=programme_title,
-                source_url=source_url, dest_path=str(dest),
-                programme_start=starts_at, programme_end=ends_at,
-                pad_start_seconds=pad_start_seconds,
-                pad_end_seconds=pad_end_seconds,
-                preempt_playback=preempt_playback, is_game=is_game,
-                state="scheduled"))
+        # A conflict is same SOURCE (one connection) and overlapping window. A
+        # different source is not a conflict at all: its connection is its own.
+        recording_id, clashing = self._data.recordings.add(
+            live_states_exclude=TERMINAL_STATES,
+            window_start=window_start, window_end=window_end,
+            channel_id=channel_id, provider_id=provider_id,
+            channel_name=channel_name, programme_title=programme_title,
+            source_url=source_url, dest_path=str(dest),
+            programme_start=starts_at, programme_end=ends_at,
+            pad_start_seconds=pad_start_seconds, pad_end_seconds=pad_end_seconds,
+            preempt_playback=preempt_playback, is_game=is_game)
+        if recording_id is None:
+            return ScheduleOutcome(recording_id=None, reason="already scheduled")
+        conflicts = [(r.id, r.programme_title or r.channel_name) for r in clashing]
+        game_conflicts = frozenset(r.id for r in clashing if r.is_game)
         self._wake.set()
         logger.info("Recording scheduled: {} {} .. {} ({} conflict(s))",
                     title, window_start, window_end, len(conflicts))
@@ -345,16 +337,9 @@ class RecordingManager:
         or None if the recording is gone. Accepts a negative value — stopping a
         recording early is the same operation.
         """
-        from streamselect.core.database import RecordingDB
-
-        # DB-10: called from the Qt main thread (an "Extend" click) — see
-        # schedule()'s note above.
-        with self.db.session_scope(background=True) as session:
-            row = session.get(RecordingDB, recording_id)
-            if row is None:
-                return None
-            row.extend_seconds = int(row.extend_seconds) + int(seconds)
-            new_end = row.effective_end
+        new_end = self._data.recordings.extend(recording_id, seconds)
+        if new_end is None:
+            return None
         self._wake.set()
         logger.info("Recording {} now ends {}", recording_id, new_end)
         return new_end
@@ -367,12 +352,8 @@ class RecordingManager:
         minutes before the recording actually stops. Recomputed on read rather
         than stored, so it stays right after ``extend``.
         """
-        from streamselect.core.database import RecordingDB
-
-        with self.db.session_scope() as session:
-            row = session.get(RecordingDB, recording_id)
-            return ((row.effective_start, row.effective_end)
-                    if row is not None else None)
+        row = self._data.recordings.get(recording_id)
+        return (row.effective_start, row.effective_end) if row is not None else None
 
     def resync_from_guide(self) -> "list[tuple[str, str, datetime]]":
         """Re-check not-yet-started recordings against the guide (REC-5).
@@ -395,36 +376,9 @@ class RecordingManager:
             ``state == "scheduled"`` rows are eligible — a row already
             recording has already taken its slot at the old time.
         """
-        from streamselect.core.database import EpgProgramDB, RecordingDB
-
-        window = timedelta(hours=20)
-        moved: "list[tuple[str, str, datetime]]" = []
-        # DB-10: called via _run_data (main_window_downloads.py's
-        # _on_epg_refreshed_resync_recordings), so this always runs on the
-        # shared executor pool, never the Qt main thread — see this method's
-        # own docstring ("must not run on the UI thread").
-        with self.db.session_scope(background=True) as session:
-            pending = session.query(RecordingDB).filter(
-                RecordingDB.state == "scheduled").all()
-            for row in pending:
-                if not row.programme_title:
-                    continue  # no-EPG fallback recording — nothing to re-match
-                candidates = session.query(EpgProgramDB).filter(
-                    EpgProgramDB.channel_db_id == row.channel_id,
-                    EpgProgramDB.title == row.programme_title,
-                    EpgProgramDB.start_time >= row.programme_start - window,
-                    EpgProgramDB.start_time <= row.programme_start + window,
-                ).all()
-                if not candidates:
-                    continue
-                closest = min(candidates, key=lambda p: abs(
-                    (p.start_time - row.programme_start).total_seconds()))
-                if (closest.start_time == row.programme_start
-                        and closest.stop_time == row.programme_end):
-                    continue
-                row.programme_start = closest.start_time
-                row.programme_end = closest.stop_time
-                moved.append((row.id, row.programme_title, closest.start_time))
+        # Runs through _run_data (main_window_downloads.py's
+        # _on_epg_refreshed_resync_recordings): the shared pool, never the UI thread.
+        moved = self._data.recordings.follow_guide(timedelta(hours=20))
         if moved:
             self._wake.set()
             logger.info("Recording guide drift: {} window(s) followed the guide",
@@ -446,14 +400,8 @@ class RecordingManager:
         Only a cancelled one that never started: a running one that was stopped
         keeps its file, and restarting it would write a second one.
         """
-        from streamselect.core.database import RecordingDB
-
-        with self.db.session_scope(background=True) as session:
-            row = session.get(RecordingDB, recording_id)
-            if (row is None or row.state != "cancelled" or row.recorded_bytes
-                    or row.effective_end <= now_utc()):
-                return False
-            row.state = "scheduled"
+        if not self._data.recordings.reschedule_cancelled(recording_id, now_utc()):
+            return False
         self._wake.set()
         return True
 
@@ -468,58 +416,24 @@ class RecordingManager:
         ordering by the raw column would disagree with what is rendered. The
         set is bounded by what is scheduled, never by history.
         """
-        from streamselect.core.database import RecordingDB
-
-        with self.db.session_scope(commit=False) as session:
-            rows = session.query(RecordingDB).filter(
-                RecordingDB.state.notin_(TERMINAL_STATES)
-            ).all()
-            out = [RecordingProgress(
-                recording_id=r.id, channel_id=r.channel_id,
-                channel_name=r.channel_name, programme_title=r.programme_title or "",
-                state=r.state, starts_at=r.effective_start,
-                ends_at=r.effective_end,
-                recorded_bytes=r.recorded_bytes, dest_path=r.dest_path,
-                error=r.error,
-                waiting_for_slot=r.id in self._conflict_announced
-                and r.state == "scheduled",
-                provider_id=r.provider_id,
-                programme_end=r.programme_end,
-            ) for r in rows]
+        out = [_progress(r, waiting_for_slot=r.id in self._conflict_announced
+                         and r.state == "scheduled")
+               for r in self._data.recordings.rows(not_states=TERMINAL_STATES)]
         out.sort(key=lambda p: p.starts_at, reverse=True)
         return out
 
     def history(self, days: int = 30) -> list[RecordingProgress]:
         """Every recording from the last *days*, in any state, cancelled included: the rule
         scheduler never re-creates one the user cancelled (that is how one event is exempted)."""
-        from streamselect.core.database import RecordingDB
-
         since = now_utc() - timedelta(days=days)
-        with self.db.session_scope(commit=False) as session:
-            return [RecordingProgress(
-                recording_id=r.id, channel_id=r.channel_id, channel_name=r.channel_name,
-                programme_title=r.programme_title or "", state=r.state,
-                starts_at=r.effective_start, ends_at=r.effective_end,
-                recorded_bytes=r.recorded_bytes, dest_path=r.dest_path, error=r.error,
-                waiting_for_slot=False, provider_id=r.provider_id, programme_end=r.programme_end,
-            ) for r in session.query(RecordingDB).filter(RecordingDB.programme_start >= since)]
+        return [_progress(r) for r in self._data.recordings.rows(since=since)]
 
     def finished(self, days: int = 14) -> list[RecordingProgress]:
         """Completed recordings from the last *days*, newest first, whose file is still
         there: the Recordings panel lists them so a finished one can be played (owner)."""
-        from streamselect.core.database import RecordingDB
-
         since = now_utc() - timedelta(days=days)
-        with self.db.session_scope(commit=False) as session:
-            rows = session.query(RecordingDB).filter(
-                RecordingDB.state == "completed", RecordingDB.programme_start >= since).all()
-            out = [RecordingProgress(
-                recording_id=r.id, channel_id=r.channel_id, channel_name=r.channel_name,
-                programme_title=r.programme_title or "", state=r.state,
-                starts_at=r.effective_start, ends_at=r.effective_end,
-                recorded_bytes=r.recorded_bytes, dest_path=r.dest_path, error=r.error,
-                waiting_for_slot=False, provider_id=r.provider_id, programme_end=r.programme_end,
-            ) for r in rows if Path(r.dest_path).exists()]
+        out = [_progress(r) for r in self._data.recordings.rows(states=("completed",), since=since)
+               if Path(r.dest_path).exists()]
         out.sort(key=lambda p: p.starts_at, reverse=True)
         return out
 
@@ -553,19 +467,12 @@ class RecordingManager:
         and every one of them is a chance for the user to cancel — which is
         what makes taking the stream acceptable rather than hostile.
         """
-        from streamselect.core.database import RecordingDB
-
         now = now_utc()
-        # DB-10: only ever called from _step(), on the recording scheduler
-        # thread (self._thread, started in start()).
-        with self.db.session_scope(background=True) as session:
-            pending = [
-                (r.id, r.programme_title or r.channel_name, r.provider_id,
-                 r.effective_start)
-                for r in session.query(RecordingDB).filter(
-                    RecordingDB.state == "scheduled").all()
-                if r.preempt_playback and r.effective_start > now
-            ]
+        pending = [
+            (r.id, r.programme_title or r.channel_name, r.provider_id, r.effective_start)
+            for r in self._data.recordings.rows(states=("scheduled",))
+            if r.preempt_playback and r.effective_start > now
+        ]
 
         for recording_id, title, provider_id, starts in pending:
             if not self._playback_holds(provider_id):
@@ -611,49 +518,28 @@ class RecordingManager:
         got SOME bytes is completed, not failed — partial is the outcome the
         retry policy exists to produce.
         """
-        from streamselect.core.database import RecordingDB
-
-        now = now_utc()
-        # DB-10: only ever called from _step(), on the recording scheduler
-        # thread — see _announce_countdowns's note above.
-        with self.db.session_scope(background=True) as session:
-            # Filtered in Python, not SQL: effective_end is computed from three
-            # columns plus a live extension, so there is no column to compare.
-            # The non-terminal set is small — it is what is scheduled, not history.
-            candidates = session.query(RecordingDB).filter(
-                RecordingDB.state.notin_(TERMINAL_STATES)).all()
-            for row in [r for r in candidates if r.effective_end <= now]:
-                if row.recorded_bytes > 0:
-                    row.state = "completed"
-                else:
-                    row.state = "failed"
-                    row.error = row.error or (
-                        "The source's only connection was in use for the whole "
-                        "programme.")
-                self._conflict_announced.discard(row.id)
+        for recording_id in self._data.recordings.retire_ended(
+                TERMINAL_STATES, now_utc(),
+                "The source's only connection was in use for the whole programme."):
+            self._conflict_announced.discard(recording_id)
 
     def _next_due(self) -> Optional[dict]:
         """The earliest recording whose window contains now. Plain dict, not ORM."""
-        from streamselect.core.database import RecordingDB
-
         now = now_utc()
-        with self.db.session_scope() as session:
-            due = [r for r in session.query(RecordingDB).filter(
-                RecordingDB.state.in_(("scheduled", "recording"))
-            ).order_by(RecordingDB.programme_start).all()
-                if r.effective_start <= now < r.effective_end
-                and self._empty.get(r.id, (0, 0.0))[1] <= time.monotonic()]
-            if not due:
-                return None
-            row = due[0]
-            return {"id": row.id, "channel_id": row.channel_id,
-                    "provider_id": row.provider_id,
-                    "channel_name": row.channel_name,
-                    "programme_title": row.programme_title or "",
-                    "source_url": row.source_url, "dest_path": row.dest_path,
-                    "preempt_playback": bool(row.preempt_playback),
-                    "programme_start": row.programme_start,
-                    "recorded_bytes": row.recorded_bytes}
+        due = [r for r in self._data.recordings.rows(states=("scheduled", "recording"))
+               if r.effective_start <= now < r.effective_end
+               and self._empty.get(r.id, (0, 0.0))[1] <= time.monotonic()]
+        if not due:
+            return None
+        row = due[0]
+        return {"id": row.id, "channel_id": row.channel_id,
+                "provider_id": row.provider_id,
+                "channel_name": row.channel_name,
+                "programme_title": row.programme_title,
+                "source_url": row.source_url, "dest_path": row.dest_path,
+                "preempt_playback": row.preempt_playback,
+                "programme_start": row.programme_start,
+                "recorded_bytes": row.recorded_bytes}
 
     def _record(self, row: dict) -> None:
         """Hold a slot and write the stream to disk until the window closes.
@@ -757,28 +643,22 @@ class RecordingManager:
 
         The file is kept and appended to, so the recording has a gap, not a second file.
         """
-        from streamselect.core.database import RecordingDB
-        from streamselect.core.recording_fallback import next_channel
-
         recording_id = row["id"]
         tried = self._tried.setdefault(recording_id, {row["channel_id"]})
-        with self.db.session_scope(background=True) as session:
-            backup = next_channel(session, self.config, row["channel_id"],
-                                  row["programme_start"], tried)
-            stored = session.get(RecordingDB, recording_id)
-            if backup is None or stored is None:
-                return False
-            stored.channel_id, stored.provider_id = backup.id, backup.provider_id
-            stored.channel_name, stored.source_url = backup.name, backup.stream_url
-        tried.add(backup.id)
+        backup = self._data.recordings.switch_to_backup(
+            recording_id, self.config, row["channel_id"], row["programme_start"], tried)
+        if backup is None:
+            return False
+        backup_id, backup_name = backup
+        tried.add(backup_id)
         self._empty.pop(recording_id, None)
         self._silent_since.pop(recording_id, None)
         logger.warning("Recording {}: {} sent nothing for {} s; switching to {}",
                        recording_id, row["channel_name"], self.config.recording_failover_seconds,
-                       backup.name)
+                       backup_name)
         if self._on_switch is not None:
             try:
-                self._on_switch(recording_id, row["channel_name"], backup.name)
+                self._on_switch(recording_id, row["channel_name"], backup_name)
             except Exception:                        # pragma: no cover - guard
                 logger.exception("Recording switch callback failed")
         return True
@@ -798,29 +678,16 @@ class RecordingManager:
 
     def _live_window(self, recording_id: str) -> "tuple[datetime | None, str]":
         """The CURRENT stop time (with any live extension) and state, in one read."""
-        from streamselect.core.database import RecordingDB
-
-        with self.db.session_scope(commit=False) as session:
-            row = session.get(RecordingDB, recording_id)
-            return (row.effective_end, row.state) if row is not None else (None, "cancelled")
+        row = self._data.recordings.get(recording_id)
+        return (row.effective_end, row.state) if row is not None else (None, "cancelled")
 
     def _ends_at(self, recording_id: str) -> "datetime | None":
         """The CURRENT stop time, including any live extension."""
-        from streamselect.core.database import RecordingDB
-
-        with self.db.session_scope() as session:
-            row = session.get(RecordingDB, recording_id)
-            return row.effective_end if row is not None else None
+        row = self._data.recordings.get(recording_id)
+        return row.effective_end if row is not None else None
 
     def _set_state(self, recording_id: str, state: str) -> None:
-        from streamselect.core.database import RecordingDB
-
-        # DB-10: shared between the scheduler thread (_record()) and cancel()
-        # (Qt main thread) — see schedule()'s note above.
-        with self.db.session_scope(background=True) as session:
-            row = session.get(RecordingDB, recording_id)
-            if row is not None and row.state not in TERMINAL_STATES:
-                row.state = state
+        self._data.recordings.set_state(recording_id, state, unless=TERMINAL_STATES)
 
     def _flush(self, recording_id: str, written: int) -> None:
         """Persist the byte count. Always called on the way out of a transfer.
@@ -830,11 +697,4 @@ class RecordingManager:
         there is nothing to throttle and nothing to swallow. (The throttle is
         exactly what made a finished download report 25%.)
         """
-        from streamselect.core.database import RecordingDB
-
-        # DB-10: only ever called from _record(), on the recording scheduler
-        # thread — see _announce_countdowns's note above.
-        with self.db.session_scope(background=True) as session:
-            row = session.get(RecordingDB, recording_id)
-            if row is not None:
-                row.recorded_bytes = written
+        self._data.recordings.set_recorded(recording_id, written)

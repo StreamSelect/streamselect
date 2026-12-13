@@ -300,7 +300,7 @@ _MIN_GATED_SITES = {
     "streamselect/core/metadata_enrichment_queue.py": 2,
     "streamselect/core/metadata_manager.py": 1,
     "streamselect/core/profile_store.py": 2,
-    "streamselect/core/recording_manager.py": 7,
+    "streamselect/data/areas/recordings.py": 8,  # the recording manager's writes
     "streamselect/core/signal_check_manager.py": 1,
     "streamselect/core/stream_retry_manager.py": 2,
     "streamselect/core/tmdb_enrichment_manager.py": 4,

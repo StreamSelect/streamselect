@@ -155,11 +155,6 @@
   "schema_import": 2,
   "sqlalchemy_import": 1
  },
- "streamselect/core/recording_manager.py": {
-  "query": 9,
-  "schema_import": 16,
-  "session": 16
- },
  "streamselect/core/refresh_worker.py": {
   "schema_import": 1,
   "session": 1

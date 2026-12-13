@@ -1,9 +1,9 @@
 """Downloads: the download queue's rows, for ``core/download_manager.py``.
 
-Each method opens its own session and returns plain data. Writes use the
-background write gate (``session_scope(background=True)``), as the manager's own
-writes did: they are shared between the download worker thread and main-thread
-clicks, and the gate's main-thread bypass makes that safe from both.
+Each method opens its own session and returns plain data. Writes take the
+background write gate, as the manager's own writes did: they are shared between
+the download worker thread and main-thread clicks, and the gate's main-thread
+bypass makes that safe from both.
 """
 
 from __future__ import annotations
