@@ -27,6 +27,12 @@ from sqlalchemy.orm import Session, relationship
 
 from streamselect.core.db_base import Base
 
+#: Marks a state row (or queue row) no channel holds any more: its number now
+#: lists a different title (``data/user_state_settle.py``).
+RELEASED = "#released-"
+#: The types a title check applies to; any other type follows its number.
+TITLED = ("movie", "series")
+
 #: (column, "has state" test on NEW) for the channel fields the user owns.
 CHANNEL_FIELDS: tuple[tuple[str, str], ...] = (
     ("is_favorite", "COALESCE(NEW.is_favorite, 0) <> 0"),

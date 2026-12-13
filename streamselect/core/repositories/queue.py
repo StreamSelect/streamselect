@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 from streamselect.core.content_labels import EVENT_STATUS_PREFIXES
 from streamselect.core.database import WatchQueueDB, ChannelDB, EpisodeDB
 from streamselect.core.sql_batching import fetch_in_chunks
+from streamselect.core.user_state import RELEASED, TITLED
 
 
 _WORD_RE = re.compile(r"[a-z0-9]+")
@@ -64,8 +65,11 @@ def provider_id_of(channel_id: str) -> str:
 def is_reused(row: WatchQueueDB, ch: ChannelDB | None) -> bool:
     """The source now lists a different title under *row*'s stream id: the live
     name differs from the queued one and is not just the same title re-listed
-    with more detail (:func:`is_rename`)."""
-    return bool(ch and row.channel_name and ch.name != row.channel_name
+    with more detail (:func:`is_rename`). Movies and series only: a live channel
+    is the same channel whatever its name says (an event slot carries a
+    different game every day), the rule user state follows."""
+    return bool(ch and row.channel_name and row.media_type in TITLED
+                and ch.name != row.channel_name
                 and not is_rename(row.channel_name, ch.name))
 
 
@@ -133,8 +137,8 @@ class WatchQueueRepository:
         channel that happens to reuse the same small native id. Returns
         ``None`` (stays orphaned) when there's nothing to relocate to.
         """
-        if not row.source_id:
-            return None
+        if not row.source_id or RELEASED in row.channel_id:
+            return None                 # a row let go of its number stays unavailable
         query = self.session.query(ChannelDB).filter_by(
             source_id=row.source_id, provider_id=provider_id_of(row.channel_id))
         if row.media_type:

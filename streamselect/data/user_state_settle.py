@@ -28,11 +28,8 @@ from loguru import logger
 from sqlalchemy import text
 
 from streamselect.core.repositories.queue import is_rename
+from streamselect.core.user_state import RELEASED, TITLED
 
-#: A title check applies to these; any other type follows its number.
-_TITLED = ("movie", "series")
-#: Marks a state row no channel holds any more.
-RELEASED = "#released-"
 
 
 
@@ -69,7 +66,7 @@ def settle_after_refresh(session, provider_id: str) -> dict[str, int]:
     counts = {"rekeyed": 0, "released": 0, "moved": 0}
     for old_id, title, media_type, cid, name in session.execute(
             _IDENTITY, {"pid": provider_id}).all():
-        if media_type in _TITLED and not same_title(title, name or ""):
+        if media_type in TITLED and not same_title(title, name or ""):
             parked = f"{old_id}{RELEASED}{int(time.time())}"
             session.execute(_REKEY, {"new": parked, "old": old_id})
             homes = session.execute(_HOME, {"pid": provider_id, "mt": media_type,

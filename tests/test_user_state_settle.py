@@ -11,7 +11,8 @@ from sqlalchemy import text
 from streamselect.core.database import ChannelDB, Database
 from streamselect.core.models import Provider
 from streamselect.core.provider_loader import ProviderLoadThread
-from streamselect.data.user_state_settle import RELEASED, settle_after_refresh
+from streamselect.core.user_state import RELEASED
+from streamselect.data.user_state_settle import settle_after_refresh
 from tests.conftest import make_channel_double
 
 
@@ -115,3 +116,62 @@ def test_the_refresh_store_path_settles(tmp_path):
         session.close()
     assert _sql(db, "SELECT name FROM channels") == [("US| NEWS CHANNEL HD",)]
     assert _get(db, "is_favorite") == [("p1_7", False)]
+
+
+# ── The Watch Queue follows the same rule (owner, 2026-12-13) ────────────────
+
+
+def _queue(db, channel_id, name, media_type, source_id):
+    from streamselect.core.repositories.queue import WatchQueueRepository
+    with db.session_scope() as session:
+        WatchQueueRepository(session).add(channel_id, name, media_type, source_id)
+
+
+def _repoint(db):
+    from streamselect.core.repositories.channel_identity import repoint_queue_entries
+    with db.session_scope() as session:
+        return repoint_queue_entries(session, "p1")
+
+
+def _queued(db):
+    from streamselect.core.repositories.queue import WatchQueueRepository
+    with db.session_scope() as session:
+        return [(e.channel_id, e.available) for e in WatchQueueRepository(session).get_all()]
+
+
+def test_a_queued_title_listed_again_under_a_new_id_follows_it(tmp_path):
+    db = _db(tmp_path, [("p1_5", "5", "EN - Heat (1995)", "movie")])
+    _queue(db, "p1_5", "EN - Heat (1995)", "movie", "5")
+    _sql(db, "UPDATE channels SET id = 'p1_movie-5' WHERE id = 'p1_5'")
+
+    assert _repoint(db) == 1
+    assert _queued(db) == [("p1_movie-5", True)]
+
+
+def test_a_queued_title_whose_number_is_reused_is_let_go(tmp_path):
+    """The new title under the number must not show up in the queue as if queued."""
+    db = _db(tmp_path, [("p1_5", "5", "EN - Heat (1995)", "movie")])
+    _queue(db, "p1_5", "EN - Heat (1995)", "movie", "5")
+    _sql(db, "UPDATE channels SET name = 'EN - Cars 2 (2011)' WHERE id = 'p1_5'")
+
+    assert _repoint(db) == 1
+    [(cid, available)] = _queued(db)
+    assert RELEASED in cid and cid.startswith("p1_5"), cid
+    assert available is False, "a let-go row reads as unavailable, never as the new title"
+
+
+def test_a_queued_title_follows_its_name_to_a_new_number(tmp_path):
+    db = _db(tmp_path, [("p1_5", "5", "EN - Cars 2 (2011)", "movie"),
+                        ("p1_9", "9", "EN - Heat (1995)", "movie")])
+    _queue(db, "p1_5", "EN - Heat (1995)", "movie", "5")
+
+    assert _repoint(db) == 1
+    assert _queued(db) == [("p1_9", True)]
+
+
+def test_a_queued_live_slot_keeps_its_row_whatever_it_airs(tmp_path):
+    db = _db(tmp_path, [("p1_7", "7", "NHL | 01 - Leafs vs Habs", "live")])
+    _queue(db, "p1_7", "NHL | 01 - Bruins vs Rangers", "live", "7")
+
+    assert _repoint(db) == 0
+    assert _queued(db) == [("p1_7", True)], "an event slot is the same channel every day"

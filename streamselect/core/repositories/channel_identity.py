@@ -29,6 +29,8 @@ refresh has stored it.
 
 from __future__ import annotations
 
+import time
+
 from loguru import logger
 from sqlalchemy import select
 
@@ -87,34 +89,64 @@ def resolve_channel_ids(db, provider_id: str, channels: list) -> list:
 
 
 def repoint_queue_entries(session, provider_id: str) -> int:
-    """Point each channel-grain queue row back at the row it was queued as.
+    """Keep each channel-grain queue row on the title it was queued as: the
+    rule user state follows (``data/user_state_settle.py``).
 
-    A row whose channel is a different type from what was queued (live
-    "TNT HD" where the series "Jeeves And Wooster" was queued), or whose
-    channel is gone, moves to this source's row with the queued type and
-    number, when one exists. Its place, date added and name are kept.
+    Identity is (source, type, number). A row whose identity now names another
+    row (listed again under a new id, or a live channel that overwrote its
+    series under an old untyped id) moves to that row. A movie or series whose
+    number now lists a different title follows its title to the one other row
+    on this source with its name, else it is parked under a released key, so
+    the new title inherits nothing and the row reads as unavailable. A live
+    channel keeps its row whatever its name says: an event slot carries a
+    different game every day and is still the same channel. Place, date added
+    and stored name are kept either way.
 
     Returns:
-        How many rows moved (committed).
+        How many rows moved or were parked (committed).
     """
-    ids = ChannelIds.load(session, provider_id)
-    known = ids._known
-    moved = 0
+    from streamselect.core.user_state import RELEASED, TITLED
+    from streamselect.data.user_state_settle import same_title
+
+    known = ChannelIds.load(session, provider_id)._known
+    names = dict(session.execute(select(ChannelDB.id, ChannelDB.name)
+                                 .where(ChannelDB.provider_id == provider_id)).all())
+    changed = 0
     rows = (session.query(WatchQueueDB, ChannelDB)
             .outerjoin(ChannelDB, ChannelDB.id == WatchQueueDB.channel_id)
             .filter(WatchQueueDB.episode_id.is_(None), WatchQueueDB.media_type != "",
                     WatchQueueDB.source_id != "").all())
     for row, ch in rows:
-        if ch is not None and (ch.provider_id != provider_id or ch.media_type == row.media_type):
-            continue                    # another source's, or already the right type
+        if RELEASED in row.channel_id:
+            continue                    # already let go
+        if ch is not None and ch.provider_id != provider_id:
+            continue                    # another source's
         if ch is None and not row.channel_id.startswith(provider_id + "_"):
             continue                    # a gone row of another source
         target = known.get((row.media_type, str(row.source_id)))
-        if target and target != row.channel_id:
+        if target is None:
+            continue                    # not listed: stays as it is, unavailable
+        if (row.media_type in TITLED and row.channel_name
+                and not same_title(row.channel_name, names.get(target) or "")):
+            homes = [cid for (mt, _sid), cid in known.items()
+                     if mt == row.media_type and cid != target
+                     and names.get(cid) == row.channel_name]
+            if len(homes) == 1:
+                logger.info("Watch queue: {!r} followed its title to {} (number {} now lists {!r})",
+                            row.channel_name, homes[0], row.source_id, names.get(target))
+                row.channel_id = homes[0]
+                row.source_id = next(sid for (mt, sid), cid in known.items()
+                                     if cid == homes[0] and mt == row.media_type)
+            else:
+                logger.info("Watch queue: {!r} let go of {} (number {} now lists {!r})",
+                            row.channel_name, row.channel_id, row.source_id, names.get(target))
+                row.channel_id = f"{row.channel_id}{RELEASED}{int(time.time())}"
+            changed += 1
+        elif target != row.channel_id:
             logger.info("Watch queue: {!r} moved back to its {} row {} (was {})",
                         row.channel_name, row.media_type, target, row.channel_id)
             row.channel_id = target
-            moved += 1
-    if moved:
+            changed += 1
+    if changed:
         session.commit()
-    return moved
+    return changed

@@ -275,11 +275,11 @@ def test_a_re_listing_with_more_detail_is_not_reported_as_reuse(db):
                               media_type="series", source_id="1",
                               detected_title="Community"))
         session.add(ChannelDB(id="A_2", name="|RO| FILMBOX", provider_id="A",
-                              media_type="live", source_id="2", detected_title="FILMBOX"))
+                              media_type="movie", source_id="2", detected_title="FILMBOX"))
         session.add(WatchQueueDB(channel_id="A_1", channel_name="EN - Community (2009)",
                                  media_type="series", source_id="1", position=0))
         session.add(WatchQueueDB(channel_id="A_2", channel_name="|EN| Silicon Valley",
-                                 media_type="live", source_id="2", position=1))
+                                 media_type="movie", source_id="2", position=1))
 
     warnings: list[str] = []
     hid = _loguru.add(lambda m: warnings.append(str(m)), level="WARNING", format="{message}")
