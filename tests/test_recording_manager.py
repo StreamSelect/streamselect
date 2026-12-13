@@ -23,7 +23,7 @@ from streamselect.core.connection_accountant import ConnectionAccountant
 from streamselect.core.database import Database, RecordingDB
 from streamselect.core.epg_utils import now_utc
 from streamselect.core.recording_manager import (RECORDING_PREEMPTS, RecordingManager,
-                                           RecordingProgress)
+                                           RecordingProgress, WINDOW_CHECK_SECONDS)
 
 
 @pytest.fixture
@@ -819,13 +819,18 @@ def test_a_running_recording_reads_its_window_once_a_second_not_per_chunk(
         manager, db, accountant, endless_server, tmp_path, monkeypatch):
     """The stop time and the cancel flag were read twice per 256 KB chunk (~8 database
     sessions a second on an HD stream). Once a second still honours an extension or a
-    cancel within that second."""
+    cancel within that second.
+
+    Asserted on the spacing of the reads, not reads against chunks: a loaded runner
+    delivers few chunks a second (macOS, v1.8.0: 5 chunks to 3 reads), and the count
+    ratio then fails a loop that is throttling exactly as it should."""
     start = now_utc() - timedelta(seconds=1)
     manager.schedule("c1", "p1", "BBC One", endless_server, start, start + timedelta(seconds=4),
                      pad_start_seconds=0, pad_end_seconds=0)
     reads, chunks, responses = [], [], []
     real_window = manager._live_window
-    monkeypatch.setattr(manager, "_live_window", lambda rid: reads.append(rid) or real_window(rid))
+    monkeypatch.setattr(manager, "_live_window",
+                        lambda rid: reads.append(time.monotonic()) or real_window(rid))
     real_get = requests.get
 
     def counting_get(*a, **kw):
@@ -841,7 +846,11 @@ def test_a_running_recording_reads_its_window_once_a_second_not_per_chunk(
     finally:
         for response in responses:      # the wrapper holds it in a cycle: close it here,
             response.close()            # or the stub server blocks writing to it forever
-    assert len(chunks) > 2 * len(reads) and len(reads) <= 5
+    gaps = [b - a for a, b in zip(reads, reads[1:])]
+    assert len(chunks) > 1 and len(reads) >= 2, (len(chunks), len(reads))
+    # Per chunk, reads would land milliseconds apart; throttled, a second or more.
+    assert min(gaps) >= WINDOW_CHECK_SECONDS - 0.05, gaps
+    assert len(reads) <= 5
 
 
 def test_a_cancel_stops_a_running_recording_within_about_a_second(
