@@ -6,7 +6,7 @@ from PyQt6.QtWidgets import QLabel, QPushButton, QListWidget, QListWidgetItem
 from PyQt6.QtCore import Qt, QSize, pyqtSignal
 from streamselect.gui.row_activation import connect_row_activation
 from streamselect.gui.sidebar.unavailable_rows import UNAVAILABLE_TOOLTIP, dim_row
-from streamselect.core.user_state import RELEASED
+from streamselect.data.conditions.user_state import is_parked
 
 from streamselect.data.layer import Data
 from streamselect.core.history_buckets import BUCKETS, bucket_for, history_min_seconds
@@ -416,5 +416,5 @@ class HistorySection(BackgroundRefreshMixin, CollapsibleSection):
             return
         channel_id = current.data(Qt.ItemDataRole.UserRole)
         # A parked row (its number now lists another title) has no channel to show.
-        if channel_id and RELEASED not in channel_id:
+        if channel_id and not is_parked(channel_id):
             self.itemSelected.emit(channel_id)

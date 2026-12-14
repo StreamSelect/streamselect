@@ -216,3 +216,10 @@ def released_rows(session, *, favorites: bool) -> list:
     q = session.query(UserChannelStateDB).filter(UserChannelStateDB.channel_id.contains(RELEASED))
     return q.filter(UserChannelStateDB.is_favorite.is_(True) if favorites
                     else UserChannelStateDB.last_played.isnot(None)).all()
+
+
+def is_parked(channel_id: str | None) -> bool:
+    """True for a state row kept under a reused stream number: no channel holds
+    it any more, so a view must not open details or play it."""
+    from streamselect.core.user_state import RELEASED
+    return bool(channel_id) and RELEASED in channel_id
