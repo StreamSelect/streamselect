@@ -15,6 +15,7 @@ from streamselect.core.config import Config
 from streamselect.core.discovery_engine import ContentCard
 from streamselect.gui.discover_card import UniformCardGrid, card_metrics, _ContentCard
 from streamselect.gui import icon_utils as _icon_utils
+from streamselect.gui import poster_actions
 from streamselect.gui import theme as _theme
 from streamselect.gui import icons as _icons
 from streamselect.gui.scoped_filter_box import ScopedFilterBox
@@ -50,6 +51,7 @@ class _BrowseView(QWidget):
     cardDoubleClicked = pyqtSignal(str)
     cardMiddleClicked = pyqtSignal(str)   # channel_id — configured middle-click play
     cardQueueToggled  = pyqtSignal(str)   # channel_id — a card's Watch Later button
+    cardNotInterested = pyqtSignal(str, bool)  # channel_id, new state — a card's Not interested
     cardContextMenu   = pyqtSignal(str, int, int)
     # Emitted when the user scrolls near the bottom AND every known card has been
     # rendered AND the caller has flagged that more pages remain (set_has_more).
@@ -303,12 +305,14 @@ class _BrowseView(QWidget):
         """
         w = _ContentCard(card, self._image_cache, self._config,
                          parent=self._grid_container)
-        w.clicked.connect(self.cardClicked)
-        w.doubleClicked.connect(self.cardDoubleClicked)
-        w.middleClicked.connect(self.cardMiddleClicked)
-        w.contextMenuRequested.connect(self.cardContextMenu)
-        w.queueToggleRequested.connect(self.cardQueueToggled)
+        poster_actions.wire_card(w, self.card_signals())
         return w
+
+    def card_signals(self) -> dict:
+        """This grid's card actions, by ``poster_actions`` action name."""
+        return {"select": self.cardClicked, "play": self.cardDoubleClicked,
+                "middle": self.cardMiddleClicked, "menu": self.cardContextMenu,
+                "queue": self.cardQueueToggled, "not_interested": self.cardNotInterested}
 
     def _relayout_grid(self) -> None:
         """Re-height the container for the CARD COUNT and re-window the grid.

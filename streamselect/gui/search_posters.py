@@ -28,6 +28,7 @@ from streamselect.gui import cursor_affordance
 from streamselect.gui import deferred_config_save as _cfgsave
 from streamselect.gui import icon_utils as _icon_utils
 from streamselect.gui.channel_list_roles import CHANNEL_HTML_ROLE, SECTION_TYPE_ROLE
+from streamselect.gui import poster_actions
 from streamselect.gui.discover_browse import _BrowseView
 from streamselect.gui.discover_card import card_zoom_slider
 from streamselect.data.discover_shelves import (
@@ -245,11 +246,7 @@ class _SearchPostersMixin:
         grid.setAutoFillBackground(True)
         grid.setGeometry(self.channels_list.rect())
         self.channels_list.installEventFilter(_CoverParent(grid))
-        grid.cardClicked.connect(self.show_channel_details_by_id)
-        grid.cardDoubleClicked.connect(self.play_channel_by_id)
-        grid.cardMiddleClicked.connect(self._dispatch_middle_click)
-        grid.cardContextMenu.connect(self._on_rec_channel_context_menu)
-        grid.cardQueueToggled.connect(self._on_details_queue_toggle)   # the bookmark
+        poster_actions.connect_host(grid.card_signals(), self)   # the same actions as Discover's
         grid.loadMoreRequested.connect(self.channel_model.fetchMore)
         self.discover_view.zoomChanged.connect(self._on_poster_zoom_changed)
         model = self.channel_model

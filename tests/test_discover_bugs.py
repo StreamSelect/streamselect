@@ -105,6 +105,10 @@ def seeded_db(tmp_path):
 # Bug A — get_all_genres streaming scalar-select preserves output
 # ---------------------------------------------------------------------------
 
+#: A no-op slot for every poster action; a test overrides the one it checks.
+_NOOP_ACTIONS = {a: (lambda *_: None) for a in ("select", "play", "middle", "menu", "queue", "not_interested")}
+
+
 class TestGetAllGenresScalar:
 
     def test_returns_correct_genres(self, seeded_db):
@@ -357,7 +361,7 @@ class TestDoubleClickEmitsBehavior:
 
         played: list[str] = []
         selected: list[str] = []
-        shelf.wire(selected.append, played.append, lambda *_: None, lambda *_: None)
+        shelf.wire({**_NOOP_ACTIONS, "select": selected.append, "play": played.append})
 
         # Trigger a double-click on the first card widget.
         card_w = shelf._cards_widgets[0]
@@ -391,7 +395,7 @@ class TestDoubleClickEmitsBehavior:
         shelf = _Shelf("Lazy", "genre:Lazy", [], image_cache, cfg, collapsed=True)
 
         played: list[str] = []
-        shelf.wire(lambda _: None, played.append, lambda *_: None, lambda *_: None)
+        shelf.wire({**_NOOP_ACTIONS, "play": played.append})
 
         card_data = ContentCard(
             channel_id="ch-lazy-1",

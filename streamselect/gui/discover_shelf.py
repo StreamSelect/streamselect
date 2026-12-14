@@ -19,6 +19,7 @@ from streamselect.gui.discover_card import _ContentCard, card_metrics
 from streamselect.data.discover_shelves import _RECIPE_PREFIX
 from streamselect.core.region_codes import REGION_FULL_NAMES
 from streamselect.gui import cursor_affordance
+from streamselect.gui import poster_actions
 from streamselect.gui import deferred_config_save as _deferred_save
 from streamselect.gui.badge_utils import make_region_chip
 from streamselect.gui.chips import ToggleChip
@@ -90,9 +91,8 @@ class _Shelf(QWidget):
         self._scroll_area: QScrollArea | None = None
         self._inner_layout = None   # set by _build_ui
         self._inner_widget = None   # set by _build_ui
-        # (on_clicked, on_double_clicked, on_context_menu, on_middle_click, on_queue_toggle)
-        # tuples so set_cards() can wire late-added card widgets to the same slots.
-        self._pending_wires: list[tuple] = []
+        # poster_actions handler maps, so set_cards() can wire late-added cards too.
+        self._pending_wires: list[dict] = []
         # Loading/error placeholder shown in the card row during a lazy-expand
         # fetch (header-only shelf with no cards yet); cleared by set_cards().
         self._placeholder_lbl: QLabel | None = None
@@ -280,8 +280,8 @@ class _Shelf(QWidget):
         w = _ContentCard(card, image_cache, config, self._inner_widget)
         self._inner_layout.addWidget(w)
         self._cards_widgets.append(w)
-        for wires in self._pending_wires:
-            self._wire_card(w, *wires)
+        for handlers in self._pending_wires:
+            poster_actions.wire_card(w, handlers)
         self._size_card_row()
 
     def _on_cards_built(self) -> None:
@@ -642,23 +642,12 @@ class _Shelf(QWidget):
         if not self._collapsed:
             self._load_visible()
 
-    def wire(self, on_clicked, on_double_clicked, on_context_menu, on_middle_click,
-             on_queue_toggle=None) -> None:
-        """Connect every card (built now or later) to the host's handlers."""
-        wires = (on_clicked, on_double_clicked, on_context_menu, on_middle_click, on_queue_toggle)
-        self._pending_wires.append(wires)
+    def wire(self, handlers: dict) -> None:
+        """Connect every card (built now or later) to *handlers*, a
+        ``poster_actions`` map of action -> slot."""
+        self._pending_wires.append(handlers)
         for w in self._cards_widgets:
-            self._wire_card(w, *wires)
-
-    @staticmethod
-    def _wire_card(w, on_clicked, on_double_clicked, on_context_menu, on_middle_click,
-                   on_queue_toggle=None) -> None:
-        w.clicked.connect(on_clicked)
-        w.doubleClicked.connect(on_double_clicked)
-        w.contextMenuRequested.connect(on_context_menu)
-        w.middleClicked.connect(on_middle_click)
-        if on_queue_toggle is not None:
-            w.queueToggleRequested.connect(on_queue_toggle)
+            poster_actions.wire_card(w, handlers)
 
 
 # ── "More Categories" row (design "Tidying Discover's Categories", Plan 1) ──

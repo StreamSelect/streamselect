@@ -15,6 +15,7 @@ from streamselect.gui.row_activation import connect_row_activation
 from concurrent.futures import ThreadPoolExecutor
 from streamselect.gui import deferred_config_save as _cfgsave
 from streamselect.gui import stream_probe_action as _stream_probe_action
+from streamselect.gui import poster_actions
 from streamselect.core import feature_gates as _gates, watchlist
 from streamselect.core.build_info import window_title
 from streamselect.core.config import Config
@@ -1565,14 +1566,10 @@ class MainWindow(_HistoryMixin, _ProviderMixin, _SourceAddMixin, _EmptyStateMixi
 
         # Discover view (hidden by default)
         self.discover_view = DiscoverView(self.db, self.config, self.image_cache, self)
-        self.discover_view.playRequested.connect(self.play_channel_by_id)
-        self.discover_view.channelSelected.connect(self.show_channel_details_by_id)
-        self.discover_view.channelMiddleClicked.connect(self._dispatch_middle_click)
-        self.discover_view.channelContextMenuRequested.connect(self._on_rec_channel_context_menu)
+        poster_actions.connect_host(self.discover_view.card_signals(), self)   # a card's every action
         self.discover_view.tmdbEnrichRequested.connect(self._enqueue_tmdb_enrichment)
         self.discover_view.recipeEditRequested.connect(self._on_discover_recipe_edit_requested)
         self.discover_view.userListDeleteRequested.connect(lambda name: delete_user_list(self, name))
-        self.discover_view.queueToggleRequested.connect(self._on_details_queue_toggle)   # a card's bookmark
         self.discover_view.setVisible(False)
         self._list_layout.addWidget(self.discover_view)
 

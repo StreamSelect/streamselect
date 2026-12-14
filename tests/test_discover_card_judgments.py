@@ -61,6 +61,9 @@ def make(qapp, owned_widgets, tmp_path):
 def test_your_judgment_shows_on_the_card(make, kw, role):
     from streamselect.gui import icon_utils
     w = make(**kw)
+    if role == "not_interested":
+        assert w._ni_btn.isVisible(), "not_interested button on the poster"
+        return
     labels = [lbl.text() for lbl in w.findChildren(QLabel)]
     assert any(icon_utils.role_html(role) in t for t in labels), f"{role} badge on the poster"
 

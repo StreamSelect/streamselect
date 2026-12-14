@@ -8,6 +8,7 @@ from __future__ import annotations
 
 
 import pytest
+from unittest.mock import MagicMock
 from PyQt6.QtWidgets import QLabel, QWidget
 
 from streamselect.core.config import Config
@@ -265,7 +266,7 @@ def test_the_preference_lives_in_the_profile_store():
     assert Config.model_fields["search_view_posters"].json_schema_extra == {"store": "profile"}
 
 
-def test_the_bookmark_on_a_search_poster_adds_to_the_watch_queue(qapp):
+def test_a_search_posters_buttons_reach_the_app(qapp):
     """The card shows its bookmark whenever the grid forwards the click; Search's
     grid forwarded it to nothing, so the click did nothing."""
     from PyQt6.QtCore import QObject, pyqtSignal
@@ -294,9 +295,14 @@ def test_the_bookmark_on_a_search_poster_adds_to_the_watch_queue(qapp):
             self.channel_model = _Model()
             self.discover_view = _Discover()
             self.queued = []
+            self.not_interested = []
+            self.notification_manager = MagicMock()
 
         def _on_details_queue_toggle(self, channel_id):
             self.queued.append(channel_id)
+
+        def _not_interested(self, channel_id, suppressed):
+            self.not_interested.append((channel_id, suppressed))
 
         def __getattr__(self, name):            # the other slots are not under test
             if name.startswith("_") and not name.startswith("__"):
@@ -310,6 +316,8 @@ def test_the_bookmark_on_a_search_poster_adds_to_the_watch_queue(qapp):
     try:
         host._poster_grid.cardQueueToggled.emit("movie-1")
         assert host.queued == ["movie-1"]
+        host._poster_grid.cardNotInterested.emit("movie-1", True)
+        assert host.not_interested == [("movie-1", True)]
     finally:
         destroy_widget(host._poster_grid)
         destroy_widget(host.channels_list)

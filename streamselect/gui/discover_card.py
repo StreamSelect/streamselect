@@ -292,6 +292,7 @@ class _ContentCard(QWidget):
     middleClicked        = pyqtSignal(str)          # channel_id — configured middle-click play
     contextMenuRequested = pyqtSignal(str, int, int)
     queueToggleRequested = pyqtSignal(str)          # channel_id — the bookmark button (Watch Later)
+    notInterestedToggled = pyqtSignal(str, bool)    # channel_id, the new Not interested state
 
     def __init__(self, card: ContentCard, image_cache: "ImageCache",
                  config: Config, parent=None) -> None:
@@ -401,8 +402,17 @@ class _ContentCard(QWidget):
         self._queue_btn.move(cw - qs - round(4 * z), round(4 * z))
         self._queue_btn.setVisible(card.in_queue)
         self._queue_btn.clicked.connect(self._on_queue_clicked)     # bound: no strong ref to the card
+        # Not interested sits beside it on the same terms: on hover, and kept while set.
+        self._ni_btn = _icon_utils.icon_button(
+            "not_interested", "Clear Not interested" if card.is_rec_suppressed else "Not interested",
+            style="DISCOVER_SHELF_PAGE_BTN", px=max(10, round(12 * z)), parent=self._poster_frame)
+        self._ni_btn.setFixedSize(qs, qs)
+        self._ni_btn.move(cw - 2 * qs - round(8 * z), round(4 * z))
+        self._ni_btn.setVisible(card.is_rec_suppressed)
+        self._ni_btn.clicked.connect(self._on_not_interested_clicked)
         # Your judgment of the title, so you can see what you've already decided on (owner).
-        judged = ("dislike" if card.user_rating == -1 else "not_interested" if card.is_rec_suppressed
+        # Not interested shows as its own button, so it is not repeated as a badge.
+        judged = ("dislike" if card.user_rating == -1 else None if card.is_rec_suppressed
                   else "like" if card.is_liked or card.user_rating == 1 else None)
         badges = [role for on, role in ((judged is not None, judged), (card.is_favorite, "favorite"),
                                          (card.already_watched, "watched"))
@@ -413,9 +423,10 @@ class _ContentCard(QWidget):
             _theme.style_fn(status_lbl, lambda: f"background: {_theme.OVERLAY_BLACK_60}; border-radius: 3px;"
                 f" padding: 1px 3px; color: {_theme.COLOR_ON_FILL_LIGHT};")
             status_lbl.adjustSize()
-            status_lbl.move(cw - qs - status_lbl.width() - round(8 * z), round(4 * z))
+            status_lbl.move(cw - 2 * qs - status_lbl.width() - round(12 * z), round(4 * z))
             status_lbl.raise_()
         self._queue_btn.raise_()
+        self._ni_btn.raise_()
 
         # Resume-progress bar — thin strip at the very bottom of the poster frame.
         # Shown only when the movie has been partially watched (not completed).
@@ -538,14 +549,19 @@ class _ContentCard(QWidget):
     def _on_queue_clicked(self) -> None:
         self.queueToggleRequested.emit(self._card.channel_id)
 
+    def _on_not_interested_clicked(self) -> None:
+        self.notInterestedToggled.emit(self._card.channel_id, not self._card.is_rec_suppressed)
+
     def enterEvent(self, event) -> None:  # noqa: N802 - Qt naming
-        # Only where something acts on the click (a Discover shelf or its See-all grid).
+        # Only where something acts on the click (a grid wired by poster_actions).
         if self.receivers(self.queueToggleRequested) > 0:
             self._queue_btn.setVisible(True)
+            self._ni_btn.setVisible(True)
         super().enterEvent(event)
 
     def leaveEvent(self, event) -> None:  # noqa: N802 - Qt naming
         self._queue_btn.setVisible(self._card.in_queue)
+        self._ni_btn.setVisible(self._card.is_rec_suppressed)
         super().leaveEvent(event)
 
     def mousePressEvent(self, event) -> None:

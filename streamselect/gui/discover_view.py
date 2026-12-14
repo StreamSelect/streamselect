@@ -55,7 +55,7 @@ from streamselect.gui.discover_workers import (
     normalize_shelf_config,
 )
 from streamselect.gui.scoped_filter_box import ScopedFilterBox
-from streamselect.gui import icon_utils as _icon_utils
+from streamselect.gui import icon_utils as _icon_utils, poster_actions
 from streamselect.gui import theme as _theme
 
 if TYPE_CHECKING:
@@ -82,6 +82,7 @@ class DiscoverView(DiscoverGroupsMixin, DiscoverTilesMixin, QWidget):
     recipeDeleteRequested       = pyqtSignal(str)   # recipe name — confirmed in the shelf menu
     userListDeleteRequested     = pyqtSignal(str)   # list (user category) name — confirmed in the shelf menu
     queueToggleRequested        = pyqtSignal(str)   # channel_id — a card's Watch Later button
+    notInterestedToggled        = pyqtSignal(str, bool)  # channel_id, new state — a card's Not interested
 
     def __init__(self, db: Database, config: Config,
                  image_cache: "ImageCache", parent=None) -> None:
@@ -195,14 +196,9 @@ class DiscoverView(DiscoverGroupsMixin, DiscoverTilesMixin, QWidget):
         self._init_tiles(shelves_outer)
         self._stack.addWidget(shelves_outer)
 
-        # --- Browse page ---
         self._browse_view = _BrowseView(self._image_cache, self._config)
         self._browse_view.backRequested.connect(self._on_browse_back)
-        self._browse_view.cardClicked.connect(self.channelSelected)
-        self._browse_view.cardDoubleClicked.connect(self.playRequested)
-        self._browse_view.cardContextMenu.connect(self.channelContextMenuRequested)
-        self._browse_view.cardMiddleClicked.connect(self.channelMiddleClicked)
-        self._browse_view.cardQueueToggled.connect(self.queueToggleRequested)
+        poster_actions.relay(self._browse_view.card_signals(), self.card_signals())
         self._stack.addWidget(self._browse_view)
 
         vl.addWidget(self._stack)
@@ -759,9 +755,7 @@ class DiscoverView(DiscoverGroupsMixin, DiscoverTilesMixin, QWidget):
         shelf.hideRequested.connect(self._on_hide_requested)
         shelf.editRequested.connect(self._on_shelf_edit_requested)
         shelf.menuRequested.connect(self._on_shelf_menu_requested)
-        shelf.wire(self.channelSelected, self.playRequested,
-                   self.channelContextMenuRequested, self.channelMiddleClicked,
-                   self.queueToggleRequested)
+        shelf.wire(self.card_signals())
         shelf.tile = ShelfTile(shelf, self._image_cache)          # how it shows while collapsed
         shelf.destroyed.connect(shelf.tile.deleteLater)
         if data.loading:
@@ -965,6 +959,12 @@ class DiscoverView(DiscoverGroupsMixin, DiscoverTilesMixin, QWidget):
             cfg.discover_pinned_shelves = [*cfg.discover_pinned_shelves, shelf_key]
         _cfgsave.save_soon(self)
         self.reload()
+
+    def card_signals(self) -> dict:
+        """Discover's card actions, by ``poster_actions`` action name."""
+        return {"select": self.channelSelected, "play": self.playRequested,
+                "middle": self.channelMiddleClicked, "menu": self.channelContextMenuRequested,
+                "queue": self.queueToggleRequested, "not_interested": self.notInterestedToggled}
 
     def on_channel_state(self, channel_id: str, delta: dict) -> None:
         """Bus subscriber (D60): a card's badges (liked, favourite, Watch Later,
