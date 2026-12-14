@@ -44,11 +44,6 @@ class EnrichmentArea:
         return self._read(lambda r: r.channels.select_tmdb_candidates_by_ids(
             channel_ids, set(r.providers.get_hidden_provider_ids())))
 
-    def genre_backfill_candidates(self, limit: int) -> list[dict]:
-        """Films still missing a genre, from visible sources."""
-        return self._read(lambda r: r.channels.select_genre_backfill_candidates(
-            limit, set(r.providers.get_hidden_provider_ids())))
-
     def fetch_targets(self, channel_ids) -> list[dict]:
         """``{"id", "source_id", "media_type", "provider_id"}`` for *channel_ids*,
         whatever their source's state (a repair names its rows)."""

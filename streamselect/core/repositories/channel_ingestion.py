@@ -33,11 +33,10 @@ satisfied without an ``__all__`` re-export.
 """
 
 from __future__ import annotations
-from streamselect.data.conditions.user_state import not_hidden
 
 import re
 from datetime import datetime
-from typing import Collection, Dict, List, Optional, Set, Tuple
+from typing import Collection, Dict, Optional, Tuple
 
 from loguru import logger
 from sqlalchemy import func, or_, update
@@ -63,9 +62,8 @@ from streamselect.core.title_years import ingest_years
 from streamselect.data.title_years import share_ranges_among_copies
 from streamselect.core.fixture_titles import fixture_ingest_title
 from streamselect.core.repositories.channel_lens import metadata_years_for_chunk
-from streamselect.data.genres import has_any_genre
 from streamselect.core.repositories.sweep_guard import single_flight
-from streamselect.core.database import ChannelDB, MetadataDB
+from streamselect.core.database import ChannelDB
 from streamselect.core.filter_utils import extract_prefix
 from streamselect.core.category_region import category_region_fallback
 
@@ -1255,50 +1253,3 @@ class ChannelIngestionMixin:
         logger.info(f"backfill_content_keys: filled {filled} of {total} rows")
         return filled
 
-    def select_genre_backfill_candidates(
-        self,
-        limit: int,
-        excluded_provider_ids: Optional[Set[str]] = None,
-    ) -> List[Dict[str, str]]:
-        """Return MOVIE rows that have a metadata row but **no genre**.
-
-        The list ``raw_data`` for movies is sparse (no genre), so a movie that has
-        already been given a MetadataDB row (viewed at least once) can still carry
-        no genre tag — which makes it invisible to the genre-driven recommendation
-        scorer.  This selects those movies so the enrichment sweep can fetch their
-        ``get_vod_info`` detail blob and harvest the real genres.
-
-        Candidate predicate: ``media_type == 'movie'``, has a linked ``MetadataDB``
-        row, carries no genre tag (``core.genres``), is visible, on a non-excluded
-        provider, and has **not** been attempted (``genre_enrich_state IS NULL``) —
-        the persistent marker that makes the pass resumable and hits each row once.
-
-        Args:
-            limit: Hard cap on rows returned (a bounded drain batch).
-            excluded_provider_ids: Hidden providers (inactive ∪ expired) from
-                ``ProviderRepository.get_hidden_provider_ids()`` — never enriched.
-
-        Returns:
-            List of ``{"id", "provider_id", "source_id", "media_type"}`` dicts (plain
-            dicts — no ORM objects escape the session).
-        """
-        q = (
-            self.session.query(
-                ChannelDB.id,
-                ChannelDB.provider_id,
-                ChannelDB.source_id,
-                ChannelDB.media_type,
-            )
-            .join(MetadataDB, ChannelDB.metadata_id == MetadataDB.id)
-            .filter(ChannelDB.media_type == "movie")
-            .filter(not_hidden(ChannelDB))
-            .filter(ChannelDB.genre_enrich_state.is_(None))
-            .filter(~has_any_genre())
-        )
-        if excluded_provider_ids:
-            q = q.filter(ChannelDB.provider_id.notin_(excluded_provider_ids))
-        q = q.order_by(ChannelDB.provider_id).limit(limit)
-        return [
-            {"id": cid, "provider_id": pid, "source_id": sid, "media_type": mt}
-            for (cid, pid, sid, mt) in q.all()
-        ]

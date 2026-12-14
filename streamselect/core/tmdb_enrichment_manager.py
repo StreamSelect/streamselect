@@ -357,33 +357,6 @@ class TmdbEnrichmentManager(QObject):
             self._shutdown = True
         self._executor.shutdown(wait=False)
 
-    def backfill_missing_genres(self) -> None:
-        """Kick a background pass that fills genres for genre-less MOVIE metadata rows.
-
-        The lazy enqueue path only fetches *idless* rows the user is viewing, so a
-        movie that already has a tmdb id (from the list) but **empty genres** never
-        gets fetched — and a genreless movie scores 0 in the genre-driven recommender,
-        so it never surfaces.  This pass finds those movies
-        (:meth:`ChannelRepository.select_genre_backfill_candidates`) and harvests
-        genre/plot/cast/director from each one's ``get_vod_info`` detail blob into its
-        metadata row (fill-only-empty).
-
-        Runs entirely on the single-worker executor (off the UI thread; SQLite is a
-        single writer).  Batched, throttled and resumable via the persistent
-        ``genre_enrich_state`` marker; capped per launch at
-        ``config.tmdb_enrichment_session_cap`` so a large backlog spreads over several
-        launches.  A safe no-op when disabled, shut down, or already drained — so it is
-        cheap to call unconditionally at startup and failures never block launch.
-        """
-        if self._shutdown:
-            return
-        if not getattr(self.config, "tmdb_enrichment_enabled", True):
-            return
-        remaining = max(0, int(getattr(self.config, "tmdb_enrichment_session_cap", 500)))
-        if remaining <= 0:
-            return
-        self._executor.submit(self._backfill_step, remaining)
-
     # ------------------------------------------------------------------
     # Worker — runs in the single-worker executor (NO widget access)
     # ------------------------------------------------------------------
@@ -562,86 +535,6 @@ class TmdbEnrichmentManager(QObject):
         #    explains the reflow); emitted only when a real fold happened.
         if total_collapses > 0:
             self.collapses_found.emit(total_collapses)
-
-    # ------------------------------------------------------------------
-    # Genre backfill — proactive, movie-only, capped-per-launch, resumable
-    # ------------------------------------------------------------------
-
-    def _backfill_step(self, remaining: int) -> None:
-        """Process ONE genre-backfill batch, then re-submit while the cap allows.
-
-        Re-submitting (instead of an in-task loop) lets interactive lazy drains
-        already queued on the single-worker executor interleave, so a long backfill
-        never starves the on-demand enrichment the user is actually waiting on.  The
-        pass stops when no candidates remain (batch attempted 0) or the per-launch cap
-        is exhausted; unmarked (errored) rows resume on a later launch.
-        """
-        if self._shutdown or remaining <= 0:
-            return
-        try:
-            attempted = self._process_genre_backfill_batch(remaining)
-        except Exception:
-            logger.exception("tmdb_enrich: genre backfill batch failed")
-            return
-        if attempted > 0 and not self._shutdown:
-            self._executor.submit(self._backfill_step, remaining - attempted)
-
-    def _process_genre_backfill_batch(self, remaining: int) -> int:
-        """Resolve → fetch → harvest one genre-backfill batch; return rows attempted.
-
-        Returns the number of candidate rows drawn this batch (0 once the library is
-        fully backfilled — the drain's stop signal).  Each successfully fetched movie
-        is marked 'fetched'/'none' via ``apply_metadata_harvest`` so the pass is
-        idempotent; a row whose fetch errored stays unmarked and retries next launch.
-        Counting *attempted* (not just marked) toward the return guarantees the drain
-        terminates even against a dead provider.
-        """
-
-        self._defer_for_migration()
-
-        concurrency = max(1, int(getattr(self.config, "tmdb_enrichment_concurrency", _DEFAULT_CONCURRENCY)))
-        throttle = max(0.0, float(getattr(self.config, "tmdb_enrichment_throttle_ms", _DEFAULT_THROTTLE_MS)) / 1000.0)
-        batch = min(_DRAIN_BATCH, remaining)
-
-        rows = self._data.genre_backfill_candidates(batch)
-        if not rows:
-            return 0
-
-        by_provider: dict[str, list[dict]] = {}
-        for r in rows:
-            by_provider.setdefault(r["provider_id"], []).append(r)
-        providers: dict[str, "Provider"] = self._data.source_models(list(by_provider))
-        by_provider = {pid: prows for pid, prows in by_provider.items() if pid in providers}
-        names: dict[str, str] = {pid: p.name for pid, p in providers.items()}
-
-        if not by_provider:
-            # 0 → stop; candidates (if any) were on gone providers.
-            return 0
-
-        attempted = 0
-        for pid, prows in by_provider.items():
-            _hits, _misses, meta_by_id, errors, deferred = asyncio.run(
-                self._fetch_provider(providers[pid], prows, concurrency, throttle)
-            )
-            if deferred:
-                # We never made a call. Counting these rows as attempted told
-                # _backfill_step it had made progress, so it re-submitted at
-                # once — ~7 batches a second, each one deferring all forty
-                # rows and reporting "filled 0 of 40, 40 error(s)", until the
-                # per-launch cap was gone. Charging nothing parks the drain
-                # instead: the source is busy with what the user asked for.
-                logger.info(
-                    "tmdb_enrich: genre backfill parked — {} is busy with "
-                    "playback; {} row(s) left for a later launch",
-                    names.get(pid, pid), len(prows))
-                continue
-            attempted += len(prows)
-            filled = self._data.apply_harvest(meta_by_id)
-            logger.debug(
-                "tmdb_enrich: genre backfill {} — filled {} of {} movie(s), {} error(s)",
-                names.get(pid, pid), filled, len(prows), errors,
-            )
-        return attempted
 
     # ------------------------------------------------------------------
     # Per-provider empty-batch backoff (ENRICH-1)

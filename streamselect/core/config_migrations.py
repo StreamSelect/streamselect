@@ -165,11 +165,11 @@ class _ConfigMigrationsMixin:
         if dropped:
             logger.info(f"Exclusions: retired content types with no channel category: {dropped}")
 
-    #: What ``tmdb_enrichment_session_cap`` and ``series_monitor_interval_minutes``
-    #: defaulted to before they were turned off. A stored value EQUAL to one of
+    #: What ``series_monitor_interval_minutes`` defaulted to before it was turned
+    #: off (``tmdb_enrichment_session_cap`` was here too, until the eager genre
+    #: backfill it capped was removed). A stored value EQUAL to one of
     #: these is the old default persisted, not a choice — see the migration.
     _POLLING_OLD_DEFAULTS = {
-        "tmdb_enrichment_session_cap": 500,
         "series_monitor_interval_minutes": 1440,
     }
 

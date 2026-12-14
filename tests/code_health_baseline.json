@@ -2,25 +2,24 @@
   "_comment": "Debt ratchet baseline \u2014 see docs/AUDIT_2026-08-16.md. Regenerate with scripts/rebaseline_code_health.py ONLY for a deliberate, reviewed increase.",
   "file_lines": {
     "streamselect/core/channel_name_utils.py": 1793,
-    "streamselect/core/config.py": 1979,
-    "streamselect/core/database.py": 1290,
+    "streamselect/core/config.py": 1973,
+    "streamselect/core/database.py": 1289,
     "streamselect/core/filter_utils.py": 1059,
     "streamselect/core/players/mpv.py": 1200,
-    "streamselect/core/repositories/channel.py": 1704,
-    "streamselect/core/repositories/channel_ingestion.py": 1305,
+    "streamselect/core/repositories/channel.py": 1701,
+    "streamselect/core/repositories/channel_ingestion.py": 1255,
     "streamselect/gui/details_pane.py": 1000,
     "streamselect/gui/details_sections.py": 1012,
+    "streamselect/gui/discover_view.py": 1000,
     "streamselect/gui/epg_watchlist_mixin.py": 1055,
     "streamselect/gui/filter_panel.py": 1000,
     "streamselect/gui/global_filter_dialog.py": 1309,
-    "streamselect/gui/main_window.py": 2353,
+    "streamselect/gui/main_window.py": 2352,
     "streamselect/gui/main_window_channels.py": 1547,
-    "streamselect/gui/main_window_favorites.py": 879,
     "streamselect/gui/main_window_streaming.py": 1280,
     "streamselect/gui/qa_checklist_window.py": 2450,
     "streamselect/gui/sidebar/base.py": 1419,
-    "streamselect/gui/sidebar/queue.py": 955,
     "streamselect/gui/theme.py": 2403
   },
-  "get_session_calls": 67
+  "get_session_calls": 11
 }

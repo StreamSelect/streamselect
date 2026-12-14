@@ -92,6 +92,13 @@ MONITOR_PREEMPTS: tuple[str, ...] = ()
 _MIRROR_SEP = "|"
 
 
+def _unchanged(mkey: str, baselines: dict, seen_stamps: dict, stamp) -> bool:
+    """True when a copy needs no request: it has a count, and its catalog stamp
+    is the one recorded when that count was taken. No stamp (an old entry, a
+    source whose list carries none) means unknown, so it is asked as before."""
+    return mkey in baselines and stamp is not None and seen_stamps.get(mkey) == stamp
+
+
 def mirror_key(provider_id: str, source_id) -> str:
     """Return the ``baselines`` key identifying ONE mirror of a series.
 
@@ -643,11 +650,25 @@ class SeriesMonitorManager(QObject):
                 )
                 continue
 
+            # Ask the source only about a copy whose catalog stamp moved since
+            # it was last counted: the series list every refresh already
+            # fetches says when episodes were added, so an unchanged copy
+            # costs no request at all.
+            seen_stamps: dict = dict(entry.get("listing_stamps") or {})
+            try:
+                stamps = self._data.series.listing_stamps(mirrors)
+            except Exception:
+                logger.exception(f"series_monitor: could not read listing stamps for {title}")
+                stamps = {}
+            mirrors = [(p, s) for p, s in mirrors if not _unchanged(
+                mirror_key(p, s), baselines, seen_stamps, stamps.get((p, str(s))))]
+
             mirrors = self._mirrors_for_this_pass(
                 mirrors, cid, primary_provider_id, primary_source_id
             )
 
             new_baselines = dict(baselines)
+            new_stamps: dict = {}
             grown: dict[str, int] = {}        # mirror key -> delta
             grown_names: dict[str, str] = {}  # mirror key -> provider display name
 
@@ -720,6 +741,8 @@ class SeriesMonitorManager(QObject):
 
                     current_count = _count_episodes(episodes_field)
                     prev = baselines.get(mkey)
+                    if stamps.get((provider_id, str(source_id))) and current_count >= (prev or 0):
+                        new_stamps[mkey] = stamps[(provider_id, str(source_id))]
 
                     if prev is None:
                         # Baseline not yet established for THIS provider — establish
@@ -782,6 +805,7 @@ class SeriesMonitorManager(QObject):
                 # goes hidden can be excluded from the count/click-target
                 # without losing which mirror actually contributed it.
                 "unseen_delta_by_mirror": grown,
+                "listing_stamps": new_stamps,
             }
             self._notify_new.emit(cid, total_delta, title, payload)
 
@@ -898,14 +922,17 @@ class SeriesMonitorManager(QObject):
         existing_unseen = 0
         existing_baselines: dict = {}
         existing_by_mirror: dict = {}
+        existing_stamps: dict = {}
         for e in self.config.get_monitored_series():
             if e.get("series_channel_id") == series_channel_id:
                 existing_unseen = e.get("unseen_new", 0)
                 existing_baselines = dict(e.get("baselines") or {})
                 existing_by_mirror = dict(e.get("unseen_by_mirror") or {})
+                existing_stamps = dict(e.get("listing_stamps") or {})
                 break
 
         merged_baselines = {**existing_baselines, **checked_baselines}
+        merged_stamps = {**existing_stamps, **(payload.get("listing_stamps") or {})}
 
         if delta > 0:
             merged_by_mirror = dict(existing_by_mirror)
@@ -932,6 +959,7 @@ class SeriesMonitorManager(QObject):
                 unseen_new=total_unseen,
                 unseen_by_mirror=clamped.get("unseen_by_mirror", merged_by_mirror),
                 growth_providers=grown_names,
+                listing_stamps=merged_stamps,
                 last_checked=now_iso,
             )
 
@@ -951,5 +979,6 @@ class SeriesMonitorManager(QObject):
             self._update_series_deferring_save(
                 series_channel_id,
                 baselines=merged_baselines,
+                listing_stamps=merged_stamps,
                 last_checked=now_iso,
             )

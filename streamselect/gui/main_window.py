@@ -569,7 +569,6 @@ class MainWindow(_HistoryMixin, _ProviderMixin, _SourceAddMixin, _EmptyStateMixi
         # each movie's get_vod_info detail blob. Off-thread, batched, capped per launch,
         # resumable; a safe no-op once drained. Deferred until launch settles so it never competes with
         # the initial channel load / paint or blocks launch.
-        self._after_settle(self.tmdb_enrichment_manager.backfill_missing_genres)
 
         # Background metadata enrichment (roadmap an earlier change) — opt-in only
         # (config.metadata_background_refresh defaults False); manual start from

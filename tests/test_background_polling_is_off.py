@@ -12,11 +12,10 @@ to 234 mirror entries. That is **7x to 69x** the provider connection-time of the
 refresh that answers the same question, on sources reporting
 ``max_connections=1``.
 
-Three defaults, pinned here so none of them drifts back on:
+Two defaults, pinned here so neither drifts back on:
 
 * the series monitor (this file),
-* the eager genre backfill (many movies at 500 a launch — ~many launches),
-* the signal check (already off in an earlier change, asserted here so all three live
+* the signal check (already off in an earlier change, asserted here so both live
   together and a future change has one place to fail).
 """
 
@@ -29,12 +28,6 @@ def test_series_polling_is_off_by_default():
     assert Config().series_monitor_interval_minutes == 0, (
         "series polling is back on by default — a pass is 234 provider requests "
         "where a full source refresh is 1")
-
-
-def test_the_eager_genre_backfill_is_off_by_default():
-    assert Config().tmdb_enrichment_session_cap == 0, (
-        "the genre drain is back on by default — 501,030 movies at 500 a launch. "
-        "The lazy on-open path already covers anything the user actually views")
 
 
 def test_the_signal_check_is_off_by_default():
@@ -117,18 +110,17 @@ def _load_config_with(tmp_path, monkeypatch, stored: dict):
 def test_a_stored_old_default_is_turned_off_not_left_alone(tmp_path, monkeypatch):
     """a user's actual config, and the reason this migration exists.
 
-    Their ``config.yaml`` carries ``tmdb_enrichment_session_cap: 500``
+    Their ``config.yaml`` carries ``series_monitor_interval_minutes: 1440``
     explicitly, because ``save()`` writes every field. An explicit stored value
     beats any default, so moving the default to 0 left the genre backfill
     running — they watched it log ``filled 40 of 40 movie(s)`` every ~6 s while
     reading a PR whose whole subject was turning it off.
     """
     cfg = _load_config_with(tmp_path, monkeypatch, {
-        "tmdb_enrichment_session_cap": 500,
-        "series_monitor_interval_minutes": 0,
+        "series_monitor_interval_minutes": 1440,
     })
-    assert cfg.tmdb_enrichment_session_cap == 0, (
-        "a stored 500 survived — the new default never reaches an existing "
+    assert cfg.series_monitor_interval_minutes == 0, (
+        "a stored 1440 survived — the new default never reaches an existing "
         "config, which is the entire defect this migration fixes")
     assert cfg.background_polling_off_version == 1
 
@@ -141,10 +133,8 @@ def test_a_deliberately_chosen_value_is_preserved(tmp_path, monkeypatch):
     touch it — a migration that flattens real choices is worse than the bug.
     """
     cfg = _load_config_with(tmp_path, monkeypatch, {
-        "tmdb_enrichment_session_cap": 250,
         "series_monitor_interval_minutes": 720,
     })
-    assert cfg.tmdb_enrichment_session_cap == 250
     assert cfg.series_monitor_interval_minutes == 720
 
 
@@ -156,9 +146,7 @@ def test_turning_polling_back_on_survives_the_next_launch(tmp_path, monkeypatch)
     was added to avoid.
     """
     cfg = _load_config_with(tmp_path, monkeypatch, {
-        "tmdb_enrichment_session_cap": 500,
         "series_monitor_interval_minutes": 1440,
         "background_polling_off_version": 1,
     })
-    assert cfg.tmdb_enrichment_session_cap == 500
     assert cfg.series_monitor_interval_minutes == 1440

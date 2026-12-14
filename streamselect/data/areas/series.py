@@ -117,6 +117,33 @@ class SeriesArea:
             return mirrors
         return self._read(read)
 
+    def listing_stamps(self, pairs) -> dict:
+        """``{(provider_id, source_id): last_modified}`` from each series' catalog row.
+
+        The series list the catalog refresh already fetched stamps every series
+        with ``last_modified``, and it moves when an episode is added (owner's
+        library 2026-12-13: in all 86 series with stored episodes it sat at or
+        after the newest episode, median 0 days). A pair with no stamp is left
+        out, which means "unknown": the caller asks the source as before.
+        """
+        from streamselect.core.database import ChannelDB
+
+        wanted = {(p, str(s)) for p, s in pairs}
+        if not wanted:
+            return {}
+        with self._db.session_scope(commit=False) as session:
+            rows = session.query(ChannelDB.provider_id, ChannelDB.source_id, ChannelDB.raw_data).filter(
+                ChannelDB.media_type == "series",
+                ChannelDB.provider_id.in_({p for p, _ in wanted}),
+                ChannelDB.source_id.in_({s for _, s in wanted})).all()
+        out = {}
+        for provider_id, source_id, raw in rows:
+            key = (provider_id, str(source_id))
+            stamp = (raw or {}).get("last_modified") if isinstance(raw, dict) else None
+            if key in wanted and str(stamp or "").strip().isdigit() and int(stamp) > 0:
+                out[key] = int(stamp)
+        return out
+
     def stored_episode_count(self, series_source_id: str, provider_id: str) -> int:
         """Episodes stored for one source's copy of a series (0 before it is opened)."""
         from streamselect.core.database import EpisodeDB, SeasonDB
