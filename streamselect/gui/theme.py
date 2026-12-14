@@ -1003,15 +1003,6 @@ def _build_semantic_constants() -> dict[str, object]:
         "}"
         "QPushButton:hover { background: " + COLOR_LIGHTBOX_FILL_HOVER + "; }"
     )
-    # A poster's on/off buttons (Watch Queue, Not interested): the same chip,
-    # filled in the cinema accent while ON, so a queued title reads as queued
-    # at a glance (owner, 2026-12-13). The icon changes shape too (an outline
-    # bookmark becomes a solid one), so the state is never colour alone.
-    DISCOVER_CARD_TOGGLE_BTN = DISCOVER_SHELF_PAGE_BTN + (
-        "QPushButton:checked { background: " + COLOR_LIGHTBOX_FILL + ";"
-        " color: " + COLOR_LIGHTBOX_TEXT_HI + "; }"
-        "QPushButton:checked:hover { background: " + COLOR_LIGHTBOX_FILL_HOVER + "; }"
-    )
     DISCOVER_SHELF_LOADING = "color: " + COLOR_MUTED_2 + "; font-size: " + FONT_MD + "; padding: 8px 4px;"
     DISCOVER_SHELF_ERROR = "color: " + COLOR_WARN + "; font-size: " + FONT_MD + "; padding: 8px 4px;"
 

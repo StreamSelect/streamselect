@@ -43,4 +43,17 @@ def build(t: Mapping[str, object]) -> dict[str, str]:
             f"QPushButton:hover {{ background: {_('OVERLAY_BLUE_40')};"
             f" color: {_('COLOR_TEXT_HI')}; }}"
         ),
+        # A poster's on/off buttons (Watch Queue, Not interested): the shelf's
+        # page-button chip, filled in the cinema accent while ON, so a queued
+        # title reads as queued at a glance (owner, 2026-12-13). The bookmark
+        # also turns solid, so the state is never colour alone.
+        "DISCOVER_CARD_TOGGLE_BTN": (
+            f"QPushButton {{ background: {_('COLOR_LIGHTBOX_BG')};"
+            f" color: {_('COLOR_LIGHTBOX_TEXT_HI')}; border: none; border-radius: 4px;"
+            f" font-size: {_('FONT_LG')}; font-weight: 600; padding: 0px; }}"
+            f"QPushButton:hover {{ background: {_('COLOR_LIGHTBOX_FILL_HOVER')}; }}"
+            f"QPushButton:checked {{ background: {_('COLOR_LIGHTBOX_FILL')};"
+            f" color: {_('COLOR_LIGHTBOX_TEXT_HI')}; }}"
+            f"QPushButton:checked:hover {{ background: {_('COLOR_LIGHTBOX_FILL_HOVER')}; }}"
+        ),
     }
