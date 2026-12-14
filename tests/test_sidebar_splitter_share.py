@@ -112,3 +112,42 @@ def test_real_section_close_records_loans_and_reopen_restores_sizes(qapp, tmp_pa
         assert abs(a - b) <= 2, (splitter.sizes(), before)
     from tests.conftest import destroy_widget
     destroy_widget(splitter)
+
+
+def test_a_section_reopens_at_the_height_it_was_closed_at(qapp, tmp_path):
+    """Owner, 2026-12-13: Watch Alerts dragged down to 152px jumped back to its
+    preferred height (up to 367px) after a close and reopen."""
+    from unittest.mock import MagicMock
+
+    from PyQt6.QtCore import Qt
+    from PyQt6.QtWidgets import QSplitter, QTextEdit
+
+    from streamselect.core.config import Config
+    from streamselect.gui.sidebar.recordings import RecordingsSection
+
+    sec = RecordingsSection(Config(config_dir=tmp_path), MagicMock())
+    for i in range(12):
+        sec.recordings_list.addItem(f"row {i}")
+    small = sec.preferred_expanded_height() - 40
+    assert small > sec.min_expanded_height()
+    splitter = QSplitter(Qt.Orientation.Vertical)
+    splitter.addWidget(sec)
+    splitter.addWidget(QTextEdit())
+    splitter.resize(300, 900)
+    splitter.show()
+    if sec.is_collapsed:
+        sec.set_collapsed(False)
+    sec.note_user_height(small)
+    splitter.setSizes([small, 900 - small - splitter.handleWidth()])
+    qapp.processEvents()
+    before = splitter.sizes()[0]
+
+    sec.set_collapsed(True)
+    qapp.processEvents()
+    sec.set_collapsed(False)
+    qapp.processEvents()
+
+    after = splitter.sizes()[0]
+    assert abs(after - before) <= 2, f"closed at {before}px, reopened at {after}px"
+    from tests.conftest import destroy_widget
+    destroy_widget(splitter)

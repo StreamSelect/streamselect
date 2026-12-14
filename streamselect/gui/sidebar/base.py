@@ -621,9 +621,8 @@ class CollapsibleSection(RowBudgetMixin, SectionContentCapMixin,
         self.is_collapsed = False
         self.is_empty = True
         self._user_collapsed = False  # True when user (or restore) explicitly collapsed
-        self._expanded_height: int = _MIN_EXPANDED  # remembered across collapse/expand cycles
-        # Neighbour -> px it holds of this section's height (splitter_share).
-        self._splitter_loans: dict = {}
+        self._expanded_height: int = 0  # height when last closed; 0 = unknown
+        self._splitter_loans: dict = {}  # neighbour -> px it holds of ours
 
         self.setFrameStyle(QFrame.Shape.StyledPanel | QFrame.Shadow.Raised)
         self.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Minimum)
@@ -1248,7 +1247,8 @@ class CollapsibleSection(RowBudgetMixin, SectionContentCapMixin,
         floors = [_share.COLLAPSED_H if c else _floor_of(w) for w, c in zip(widgets, collapsed)]
         hard = [_share.COLLAPSED_H if c else getattr(w, "min_expanded_height", lambda: _share.COLLAPSED_H)()
                 for w, c in zip(widgets, collapsed)]
-        target = max(self.preferred_expanded_height(), self._expanded_height)
+        # The height it was closed at; the preference only if never closed.
+        target = self._expanded_height or self.preferred_expanded_height()
         loans = {widgets.index(w): px for w, px in self._splitter_loans.items() if w in widgets}
         new_sizes, taken = _share.grow(sizes, idx, target, floors, hard, loans)
         self._settle_loans(widgets, taken, -1)
