@@ -249,6 +249,7 @@ class _SearchPostersMixin:
         grid.cardDoubleClicked.connect(self.play_channel_by_id)
         grid.cardMiddleClicked.connect(self._dispatch_middle_click)
         grid.cardContextMenu.connect(self._on_rec_channel_context_menu)
+        grid.cardQueueToggled.connect(self._on_details_queue_toggle)   # the bookmark
         grid.loadMoreRequested.connect(self.channel_model.fetchMore)
         self.discover_view.zoomChanged.connect(self._on_poster_zoom_changed)
         model = self.channel_model

@@ -263,3 +263,54 @@ def test_only_the_scrolled_to_run_is_materialized(qapp):
 
 def test_the_preference_lives_in_the_profile_store():
     assert Config.model_fields["search_view_posters"].json_schema_extra == {"store": "profile"}
+
+
+def test_the_bookmark_on_a_search_poster_adds_to_the_watch_queue(qapp):
+    """The card shows its bookmark whenever the grid forwards the click; Search's
+    grid forwarded it to nothing, so the click did nothing."""
+    from PyQt6.QtCore import QObject, pyqtSignal
+
+    from streamselect.gui.search_posters import _SearchPostersMixin
+
+    class _Model(QObject):
+        modelReset = pyqtSignal()
+        rowsInserted = pyqtSignal()
+        rowsRemoved = pyqtSignal()
+        layoutChanged = pyqtSignal()
+        dataChanged = pyqtSignal()
+
+        def fetchMore(self, *_a):
+            pass
+
+    class _Discover(QObject):
+        zoomChanged = pyqtSignal(float)
+
+    class _Host(_SearchPostersMixin):
+        def __init__(self):
+            self.image_cache = None
+            self.config = Config()
+            self.channels_list = QWidget()
+            self.search_controls = QWidget()
+            self.channel_model = _Model()
+            self.discover_view = _Discover()
+            self.queued = []
+
+        def _on_details_queue_toggle(self, channel_id):
+            self.queued.append(channel_id)
+
+        def __getattr__(self, name):            # the other slots are not under test
+            if name.startswith("_") and not name.startswith("__"):
+                return lambda *a, **k: None
+            raise AttributeError(name)
+
+        show_channel_details_by_id = play_channel_by_id = staticmethod(lambda *a: None)
+
+    host = _Host()
+    host._ensure_poster_grid()
+    try:
+        host._poster_grid.cardQueueToggled.emit("movie-1")
+        assert host.queued == ["movie-1"]
+    finally:
+        destroy_widget(host._poster_grid)
+        destroy_widget(host.channels_list)
+        destroy_widget(host.search_controls)
