@@ -920,10 +920,9 @@ class SettingsTabsMixin:
     def _build_alerts_tab(self) -> QWidget:
         """Build the Watch Alerts page.
 
-        Its own page at a user's request. Only 102px today, but it is the page
-        the Watch Alerts rebuild adds to, and the watchlist-interval control on it
-        is the one that competes with playback on a one-connection account — which
-        is not a fact about the app's appearance."""
+        Its own page at a user's request, and the page the Watch Alerts rebuild
+        adds to. New episodes are checked after each catalog refresh, so it has
+        no interval control (removed 2026-12-13), only a line saying so."""
         tab = QWidget()
         layout = QVBoxLayout(tab)
         layout.setSpacing(16)
@@ -947,25 +946,11 @@ class SettingsTabsMixin:
         )
         alerts_layout.addWidget(self._alerts_show_idle_check)
 
-        interval_row = QHBoxLayout()
-        interval_row.addWidget(QLabel("Check monitored series every"))
-        self._series_interval_spin = QSpinBox()
-        self._series_interval_spin.setRange(0, 1440)
-        self._series_interval_spin.setSingleStep(15)
-        self._series_interval_spin.setSuffix(" min")
-        self._series_interval_spin.setSpecialValueText("Never")
-        self._series_interval_spin.setToolTip(
-            "How often to re-check monitored series for new episodes.\n"
-            "Set to 0 (Never) to switch the recurring check off.\n\n"
-            "Each check asks every source that carries a monitored series\n"
-            "about it, so a large watch list against a slow source can keep the\n"
-            "connection busy for minutes at a time. On an account limited to\n"
-            "one connection that competes with playback.\n"
-            "Turning it off does not stop checks after a source refresh."
-        )
-        interval_row.addWidget(self._series_interval_spin)
-        interval_row.addStretch()
-        alerts_layout.addLayout(interval_row)
+        series_note = QLabel("New episodes of monitored series are checked after each "
+                             "catalog refresh.")
+        series_note.setWordWrap(True)
+        _theme.style(series_note, "META_HINT")
+        alerts_layout.addWidget(series_note)
         layout.addWidget(alerts_group)
         layout.addStretch()
         return tab

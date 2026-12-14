@@ -746,9 +746,6 @@ class SettingsDialog(SettingsTabsMixin, SettingsMetadataTabMixin, SettingsDownlo
         self._alerts_show_idle_check.setChecked(
             getattr(c, "alerts_show_idle_items", False)
         )
-        self._series_interval_spin.setValue(
-            int(getattr(c, "series_monitor_interval_minutes", 60) or 0)
-        )
         self._platform_name_style_combo.blockSignals(True)
         _load_platform_name_style(self._platform_name_style_combo, c)
         self._platform_name_style_combo.blockSignals(False)
@@ -834,7 +831,7 @@ class SettingsDialog(SettingsTabsMixin, SettingsMetadataTabMixin, SettingsDownlo
 
         # Downloads — read live by download_manager.py on every scheduler
         # step (library_dir/_space_shortfall), so nothing here needs an
-        # APPLY hook the way series_monitor_interval_minutes does.
+        # APPLY hook.
         c.download_dir = (self._download_dir_input.text().strip()
                           or str(app_paths.default_library_dir()))
         c.download_layout = self._download_layout_combo.currentData() or "tree"
@@ -939,11 +936,6 @@ class SettingsDialog(SettingsTabsMixin, SettingsMetadataTabMixin, SettingsDownlo
         # The same key Manage Watch Alerts writes, so the two switches are one
         # setting seen from two places rather than two that can disagree.
         c.alerts_show_idle_items = self._alerts_show_idle_check.isChecked()
-        # APPLIED by the host on settings_applied: MainWindow re-arms the timer
-        # via SeriesMonitorManager.start_scheduler(), which re-reads this value.
-        # Written here only — a setting that saves without applying is the
-        # failure this codebase has already had (see the Settings OK note).
-        c.series_monitor_interval_minutes = self._series_interval_spin.value()
         _save_platform_name_style(self._platform_name_style_combo, c)
         c.channel_list_thumbnails = self._channel_thumbnails_check.isChecked()
         # APPLIED by the host on settings_applied (_apply_image_cache_setting).

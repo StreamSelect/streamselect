@@ -52,9 +52,6 @@ HANDLERS: tuple[str, ...] = (
     # alerts_show_idle_items changes WHICH rows the section lists, so it has to
     # re-render; the existing alert-visibility chokepoint already does it.
     "_refresh_vod_alerts_section",
-    # series_monitor_interval_minutes only takes effect when the timer is
-    # re-armed; start_scheduler() re-reads config and is safe to re-call.
-    "_restart_series_monitor_scheduler",
     # Applies the menu-bar setting AND re-ticks the Tools entry, so the two
     # surfaces cannot disagree after an OK.
     "_apply_menu_bar_setting",

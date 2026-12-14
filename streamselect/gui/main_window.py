@@ -593,11 +593,6 @@ class MainWindow(_HistoryMixin, _ProviderMixin, _SourceAddMixin, _EmptyStateMixi
         # / "database is locked" crash-loops. When
         # nothing is pending they fire on the same deferred schedule as before.
         self._gate_startup_fetches()
-        # Recurring background recheck (config.series_monitor_interval_minutes,
-        # default 60; 0 = off) — keeps long-running sessions current without
-        # requiring a provider refresh or app restart. Independent of the
-        # startup-kickoff gate above (it only affects the first, one-time poke).
-        self.series_monitor.start_scheduler()
 
         # Automatic update check — packaged builds only (the Flatpak too), so a
         # source-run developer is never nagged. The manual "Check for updates now" button
@@ -624,7 +619,7 @@ class MainWindow(_HistoryMixin, _ProviderMixin, _SourceAddMixin, _EmptyStateMixi
     def _gate_startup_fetches(self) -> None:
         """Sequence the startup bulk-write kickoffs behind any pending migration.
 
-        ``series_monitor.check_all``, ``vod_watch_alert_manager.check_all``, and
+        ``vod_watch_alert_manager.check_all`` and
         ``epg_manager.refresh_all_if_needed`` are all bulk DB writers with no
         lock-retry of their own. Firing them unconditionally (the old
         behavior) let them race a heavy Migration Center run's batched commits
@@ -655,29 +650,9 @@ class MainWindow(_HistoryMixin, _ProviderMixin, _SourceAddMixin, _EmptyStateMixi
         migrations pending) or once via ``_gate_startup_fetches`` after
         migrations finish.
         """
-        # Series monitor startup check — runs after channels are loaded
-        # (deferred 0ms yields to the event loop so channel load and UI paint
-        # happen first).
-        # NOT at 0ms. This is a full watchlist pass and firing it at launch put
-        # it exactly where the user's first play lands — a user's logs show
-        # the pass at 03:14:31 with play pressed at 03:15:09, and the pass at
-        # 03:58:06-09 with play at 03:58:12. Same slot, one connection.
-        #
-        # The interval setting NOW GOVERNS THIS TOO. It used to govern only the
-        # recurring timer, so a user who set the interval to Never still got a
-        # full pass on every launch — the comment above said so and the
-        # behaviour stayed. a user hit exactly that: "it's also still
-        # fetching series data even though it's set NEVER (0 minutes)".
-        #
-        # One pass is 234 get_series_info calls on their library (11 watched
-        # shows, 234 mirrors) — 3.9 to 39 minutes of provider time against the
-        # ~34 seconds a whole source refresh costs. Off unless asked for.
-        if int(getattr(self.config, "series_monitor_interval_minutes", 0) or 0) > 0:
-            QTimer.singleShot(_WATCHLIST_STARTUP_DELAY_MS,
-                              self.series_monitor.check_all)
-        else:
-            logger.debug(
-                "series_monitor: startup check skipped — recurring recheck is off")
+        # No series-monitor pass at launch: it learns a series changed from the
+        # catalog, which only moves at a catalog refresh, and every full refresh
+        # already runs the check (main_window_providers). A launch pass found nothing.
 
         # VOD watch-alert startup check — after launch settles (_BACKGROUND_SETTLE_MS).
         self._after_settle(self.vod_watch_alert_manager.check_all)
@@ -1912,15 +1887,6 @@ class MainWindow(_HistoryMixin, _ProviderMixin, _SourceAddMixin, _EmptyStateMixi
         would be a copy of that tail.
         """
         self._open_global_filter_dialog()
-
-    def _restart_series_monitor_scheduler(self) -> None:
-        """Re-arm the watchlist recheck timer after a settings change.
-
-        ``start_scheduler`` stops any existing timer and re-reads
-        ``series_monitor_interval_minutes``, so this both applies a new interval
-        and honours 0 (switch the recurring check off).
-        """
-        self.series_monitor.start_scheduler()
 
     def _refresh_recommendation_views(self) -> None:
         """Re-score every recommendation surface after the scoring dials change.

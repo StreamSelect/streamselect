@@ -1246,66 +1246,6 @@ class TestDrillInClearsUnseen:
 
 
 # ===========================================================================
-# Part 10: Recurring recheck timer — 0 = off
-# ===========================================================================
-
-class TestRecurringScheduler:
-    """SeriesMonitorManager.start_scheduler arms a recurring QTimer per
-    config.series_monitor_interval_minutes; 0 (or falsy) disables it."""
-
-    def test_zero_interval_disables_timer(self, tmp_path, qapp):
-        from streamselect.core.series_monitor import SeriesMonitorManager
-
-        db = _make_file_backed_db(tmp_path)
-        cfg = _FakeConfig()
-        cfg.series_monitor_interval_minutes = 0
-
-        manager = SeriesMonitorManager(db, cfg, notifications=None)
-        manager.start_scheduler()
-        assert not manager._timer.isActive()
-        manager.shutdown()
-
-    def test_positive_interval_arms_timer(self, tmp_path, qapp):
-        from streamselect.core.series_monitor import SeriesMonitorManager
-
-        db = _make_file_backed_db(tmp_path)
-        cfg = _FakeConfig()
-        cfg.series_monitor_interval_minutes = 30
-
-        manager = SeriesMonitorManager(db, cfg, notifications=None)
-        manager.start_scheduler()
-        assert manager._timer.isActive()
-        assert manager._timer.interval() == 30 * 60 * 1000
-        manager.shutdown()
-
-    def test_default_interval_is_sixty_minutes(self, tmp_path, qapp):
-        """A config stub that doesn't define the field at all falls back to 60."""
-        from streamselect.core.series_monitor import SeriesMonitorManager
-
-        db = _make_file_backed_db(tmp_path)
-        cfg = _FakeConfig()  # no series_monitor_interval_minutes attribute
-
-        manager = SeriesMonitorManager(db, cfg, notifications=None)
-        manager.start_scheduler()
-        assert manager._timer.isActive()
-        assert manager._timer.interval() == 60 * 60 * 1000
-        manager.shutdown()
-
-    def test_shutdown_stops_the_timer(self, tmp_path, qapp):
-        from streamselect.core.series_monitor import SeriesMonitorManager
-
-        db = _make_file_backed_db(tmp_path)
-        cfg = _FakeConfig()
-        cfg.series_monitor_interval_minutes = 15
-
-        manager = SeriesMonitorManager(db, cfg, notifications=None)
-        manager.start_scheduler()
-        assert manager._timer.isActive()
-        manager.shutdown()
-        assert not manager._timer.isActive()
-
-
-# ===========================================================================
 # Part 11: Ingestion parser warning for non-numeric episode-group keys
 # ===========================================================================
 

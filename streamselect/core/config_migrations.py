@@ -135,7 +135,6 @@ class _ConfigMigrationsMixin:
         # written down, which moving a default cannot reach. See each method's
         # docstring for why rewriting that particular one is legitimate.
         self._migrate_metadata_enabled_providers()
-        self._migrate_background_polling_defaults()
         self._migrate_image_cache_default()
         self._migrate_live_refresh_mode()
         self._migrate_content_types_to_categories()
@@ -165,53 +164,10 @@ class _ConfigMigrationsMixin:
         if dropped:
             logger.info(f"Exclusions: retired content types with no channel category: {dropped}")
 
-    #: What ``series_monitor_interval_minutes`` defaulted to before it was turned
-    #: off (``tmdb_enrichment_session_cap`` was here too, until the eager genre
-    #: backfill it capped was removed). A stored value EQUAL to one of
-    #: these is the old default persisted, not a choice — see the migration.
-    _POLLING_OLD_DEFAULTS = {
-        "series_monitor_interval_minutes": 1440,
-    }
-
-    def _migrate_background_polling_defaults(self) -> None:
-        """Apply the new OFF defaults to a config that already stored the old ones.
-
-        The defect this exists for: changing a pydantic default fixes nothing
-        for an existing user. ``config.save()`` writes every field, so the
-        a user's ``config.yaml`` carries ``tmdb_enrichment_session_cap: 500``
-        explicitly — and an explicit stored value beats any default. They
-        watched the genre backfill keep running (``filled 40 of 40 movie(s)``
-        every ~6 s) while looking at a PR whose entire subject was turning it
-        off.
-
-        Because ``save()`` persists every field, a stored value is
-        indistinguishable from a default nobody ever chose — the same argument
-        ``_migrate_metadata_enabled_providers`` makes, and why rewriting one is
-        legitimate here.
-
-        **Only a value equal to the OLD DEFAULT is rewritten.** That is the
-        conservative half: 500 and 1440 are provably "the old default, written
-        down by save()", while any other number is something a person typed and
-        is left alone. A user who deliberately set 720 keeps 720.
-
-        Version-gated so it runs once: turning polling back on later must stick,
-        and a migration re-running every launch would quietly undo it — the trap
-        every version marker in this file exists to avoid.
-        """
-        if self.background_polling_off_version >= 1:
-            return
-        for field, old_default in self._POLLING_OLD_DEFAULTS.items():
-            if getattr(self, field, None) == old_default:
-                setattr(self, field, 0)
-                logger.info(
-                    "Config migration: {} was {} (the old default, not a choice) "
-                    "— turned off", field, old_default)
-        self.background_polling_off_version = 1
-
     def _migrate_image_cache_default(self) -> None:
         """Move a stored poster-cache limit of 500 MB (the old default) to 1 GB — ONCE.
 
-        Same reasoning as ``_migrate_background_polling_defaults``: ``save()``
+        Same reasoning as ``_migrate_metadata_enabled_providers``: ``save()``
         writes every field, so a stored 500 is the old default, not a choice.
         Any other number was set by a person and is kept. Version-gated, so
         choosing 500 later sticks.

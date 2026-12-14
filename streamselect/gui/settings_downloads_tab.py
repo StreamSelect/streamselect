@@ -15,9 +15,7 @@ Settings, so they use those defaults for now." This is that page.
 The widgets read/write the same ``config.download_*`` fields
 ``download_manager.py`` already reads live on every scheduler step
 (``library_dir``, ``destination_for``, ``_space_shortfall``), so nothing here
-needs an entry in ``settings_apply.HANDLERS`` — unlike, say,
-``series_monitor_interval_minutes``, which only takes effect once the timer
-re-arms.
+needs an entry in ``settings_apply.HANDLERS``.
 """
 
 from __future__ import annotations

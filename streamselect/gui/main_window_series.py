@@ -896,7 +896,7 @@ class _SeriesMixin:
             # {} = no provider baseline established yet; set_baseline() below
             # fills in this (primary) provider's entry. Any OTHER provider
             # mirroring this series gets baselined silently on its first
-            # check_all()/timer pass.
+            # post-refresh pass.
             "baselines": {},
             "unseen_new": 0,
             "unseen_by_mirror": {},

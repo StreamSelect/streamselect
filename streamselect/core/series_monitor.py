@@ -27,7 +27,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from typing import TYPE_CHECKING
 
-from PyQt6.QtCore import QObject, QTimer, pyqtSignal
+from PyQt6.QtCore import QObject, pyqtSignal
 from loguru import logger
 
 from streamselect.core.connection_accountant import acquire_or_proceed, release_quietly
@@ -323,10 +323,10 @@ class SeriesMonitorManager(QObject):
         Args: (series_channel_id, total_unseen_count)
 
     checking_started / checking_finished : pyqtSignal()
-        Public busy-state signals bracketing a check pass (startup, recurring
-        timer, or post-provider-refresh) — views use these to show a subtle
+        Public busy-state signals bracketing a check pass (after a catalog
+        refresh) — views use these to show a subtle
         "checking…" hint.  Bracket a BATCH count, not a single call, so an
-        overlapping ``check_provider`` + timer tick still resolves to a single
+        overlapping pair of ``check_provider`` calls still resolves to a single
         busy→idle transition.
 
     _notify_new : private pyqtSignal(str, int, str, object)
@@ -395,8 +395,6 @@ class SeriesMonitorManager(QObject):
         # "cannot schedule new futures after interpreter shutdown" and a
         # WARNING per series on every app exit.
         self._stopping = threading.Event()
-        self._timer = QTimer(self)
-        self._timer.timeout.connect(self.check_all)
         # Wire private signals to main-thread slots
         self._notify_new.connect(self._on_new_episodes)
         self._check_batch_done.connect(self._on_check_batch_done)
@@ -415,18 +413,6 @@ class SeriesMonitorManager(QObject):
             return
         self._submit_check(entries)
 
-    def check_all(self) -> None:
-        """Check every monitored series across all providers.
-
-        Called once on app startup (``QTimer.singleShot``), again after every
-        recurring-timer tick (see ``start_scheduler``), and is the batch
-        ``check_provider`` submits a subset of.
-        """
-        entries = self.config.get_monitored_series()
-        if not entries:
-            return
-        self._submit_check(entries)
-
     def set_baseline(self, series_channel_id: str) -> None:
         """Compute the current episode count and store it as the baseline.
 
@@ -434,29 +420,9 @@ class SeriesMonitorManager(QObject):
         episodes yet, falls back to a live ``fetch_series_info`` call.
         Called when the user first starts monitoring a series.  Only sets the
         baseline for the entry's PRIMARY provider — any other provider mirror
-        gets baselined silently on its first ``check_all``/timer pass.
+        gets baselined silently on its first post-refresh pass.
         """
         self._executor.submit(self._worker_set_baseline, series_channel_id)
-
-    def start_scheduler(self) -> None:
-        """Arm the recurring recheck timer per ``config.series_monitor_interval_minutes``.
-
-        0 (or a falsy/missing config value) disables the recurring recheck —
-        the startup check and post-refresh ``check_provider`` calls still run.
-        Safe to call repeatedly (e.g. after a settings change): stops any
-        existing timer first and re-reads the current config value.
-        """
-        self._timer.stop()
-        minutes = getattr(self.config, "series_monitor_interval_minutes", 60) or 0
-        if minutes <= 0:
-            logger.info("series_monitor: recurring recheck disabled (interval=0)")
-            return
-        self._timer.start(int(minutes) * 60 * 1000)
-        logger.info(f"series_monitor: recurring recheck every {minutes} min")
-
-    def stop_scheduler(self) -> None:
-        """Stop the recurring recheck timer."""
-        self._timer.stop()
 
     def shutdown(self) -> None:
         """Shut down the timer and executor without blocking the main thread.
@@ -468,7 +434,6 @@ class SeriesMonitorManager(QObject):
         """
         self.flush_pending_series_updates()
         self._stopping.set()
-        self._timer.stop()
         self._executor.shutdown(wait=False)
 
     # ------------------------------------------------------------------
