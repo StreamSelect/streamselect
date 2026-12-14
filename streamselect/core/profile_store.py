@@ -62,6 +62,16 @@ from streamselect.data import profile_rows
 if TYPE_CHECKING:                                    # pragma: no cover
     from streamselect.core.database import Database
 
+#: The image cache's record of hosts that recently failed (generated data, kept
+#: across launches). It is the one row here that is not a ``Config`` field.
+IMAGE_HOST_COOLDOWNS_KEY = "image_host_cooldowns_v2"
+
+#: Rows this store keeps that no ``Config`` field declares. Every other row
+#: whose key is not a field belonged to a setting since removed, and
+#: :func:`attach` deletes it: removing a field from ``Config`` is then the
+#: whole job, with nothing left behind in the user's database.
+NON_SETTING_KEYS: frozenset[str] = frozenset({IMAGE_HOST_COOLDOWNS_KEY})
+
 #: The database the profile lives in, bound once at startup by :func:`bind`.
 #:
 #: Module-level rather than injected, matching ``core/watchlist.py``: the thing
@@ -307,9 +317,23 @@ def attach(config, field_names) -> frozenset[str]:
     if refused:
         logger.warning("profile: {} key(s) stayed in config.yaml: {}",
                        len(refused), ", ".join(refused))
+    _drop_retired(stored, field_names)
     if _owned:
         config.profile_store_populated = True
     return frozenset(_owned)
+
+
+def _drop_retired(stored, field_names) -> None:
+    """Delete the rows of settings that no longer exist (see NON_SETTING_KEYS)."""
+    retired = sorted(set(stored) - set(field_names) - NON_SETTING_KEYS)
+    if not retired:
+        return
+    try:
+        profile_rows.delete(_db, retired)
+    except Exception:
+        logger.exception("profile: could not delete retired setting(s) {}", retired)
+        return
+    logger.info("profile: deleted {} retired setting(s): {}", len(retired), ", ".join(retired))
 
 
 class _Missing:

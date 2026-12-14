@@ -456,3 +456,22 @@ def test_rewrite_if_stale_still_heals_a_genuinely_old_file(config, db):
 
     assert config._rewrite_if_stale(data, config.config_dir / "config.yaml"), (
         "a file genuinely missing a setting was not healed")
+
+
+# ── a removed setting leaves nothing behind ─────────────────────────────────
+
+def test_a_removed_settings_row_is_deleted_and_the_rest_are_kept(config, db):
+    """A row no field declares belonged to a setting since removed: the next
+    launch deletes it. Real settings and the declared non-setting rows stay."""
+    with db.session_scope() as session:
+        session.add(ProfileDB(key="preferred_player", value="vlc"))
+        session.add(ProfileDB(key=profile_store.IMAGE_HOST_COOLDOWNS_KEY, value={"h": 1}))
+        session.add(ProfileDB(key="filter_known_genres", value=["Drama"]))
+
+    config.attach_profile_store(db)
+
+    rows = _rows(db)
+    assert "preferred_player" not in rows
+    assert rows[profile_store.IMAGE_HOST_COOLDOWNS_KEY] == {"h": 1}
+    assert rows["filter_known_genres"] == ["Drama"]
+    assert config.filter_known_genres == ["Drama"]

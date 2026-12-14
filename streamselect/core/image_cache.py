@@ -54,7 +54,7 @@ _URL_COOLDOWN_S = 3600        # HTTP error status (e.g. 404): skip just that url
 # host blacklisted for hours after this fix ships. Retired on load in
 # __init__ (profile_store.forget); this is a negative cache (generated data),
 # never user-authored, so discarding it is safe.
-_HOST_COOLDOWN_PROFILE_KEY = "image_host_cooldowns_v2"
+_HOST_COOLDOWN_PROFILE_KEY = profile_store.IMAGE_HOST_COOLDOWNS_KEY
 _HOST_COOLDOWN_PROFILE_KEY_V1 = "image_host_cooldowns"
 
 # Bounded in-memory pixmap LRU (PERF-19): paint() may only ever consult this —
