@@ -209,6 +209,7 @@ _MIN_EXPANDED = 80   # absolute floor; a section's own MIN_ROWS usually raises i
 # is gone with the budget mode it belonged to.
 from streamselect.gui.sidebar.row_budget import RowBudgetMixin
 from streamselect.gui.sidebar.section_cap import SectionContentCapMixin
+from streamselect.gui.sidebar import splitter_share as _share
 from streamselect.gui import deferred_config_save as _cfgsave
 
 class SectionAction(NamedTuple):
@@ -621,6 +622,8 @@ class CollapsibleSection(RowBudgetMixin, SectionContentCapMixin,
         self.is_empty = True
         self._user_collapsed = False  # True when user (or restore) explicitly collapsed
         self._expanded_height: int = _MIN_EXPANDED  # remembered across collapse/expand cycles
+        # Neighbour -> px it holds of this section's height (splitter_share).
+        self._splitter_loans: dict = {}
 
         self.setFrameStyle(QFrame.Shape.StyledPanel | QFrame.Shadow.Raised)
         self.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Minimum)
@@ -1230,98 +1233,55 @@ class CollapsibleSection(RowBudgetMixin, SectionContentCapMixin,
     # ------------------------------------------------------------------
 
     def _grow_in_splitter(self) -> None:
-        """Grow to saved expanded height, stealing proportionally from neighbors."""
+        """Grow to the saved expanded height, taking back first what this section
+        gave its neighbours when it closed (see :mod:`splitter_share`)."""
         from PyQt6.QtWidgets import QSplitter
         splitter = self.parentWidget()
         if not isinstance(splitter, QSplitter):
             return
-
         idx = splitter.indexOf(self)
         sizes = list(splitter.sizes())
-        n = len(sizes)
-        if idx < 0 or idx >= n:
+        if not 0 <= idx < len(sizes):
             return
-
+        widgets = [splitter.widget(i) for i in range(len(sizes))]
+        collapsed = [getattr(w, "is_collapsed", False) for w in widgets]
+        floors = [_share.COLLAPSED_H if c else _floor_of(w) for w, c in zip(widgets, collapsed)]
+        hard = [_share.COLLAPSED_H if c else getattr(w, "min_expanded_height", lambda: _share.COLLAPSED_H)()
+                for w, c in zip(widgets, collapsed)]
         target = max(self.preferred_expanded_height(), self._expanded_height)
-        if sizes[idx] >= target:
-            return
-
-        # Floor for each other section: header-only if collapsed, _MIN_EXPANDED if expanded
-        floors = [
-            26 if getattr(splitter.widget(i), 'is_collapsed', False)
-            else _floor_of(splitter.widget(i))
-            for i in range(n)
-        ]
-
-        others_avail = [
-            (i, max(0, sizes[i] - floors[i]))
-            for i in range(n)
-            if i != idx and sizes[i] > 0
-        ]
-        total_avail = sum(a for _, a in others_avail)
-        if total_avail <= 0:
-            return
-
-        delta = min(target - sizes[idx], total_avail)
-        new_sizes = list(sizes)
-        new_sizes[idx] += delta
-
-        remaining = delta
-        for i, avail in sorted(others_avail, key=lambda x: -x[1]):
-            if total_avail > 0 and avail > 0:
-                take = round(delta * avail / total_avail)
-                take = min(take, new_sizes[i] - floors[i], remaining)
-                take = max(0, take)
-                new_sizes[i] -= take
-                remaining -= take
-
-        if remaining > 0:
-            for i, _avail in others_avail:
-                extra = min(remaining, new_sizes[i] - floors[i])
-                if extra > 0:
-                    new_sizes[i] -= extra
-                    remaining -= extra
-                if remaining <= 0:
-                    break
-
-        splitter.setSizes(new_sizes)
+        loans = {widgets.index(w): px for w, px in self._splitter_loans.items() if w in widgets}
+        new_sizes, taken = _share.grow(sizes, idx, target, floors, hard, loans)
+        self._settle_loans(widgets, taken, -1)
+        if taken:
+            splitter.setSizes(new_sizes)
 
     def _release_in_splitter(self, freed: int) -> None:
-        """Distribute freed pixels to other visible sections when this one collapses."""
+        """Collapse to the header, repaying first what this section took from its
+        neighbours when it opened (see :mod:`splitter_share`)."""
         from PyQt6.QtWidgets import QSplitter
         splitter = self.parentWidget()
-        if not isinstance(splitter, QSplitter):
+        if not isinstance(splitter, QSplitter) or freed <= 0:
             return
-
         idx = splitter.indexOf(self)
         sizes = list(splitter.sizes())
-        n = len(sizes)
-        if idx < 0 or idx >= n or freed <= 0:
+        if not 0 <= idx < len(sizes):
             return
-
-        recipients = [(i, sizes[i]) for i in range(n) if i != idx and sizes[i] > 0]
-        if not recipients:
-            return
-
-        total_r = sum(s for _, s in recipients)
-        new_sizes = list(sizes)
-        new_sizes[idx] = 26  # collapsed to header height
-
-        remaining = freed
-        for i, s in sorted(recipients, key=lambda x: -x[1]):
-            if total_r > 0:
-                take = round(freed * s / total_r)
-                take = min(take, remaining)
-                new_sizes[i] += take
-                remaining -= take
-
-        if remaining > 0:
-            for i, _ in recipients:
-                new_sizes[i] += remaining
-                remaining = 0
-                break
-
+        widgets = [splitter.widget(i) for i in range(len(sizes))]
+        caps = [w.maximumHeight() for w in widgets]
+        loans = {widgets.index(w): px for w, px in self._splitter_loans.items() if w in widgets}
+        new_sizes, given = _share.release(sizes, idx, caps, loans)
+        self._settle_loans(widgets, given, +1)
         splitter.setSizes(new_sizes)
+
+    def _settle_loans(self, widgets, moved: dict[int, int], sign: int) -> None:
+        """Record *moved* pixels in the ledger: +1 when neighbours received ours."""
+        for i, px in moved.items():
+            w = widgets[i]
+            left = self._splitter_loans.get(w, 0) + sign * px
+            if left:
+                self._splitter_loans[w] = left
+            else:
+                self._splitter_loans.pop(w, None)
 
     # ------------------------------------------------------------------
     # Empty / state management
