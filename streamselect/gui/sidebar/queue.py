@@ -4,12 +4,12 @@ from dataclasses import dataclass
 
 from PyQt6.QtWidgets import (
     QPushButton, QSizePolicy, QListWidget, QListWidgetItem,
-    QGraphicsOpacityEffect,
 )
 from PyQt6.QtCore import Qt, QSize, pyqtSignal
 from loguru import logger
 
 from streamselect.gui.row_activation import connect_row_activation
+from streamselect.gui.sidebar.unavailable_rows import UNAVAILABLE_TOOLTIP, dim_row
 
 from streamselect.data.layer import Data
 from streamselect.gui import icon_utils as _icon_utils
@@ -42,7 +42,6 @@ _ROLE_SERIES_IDENTITY = Qt.ItemDataRole.UserRole + 3
 # harmonization; previously matched rows carried a bare id + a separate
 # _ROLE_ROW_KIND role, a known trap flagged in review).
 
-_UNAVAILABLE_TOOLTIP = "Source unavailable — double-click to find this on another source."
 
 
 class _FilterGroup:
@@ -672,16 +671,12 @@ class WatchQueueSection(LazyRowMixin, BackgroundRefreshMixin, CollapsibleSection
                 meta=meta, density=density,
             )
             if not e.available:
-                # A custom item widget ignores the item's foreground role, so dim the
-                # whole row via a translucency effect (opacity, not a colour literal).
-                effect = QGraphicsOpacityEffect(row)
-                effect.setOpacity(0.45)
-                row.setGraphicsEffect(effect)
+                dim_row(row)
             return row
 
         if not e.available:
             # The recovery tooltip lives on the item (mouse-transparent row → item shows it).
-            item.setToolTip(_UNAVAILABLE_TOOLTIP)
+            item.setToolTip(UNAVAILABLE_TOOLTIP)
         elif e.media_type == "series" and not e.is_episode:
             # Series channel-grain row: double-click drills into the season/
             # episode tree, not a direct play. Episode-grain rows are excluded —

@@ -65,10 +65,13 @@ class ChannelUserStateMixin:
             hidden_provider_ids: If supplied, channels whose ``provider_id`` is in
                 this set are annotated with ``available=False``.
         """
+        from streamselect.data.conditions.availability import unavailable_ids
         hidden: set = hidden_provider_ids or set()
         result = []
-        for ch in self.get_favorites(adult_mode=adult_mode,
-                                     force_adult_provider_ids=force_adult_provider_ids):
+        favorites = self.get_favorites(adult_mode=adult_mode,
+                                       force_adult_provider_ids=force_adult_provider_ids)
+        gone = unavailable_ids(self.session, favorites, hidden)
+        for ch in favorites:
             pid = ch.provider_id
             result.append(FavoriteDTO(
                 id=ch.id,
@@ -76,7 +79,7 @@ class ChannelUserStateMixin:
                 media_type=ch.media_type,
                 last_played=ch.last_played,
                 provider_id=pid,
-                available=(not hidden or pid not in hidden),
+                available=ch.id not in gone,
                 search_title=ch.detected_title or ch.name,
                 detected_region=ch.detected_region or "",
                 detected_quality=ch.detected_quality or "",
@@ -99,12 +102,10 @@ class ChannelUserStateMixin:
             Number of channels un-favorited.
         """
         from datetime import datetime as _dt
-        channels = (
-            self.session.query(ChannelDB)
-            .filter_by(is_favorite=True, is_hidden=False)
-            .filter(ChannelDB.provider_id.in_(hidden_provider_ids))
-            .all()
-        )
+        from streamselect.data.conditions.availability import unavailable_ids
+        favorites = self.session.query(ChannelDB).filter_by(is_favorite=True, is_hidden=False).all()
+        gone = unavailable_ids(self.session, favorites, set(hidden_provider_ids))
+        channels = [ch for ch in favorites if ch.id in gone]
         for ch in channels:
             ch.is_favorite = False
             ch.updated_at = _dt.now()

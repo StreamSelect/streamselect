@@ -358,7 +358,7 @@ def test_queue_populate_rows_dims_unavailable_items(qapp):
     assert isinstance(unavail_effect, QGraphicsOpacityEffect)
     assert unavail_effect.opacity() < 1.0
     # Tooltip set (on the item — the row is mouse-transparent)
-    assert "unavailable" in unavail_item.toolTip().lower()
+    assert "not available" in unavail_item.toolTip().lower()
     # Item data
     assert unavail_item.data(_ROLE_AVAILABLE) is False
     assert unavail_item.data(_ROLE_SEARCH_TITLE) == "Gone Title"
@@ -506,7 +506,7 @@ def test_favorites_populate_rows_dims_unavailable_items(qapp):
     effect = obj.favorites_list.itemWidget(unavail_item).graphicsEffect()
     assert isinstance(effect, QGraphicsOpacityEffect)
     assert effect.opacity() < 1.0
-    assert "unavailable" in unavail_item.toolTip().lower()
+    assert "not available" in unavail_item.toolTip().lower()
     assert unavail_item.data(_ROLE_AVAILABLE) is False
     assert unavail_item.data(_ROLE_SEARCH_TITLE) == "Beta Title"
 

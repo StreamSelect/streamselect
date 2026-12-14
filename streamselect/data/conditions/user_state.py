@@ -206,3 +206,13 @@ def engaged_channel(model=ChannelDB):
         rated(model),
         and_(model.media_type == "series", episode),
     )
+
+
+def released_rows(session, *, favorites: bool) -> list:
+    """State rows parked under a reused number, which no channel holds any more:
+    the favorites (*favorites*) or the played ones. Favorites and History list
+    them as unavailable under the title you saved, rather than not at all."""
+    from streamselect.core.user_state import RELEASED
+    q = session.query(UserChannelStateDB).filter(UserChannelStateDB.channel_id.contains(RELEASED))
+    return q.filter(UserChannelStateDB.is_favorite.is_(True) if favorites
+                    else UserChannelStateDB.last_played.isnot(None)).all()

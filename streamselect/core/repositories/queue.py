@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 
 from streamselect.core.content_labels import EVENT_STATUS_PREFIXES
 from streamselect.core.database import WatchQueueDB, ChannelDB, EpisodeDB
+from streamselect.data.conditions.availability import unavailable_ids
 from streamselect.core.sql_batching import fetch_in_chunks
 from streamselect.core.user_state import RELEASED, TITLED
 
@@ -194,12 +195,19 @@ class WatchQueueRepository:
         episodes = {ep.id: ep for ep in fetch_in_chunks(
             lambda chunk: self.session.query(EpisodeDB).filter(EpisodeDB.id.in_(chunk)).all(),
             [row.episode_id for row in rows if row.episode_id])}
+        resolved = {}
         for row in rows:
             ch = by_id.get(row.channel_id)
             if not ch and row.source_id:
                 # Fallback: channel was refreshed with a new primary key but same
                 # provider-native stream ID — try to relocate it (same provider only).
                 ch = self._relocate_orphan(row)
+            resolved[row.id] = ch
+        # The one availability answer Favorites and History give too (a hidden
+        # source, or a source that stopped listing the title).
+        gone = unavailable_ids(self.session, resolved.values(), hidden)
+        for row in rows:
+            ch = resolved[row.id]
             if not ch:
                 logger.warning(
                     f"Watch queue entry orphaned: channel_id={row.channel_id!r} "
@@ -215,9 +223,7 @@ class WatchQueueRepository:
             display_type = row.media_type or (ch.media_type if ch else "") or ""
             # Compute availability and recovery title inside the session.
             pid = ch.provider_id if ch else None
-            available = (
-                ch is not None and (not hidden or pid not in hidden)
-            )
+            available = ch is not None and ch.id not in gone
             # A recycled provider-native stream id can rebind row.channel_id to a
             # DIFFERENT title after a refresh (reconnect-mangle). Only trust the
             # live channel's title when its raw name still matches what the user
@@ -290,13 +296,19 @@ class WatchQueueRepository:
             .all()
         )
         removed = 0
+        resolved = {}
         for row in rows:
             ch = self.session.get(ChannelDB, row.channel_id)
             if not ch and row.source_id:
                 ch = self._relocate_orphan(row)
-            # Remove orphaned entries, entries on a hidden provider, and entries whose
-            # stream id now lists another title — exactly what get_all marks unavailable.
-            if ch is None or ch.provider_id in hidden_provider_ids or is_reused(row, ch):
+            resolved[row.id] = ch
+        gone = unavailable_ids(self.session, resolved.values(), set(hidden_provider_ids))
+        for row in rows:
+            ch = resolved[row.id]
+            # Remove orphaned entries, entries that will not play (hidden source or
+            # no longer listed), and entries whose stream id now lists another
+            # title — exactly what get_all marks unavailable.
+            if ch is None or ch.id in gone or is_reused(row, ch):
                 self.session.delete(row)
                 removed += 1
         return removed

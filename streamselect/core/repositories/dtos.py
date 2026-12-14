@@ -352,6 +352,10 @@ class HistoryDTO:
     has_next: bool = False
     next_episode_id: str | None = None
     next_episode_code: str | None = None    # e.g. "S02E05" — the >> button's tooltip target
+    # False when it will not play (data/conditions/availability.py): the row is
+    # dimmed and a double-click searches the other sources for search_title.
+    available: bool = True
+    search_title: str = ""
 
 
 # ---------------------------------------------------------------------------
@@ -794,6 +798,8 @@ def build_history_dtos(
     # Batch the "Play Next Episode" resume-target lookup alongside it (Wave 5) — same
     # keys, sibling helper (see EpisodeRepository.get_resume_targets_for_series).
     resume_map = repos.episodes.get_resume_targets_for_series(series_keys)
+    from streamselect.data.conditions.availability import unavailable_ids
+    gone = unavailable_ids(repos.session, channels, set(repos.providers.get_hidden_provider_ids()))
     result: list[HistoryDTO] = []
     for ch in channels:
         episode_code: str | None = None
@@ -825,6 +831,8 @@ def build_history_dtos(
             has_next=next_episode_id is not None,
             next_episode_id=next_episode_id,
             next_episode_code=next_episode_code,
+            available=ch.id not in gone,
+            search_title=ch.detected_title or ch.name,
         ))
     return result
 

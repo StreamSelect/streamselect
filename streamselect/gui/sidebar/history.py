@@ -5,6 +5,8 @@ from PyQt6.QtGui import QAction
 from PyQt6.QtWidgets import QLabel, QPushButton, QListWidget, QListWidgetItem
 from PyQt6.QtCore import Qt, QSize, pyqtSignal
 from streamselect.gui.row_activation import connect_row_activation
+from streamselect.gui.sidebar.unavailable_rows import UNAVAILABLE_TOOLTIP, dim_row
+from streamselect.core.user_state import RELEASED
 
 from streamselect.data.layer import Data
 from streamselect.core.history_buckets import BUCKETS, bucket_for, history_min_seconds
@@ -45,6 +47,8 @@ _ROLE_EPISODE_ID = Qt.ItemDataRole.UserRole + 7
 #: heading under the cursor and it would fall through to the row branch with a
 #: null channel id.
 _ROLE_BUCKET = Qt.ItemDataRole.UserRole + 8
+#: The search a double-click runs when the row will not play; empty when it will.
+_ROLE_RECOVER = Qt.ItemDataRole.UserRole + 9
 
 
 class HistorySection(BackgroundRefreshMixin, CollapsibleSection):
@@ -89,6 +93,7 @@ class HistorySection(BackgroundRefreshMixin, CollapsibleSection):
     #: "Clear all history", so a heading only ever forgets its own group.
     clearHistoryGroupClicked = pyqtSignal(str)
     playNextClicked     = pyqtSignal(str)  # episode_id — the row's ">>" "Play Next Episode" button
+    searchRequested     = pyqtSignal(str)  # a title to find on another source (unavailable row)
     # "Explore →" (open the Watch-History trail-map) is the shared base-class
     # ``exploreClicked`` signal — see CollapsibleSection._add_explore_link.
     _data_ready        = pyqtSignal(object)  # list[HistoryDTO] | None
@@ -310,6 +315,10 @@ class HistorySection(BackgroundRefreshMixin, CollapsibleSection):
             density=self._row_density(),
             trailing_button=trailing_button,
         )
+        if not dto.available:
+            dim_row(row)
+            item.setToolTip(UNAVAILABLE_TOOLTIP)
+            item.setData(_ROLE_RECOVER, dto.search_title or title)
         # Width 0 → the item spans the viewport (no sideways scroll); the row's own
         # height governs the row height.
         item.setSizeHint(QSize(0, row.sizeHint().height()))
@@ -378,7 +387,10 @@ class HistorySection(BackgroundRefreshMixin, CollapsibleSection):
         double click) it instead opens the browse the series."
         """
         channel_id = item.data(Qt.ItemDataRole.UserRole)
-        if channel_id:
+        if item.data(_ROLE_RECOVER):
+            # It will not play here: look for it on the other sources instead.
+            self.searchRequested.emit(item.data(_ROLE_RECOVER))
+        elif channel_id:
             self.historyItemClicked.emit(channel_id,
                                          item.data(_ROLE_EPISODE_ID) or "")
 
@@ -403,5 +415,6 @@ class HistorySection(BackgroundRefreshMixin, CollapsibleSection):
         if not current:
             return
         channel_id = current.data(Qt.ItemDataRole.UserRole)
-        if channel_id:
+        # A parked row (its number now lists another title) has no channel to show.
+        if channel_id and RELEASED not in channel_id:
             self.itemSelected.emit(channel_id)

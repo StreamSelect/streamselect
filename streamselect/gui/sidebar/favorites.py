@@ -2,10 +2,11 @@
 
 from PyQt6.QtWidgets import (
     QSizePolicy, QListWidget, QListWidgetItem,
-    QGraphicsOpacityEffect,
 )
 from PyQt6.QtCore import Qt, QSize, pyqtSignal
 from streamselect.gui.row_activation import connect_row_activation
+from streamselect.gui.sidebar.unavailable_rows import UNAVAILABLE_TOOLTIP, dim_row
+from streamselect.core.user_state import RELEASED
 
 from streamselect.core.models import MediaType
 from streamselect.data.layer import Data
@@ -20,7 +21,6 @@ _ROLE_AVAILABLE    = Qt.ItemDataRole.UserRole + 1
 _ROLE_SEARCH_TITLE = Qt.ItemDataRole.UserRole + 2
 _ROLE_GRAIN        = Qt.ItemDataRole.UserRole + 3   # "channel" | "episode" (Wave 2 Slice 2B)
 
-_UNAVAILABLE_TOOLTIP = "Source unavailable — double-click to find this on another source."
 
 
 class FavoritesSection(BackgroundRefreshMixin, CollapsibleSection):
@@ -174,13 +174,8 @@ class FavoritesSection(BackgroundRefreshMixin, CollapsibleSection):
             density=self._row_density(),
         )
         if not dto.available:
-            # A custom item widget ignores the item's foreground role, so dim the whole
-            # row via a translucency effect (opacity, not a colour literal) and keep the
-            # recovery tooltip on the item (mouse-transparent row → item shows it).
-            effect = QGraphicsOpacityEffect(row)
-            effect.setOpacity(0.45)
-            row.setGraphicsEffect(effect)
-            item.setToolTip(_UNAVAILABLE_TOOLTIP)
+            dim_row(row)
+            item.setToolTip(UNAVAILABLE_TOOLTIP)
         # Width 0 → the item spans the viewport (no sideways scroll); the row's own
         # height governs the row height.
         item.setSizeHint(QSize(0, row.sizeHint().height()))
@@ -212,10 +207,8 @@ class FavoritesSection(BackgroundRefreshMixin, CollapsibleSection):
             density=self._row_density(),
         )
         if not dto.available:
-            effect = QGraphicsOpacityEffect(row)
-            effect.setOpacity(0.45)
-            row.setGraphicsEffect(effect)
-            item.setToolTip(_UNAVAILABLE_TOOLTIP)
+            dim_row(row)
+            item.setToolTip(UNAVAILABLE_TOOLTIP)
         item.setSizeHint(QSize(0, row.sizeHint().height()))
         self.favorites_list.addItem(item)
         self.favorites_list.setItemWidget(item, row)
@@ -245,5 +238,6 @@ class FavoritesSection(BackgroundRefreshMixin, CollapsibleSection):
             # scope is play-on-double-click); single-click is a no-op for them.
             return
         channel_id = current.data(Qt.ItemDataRole.UserRole)
-        if channel_id:
+        # A parked row (its number now lists another title) has no channel to show.
+        if channel_id and RELEASED not in channel_id:
             self.itemSelected.emit(channel_id)

@@ -3,6 +3,8 @@ history, categories, favourites."""
 
 from __future__ import annotations
 
+from datetime import datetime
+
 from streamselect.core.database import ChannelDB, EpisodeDB
 from streamselect.core.repositories import RepositoryFactory
 from streamselect.data.conditions.user_state import finished
@@ -159,19 +161,33 @@ class UserStateArea:
     def favorites(self, adult_mode: str = "all") -> tuple[list, list]:
         """``(channel DTOs, episode DTOs)`` for Favorites; a hidden source's are
         kept and marked unavailable (a record view, DR-0007)."""
+        from streamselect.core.repositories.dtos import FavoriteDTO
+        from streamselect.data.conditions.user_state import released_rows
         with self._db.session_scope(commit=False) as session:
             repos = RepositoryFactory(session)
             hidden = set(repos.providers.get_hidden_provider_ids())
+            released = [FavoriteDTO(id=r.channel_id, name=r.title, media_type=r.media_type,
+                                    last_played=r.last_played, provider_id=r.provider_id,
+                                    available=False, search_title=_saved_title(r.title))
+                        for r in released_rows(session, favorites=True)]
             return (repos.channels.get_favorites_dto(adult_mode=adult_mode,
-                                                     hidden_provider_ids=hidden),
+                                                     hidden_provider_ids=hidden) + released,
                     repos.episodes.get_favorites_dto(hidden_provider_ids=hidden))
 
     def history(self, *, limit: int, adult_mode: str, min_seconds: int) -> list:
         """History's rows, newest first (``build_history_dtos``)."""
         from streamselect.core.repositories import dtos
+        from streamselect.data.conditions.user_state import released_rows
         with self._db.session_scope(commit=False) as session:
-            return dtos.build_history_dtos(RepositoryFactory(session), limit=limit,
+            rows = dtos.build_history_dtos(RepositoryFactory(session), limit=limit,
                                            adult_mode=adult_mode, min_seconds=min_seconds)
+            rows += [dtos.HistoryDTO(id=r.channel_id, name=r.title, media_type=r.media_type,
+                                     episode_code=None, last_played=r.last_played,
+                                     detected_title=_saved_title(r.title), available=False,
+                                     search_title=_saved_title(r.title))
+                     for r in released_rows(session, favorites=False)]
+        rows.sort(key=lambda d: d.last_played or datetime.min, reverse=True)
+        return rows[:limit]
 
     def record_play(self, channel_id: str):
         """Bump the play count and last-played; the channel's media type (None when gone)."""
@@ -210,3 +226,11 @@ class UserStateArea:
         """Undo :meth:`clear_history_in_range`; rows played since keep their newer state."""
         with self._db.session_scope() as session:
             return RepositoryFactory(session).channels.restore_history_snapshot(snapshot)
+
+
+def _saved_title(raw: str) -> str:
+    """The title a parked state row was saved under, without the source's prefix,
+    quality or year: what its row shows and what the recovery search looks for.
+    Parsed here because a parked row has no channel to carry the stored fields."""
+    from streamselect.core.channel_name_utils import parse_channel_name
+    return parse_channel_name(raw or "").bare_name or raw or ""
