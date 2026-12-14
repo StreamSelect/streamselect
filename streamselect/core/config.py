@@ -589,8 +589,6 @@ class Config(_WatchStateMixin, _ConfigMigrationsMixin, BaseModel):
     # Per-prefix blocklist — individual prefixes always hidden everywhere.
     # Written by the "Block [PREFIX]" quick action in the Other Versions panel.
     global_filter_excluded_prefixes: list = Field(default_factory=list, json_schema_extra=PROFILE)
-    # Legacy field — was a whitelist; migrated to excluded_categories on first save.
-    global_filter_included_categories: list = Field(default_factory=list, json_schema_extra=PROFILE)
 
     # Prefix detection settings
     prefix_bracket_enabled: bool = True  # extract [XX] bracket format
@@ -699,13 +697,6 @@ class Config(_WatchStateMixin, _ConfigMigrationsMixin, BaseModel):
     # init), never a setting value — same convention as settings_dialog_section.
     provider_editor_selected_tab: int = 0
 
-    # Recipe view legacy splitter geometry (pre-redesign two-column layout).
-    # Retained so older config.yaml files still load cleanly; the current
-    # masonry redesign no longer reads or writes them.
-    recipe_main_splitter_sizes: list = Field(default_factory=list)
-    recipe_col1_splitter_sizes: list = Field(default_factory=list)
-    recipe_content_splitter_sizes: list = Field(default_factory=list)
-    recipe_col1_collapsed: bool = False
     recipe_more_facets_expanded: bool = False
 
     # Saved recipes — the user's personal facet "recipes" (Saved tab).  Each entry
@@ -1073,9 +1064,8 @@ class Config(_WatchStateMixin, _ConfigMigrationsMixin, BaseModel):
     tmdb_enrichment_concurrency: int = 4        # Max concurrent detail requests per provider
     tmdb_enrichment_throttle_ms: int = 150      # Gentle delay before each request
 
-    # Content type exclusions — empty = hide nothing. Legacy included list kept for migration.
+    # Content type exclusions — empty = hide nothing.
     global_filter_excluded_content_types: list = Field(default_factory=list, json_schema_extra=PROFILE)
-    global_filter_included_content_types: list = Field(default_factory=list, json_schema_extra=PROFILE)  # legacy
     # Individually excluded source_category labels from the "Other" section of the
     # Content Types expander — raw labels (e.g. "QURAN CHANNEL - NOREEN SADIQ") rather
     # than named groups. Applied in addition to global_filter_excluded_content_types.

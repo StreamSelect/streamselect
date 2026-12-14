@@ -206,7 +206,6 @@ class _FakeSeam:
 class _FakeConfig(ConfigDefaultsFallback):
     """Duck-typed config; splitter fields absent → view falls back to defaults."""
 
-    recipe_col1_collapsed = False
     recipe_more_facets_expanded = False
     global_filter_paused = True   # → empty exclusion sets (no Config plumbing needed)
     discover_zoom = 1.0
