@@ -863,3 +863,22 @@ def test_a_cancel_stops_a_running_recording_within_about_a_second(
     began = time.monotonic()
     manager._record(manager._next_due())
     assert time.monotonic() - began < 3.0
+
+
+def test_an_old_finished_recording_is_still_listed(manager, db, tmp_path):
+    """Owner, 2026-12-13: "why have recordings gone missing?" — a 14-day window
+    dropped finished recordings whose files were still on disk."""
+    from datetime import timedelta
+
+    from streamselect.core.database import RecordingDB
+    from streamselect.core.epg_utils import now_utc
+
+    old = tmp_path / "old.ts"
+    old.write_bytes(b"x")
+    start = now_utc() - timedelta(days=60)
+    with db.session_scope() as s:
+        s.add(RecordingDB(id="old", channel_id="c", provider_id="p", channel_name="C",
+                          programme_title="old", source_url="http://example.com/s.ts",
+                          dest_path=str(old), state="completed",
+                          programme_start=start, programme_end=start + timedelta(hours=1)))
+    assert [r.recording_id for r in manager.finished()] == ["old"]

@@ -428,11 +428,14 @@ class RecordingManager:
         since = now_utc() - timedelta(days=days)
         return [_progress(r) for r in self._data.recordings.rows(since=since)]
 
-    def finished(self, days: int = 14) -> list[RecordingProgress]:
-        """Completed recordings from the last *days*, newest first, whose file is still
-        there: the Recordings panel lists them so a finished one can be played (owner)."""
-        since = now_utc() - timedelta(days=days)
-        out = [_progress(r) for r in self._data.recordings.rows(states=("completed",), since=since)
+    def finished(self) -> list[RecordingProgress]:
+        """Completed recordings, newest first, whose file is still there: the
+        Recordings panel lists them so a finished one can be played (owner).
+
+        No age limit: the file is kept until you delete it, so the panel keeps
+        listing it. A 14-day window once dropped recordings whose files were
+        still on disk (owner, 2026-12-13: "why have recordings gone missing?")."""
+        out = [_progress(r) for r in self._data.recordings.rows(states=("completed",))
                if Path(r.dest_path).exists()]
         out.sort(key=lambda p: p.starts_at, reverse=True)
         return out
