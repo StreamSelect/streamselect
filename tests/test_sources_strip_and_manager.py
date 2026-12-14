@@ -19,7 +19,6 @@ from unittest.mock import MagicMock
 import pytest
 
 from streamselect.core.database import ProviderDB
-from streamselect.core.repositories import RepositoryFactory
 from tests.conftest import wire_nav_host
 
 
