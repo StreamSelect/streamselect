@@ -11,41 +11,33 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta
 
-from streamselect.core.database import ChannelDB, ProviderDB, WatchQueueDB
+from streamselect.core.database import ChannelDB, ProviderDB
 from streamselect.core.epg_utils import to_local_naive
 from streamselect.core.repositories import RepositoryFactory
-from streamselect.core.user_state import RELEASED, UserChannelStateDB
 from streamselect.data.conditions.availability import delisted_ids
 from streamselect.data.layer import Data
+from tests.library_builder import seed
 
 LISTED = datetime(2026, 12, 10, 19, 42)          # UTC, when the last listing started
 
 
-def _source(session, pid="p", *, finished=True, live_finished=None):
-    done = to_local_naive(LISTED + timedelta(minutes=5 if finished else -60))
-    session.add(ProviderDB(id=pid, name="Source", type="xtream", url="http://x", username="u",
-                           password="p", is_active=True, urls=[], last_catalog_refresh_at=done,
-                           last_live_refresh_at=live_finished))
+def _source(lib, *, finished=True, live_finished=None):
+    """The source, with its last catalog listing finished (or not) after LISTED."""
+    lib.source(last_catalog_refresh_at=to_local_naive(
+        LISTED + timedelta(minutes=5 if finished else -60)), last_live_refresh_at=live_finished)
 
 
-def _channel(session, cid, *, seen=LISTED, media_type="movie", pid="p"):
-    session.add(ChannelDB(id=cid, source_id=cid, provider_id=pid, name=f"EN - {cid} (2017)",
-                          media_type=media_type, detected_title=cid, last_seen_at=seen))
+def _channel(lib, cid, *, seen=LISTED, media_type="movie", **state):
+    return lib.channel(cid, id=cid, name=f"EN - {cid} (2017)", media_type=media_type,
+                       last_seen_at=seen, **state)
 
 
 def _kept(db, *, finished=True):
-    with db.session_scope() as session:
-        _source(session, finished=finished)
-        _channel(session, "listed")
-        _channel(session, "dropped", seen=LISTED - timedelta(days=30))
-        session.flush()
-        for cid in ("listed", "dropped"):
-            ch = session.get(ChannelDB, cid)
-            ch.is_favorite = True
-            ch.last_played = datetime(2026, 12, 12)
-            ch.play_count = 1
-            session.add(WatchQueueDB(channel_id=cid, position=0 if cid == "listed" else 1,
-                                     channel_name=ch.name, media_type="movie", source_id=cid))
+    with seed(db) as lib:
+        _source(lib, finished=finished)
+        for cid, seen in (("listed", LISTED), ("dropped", LISTED - timedelta(days=30))):
+            lib.queue(_channel(lib, cid, seen=seen, is_favorite=True, play_count=1,
+                               last_played=datetime(2026, 12, 12)))
 
 
 def test_a_title_the_last_finished_listing_left_out_is_delisted(db):
@@ -61,12 +53,11 @@ def test_after_an_unfinished_listing_nothing_is_judged(db):
 
 
 def test_live_is_judged_by_its_own_listing(db):
-    with db.session_scope() as session:
-        live_done = to_local_naive(LISTED + timedelta(days=3, minutes=5))
-        _source(session, live_finished=live_done)
-        _channel(session, "live-now", media_type="live", seen=LISTED + timedelta(days=3))
-        _channel(session, "live-gone", media_type="live", seen=LISTED)
-        _channel(session, "film", seen=LISTED)       # its listing is the older catalog one
+    with seed(db) as lib:
+        _source(lib, live_finished=to_local_naive(LISTED + timedelta(days=3, minutes=5)))
+        _channel(lib, "live-now", media_type="live", seen=LISTED + timedelta(days=3))
+        _channel(lib, "live-gone", media_type="live", seen=LISTED)
+        _channel(lib, "film", seen=LISTED)       # its listing is the older catalog one
     with db.session_scope(commit=False) as session:
         assert delisted_ids(session, session.query(ChannelDB).all()) == {"live-gone"}
 
@@ -94,14 +85,10 @@ def test_a_deleted_sources_titles_are_unavailable_not_dropped(db):
 
 
 def test_a_parked_row_shows_under_the_title_you_saved(db):
-    with db.session_scope() as session:
-        _source(session)
-        session.add(UserChannelStateDB(
-            channel_id=f"p_9{RELEASED}1765000000", provider_id="p", source_id="9",
-            title="EN - Is It Wrong (2017)", media_type="series", is_favorite=True,
-            is_hidden=False, is_rec_suppressed=False, last_played=datetime(2026, 12, 1),
-            play_count=1, watch_progress=0, watch_completed=False, watch_percent=0,
-            furthest_position=0, rec_shown_count=0))
+    with seed(db) as lib:
+        _source(lib)
+        lib.parked("EN - Is It Wrong (2017)", media_type="series", is_favorite=True,
+                   last_played=datetime(2026, 12, 1), play_count=1)
     data = Data(db)
     (fav,), _ = data.user_state.favorites()
     assert (fav.available, fav.search_title) == (False, "Is It Wrong")
