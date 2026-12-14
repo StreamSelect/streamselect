@@ -111,7 +111,7 @@ def test_user_order_is_preserved(config):
 
 # ── the same answers, on the database store ─────────────────────────────────
 
-def test_the_migration_copies_rather_than_moves(config, db):
+def test_the_migration_moves_and_empties_the_config_list(config, db):
     """a user's real alerts go through this.
 
     A migration that deletes its own source has no way back if the destination
@@ -122,8 +122,8 @@ def test_the_migration_copies_rather_than_moves(config, db):
 
     assert watchlist.migrate_from_config(config) == 2
     assert watchlist.patterns(config) == ("Mexico", "Guten Morgen Österreich")
-    assert config.epg_watchlist_patterns == ["Mexico", "Guten Morgen Österreich"], (
-        "the config list must survive as a backup"
+    assert config.epg_watchlist_patterns == [], (
+        "a list left behind copies removed rules back at the next launch"
     )
 
 
@@ -131,6 +131,21 @@ def test_migrating_twice_does_not_duplicate(config, db):
     config.epg_watchlist_patterns = ["Mexico"]
     watchlist.bind(db)
     watchlist.migrate_from_config(config)
+    assert watchlist.migrate_from_config(config) == 0
+    assert watchlist.patterns(config) == ("Mexico",)
+
+
+def test_a_removed_rule_stays_removed_after_a_restart(config, db, tmp_path):
+    """The config list used to be kept and copied in at every launch, which
+    brought back each rule the user had removed."""
+    config.epg_watchlist_patterns = ["Mexico", "ATP/WTA Cincinnati"]
+    watchlist.bind(db)
+    watchlist.migrate_from_config(config)
+    assert watchlist.remove(config, "ATP/WTA Cincinnati") is True
+    assert watchlist.flush() is True
+
+    reopened = Database(f"sqlite:///{tmp_path / 'wl.db'}")
+    watchlist.bind(reopened)
     assert watchlist.migrate_from_config(config) == 0
     assert watchlist.patterns(config) == ("Mexico",)
 

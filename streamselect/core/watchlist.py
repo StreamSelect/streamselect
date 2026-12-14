@@ -173,13 +173,12 @@ def unbind() -> None:
 
 
 def migrate_from_config(config: "Config") -> int:
-    """Copy any config-only patterns into the database. Returns how many moved.
+    """Move any config-only patterns into the database. Returns how many moved.
 
-    **The config list is left in place, deliberately.** These are a user's
-    real alerts; a migration that deletes its own source has no way back if the
-    destination turns out wrong, and the YAML doubles as the plain-text export
-    the roadmap wants anyway. Nothing reads it once the database is bound, so
-    it cannot drift into a second source of truth.
+    The config list is emptied once every pattern is across, never before: a
+    row that fails keeps the whole list for the next launch. It used to be kept
+    as a backup, and since it never shrank, every launch copied back each rule
+    the user had removed.
     """
     if _db is None:
         return 0
@@ -187,7 +186,7 @@ def migrate_from_config(config: "Config") -> int:
     if not stored:
         return 0
     existing = {p.casefold() for p in _db_patterns()}
-    added = 0
+    added = failed = 0
     for text in stored:
         if text.casefold() in existing:
             continue
@@ -198,8 +197,18 @@ def migrate_from_config(config: "Config") -> int:
             _db_add(text)
         except Exception:
             logger.exception("watchlist: could not migrate {!r} to the database", text)
+            failed += 1
             continue
         added += 1
+    if not failed:
+        # Emptied once everything is across: the database is the one store from
+        # here, and a list left behind would copy removed rules back next launch.
+        # A failed row keeps the whole list, to retry next launch.
+        config.epg_watchlist_patterns = []
+        try:
+            config.save()
+        except Exception:
+            logger.exception("watchlist: could not clear the migrated config list")
     if added:
         logger.info("watchlist: migrated {} pattern(s) from config to the database", added)
     return added
