@@ -57,7 +57,6 @@ def _movie_with_metadata(
     genres=None,
     media_type: str = "movie",
     is_hidden: bool = False,
-    genre_enrich_state: str | None = None,
     with_metadata: bool = True,
 ) -> tuple[str, str | None]:
     """Create a channel (+ optional linked metadata row); return (channel_id, meta_id)."""
@@ -70,7 +69,6 @@ def _movie_with_metadata(
         ChannelDB(
             id=cid, source_id=source_id, provider_id=provider_id, name="A Movie",
             media_type=media_type, metadata_id=meta_id, is_hidden=is_hidden,
-            genre_enrich_state=genre_enrich_state,
         )
     )
     tag_genres_like_ingestion(session)   # genres live in the tags (core.genres)
@@ -100,8 +98,6 @@ def test_harvest_fills_empty_genres_and_marks_fetched(db):
         assert meta.plot == "Boom."
         from streamselect.data.credits import credits_for
         assert credits_for(session, [cid])[cid].directors == ("Y",), "credits land as tags"
-        state = session.query(ChannelDB.genre_enrich_state).filter_by(id=cid).scalar()
-        assert state == "fetched"
 
 
 def test_harvest_adds_genres_beside_existing_ones_never_removes_them(db):
@@ -118,8 +114,6 @@ def test_harvest_adds_genres_beside_existing_ones_never_removes_them(db):
     with db.session_scope(commit=False) as session:
         # Tags capture every source's genres (capture generously, DR-0006).
         assert set(genres_of(session, cid)) == {"Documentary", "Action"}
-        # attempted + genre present in blob → 'fetched' (never re-fetched)
-        assert session.query(ChannelDB.genre_enrich_state).filter_by(id=cid).scalar() == "fetched"
 
 
 def test_harvest_empty_blob_marks_none(db):
@@ -133,7 +127,6 @@ def test_harvest_empty_blob_marks_none(db):
         )
     with db.session_scope(commit=False) as session:
         assert genres_of(session, cid) == ()
-        assert session.query(ChannelDB.genre_enrich_state).filter_by(id=cid).scalar() == "none"
 
 
 # ---------------------------------------------------------------------------

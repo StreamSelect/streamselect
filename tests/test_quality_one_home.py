@@ -40,17 +40,19 @@ def test_an_upgraded_library_has_the_retired_columns_emptied(db):
     with db.engine.begin() as conn:
         conn.execute(text("ALTER TABLE channels ADD COLUMN quality TEXT DEFAULT 'unknown'"))
         conn.execute(text("ALTER TABLE channels ADD COLUMN source_quality_flags TEXT"))
+        conn.execute(text("ALTER TABLE channels ADD COLUMN genre_enrich_state TEXT"))
     with db.session_scope() as s:
         s.add(ChannelDB(id="c1", source_id="1", provider_id="p", name="X HD", media_type="live"))
     with db.engine.begin() as conn:
-        conn.execute(text("UPDATE channels SET quality = 'hd', source_quality_flags = 'HD,RAW'"))
+        conn.execute(text("UPDATE channels SET quality = 'hd', source_quality_flags = 'HD,RAW', genre_enrich_state = 'fetched'"))
     task = RetiredColumnsTask(db)
     assert task.needs_run(SimpleNamespace(retired_columns_version=0))
     task.run(lambda *_: None, lambda: False)
     with db.engine.connect() as conn:
-        row = conn.execute(text("SELECT quality, source_quality_flags FROM channels")).one()
-    assert row == (None, None)
-    assert not task.needs_run(SimpleNamespace(retired_columns_version=2))
+        row = conn.execute(text("SELECT quality, source_quality_flags, genre_enrich_state FROM channels")).one()
+    assert row == (None, None, None)
+    assert task.needs_run(SimpleNamespace(retired_columns_version=2))
+    assert not task.needs_run(SimpleNamespace(retired_columns_version=3))
 
 
 def test_a_fresh_database_has_nothing_to_tidy(db):

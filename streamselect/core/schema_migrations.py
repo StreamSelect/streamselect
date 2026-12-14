@@ -50,7 +50,6 @@ COLUMN_MIGRATIONS: list[tuple[str, str, str]] = [
     ("channels",     "detected_audio",             "TEXT"),
     ("channels",     "detected_tmdb_id",           "TEXT"),
     ("channels",     "tmdb_enrich_state",          "TEXT"),
-    ("channels",     "genre_enrich_state",         "TEXT"),
     # Wave 2 Slice 2B — episode-grain watch queue + episode/season favorites.
     ("seasons",      "is_favorite",                "INTEGER DEFAULT 0"),
     ("watch_queue",  "episode_id",                 "TEXT"),

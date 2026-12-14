@@ -145,15 +145,6 @@ class ChannelDB(Base):
     # NOT in _CATALOG_UPDATE_COLS — the provider upsert never overwrites an existing marker.
     tmdb_enrich_state = Column(String, nullable=True)  # partial index, see __table_args__
 
-    # Genre-harvest fetch-once marker. The list raw_data for MOVIES is sparse (no genre/plot/
-    # cast); their real genres live only in the per-title get_vod_info response, fetched when a
-    # title is opened (apply_metadata_harvest). This marks the attempt so a residual is never
-    # re-fetched. (The eager pass that once drained every movie was removed 2026-12-13.)
-    #   NULL       — not yet attempted
-    #   'fetched'  — detail endpoint carried a genre; harvested into the metadata row
-    #   'none'     — detail endpoint attempted but carried no genre (leave it be)
-    # Movie-scoped (series list rows already carry genre). NOT in _CATALOG_UPDATE_COLS.
-    genre_enrich_state = Column(String, nullable=True)  # partial index, see __table_args__
 
     # Background metadata enrichment (see core/metadata_enrichment_queue.py). A row is a
     # candidate when it has no cached MetadataDB row, or one older than

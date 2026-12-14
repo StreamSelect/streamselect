@@ -409,11 +409,7 @@ class ChannelEnrichmentMixin:
         currently empty (generated data) are filled — a populated field (a better
         provider's value, or a user edit) is never overwritten (mirror-not-cage).
 
-        For **movie** rows it also stamps the ``genre_enrich_state`` fetch-once
-        marker: ``'fetched'`` when the detail blob carried a genre, ``'none'`` when
-        it did not — so the one-time genre backfill never re-fetches the same title.
-        Rows that errored during fetch are simply absent from *harvest*, so they are
-        left unmarked and retried on a later pass (defer-on-error).
+        Rows that errored during fetch are simply absent from *harvest*.
 
         Args:
             harvest: ``{channel_id: {field: value}}`` — see `_HARVEST_FIELDS`.
@@ -438,7 +434,6 @@ class ChannelEnrichmentMixin:
             .all()
         )
         meta_id_by_cid = {cid: mid for (cid, mid, _mt) in chan_rows if mid}
-        media_by_cid = {cid: mt for (cid, _mid, mt) in chan_rows}
 
         meta_ids = list(set(meta_id_by_cid.values()))
         meta_by_id: Dict[str, MetadataDB] = {}
@@ -474,14 +469,10 @@ class ChannelEnrichmentMixin:
             if items:
                 tags.set_content_tags(cid, items)
         filled = 0
-        movie_fetched: List[str] = []  # got a genre → mark 'fetched'
-        movie_none: List[str] = []     # attempted, no genre → mark 'none'
 
         for cid, h in harvest.items():
             has_genre = bool(h.get("genres"))
             filled += has_genre   # tagged above; genre lives in the tags
-            if media_by_cid.get(cid) == "movie":
-                (movie_fetched if has_genre else movie_none).append(cid)
 
             meta = meta_by_id.get(meta_id_by_cid.get(cid))
             if meta is None:
@@ -495,18 +486,6 @@ class ChannelEnrichmentMixin:
                 if not getattr(meta, field) and h.get(field):
                     setattr(meta, field, h[field])
 
-        if movie_fetched:
-            self.session.execute(
-                update(ChannelDB)
-                .where(ChannelDB.id.in_(movie_fetched))
-                .values(genre_enrich_state="fetched")
-            )
-        if movie_none:
-            self.session.execute(
-                update(ChannelDB)
-                .where(ChannelDB.id.in_(movie_none))
-                .values(genre_enrich_state="none")
-            )
         self.session.commit()
         return filled
 

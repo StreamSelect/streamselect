@@ -28,14 +28,17 @@ if TYPE_CHECKING:
 #: 2: the title-details copies of rating and TMDb id (the channel's
 #:    detected_rating / detected_tmdb_id are their one home) and the provider's
 #:    is_adult flag (folded into detected_restricted, the one "restricted" value).
+#: 3: genre_enrich_state, the fetch-once marker of the eager genre backfill
+#:    (removed 2026-12-13); nothing reads it.
 RETIRED: tuple[tuple[str, str], ...] = (
     ("channels", "quality"),
     ("channels", "source_quality_flags"),
     ("metadata", "rating"),
     ("metadata", "tmdb_id"),
     ("channels", "is_adult"),
+    ("channels", "genre_enrich_state"),
 )
-CURRENT_VERSION: int = 2
+CURRENT_VERSION: int = 3
 
 #: Run before emptying, each only when the column it reads still exists: carry
 #: what only the retired copy knew into the one home.
