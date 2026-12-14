@@ -1064,6 +1064,10 @@ class Config(_WatchStateMixin, _ConfigMigrationsMixin, BaseModel):
     tmdb_enrichment_concurrency: int = 4        # Max concurrent detail requests per provider
     tmdb_enrichment_throttle_ms: int = 150      # Gentle delay before each request
 
+    # Subscription expiry (Settings ▸ Sidebar ▸ Subscriptions): purple once this share
+    # of the period has passed, pink in the last this-many days.
+    subscription_late_percent: int = Field(default=80, json_schema_extra=PROFILE)
+    subscription_urgent_days: int = Field(default=7, json_schema_extra=PROFILE)
     # Content type exclusions — empty = hide nothing.
     global_filter_excluded_content_types: list = Field(default_factory=list, json_schema_extra=PROFILE)
     # Individually excluded source_category labels from the "Other" section of the

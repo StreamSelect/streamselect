@@ -2,19 +2,19 @@
 
 Wave 6: Sources leaves the reorderable sidebar section stack.  This one-line
 strip (NOT a ``CollapsibleSection``) is pinned above the Settings button and
-shows a live "N active / M expiring" summary; clicking it opens the full
+shows the active-source count in an outlined box; clicking it opens the full
 :class:`~streamselect.gui.sources_manager_view.SourcesManagerView`.  The old
 per-provider list/actions moved there — this widget only ever shows the
 aggregate.
 
-Reuses the SAME subscription-freshness classification the provider rows use
-(``provider_editor.subscription_color`` — single source of truth), so "expiring"
-here always agrees with the amber/red a source shows in the manager.
+Reuses the SAME subscription stage the provider rows use
+(``subscription_status.subscription_stage`` — single source of truth), so the
+box's outline always agrees with the colour a source shows in the manager.
 """
 from __future__ import annotations
 
 from datetime import datetime
-from typing import TYPE_CHECKING, NamedTuple
+from typing import TYPE_CHECKING
 
 from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtWidgets import QHBoxLayout, QLabel, QSizePolicy, QWidget
@@ -27,102 +27,45 @@ from streamselect.gui import theme as _theme
 if TYPE_CHECKING:
     from streamselect.core.config import Config
     from streamselect.core.database import Database
-    from streamselect.core.database import ProviderDB
 
 
-class SourceSummary(NamedTuple):
-    """What the strip knows about the sources, counted independently."""
+#: Worst first: the stage that sets the box's outline.
+_RANK = ("expired", "urgent", "late")
+#: Outline colour token NAME per stage; "" is the plain box.
+_OUTLINE = {"expired": "COLOR_ERR", "urgent": "COLOR_SUB_URGENT", "late": "COLOR_SUB_LATE",
+            "": "COLOR_BORDER"}
 
-    active: int
-    expiring: int
-    expired: int
 
+def source_badge(providers: list, now: datetime) -> tuple[int, str, str]:
+    """``(active count, worst stage, tooltip)`` for the strip's one box.
 
-def summarize_providers(providers: list["ProviderDB"], now: datetime) -> SourceSummary:
-    """Classify providers for the strip text.
-
-    'active' = enabled providers (the green status dot elsewhere), whatever
-    their subscription is doing. 'expiring' = any provider, enabled or not,
-    whose subscription is still running but low, using the same
-    ``subscription_color`` classification (WARN/ERR) the manager's rows use.
-    'expired' = an ENABLED provider past its date. A lapsed subscription is
-    never "expiring" — it already happened — and a disabled source that has
-    expired is settled, so it says nothing (a user's install showed
-    "2 expiring" for two sources that lapsed a month earlier and were off).
-
-    Args:
-        providers: Provider rows (ORM or any object exposing the same attrs).
-        now: Current time (injected for deterministic tests).
-
-    Returns:
-        A :class:`SourceSummary`. A provider can be both active and expiring
-        (enabled, nearly up) or active and expired (enabled, past its date —
-        providers often keep serving). A disabled provider with no live
-        subscription concern appears in none.
+    The number is every ACTIVE source; the outline says how near the most
+    urgent of them is to its date (owner, 2026-12-13: one box, "the outline
+    changes based on the status"). Only active sources count: a disabled one
+    running out needs nothing from you. None active while sources exist is
+    the alarm, drawn like an expired one.
     """
-    from streamselect.gui.subscription_status import subscription_color
+    from streamselect.core.time_display import date_text
+    from streamselect.gui.subscription_status import subscription_stage
 
-    active = expiring = expired = 0
-    for p in providers:
-        is_expired = bool(p.account_exp_date and p.account_exp_date <= now)
-        color = (
-            # ``now`` threaded through: this function takes one, and a
-            # classification that honoured it for `is_expired` while
-            # subscription_color reached for the real clock is not deterministic
-            # at all — it just looked it.
-            subscription_color(p.account_exp_date, p.account_created_at, now)
-            if p.account_exp_date else ""
-        )
-        running_low = not is_expired and color in (_theme.COLOR_WARN, _theme.COLOR_ERR)
-        # INDEPENDENT counts, not exclusive branches. "Active" answers "is this
-        # source enabled and serving?"; "expiring" answers "is its subscription
-        # running out?" — orthogonal questions about the same row. Counting
-        # them with elif meant an enabled source with a lapsing subscription
-        # was counted ONLY as expiring, so an install with two working sources
-        # that both happened to be near renewal reported "0 active" and, once
-        # the strip started leading with its most urgent fact, "No active
-        # sources" — an outright false alarm about an app that was working.
-        if p.is_active:
-            active += 1
-            if is_expired:
-                expired += 1
-        if running_low:
-            expiring += 1
-    return SourceSummary(active, expiring, expired)
-
-
-def _summary_text(summary: SourceSummary, total: int) -> str:
-    """The ONE thing worth saying about your sources right now.
-
-    Every other section header follows the rule ``make_status_label`` states —
-    news OR a count, never both, because a header showing "1 new · 13" is
-    inventory with a decoration on it. This footer said up to four things at
-    once ("Sources ● 0 active · ⚠ 2 expiring ⟳"), so it now follows the same
-    rule: the most urgent fact wins and the rest is one click away in the
-    manager.
-
-    The ladder, worst first:
-
-    * **no sources at all** — nothing to show, nothing works;
-    * **none active** — you have sources and the app still has nothing to
-      show, which is an alarm rather than inventory;
-    * **some expired** — an enabled source is past its date (it may still
-      serve, but renewal is overdue);
-    * **some expiring** — a warning, actionable but not yet broken;
-    * otherwise the plain count, quiet.
-
-    Never colour alone: each rung carries its own words, and the warning rungs
-    keep their glyph.
-    """
-    if total == 0:
-        return "No sources yet"
-    if summary.active == 0:
-        return f"{_icon_utils.role_html('warning')} No active sources"
-    if summary.expired:
-        return f"{_icon_utils.role_html('warning')} {summary.expired} expired"
-    if summary.expiring:
-        return f"{_icon_utils.role_html('warning')} {summary.expiring} expiring"
-    return f"{_icon_utils.role_html('status_dot')} {summary.active} active"
+    active = [p for p in providers if p.is_active]
+    lines, worst = [], ""
+    for p in active:
+        stage = subscription_stage(p.account_exp_date, p.account_created_at, now)
+        if stage not in _RANK:
+            continue
+        if not worst or _RANK.index(stage) < _RANK.index(worst):
+            worst = stage
+        when = date_text(p.account_exp_date)
+        days = (p.account_exp_date - now).days
+        lines.append(f"{p.name}: expired {when}" if stage == "expired" else
+                     f"{p.name}: expires {when} ({days} day{'s' if days != 1 else ''})")
+    if providers and not active:
+        return 0, "expired", "No active sources"
+    if not providers:
+        return 0, "", "No sources yet"
+    head = f"{len(active)} active source{'s' if len(active) != 1 else ''}"
+    return len(active), worst, "\n".join([head, *lines])
 
 
 class SourcesStatusStrip(QWidget):
@@ -159,12 +102,15 @@ class SourcesStatusStrip(QWidget):
         title.setSizePolicy(QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Preferred)
         layout.addWidget(title)
 
-        self._summary_lbl = QLabel("")
-        self._summary_lbl.setTextFormat(Qt.TextFormat.RichText)   # carries an inline icon
-        _theme.style(self._summary_lbl, "CHANNEL_NAME_DIM")
-        # Wraps rather than cutting "No sources yet" to "No sources y".
-        self._summary_lbl.setWordWrap(True)
-        layout.addWidget(self._summary_lbl, 1)
+        layout.addStretch(1)
+        # The count, right-aligned in the outlined box every section header uses;
+        # the outline (and a clock) says a source is running out.
+        self._stage = ""
+        self._count_lbl = QLabel("")
+        self._count_lbl.setTextFormat(Qt.TextFormat.RichText)   # carries the clock
+        self._count_lbl.setFixedHeight(20)                       # structural — matches its peers
+        _theme.style_fn(self._count_lbl, self._count_sheet)
+        layout.addWidget(self._count_lbl)
 
         self._refresh_btn = _icon_utils.icon_button(
             "refresh", "Refresh all sources", style="RECIPE_SAVED_ICON_BTN"
@@ -208,6 +154,15 @@ class SourcesStatusStrip(QWidget):
         precedent for this exact query.
         """
         providers = Data(self.db).sources.rows()
-        summary = summarize_providers(providers, datetime.now())
-        total = len(providers)
-        self._summary_lbl.setText(_summary_text(summary, total))
+        count, self._stage, tip = source_badge(providers, datetime.now())
+        clock = f"{_icon_utils.role_html('subscription_expiring')} " if self._stage else ""
+        self._count_lbl.setText(f"{clock}{count}")
+        self._count_lbl.setToolTip(tip)
+        _theme.style_fn(self._count_lbl, self._count_sheet)
+
+    def _count_sheet(self) -> str:
+        """The header count box, its outline in the worst stage's colour."""
+        outline = getattr(_theme, _OUTLINE[self._stage])
+        return (f"background: {_theme.COLOR_BG_CARD}; color: {_theme.COLOR_TEXT};"
+                f" border: 1px solid {outline}; border-radius: {_theme.RADIUS_SM};"
+                f" padding: 0px 7px; font-size: {_theme.FONT_SM}; font-weight: 600;")

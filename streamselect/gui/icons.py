@@ -635,6 +635,8 @@ VECTOR_KEYS: dict[str, str] = {
     # clock for "scheduled, not yet due".
     "recording_active": "mdi6.record",
     "recording_scheduled": "mdi6.clock-outline",
+    # The Sources count: a source is running out (late, urgent or expired).
+    "subscription_expiring": "mdi6.clock-outline",
     # ── sports, keyed by the stored ``sport_type`` value ──────────────────
     # The nav chip for the whole view keeps its whistle ("any one sport's ball
     # would say the other three are somewhere else"). That reasoning is right

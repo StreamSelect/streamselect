@@ -21,6 +21,7 @@ from streamselect.gui import theme_palettes
 from streamselect.gui.middle_click_actions import MIDDLE_CLICK_ACTIONS
 from streamselect.gui.settings_network_group import build_network_group
 from streamselect.gui.settings_player_rows import RIGHT_CLICK_OPTIONS, RIGHT_CLICK_TIP, add_player_rows
+from streamselect.gui import settings_subscription as _settings_subscription
 
 # Channel-list row densities — single source of truth. It lives HERE, and
 # settings_dialog re-exports it, because that import can only point one way.
@@ -912,6 +913,7 @@ class SettingsTabsMixin:
         history_form.addRow(self._prompt_after_autoplay_check)
         history_form.addRow("Ask when:", when_row)
         layout.addWidget(history_group)
+        layout.addWidget(_settings_subscription.group(self))
         layout.addStretch()
         return tab
 

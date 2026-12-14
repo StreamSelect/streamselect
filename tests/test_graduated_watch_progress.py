@@ -492,6 +492,8 @@ def test_settings_dialog_saves_partial_threshold(tmp_path):
     mock_settings_recording_widgets(dialog)
     from tests.conftest import mock_settings_tray_widgets
     mock_settings_tray_widgets(dialog)
+    from tests.conftest import mock_settings_subscription_widgets
+    mock_settings_subscription_widgets(dialog)
 
     dialog._save_values()
 

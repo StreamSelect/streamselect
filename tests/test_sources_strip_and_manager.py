@@ -50,58 +50,30 @@ def _provider(
 
 
 # ---------------------------------------------------------------------------
-# 1. summarize_providers — pure classification logic behind the strip text
-# ---------------------------------------------------------------------------
-
-class TestSummarizeProviders:
-    def test_active_and_expiring_split(self, db):
-        from streamselect.gui.sidebar.sources_strip import summarize_providers
-
-        with db.session_scope() as session:
-            _provider(session, "healthy", is_active=True, exp_days=120, created_days_ago=30)
-            _provider(session, "soon", is_active=True, exp_days=1, created_days_ago=30)
-            _provider(session, "off", is_active=False)  # no exp date, disabled — neither bucket
-
-        with db.session_scope(commit=False) as session:
-            providers = RepositoryFactory(session).providers.get_all()
-            active, expiring, _expired = summarize_providers(providers, datetime.now())
-
-        # "soon" is enabled AND near renewal, so it counts in BOTH: "active"
-        # answers *is this source serving?*, "expiring" answers *is its
-        # subscription running out?*. This used to assert active == 1, which
-        # pinned the bug — an install whose sources were all near renewal
-        # reported zero active and the footer read "No active sources".
-        assert active == 2, "an enabled source near renewal is still enabled"
-        assert expiring == 1
-
-
-# ---------------------------------------------------------------------------
 # 2. SourcesStatusStrip — renders the summary, Refresh All, click-to-open
 # ---------------------------------------------------------------------------
 
 class TestSourcesStatusStrip:
-    def test_strip_shows_active_and_expiring_summary(self, qapp, db):
+    def test_strip_shows_active_and_expiring_summary(self, qapp, db, owned_widgets):
         from streamselect.gui.sidebar.sources_strip import SourcesStatusStrip
 
         with db.session_scope() as session:
             _provider(session, "healthy", is_active=True, exp_days=120, created_days_ago=30)
             _provider(session, "soon", is_active=True, exp_days=1, created_days_ago=30)
 
-        strip = SourcesStatusStrip(SimpleNamespace(), db)
+        strip = owned_widgets.own(SourcesStatusStrip(SimpleNamespace(), db))
 
-        text = strip._summary_lbl.text()
-        # ONE fact, worst first (no sources / none active / N expiring / N
-        # active) — the rule every other section header already follows. Both
-        # sources are enabled and one is near renewal, so the warning wins.
-        assert "1 expiring" in text, text
-        assert "active" not in text, (
-            f"the strip is showing two facts at once again: {text!r}"
-        )
+        text = strip._count_lbl.text()
+        tip = strip._count_lbl.toolTip()
+        # One box: the number is every ACTIVE source; the tooltip names the
+        # one that is near its date.
+        assert "2" in text, text
+        assert "soon: expires" in tip, tip
 
-    def test_refresh_all_button_emits_refresh_all_clicked(self, qapp, db):
+    def test_refresh_all_button_emits_refresh_all_clicked(self, qapp, db, owned_widgets):
         from streamselect.gui.sidebar.sources_strip import SourcesStatusStrip
 
-        strip = SourcesStatusStrip(SimpleNamespace(), db)
+        strip = owned_widgets.own(SourcesStatusStrip(SimpleNamespace(), db))
         received = []
         strip.refreshAllClicked.connect(lambda: received.append(True))
 
@@ -109,10 +81,10 @@ class TestSourcesStatusStrip:
 
         assert received == [True]
 
-    def test_set_busy_disables_refresh_button(self, qapp, db):
+    def test_set_busy_disables_refresh_button(self, qapp, db, owned_widgets):
         from streamselect.gui.sidebar.sources_strip import SourcesStatusStrip
 
-        strip = SourcesStatusStrip(SimpleNamespace(), db)
+        strip = owned_widgets.own(SourcesStatusStrip(SimpleNamespace(), db))
         assert strip._refresh_btn.isEnabled()
 
         strip.set_busy(True)
@@ -121,7 +93,7 @@ class TestSourcesStatusStrip:
         strip.set_busy(False)
         assert strip._refresh_btn.isEnabled()
 
-    def test_click_on_strip_emits_clicked_signal(self, qapp, db):
+    def test_click_on_strip_emits_clicked_signal(self, qapp, db, owned_widgets):
         """A press anywhere on the strip (not the Refresh button) opens the manager —
         this is what MainWindow.create_sidebar wires to switch_to_sources_manager."""
         from PyQt6.QtCore import QPointF, Qt
@@ -129,7 +101,7 @@ class TestSourcesStatusStrip:
 
         from streamselect.gui.sidebar.sources_strip import SourcesStatusStrip
 
-        strip = SourcesStatusStrip(SimpleNamespace(), db)
+        strip = owned_widgets.own(SourcesStatusStrip(SimpleNamespace(), db))
         received = []
         strip.clicked.connect(lambda: received.append(True))
 
@@ -355,6 +327,5 @@ def test_the_strip_never_cuts_its_words_at_sidebar_width(qapp, db, owned_widgets
 
     title = next(lb for lb in strip.findChildren(QLabel) if "Sources" in lb.text())
     assert title.width() >= title.sizeHint().width(), "the title is squeezed below its text"
-    summary = strip._summary_lbl
-    assert summary.wordWrap(), "a summary that cannot wrap is cut mid-word"
-    assert summary.height() >= summary.heightForWidth(summary.width()), "wrapped lines cut off"
+    count = strip._count_lbl
+    assert count.width() >= count.sizeHint().width(), "the count box is squeezed below its text"

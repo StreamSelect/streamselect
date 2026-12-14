@@ -3584,6 +3584,24 @@ def wire_settings_widgets(dlg) -> None:
     wire_settings_recording_widgets(dlg)
     wire_settings_tray_widgets(dlg)
     wire_settings_sports_widgets(dlg)
+    wire_settings_subscription_widgets(dlg)
+
+
+def wire_settings_subscription_widgets(dlg) -> None:
+    """Settings ▸ Sidebar ▸ Subscriptions' expiry thresholds, on a skeleton dialog
+    (the real builder, so the widgets cannot drift from the dialog's)."""
+    from streamselect.gui.settings_subscription import build_widgets
+    build_widgets(dlg)
+
+
+def mock_settings_subscription_widgets(dlg) -> None:
+    """MagicMock flavor of :func:`wire_settings_subscription_widgets` (Qt-free skeletons)."""
+    from unittest.mock import MagicMock
+
+    dlg._sub_late_spin = MagicMock()
+    dlg._sub_late_spin.value.return_value = 80
+    dlg._sub_urgent_spin = MagicMock()
+    dlg._sub_urgent_spin.value.return_value = 7
 
 
 def settings_config_double(**overrides):

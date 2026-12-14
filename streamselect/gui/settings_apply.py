@@ -74,6 +74,9 @@ HANDLERS: tuple[str, ...] = (
     "_apply_sports_settings",
     # Settings ▸ Interface ▸ Posters: a smaller disk limit trims the folder now.
     "_apply_image_cache_setting",
+    # Settings ▸ Sidebar ▸ Subscriptions: the expiry thresholds re-colour every
+    # subscription, through the provider-dependent refresh when they changed.
+    "_apply_subscription_settings",
 )
 
 _ACTIVE = "_settings_apply_active"

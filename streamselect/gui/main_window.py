@@ -25,6 +25,7 @@ from streamselect.core import profile_store
 from streamselect.gui.watchlist_write_notifier import install_watchlist_writes
 from streamselect.gui.queue_replace_dialog import open_queue_replace
 from streamselect.gui.time_display_settings import apply_time_display
+from streamselect.gui.subscription_status import apply_subscription_window
 from streamselect.gui.main_window_streaming import _StreamingMixin
 from streamselect.gui.queue_end_prompt import _QueueEndPromptMixin
 from streamselect.gui.main_window_overlays import _OverlaysMixin
@@ -318,6 +319,7 @@ class MainWindow(_HistoryMixin, _ProviderMixin, _SourceAddMixin, _EmptyStateMixi
         # attach, before any widget exists (theme is the one owner of sizes).
         _theme.set_text_scale(getattr(config, "ui_text_scale", 1.0))
         apply_time_display(config)  # same reason: the time/date style is a profile key
+        apply_subscription_window(config)  # and the subscription-stage thresholds
         self._register_cleanable("profile_store", profile_store.shutdown)
         # Watch list -> database, written off-thread; see core/watchlist.py.
         self._watchlist_notifier = install_watchlist_writes(self)

@@ -226,4 +226,9 @@ ROLE_TOKENS: dict[str, str] = {
     # The always-reserved action affordance, painted only on hover/current.
     "COLOR_ROW_ACTION_FILL": "surface.container",
     "COLOR_ROW_ACTION_FG": "on-surface.default",
+    # A subscription's stage (owner, 2026-12-13): purple once most of its period
+    # has passed, pink in its last days. Step 11, the scale's text-strength
+    # step, so a 1px outline in either still reads on the app surface.
+    "COLOR_SUB_LATE": "{purple.11}",
+    "COLOR_SUB_URGENT": "{pink.11}",
 }

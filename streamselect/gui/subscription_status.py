@@ -1,4 +1,4 @@
-"""How urgent a provider's subscription expiry is, as a theme colour.
+"""How urgent a provider's subscription expiry is: a stage, and its theme colour.
 
 Lived in ``provider_editor.py`` under its own "Subscription time helper" banner
 and was used by NOTHING in that file — all four callers are elsewhere
@@ -21,32 +21,54 @@ from typing import Optional
 from streamselect.gui import theme as _theme
 
 
-def subscription_color(exp_date: Optional[datetime], created_at: Optional[datetime],
-                       now: Optional[datetime] = None) -> str:
-    """Return a CSS hex color for the subscription time remaining.
+#: The two thresholds, from Settings ▸ Sidebar ▸ Subscriptions. Held here and set by
+#: :func:`apply_subscription_window` (at launch and on OK), like the time style,
+#: because the rows that colour a subscription hold no Config.
+_late_fraction = 0.8
+_urgent_days = 7
 
-    ``now`` defaults to ``datetime.now()``; a caller with its own reference
-    point MUST pass it, or half its answer follows a clock it cannot see.
+#: Stage -> colour token NAME, read live so a theme switch re-colours.
+STAGE_TOKENS = {"ok": "COLOR_OK", "late": "COLOR_SUB_LATE",
+                "urgent": "COLOR_SUB_URGENT", "expired": "COLOR_MUTED"}
+
+
+def apply_subscription_window(config) -> bool:
+    """Take the two thresholds from *config*. Returns True when either changed."""
+    global _late_fraction, _urgent_days
+    late = max(1, min(99, int(getattr(config, "subscription_late_percent", 80)))) / 100
+    urgent = max(0, int(getattr(config, "subscription_urgent_days", 7)))
+    changed = (late, urgent) != (_late_fraction, _urgent_days)
+    _late_fraction, _urgent_days = late, urgent
+    return changed
+
+
+def subscription_stage(exp_date: Optional[datetime], created_at: Optional[datetime],
+                       now: Optional[datetime] = None) -> str:
+    """``""`` (no date), ``ok``, ``late``, ``urgent`` or ``expired``.
+
+    *late* once the set share of the subscription period has passed; *urgent* in
+    its last set number of days. A source with no start date has no period, so
+    only the days apply. ``now`` defaults to the real clock; a caller with its
+    own reference point MUST pass it.
     """
     if exp_date is None:
         return ""
     now = now or datetime.now()
     if exp_date <= now:
-        return _theme.COLOR_MUTED  # expired — gray
-    days_remaining = (exp_date - now).days
+        return "expired"
+    if (exp_date - now).total_seconds() <= _urgent_days * 86400:
+        return "urgent"
     if created_at and created_at < exp_date:
-        total_days = (exp_date - created_at).days
-        pct = days_remaining / total_days if total_days > 0 else 1.0
-    else:
-        pct = min(1.0, days_remaining / 30.0)  # fallback: 30-day window
+        if (now - created_at) / (exp_date - created_at) >= _late_fraction:
+            return "late"
+    return "ok"
 
-    if pct > 0.15 and days_remaining > 7:
-        return _theme.COLOR_OK   # green — plenty of time
-    elif pct > 0.05 or days_remaining > 2:
-        return _theme.COLOR_WARN   # amber — getting close
-    else:
-        return _theme.COLOR_ERR   # red — expiring very soon
 
+def subscription_color(exp_date: Optional[datetime], created_at: Optional[datetime],
+                       now: Optional[datetime] = None) -> str:
+    """The stage's colour as a CSS value, or ``""`` when there is no date."""
+    stage = subscription_stage(exp_date, created_at, now)
+    return getattr(_theme, STAGE_TOKENS[stage]) if stage else ""
 
 
 def source_status_dot(is_active: bool, is_expired: bool) -> tuple[str, str, str]:

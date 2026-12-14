@@ -14,6 +14,7 @@ from streamselect.core.http_headers import stream_user_agent
 from streamselect.core.preference_engine import RecScoringSettings
 from streamselect.gui.settings_text_size import load_text_size, save_text_size
 from streamselect.gui.time_display_settings import load_time_format, save_time_format
+from streamselect.gui import settings_subscription as _settings_subscription
 from streamselect.gui.dialog_chrome import dialog_buttons
 from streamselect.gui.middle_click_actions import DEFAULT_MIDDLE_CLICK_ACTION
 from streamselect.gui.settings_dialog_tabs import SettingsTabsMixin
@@ -666,6 +667,7 @@ class SettingsDialog(SettingsTabsMixin, SettingsMetadataTabMixin, SettingsDownlo
             getattr(c, "refresh_all_includes_inactive", False)
         )
         self._refresh_all_inactive_check.blockSignals(False)
+        _settings_subscription.load(self, c)
 
         # Updates
         self._update_check_enabled_check.blockSignals(True)
@@ -879,6 +881,7 @@ class SettingsDialog(SettingsTabsMixin, SettingsMetadataTabMixin, SettingsDownlo
 
         # Sources
         c.refresh_all_includes_inactive = self._refresh_all_inactive_check.isChecked()
+        _settings_subscription.save(self, c)
 
         # Updates
         c.update_check_enabled = self._update_check_enabled_check.isChecked()

@@ -184,3 +184,11 @@ class _SourceAddMixin:
         if chip is not None:
             from streamselect.gui.attention_pulse import pulse
             pulse(chip)
+
+    def _apply_subscription_settings(self) -> None:
+        """Settings ▸ Sidebar ▸ Subscriptions: new expiry thresholds re-colour every
+        subscription — the sidebar count, the manager and the editor — through
+        the one canonical refresh, and only when they changed."""
+        from streamselect.gui.subscription_status import apply_subscription_window
+        if apply_subscription_window(self.config):
+            self._refresh_provider_dependent_views()
