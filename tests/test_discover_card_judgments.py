@@ -83,6 +83,10 @@ def test_the_watch_later_button_shows_when_queued_or_hovered_and_toggles(make):
     plain._queue_btn.click()
     assert got == ["c1"]
     QApplication.sendEvent(plain, QEvent(QEvent.Type.Leave))
+    assert plain._queue_btn.isVisible(), "the click queued it locally, so it stays shown"
+    plain._queue_btn.click()                 # un-queue again
+    assert got == ["c1", "c1"]
+    QApplication.sendEvent(plain, QEvent(QEvent.Type.Leave))
     assert not plain._queue_btn.isVisible()
 
 

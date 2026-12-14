@@ -47,6 +47,7 @@ def test_the_button_sets_the_opposite_of_the_titles_state(qapp, suppressed):
     try:
         w._ni_btn.click()
         assert got == [("m1", not suppressed)]
+        assert w._ni_btn.isChecked() is (not suppressed), "the click shows it took"
     finally:
         destroy_widget(w)
 
@@ -86,3 +87,37 @@ def test_clearing_needs_no_undo():
     poster_actions.not_interested_with_undo(host, "m1", False)
     host._not_interested.assert_called_once_with("m1", False)
     host.notification_manager.show.assert_not_called()
+
+
+def _bg(btn):
+    """The colour painted at the button's corner, inside its rounded edge."""
+    btn.resize(btn.size())
+    return btn.grab().toImage().pixelColor(btn.width() // 2, 2).name()
+
+
+def test_a_queued_title_shows_a_filled_bookmark_that_differs_from_an_unqueued_one(qapp):
+    on, off = _card(qapp, in_queue=True), _card(qapp)
+    try:
+        assert not on._queue_btn.isHidden(), "a queued title keeps its bookmark on screen"
+        assert on._queue_btn.isChecked() and not off._queue_btn.isChecked()
+        assert on._queue_btn.toolTip() == "Remove from Watch Queue"
+        assert _bg(on._queue_btn) != _bg(off._queue_btn), "the on state is painted, not only stored"
+        assert on._queue_btn.icon().cacheKey() != off._queue_btn.icon().cacheKey(), \
+            "solid vs outline bookmark: the state is never colour alone"
+    finally:
+        destroy_widget(on)
+        destroy_widget(off)
+
+
+def test_clicking_the_bookmark_shows_it_took_at_once(qapp):
+    w = _card(qapp)
+    got = []
+    w.queueToggleRequested.connect(got.append)
+    try:
+        w._queue_btn.click()
+        assert got == ["m1"]
+        assert w._queue_btn.isChecked() and w._queue_btn.toolTip() == "Remove from Watch Queue"
+        w._queue_btn.click()
+        assert not w._queue_btn.isChecked()
+    finally:
+        destroy_widget(w)

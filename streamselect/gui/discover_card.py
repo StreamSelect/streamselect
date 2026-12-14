@@ -392,23 +392,23 @@ class _ContentCard(QWidget):
         # Status overlay (top-right corner) — badges scale with zoom.
         # Watch Later is its own button in the corner (owner): shown while the title is
         # queued, and on hover otherwise, so one click adds or removes it.
+        # On/off buttons: checked while the title is queued / marked, flipped the
+        # moment they are clicked so the click shows it took.
+        self._in_queue, self._suppressed = bool(card.in_queue), bool(card.is_rec_suppressed)
         self._queue_btn = _icon_utils.icon_button(
-            "watch_later", "Add to Watch Queue",
-            style="DISCOVER_SHELF_PAGE_BTN", px=max(10, round(12 * z)), parent=self._poster_frame)
-        if card.in_queue:
-            self._queue_btn.setToolTip("Remove from Watch Queue")
+            "watch_later", "Add to Watch Queue", style="DISCOVER_CARD_TOGGLE_BTN",
+            px=max(10, round(12 * z)), parent=self._poster_frame, checkable=True)
         qs = max(20, round(22 * z))
         self._queue_btn.setFixedSize(qs, qs)
         self._queue_btn.move(cw - qs - round(4 * z), round(4 * z))
-        self._queue_btn.setVisible(card.in_queue)
         self._queue_btn.clicked.connect(self._on_queue_clicked)     # bound: no strong ref to the card
         # Not interested sits beside it on the same terms: on hover, and kept while set.
         self._ni_btn = _icon_utils.icon_button(
-            "not_interested", "Clear Not interested" if card.is_rec_suppressed else "Not interested",
-            style="DISCOVER_SHELF_PAGE_BTN", px=max(10, round(12 * z)), parent=self._poster_frame)
+            "not_interested", "Not interested", style="DISCOVER_CARD_TOGGLE_BTN",
+            px=max(10, round(12 * z)), parent=self._poster_frame, checkable=True)
         self._ni_btn.setFixedSize(qs, qs)
         self._ni_btn.move(cw - 2 * qs - round(8 * z), round(4 * z))
-        self._ni_btn.setVisible(card.is_rec_suppressed)
+        self._sync_toggles()
         self._ni_btn.clicked.connect(self._on_not_interested_clicked)
         # Your judgment of the title, so you can see what you've already decided on (owner).
         # Not interested shows as its own button, so it is not repeated as a badge.
@@ -546,22 +546,35 @@ class _ContentCard(QWidget):
         logger.debug(f"Poster load failed for {url!r}: {error}")
         self._stop_shimmer()
 
+    def _sync_toggles(self, hovered: bool = False) -> None:
+        """Show each on/off button's state: checked, solid icon and tooltip; shown
+        while on, and on hover where a grid acts on the click."""
+        _icon_utils.set_button_icon(self._queue_btn, "watch_later_on" if self._in_queue else "watch_later")
+        for btn, on, tips in ((self._queue_btn, self._in_queue,
+                               ("Add to Watch Queue", "Remove from Watch Queue")),
+                              (self._ni_btn, self._suppressed,
+                               ("Not interested", "Clear Not interested"))):
+            btn.setChecked(on)
+            btn.setToolTip(tips[on])
+            btn.setVisible(on or hovered)
+
     def _on_queue_clicked(self) -> None:
+        self._in_queue = not self._in_queue
+        self._sync_toggles(hovered=True)
         self.queueToggleRequested.emit(self._card.channel_id)
 
     def _on_not_interested_clicked(self) -> None:
-        self.notInterestedToggled.emit(self._card.channel_id, not self._card.is_rec_suppressed)
+        self._suppressed = not self._suppressed
+        self._sync_toggles(hovered=True)
+        self.notInterestedToggled.emit(self._card.channel_id, self._suppressed)
 
     def enterEvent(self, event) -> None:  # noqa: N802 - Qt naming
         # Only where something acts on the click (a grid wired by poster_actions).
-        if self.receivers(self.queueToggleRequested) > 0:
-            self._queue_btn.setVisible(True)
-            self._ni_btn.setVisible(True)
+        self._sync_toggles(hovered=self.receivers(self.queueToggleRequested) > 0)
         super().enterEvent(event)
 
     def leaveEvent(self, event) -> None:  # noqa: N802 - Qt naming
-        self._queue_btn.setVisible(self._card.in_queue)
-        self._ni_btn.setVisible(self._card.is_rec_suppressed)
+        self._sync_toggles()
         super().leaveEvent(event)
 
     def mousePressEvent(self, event) -> None:

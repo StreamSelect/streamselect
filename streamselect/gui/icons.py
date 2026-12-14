@@ -539,6 +539,8 @@ VECTOR_KEYS: dict[str, str] = {
     # "Saved for later" is a list, not a time: a bookmark, not a clock beside
     # the scheduled-recording clock (user report). The eye read as a football.
     "watch_later": "mdi6.bookmark-outline",
+    # The same bookmark, solid: the title IS in the Watch Queue (a poster's on state).
+    "watch_later_on": "mdi6.bookmark",
     # navigation / chrome
     "search": "mdi6.magnify",
     "epg": "mdi6.calendar-month-outline",
