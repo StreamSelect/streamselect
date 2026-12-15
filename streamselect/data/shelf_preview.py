@@ -11,6 +11,8 @@ own first four, through the one card dispatcher, with no count.
 """
 
 from __future__ import annotations
+
+import heapq
 from streamselect.data.conditions.user_state import not_hidden
 
 from sqlalchemy import func
@@ -75,9 +77,18 @@ def shelf_preview(session, config, shelf_key: str, *, fk: dict, af: dict, ek: di
         q = _apply_adult_filter(q, af.get("adult_mode", "all"), af.get("force_adult_provider_ids"))
         return _apply_provider_exclusion(q, ek.get("excluded_provider_ids"), ek.get("dead_signal_streak_floor"))
 
-    rows = (scoped(session.query(ChannelDB, MetadataDB)
-                   .outerjoin(MetadataDB, ChannelDB.metadata_id == MetadataDB.id))
-            .order_by(ChannelDB.detected_added.desc()).limit(_NEWEST_POOL).all())
-    count = scoped(session.query(
-        func.count(func.distinct(func.coalesce(ChannelDB.content_key, ChannelDB.id))))).scalar()
-    return _dedup_cards([_to_card(ch, meta) for ch, meta in rows])[:n], int(count or 0)
+    # One pass over the shelf's rows, three narrow columns, gives both the count
+    # and the newest ids; only those few rows are then read whole. Two scans
+    # (newest rows, then the count) took 0.5 s each per tile (owner's log,
+    # 2026-12-15), and the first sorted every matching row at full width.
+    keyed = scoped(session.query(ChannelDB.id, func.coalesce(ChannelDB.content_key, ChannelDB.id),
+                                 ChannelDB.detected_added)).all()
+    newest = [cid for cid, _key, _added in heapq.nlargest(
+        _NEWEST_POOL, keyed, key=lambda r: (r[2] is not None, r[2]))]
+    by_id = {ch.id: (ch, meta) for ch, meta in (
+        session.query(ChannelDB, MetadataDB)
+        .outerjoin(MetadataDB, ChannelDB.metadata_id == MetadataDB.id)
+        .filter(ChannelDB.id.in_(newest)).all())} if newest else {}
+    rows = [by_id[cid] for cid in newest if cid in by_id]
+    count = len({key for _cid, key, _added in keyed})
+    return _dedup_cards([_to_card(ch, meta) for ch, meta in rows])[:n], count

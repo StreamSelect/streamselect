@@ -68,6 +68,7 @@ _DEFAULT_EXPANDED = DEFAULT_EXPANDED
 _ZONE_PINNED    = "pinned"
 _ZONE_EXPANDED  = "expanded"
 _ZONE_COLLAPSED = "collapsed"
+_STRIPS_PER_TURN = 6      # collapsed strips built per event-loop turn
 
 class DiscoverView(DiscoverGroupsMixin, DiscoverTilesMixin, QWidget):
     """🧭 Discover — horizontal shelf browse view with two-zone layout."""
@@ -140,15 +141,10 @@ class DiscoverView(DiscoverGroupsMixin, DiscoverTilesMixin, QWidget):
 
         hbl.addStretch()
 
-        # Shelf filter — a large library produces many collection shelves,
-        # and raising the minimum-members floor barely dents that (still many
-        # at >= 20 members). The tail is not the problem: there are genuinely
-        # that many collections, so a cutoff only hides things arbitrarily.
-        # Being able to type a name is what makes them navigable.
-        # Deliberately NOT persisted, unlike the other Discover state: a filter
-        # restored at launch would present an almost-empty Discover with no
-        # obvious cause, which reads as a broken app rather than a saved
-        # preference.
+        # Shelf filter — a large library has genuinely many collection shelves,
+        # so a cutoff only hides things; typing a name makes them navigable.
+        # NOT persisted: restored at launch, it would show an almost-empty
+        # Discover with no obvious cause, which reads as a broken app.
         self._shelf_filter = ScopedFilterBox("Filter shelves…", debounce_ms=0)
         self._shelf_filter.setFixedWidth(180)
         self._shelf_filter.setToolTip(
@@ -783,7 +779,8 @@ class DiscoverView(DiscoverGroupsMixin, DiscoverTilesMixin, QWidget):
             if self._batch_timer is None:
                 self._batch_timer = QTimer(self)
                 self._batch_timer.setSingleShot(True)
-                self._batch_timer.timeout.connect(self._flush_pending_collapsed)
+                self._batch_timer.timeout.connect(
+                    lambda: self._flush_pending_collapsed(_STRIPS_PER_TURN))
             self._batch_timer.start(120)
             return
 
@@ -794,20 +791,18 @@ class DiscoverView(DiscoverGroupsMixin, DiscoverTilesMixin, QWidget):
 
     # ---- D2 batch builder ---------------------------------------------------
 
-    def _flush_pending_collapsed(self) -> None:
-        """Build all buffered collapsed strips in one batch (D2).
+    def _flush_pending_collapsed(self, limit: int | None = None) -> None:
+        """Build buffered collapsed strips (D2): all of them, or *limit* per turn.
 
-        Called by the debounce timer after the loader stream settles.  Wraps
-        the layout in a single ``setUpdatesEnabled(False/True)`` pass so Qt
-        does one relayout instead of one per strip.
-
-        Each strip lands in its group at the place its arrival order gives it.
+        The debounce timer builds *limit* and re-arms for the rest, so the window
+        answers between slices: all at once froze it 0.8 s (owner's log,
+        2026-12-15). One ``setUpdatesEnabled`` pass per slice; each strip lands
+        in its group at the place its arrival order gives it.
         """
         if not self._pending_collapsed:
             return
-
-        pending = self._pending_collapsed[:]
-        self._pending_collapsed.clear()
+        n = len(self._pending_collapsed) if limit is None else limit
+        pending, self._pending_collapsed = self._pending_collapsed[:n], self._pending_collapsed[n:]
 
         self._shelves_inner.setUpdatesEnabled(False)
         try:
@@ -817,18 +812,20 @@ class DiscoverView(DiscoverGroupsMixin, DiscoverTilesMixin, QWidget):
                 group.insert(self._create_and_wire_shelf(data, zone, collapsed=True), rank)
         finally:
             self._shelves_inner.setUpdatesEnabled(True)
-        self._update_group_heads()      # one heading pass after all strips are built
+        self._update_group_heads()      # one heading pass per slice
+        if self._pending_collapsed:
+            self._batch_timer.start(0)
+        elif self.__dict__.pop("_finish_after_strips", False):
+            self._on_load_finished()
 
     def _on_load_finished(self) -> None:
         self._loaded = True
         if self._loading_lbl.isVisible():
             self._loading_lbl.setText("No content found")
-        # Ensure any buffered collapsed strips are built even if the debounce
-        # timer hasn't fired yet (e.g. very fast load that finishes before 120 ms).
-        if self._pending_collapsed:
-            if self._batch_timer is not None:
-                self._batch_timer.stop()
-            self._flush_pending_collapsed()
+        if self._pending_collapsed:     # finish once the last strip is built
+            self._finish_after_strips = True
+            self._flush_pending_collapsed(_STRIPS_PER_TURN)
+            return
         self._update_group_heads()
         self._previews_soon()
         from streamselect.gui.discover_tour import offer_discover_tour

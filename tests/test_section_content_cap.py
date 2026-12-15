@@ -271,11 +271,14 @@ class TestTheCapHoldsWhateverIsCollapsed:
         sec = self._alerts(qapp, tmp_path)
         sec.show()
         qapp.processEvents()
+        sec._executor.submit(lambda: None).result(5)  # background availability done
+        qapp.processEvents()
         sec._apply_content_cap()
         qapp.processEvents()
         tall = sec.maximumHeight()
 
         sec._toggle_series_group()
+        sec._executor.submit(lambda: None).result(5)
         qapp.processEvents()
         sec._apply_content_cap()
         qapp.processEvents()

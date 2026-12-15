@@ -446,8 +446,15 @@ class TestRealSectionConstruction:
             assert sec._manage_btn.toolTip(), "Manage needs a tooltip — it is icon-only"
             assert not sec._manage_btn.icon().isNull(), "Manage has no glyph"
 
+            def _settle():
+                # availability is computed on the section's executor
+                from PyQt6.QtWidgets import QApplication
+                sec._executor.submit(lambda: None).result(5)
+                QApplication.processEvents()
+
             # Empty: header-only, no Movies & Series rows.
             sec.refresh_vod_rules()
+            _settle()
             assert sec._vod_list.count() == 0
 
             # A new-episode series + an idle one. By DEFAULT the section is a
@@ -458,6 +465,7 @@ class TestRealSectionConstruction:
                 _series("b", "EN - The Wire (2002)", 0, "The Wire"),
             ]
             sec.refresh_vod_rules()
+            _settle()
 
             def _kinds():
                 return [
@@ -478,6 +486,7 @@ class TestRealSectionConstruction:
             # ...and with the setting on, both render, the new one pinned first.
             cfg.alerts_show_idle_items = True
             sec.refresh_vod_rules()
+            _settle()
             assert _kinds() == ["heading", "series", "series"], _kinds()
             first = sec._vod_list.itemWidget(sec._vod_list.item(1))
             assert any("Rick and Morty" in w.text() for w in _row_labels(first))

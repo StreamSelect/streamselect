@@ -106,12 +106,14 @@ class WatchAlertsSection(
     seriesStopRequested = pyqtSignal(str)    # series_channel_id → stop monitoring
     _data_ready = pyqtSignal(object)         # dict | None (None = load failure)
     _sports_ready = pyqtSignal(object)       # (events, watch history) | None — the Sports group
+    _vod_ready = pyqtSignal(object)          # (request, availability, series visibility)
 
     def __init__(self, config, db, parent=None):
         self.db = db
         super().__init__("Watch Alerts", "alert", config, parent)
         self._init_background_refresh()
         self._sports_ready.connect(self._on_sports_ready)
+        self._vod_ready.connect(self._on_vod_ready)
         self._start_clock()
 
     def get_section_id(self):

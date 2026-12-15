@@ -244,16 +244,38 @@ class MoviesSeriesMixin:
         ``VodWatchAlertManager.new_matches_found`` / ``new_episodes_found``.
         """
 
-        rules = getattr(self.config, "get_vod_watch_alerts", lambda: [])()
-        self._vod_list.clear()
-        self._vod_headings = {}
-
         # Re-validate every count against LIVE source state (once, one bounded query):
         # matches on disabled/expired sources never count or show — anywhere.  When no
         # DB is wired (test stubs) avail is None → fall back to the raw config counts.
         # series_visibility (ALERT-2) is built in that same query — computed first so
         # _series_display_entries can gate each row's count/open-target from it.
-        avail, series_visibility = self._compute_alert_availability()
+        #
+        # The query runs on the section's own executor: on the UI thread it froze
+        # the window for 0.4 s just after launch (owner's log, 2026-12-15). Only
+        # the newest request's answer is drawn.
+        self._vod_request = self.__dict__.get("_vod_request", 0) + 1
+        executor = self.__dict__.get("_executor")
+        if executor is None or self.__dict__.get("db") is None:
+            self._render_vod_rules(*self._compute_alert_availability())
+            return
+        request = self._vod_request
+        try:
+            future = executor.submit(self._compute_alert_availability)
+        except RuntimeError:        # the section is shutting down
+            return
+        future.add_done_callback(
+            lambda f: self._vod_ready.emit((request, *f.result())))
+
+    def _on_vod_ready(self, result) -> None:
+        request, avail, series_visibility = result
+        if request == self._vod_request:
+            self._render_vod_rules(avail, series_visibility)
+
+    def _render_vod_rules(self, avail, series_visibility) -> None:
+        """Draw the Movies & Series sub-list from a computed availability answer."""
+        rules = getattr(self.config, "get_vod_watch_alerts", lambda: [])()
+        self._vod_list.clear()
+        self._vod_headings = {}
         series = self._series_display_entries(series_visibility)
 
         # Header glance = number of ALERTS (rules) currently firing (AVAILABLE-only),

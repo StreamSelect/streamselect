@@ -12,6 +12,11 @@ ENTRY = WhatsNewEntry(
         "Watch Alerts no longer searches the whole TV guide every time it looks for "
         "your alert words. It remembers what it found until the guide is downloaded "
         "again or changes.",
+        "The Watch Alerts movie list checks which matched titles are still available "
+        "in the background, instead of pausing the window just after launch.",
+        "Discover builds its collapsed shelves a few at a time, so the window keeps "
+        "responding while the page fills in, and each shelf's posters and title count "
+        "come from one database read instead of two.",
     ),
     test_steps=(
         "Start the app and wait for the filter counts to fill in: the log has no "
@@ -22,5 +27,9 @@ ENTRY = WhatsNewEntry(
         "at most one \"slow query\" line from epg_watchlist.py, at launch.",
         "Refresh the TV guide: a programme matching one of your alert words that was "
         "just added shows in Watch Alerts.",
+        "Start the app: Watch Alerts lists your movie alerts and series with new "
+        "episodes as before, and the log has no stall naming alerts_vod.py.",
+        "Open Discover and scroll while it fills in: the page keeps scrolling, every "
+        "shelf appears, and each collapsed shelf shows four posters and a title count.",
     ),
 )

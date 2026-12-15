@@ -114,10 +114,22 @@ def test_a_preview_is_the_newest_titles_and_the_count_after_exclusions(tmp_path)
                                 content_key=f"horror {i}|movie", raw_data={"genre": "Horror"}))
         tag_genres_like_ingestion(s)
     fk = {"excluded_prefixes": ["XX"], "include_uncategorized": True}
-    with db.session_scope(commit=False) as s:
-        cards, count = shelf_preview(s, Config(config_dir=tmp_path), "genre:Horror", fk=fk, af={}, ek={})
+    from sqlalchemy import event
+    scans = []
+
+    def _note(conn, cur, statement, *a):
+        if "FROM channels" in statement and "channels.id IN" not in statement:
+            scans.append(statement)
+    event.listen(db.engine, "before_cursor_execute", _note)
+    try:
+        with db.session_scope(commit=False) as s:
+            cards, count = shelf_preview(s, Config(config_dir=tmp_path), "genre:Horror", fk=fk, af={}, ek={})
+    finally:
+        event.remove(db.engine, "before_cursor_execute", _note)
     assert [c.title for c in cards] == ["Horror 5", "Horror 4", "Horror 3", "Horror 2"], "newest first"
     assert count == 6, "one per title, excluded copies left out"
+    # One pass over the shelf's rows gives both (two took 0.5 s each per tile).
+    assert len(scans) == 1, scans
 
 
 def test_a_tile_name_stands_out_from_its_posters(view):
