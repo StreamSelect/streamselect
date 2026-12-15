@@ -617,6 +617,8 @@ class Config(_WatchStateMixin, _ConfigMigrationsMixin, BaseModel):
     discover_dashboard_seeded: bool = Field(default=False, json_schema_extra=PROFILE)
     discover_folded_groups: list = Field(default_factory=list, json_schema_extra=PROFILE)  # Genres/Decades headings the user collapsed
     discover_hidden_shelves: list = Field(default_factory=list)
+    start_view: str = Field("auto", json_schema_extra=PROFILE)   # Settings → Content → Start in (gui/start_view.py)
+    last_view: str = Field("browse", json_schema_extra=PROFILE)  # the view showing at the last close
     discover_shelf_order: list = Field(default_factory=list)  # manual order within expanded zone
     discover_manage_folded_families: list = Field(default_factory=list)  # Manage-shelves dialog ONLY: folded family headings. Never a zone — folding hides rows in that dialog and changes nothing Discover renders.
     discover_more_expanded: bool = False   # "More Categories" accordion — collapsed by default

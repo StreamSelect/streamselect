@@ -130,6 +130,8 @@ def main():
     logger.info("startup: window shown {:.1f}s after launch", _phase.since_launch_s())
     # ...and until the first channel list, which they slowed as well (2026-12-15).
     window._after_first_list(_bg_loads.release_launch_loads, 0)
+    from streamselect.gui import start_view
+    start_view.apply(window)          # Settings → Start in (Browse is already showing)
     if kept_sources:
         window.restore_sources(kept_sources)
 

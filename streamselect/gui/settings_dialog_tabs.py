@@ -14,6 +14,7 @@ from PyQt6.QtWidgets import (
 from streamselect.core.media_mix import format_media_share
 from streamselect.core.preference_engine import RecScoringSettings
 from streamselect.gui.settings_text_size import add_text_size_row
+from streamselect.gui.start_view import add_start_view_row
 from streamselect.gui.time_display_settings import add_time_format_rows
 from streamselect.gui import icon_utils as _icon_utils
 from streamselect.gui import theme as _theme
@@ -295,6 +296,7 @@ class SettingsTabsMixin:
         shelves_group = QGroupBox("Discover shelves")
         shelves_form = QFormLayout(shelves_group)
         shelves_form.setSpacing(8)
+        self._start_view_combo = add_start_view_row(shelves_form)   # which view the app opens on
 
         shelf_threshold_row = QHBoxLayout()
         self._platform_shelf_min_spin = QSpinBox()

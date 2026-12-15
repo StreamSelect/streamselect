@@ -15,7 +15,7 @@ from streamselect.gui.row_activation import connect_row_activation
 from concurrent.futures import ThreadPoolExecutor
 from streamselect.gui import deferred_config_save as _cfgsave
 from streamselect.gui import stream_probe_action as _stream_probe_action
-from streamselect.gui import poster_actions
+from streamselect.gui import poster_actions, start_view
 from streamselect.core import feature_gates as _gates, watchlist
 from streamselect.core.build_info import window_title
 from streamselect.core.config import Config
@@ -2081,10 +2081,10 @@ class MainWindow(_HistoryMixin, _ProviderMixin, _SourceAddMixin, _EmptyStateMixi
         """Write all splitter geometry to config in a SINGLE save.
 
         The debounce-timer target (and the direct path used by ``closeEvent``).
-        Each helper sets its config fields with ``_persist=False`` so only the
-        one ``config.save()`` here runs — one backup + one YAML write per drag,
-        not three (or hundreds).
+        Helpers set config fields with ``_persist=False`` so only the one
+        ``config.save()`` here runs: one write per drag, not hundreds.
         """
+        start_view.remember(self)      # "Start in: Last view used"
         self.save_splitter_sizes(_persist=False)
         self.save_sidebar_section_sizes(_persist=False)
         self._save_filter_panel_width(_persist=False)

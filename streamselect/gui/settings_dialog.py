@@ -13,6 +13,7 @@ from streamselect.core.config import Config
 from streamselect.core.http_headers import stream_user_agent
 from streamselect.core.preference_engine import RecScoringSettings
 from streamselect.gui.settings_text_size import load_text_size, save_text_size
+from streamselect.gui.start_view import load_start_view, save_start_view
 from streamselect.gui.time_display_settings import load_time_format, save_time_format
 from streamselect.gui import settings_subscription as _settings_subscription
 from streamselect.gui.dialog_chrome import dialog_buttons
@@ -732,6 +733,7 @@ class SettingsDialog(SettingsTabsMixin, SettingsMetadataTabMixin, SettingsDownlo
         self._theme_combo.blockSignals(False)
         self._text_size_combo.blockSignals(True)
         load_text_size(self._text_size_combo, c)
+        load_start_view(self._start_view_combo, c)
         self._text_size_combo.blockSignals(False)
         load_time_format(self._time_format_combo, self._date_format_combo, c)
 
@@ -927,6 +929,7 @@ class SettingsDialog(SettingsTabsMixin, SettingsMetadataTabMixin, SettingsDownlo
         # Appearance
         _save_theme_combo(self._theme_combo, c)
         save_text_size(self._text_size_combo, c)
+        save_start_view(self._start_view_combo, c)
         save_time_format(self._time_format_combo, self._date_format_combo, c)
 
         # Channel List

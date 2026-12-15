@@ -426,7 +426,7 @@ class TestDefaultExpandedSet:
         """_DEFAULT_EXPANDED opens your lists and Recently Added (the dashboard)."""
         from streamselect.gui.discover_view import _DEFAULT_EXPANDED
 
-        for key in ("recommended", "queue", "recently_added"):
+        for key in ("recommended", "watch_alerts", "continue_watching", "up_next", "recently_added"):
             assert key in _DEFAULT_EXPANDED, (
                 f"'{key}' must be in _DEFAULT_EXPANDED for sensible first-run defaults"
             )
@@ -437,7 +437,7 @@ class TestDefaultExpandedSet:
         from streamselect.gui.discover_view import _DEFAULT_EXPANDED
 
         zone = determine_zone(
-            "queue",
+            "up_next",
             pinned=frozenset(),
             expanded=frozenset(),
             collapsed=frozenset(),
@@ -446,7 +446,7 @@ class TestDefaultExpandedSet:
             first_launch=True,
         )
         assert zone == _ZONE_EXPANDED, (
-            f"queue must map to expanded on first launch, got {zone!r}"
+            f"up_next must map to expanded on first launch, got {zone!r}"
         )
 
     def test_first_launch_genre_still_collapsed(self):

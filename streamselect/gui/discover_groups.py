@@ -25,6 +25,7 @@ from streamselect.gui import icon_utils as _icon_utils
 from streamselect.gui import theme as _theme
 from streamselect.gui.discover_shelf import more_categories_row
 from streamselect.gui.discover_tiles import TileGrid
+from streamselect.data.discover_queue_shelf import KEYS as LIST_KEYS
 from streamselect.data.discover_shelves import (
     _COLLECTION_PREFIX, _DECADE_PREFIX, _GENRE_PREFIX, _RECIPE_PREFIX, _USER_CAT_PREFIX, _YEAR_PREFIX,
 )
@@ -41,12 +42,12 @@ FOLDABLE = (LISTS, APP, GENRES, DECADES, CATEGORIES)
 
 #: Open on a profile's first visit (the loader's first-launch defaults): your shelves
 #: and Recently Added, the one shelf of Discover's own that changes daily.
-DEFAULT_EXPANDED = frozenset({"recommended", "queue", "recently_added"})
+DEFAULT_EXPANDED = frozenset({"recommended", *LIST_KEYS, "recently_added"})
 
 
 def group_of(shelf_key: str) -> str:
     """The group a shelf lives in when it isn't pinned."""
-    if shelf_key in ("recommended", "queue") or shelf_key.startswith((_USER_CAT_PREFIX, _RECIPE_PREFIX)):
+    if shelf_key in ("recommended", *LIST_KEYS) or shelf_key.startswith((_USER_CAT_PREFIX, _RECIPE_PREFIX)):
         return LISTS
     if shelf_key.startswith(_GENRE_PREFIX):
         return GENRES
@@ -57,6 +58,29 @@ def group_of(shelf_key: str) -> str:
     return APP
 
 
+_ZONE_LISTS = ("discover_pinned_shelves", "discover_expanded_shelves",
+               "discover_collapsed_shelves", "discover_collapsed_pins", "discover_hidden_shelves")
+
+
+def _split_queue_shelf(config) -> None:
+    """Give the three rows that replaced the Watch Queue shelf its place.
+
+    Design "Opening on Your Lists" (HQ13): where a profile had pinned, opened,
+    collapsed or hidden ``queue``, the three rows take that place. Idempotent:
+    the old key is gone afterwards, so it runs at most once per profile.
+    """
+    changed = False
+    for name in _ZONE_LISTS:
+        keys = list(getattr(config, name, None) or [])
+        if "queue" in keys:
+            i = keys.index("queue")
+            keys[i:i + 1] = [k for k in LIST_KEYS if k not in keys]
+            setattr(config, name, keys)
+            changed = True
+    if changed:
+        config.save()
+
+
 def seed_dashboard_defaults(config) -> None:
     """Open your shelves once on a profile that already had a Discover layout.
 
@@ -65,13 +89,14 @@ def seed_dashboard_defaults(config) -> None:
     so without this the new defaults would never reach it. Runs once; a shelf the
     user pinned or hid keeps that.
     """
+    _split_queue_shelf(config)
     if config.discover_dashboard_seeded:
         return
     if config.discover_zones_seeded:
         taken = {*config.discover_pinned_shelves, *config.discover_hidden_shelves,
                  *config.discover_expanded_shelves}
         config.discover_expanded_shelves = [*config.discover_expanded_shelves, *(
-            k for k in ("recommended", "queue") if k not in taken)]
+            k for k in ("recommended", *LIST_KEYS) if k not in taken)]
     config.discover_dashboard_seeded = True
     config.save()
 

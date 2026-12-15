@@ -37,6 +37,15 @@ class DiscoverArea:
                                                sk=sk, fk=fk, af=af, ek=ek)
         return self._read(read)
 
+    def has_your_lists(self, config) -> bool:
+        """Whether Watch Alerts, Continue Watching or Up Next has a title."""
+        from streamselect.data.discover_queue_shelf import alert_ids, split_queue
+
+        def read(session):
+            excluded = shelves.scope_kwargs(session, config)[2]["excluded_provider_ids"]
+            return bool(alert_ids(session, config, excluded)) or any(split_queue(session, excluded))
+        return self._read(read)
+
     def previews(self, config, keys, on_preview, cancelled) -> None:
         """The tile previews: ``on_preview(key, cards, count)`` per key, in one
         session, stopping when ``cancelled()``. A key whose preview fails gives

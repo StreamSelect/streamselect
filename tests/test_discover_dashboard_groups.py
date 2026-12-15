@@ -57,12 +57,14 @@ def test_a_year_shelf_holds_only_its_year(tmp_path):
     assert browse_title_for_key("year:2025") == "2025"
 
 
-# ── the Watch Queue shelf ───────────────────────────────────────────────
+# ── the queue's rows (Up Next, nothing started) ─────────────────────────
 
 
-def test_the_queue_shelf_is_its_films_and_series_in_queue_order(tmp_path):
+def test_up_next_is_the_queues_films_and_series_in_queue_order(tmp_path):
+    from types import SimpleNamespace
+
     from streamselect.core.database import ChannelDB, Database, ProviderDB, WatchQueueDB
-    from streamselect.data.discover_queue_shelf import get_queue_cards
+    from streamselect.data.discover_queue_shelf import UP_NEXT, get_list_cards
 
     db = Database(f"sqlite:///{tmp_path / 'q.db'}")
     db.create_tables()
@@ -79,7 +81,8 @@ def test_the_queue_shelf_is_its_films_and_series_in_queue_order(tmp_path):
         for pos, (cid, media, ep) in enumerate(queue):
             s.add(WatchQueueDB(channel_id=cid, channel_name=cid, media_type=media, position=pos, episode_id=ep))
     with db.session_scope(commit=False) as s:
-        cards = get_queue_cards(s, excluded_provider_ids=["p2"])
+        cfg = SimpleNamespace(get_monitored_series=list, get_unviewed_vod_match_ids=set)
+        cards = get_list_cards(s, cfg, UP_NEXT, 30, {}, ["p2"])
     assert [c.channel_id for c in cards] == ["film-b", "show", "film-a"], (
         "queue order; two queued episodes are their series once; live and a hidden source left out")
 
@@ -111,8 +114,10 @@ def test_the_loader_sends_the_groups_in_page_order_with_region_chips(tmp_path):
     keys = [d.shelf_key for d in got]
     order = [g for g, _ in GROUPS]
     assert [order.index(group_of(k)) for k in keys] == sorted(order.index(group_of(k)) for k in keys), keys
-    assert keys[:3] == ["recommended", "queue", "user_cat:Watch Later"], (
-        "your lists: Recommended, the Watch Queue, then category lists (no category goes first)")
+    assert keys[:2] == ["recommended", "user_cat:Watch Later"], (
+        "your lists: Recommended, then category lists (no category goes first); "
+        "an empty Watch Alerts / Continue / Up Next row is not emitted")
+    assert not {"watch_alerts", "continue_watching", "up_next", "queue"} & set(keys)
     assert {"genre:Drama", "decade:1990", "collection:KOMEDIE"} <= set(keys)
     assert next(d for d in got if d.shelf_key == "collection:KOMEDIE").chips == ("PL",), (
         "the loader passes a category's region chips through to the view")
@@ -127,9 +132,9 @@ def test_a_returning_profile_gets_your_lists_open_once(tmp_path):
     cfg = Config(config_dir=tmp_path)
     cfg.discover_zones_seeded = True
     cfg.discover_expanded_shelves = ["top_movies"]
-    cfg.discover_hidden_shelves = ["queue"]
+    cfg.discover_hidden_shelves = ["up_next"]
     seed_dashboard_defaults(cfg)
-    assert cfg.discover_expanded_shelves == ["top_movies", "recommended"], (
+    assert cfg.discover_expanded_shelves == ["top_movies", "recommended", "watch_alerts", "continue_watching"], (
         "a hidden shelf stays hidden")
     cfg.discover_expanded_shelves = ["top_movies"]           # the user collapses them again
     seed_dashboard_defaults(cfg)
@@ -151,7 +156,7 @@ def page(qapp, owned_widgets, tmp_path):
     cfg.discover_more_expanded = True
     view = owned_widgets.own(DiscoverView(MagicMock(), cfg, MagicMock()))
     view.resize(900, 1400)
-    for key in ["user_cat:Watch Later", "recommended", "queue", "recently_added", "top_movies",
+    for key in ["user_cat:Watch Later", "recommended", "up_next", "recently_added", "top_movies",
                 "genre:Comedy", "genre:Drama", "genre:Horror", "year:2026", "year:2025", "decade:1990",
                 "collection:KOMEDIE"]:
         view._on_shelf_ready(_ShelfData(key, key, [], header_only=key not in cfg.discover_pinned_shelves))
@@ -178,7 +183,7 @@ def test_the_groups_stack_in_page_order_on_screen(page):
     assert all(page._groups[g].isVisible() for g, _ in GROUPS)
     assert ys == sorted(ys) and len(set(ys)) == len(ys), f"top to bottom as designed: {ys}"
     assert _keys(page, PINNED) == ["year:2026", "recently_added"], "pinned follows the pinned list's order"
-    assert _keys(page, LISTS) == ["user_cat:Watch Later", "recommended", "queue"]
+    assert _keys(page, LISTS) == ["user_cat:Watch Later", "recommended", "up_next"]
     assert _keys(page, APP) == ["top_movies"]
     assert _keys(page, DECADES) == ["year:2025", "decade:1990"]
     assert _keys(page, CATEGORIES) == ["collection:KOMEDIE"]

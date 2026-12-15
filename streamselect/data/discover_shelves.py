@@ -92,9 +92,9 @@ def _cards_for_key(session, config, shelf_key, limit, sk, fk, af, ek) -> list[Co
     if shelf_key.startswith(_YEAR_PREFIX):
         return get_by_decade(session, int(shelf_key[len(_YEAR_PREFIX):]), limit=limit, years=1,
                              **sk, **fk, **af, **ek)
-    if shelf_key == "queue":
-        from streamselect.data.discover_queue_shelf import get_queue_cards
-        return get_queue_cards(session, limit, **sk, excluded_provider_ids=ek["excluded_provider_ids"])
+    from streamselect.data.discover_queue_shelf import KEYS as _LIST_KEYS, get_list_cards
+    if shelf_key in _LIST_KEYS:
+        return get_list_cards(session, config, shelf_key, limit, sk, ek["excluded_provider_ids"])
     if shelf_key.startswith(_ACTOR_PREFIX):
         return get_by_actor(session, shelf_key[len(_ACTOR_PREFIX):], limit=limit, **sk, **fk, **af, **ek)
     if shelf_key.startswith(_USER_CAT_PREFIX):

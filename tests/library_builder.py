@@ -33,7 +33,7 @@ from contextlib import contextmanager
 from datetime import datetime
 
 from streamselect.core.database import ChannelDB, EpisodeDB, ProviderDB, SeasonDB, WatchQueueDB
-from streamselect.core.user_state import RELEASED, UserChannelStateDB
+from streamselect.core.user_state import RELEASED, UserChannelStateDB, UserEpisodeStateDB
 
 _numbers = itertools.count(1)
 
@@ -104,6 +104,27 @@ class Library:
         fields.setdefault("position", self.session.query(WatchQueueDB).count())
         row = WatchQueueDB(channel_id=channel.id, channel_name=channel.name,
                            media_type=channel.media_type, source_id=channel.source_id, **fields)
+        self.session.add(row)
+        self.session.flush()
+        return row
+
+    def played(self, channel: ChannelDB, *, at: datetime, progress: int = 600,
+               completed: bool = False) -> UserChannelStateDB:
+        """Watch state for *channel*: last played *at*, stopped at *progress* seconds."""
+        row = UserChannelStateDB(channel_id=channel.id, provider_id=channel.provider_id,
+                                 source_id=channel.source_id, title=channel.name or "",
+                                 media_type=channel.media_type, last_played=at,
+                                 watch_progress=progress, watch_completed=completed)
+        self.session.add(row)
+        self.session.flush()
+        return row
+
+    def episode_played(self, episode: EpisodeDB, *, at: datetime) -> UserEpisodeStateDB:
+        """Watch state for *episode*: played *at* (keyed like the app: source + series key)."""
+        row = UserEpisodeStateDB(episode_id=episode.id, provider_id=episode.provider_id,
+                                 series_id=episode.series_id, title=episode.title or "",
+                                 season_num=episode.season_num, episode_num=episode.episode_num,
+                                 last_played=at)
         self.session.add(row)
         self.session.flush()
         return row

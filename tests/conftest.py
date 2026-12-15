@@ -1550,6 +1550,10 @@ def wire_settings_density_widget(dlg) -> None:
     dlg._text_size_combo = QComboBox()
     for label, value in TEXT_SIZE_CHOICES:
         dlg._text_size_combo.addItem(label, value)
+    from streamselect.gui.start_view import START_VIEW_CHOICES
+    dlg._start_view_combo = QComboBox()
+    for value, label in START_VIEW_CHOICES:
+        dlg._start_view_combo.addItem(label, value)
     dlg._time_format_combo, dlg._date_format_combo = QComboBox(), QComboBox()
     for label, value in TIME_CHOICES:
         dlg._time_format_combo.addItem(label, value)

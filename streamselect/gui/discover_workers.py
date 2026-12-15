@@ -25,6 +25,7 @@ from loguru import logger
 
 from streamselect.core.config import Config
 from streamselect.core.discovery_engine import ContentCard
+from streamselect.data.discover_queue_shelf import KEYS as LIST_KEYS
 from streamselect.data.layer import Data
 from streamselect.data.discover_shelves import (
     _ACTOR_PREFIX, _COLLECTION_PREFIX, _DECADE_PREFIX, _GENRE_PREFIX, _PLATFORM_PREFIX,
@@ -171,7 +172,9 @@ def browse_title_for_key(shelf_key: str) -> str:
         "top_movies": "Top Rated Movies",
         "top_series": "Top Rated Series",
         "recommended": "Recommended for You",
-        "queue": "Watch Queue",
+        "watch_alerts": "Watch Alerts",
+        "continue_watching": "Continue Watching",
+        "up_next": "Up Next",
     }.get(shelf_key, shelf_key)
 
 
@@ -409,6 +412,7 @@ class _LoaderWorker(QObject):
             # large library), fills last, so nothing waits behind it.
             ranks = iter(range(1_000_000))
             to_fill: list[str] = []
+            prefetched: dict[str, list] = {}
 
             def shelf(key: str, title: str, **kw) -> None:
                 """One shelf, in page order: open (cards to follow) or just its header."""
@@ -431,16 +435,27 @@ class _LoaderWorker(QObject):
                     if self._cancelled:
                         return False
                     key = keys.pop(0)
-                    self.cardsReady.emit(key, discover.cards(self._config, key, 30, scope))
+                    cards = prefetched.pop(key, None)
+                    self.cardsReady.emit(key, cards if cards is not None
+                                         else discover.cards(self._config, key, 30, scope))
                 return True
 
             # The order is the page's (design "Discover as Your Dashboard"): the
             # user's lists, Discover's own one-of-a-kind shelves, every genre,
             # this decade a year at a time then the decades, the provider's
             # folders. Pinned shelves come out of each group to the top (the view).
-            # Watch Later is the Watch Queue ("queue"); category lists follow it (owner, 2026-12-01).
+            # Your lists open on Watch Alerts, Continue Watching and Up Next (design
+            # "Opening on Your Lists", HQ3), then Recommended and your category lists.
+            # A row with nothing in it is not drawn (HQ11): its cards are read
+            # here, and kept for ``fill`` so they are not read twice.
+            for key in LIST_KEYS:
+                if self._cancelled:
+                    return
+                if key not in hidden and (cards := discover.cards(self._config, key, 30, scope)):
+                    prefetched[key] = cards
+                    shelf(key, browse_title_for_key(key))
             user_cats = discover.user_lists(excluded_user_cats)
-            lists = [("recommended", False), ("queue", False),
+            lists = [("recommended", False),
                      *((f"{_USER_CAT_PREFIX}{c['name']}", True) for c in user_cats)]
             for key, is_cat in lists:
                 if self._cancelled:
