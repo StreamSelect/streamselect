@@ -331,3 +331,23 @@ def test_human_bytes_uses_the_units_a_file_manager_shows():
     assert human_bytes(None) == ""
     assert human_bytes(0) == "0 B"
     assert human_bytes(1_200_000_000) == "1.2 GB"
+
+
+def test_an_unchanged_recordings_list_is_not_rebuilt_on_the_tick(qapp, qtbot, config):
+    """The tick re-rendered identical rows every few seconds, freezing the UI
+    0.4-0.8s each time (owner's log, 2026-12-13). Same rows, same widgets."""
+    sec = _recordings(config)
+    qtbot.addWidget(sec)
+    done = _rec(recording_id="r2", state="completed", recorded_bytes=9)
+    sec.refresh_progress([_rec(), done], now=NOW)
+    first = [sec.recordings_list.itemWidget(sec.recordings_list.item(i))
+             for i in range(sec.recordings_list.count())]
+    sec.refresh_progress([_rec(), done], now=NOW + timedelta(seconds=1))
+    again = [sec.recordings_list.itemWidget(sec.recordings_list.item(i))
+             for i in range(sec.recordings_list.count())]
+    assert again == first and all(w is not None for w in first)
+
+    sec.refresh_progress([_rec(recorded_bytes=99_000_000), done], now=NOW)
+    changed = [sec.recordings_list.itemWidget(sec.recordings_list.item(i))
+               for i in range(sec.recordings_list.count())]
+    assert changed != first, "a row whose size changed must be redrawn"

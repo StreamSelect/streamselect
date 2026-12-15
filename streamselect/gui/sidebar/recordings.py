@@ -118,6 +118,16 @@ class RecordingsSection(CollapsibleSection):
         if lst is None:
             return
         now = now or now_utc()
+        # This runs on the transfer tick. Rebuilding unchanged rows cost 0.4-0.8s
+        # of frozen UI per tick on the owner's machine (8 of 26 logged stalls,
+        # 2026-12-13), so rows are rebuilt only when what they show has changed.
+        shown = tuple(
+            (r.recording_id, r.state, r.waiting_for_slot, r.recorded_bytes, r.error,
+             round((r.elapsed_fraction(now=now) or 0) * 200) if r.state == "recording" else None)
+            for r in rows or ())
+        if shown == self.__dict__.get("_shown") and lst.count() == len(shown):
+            return
+        self._shown = shown
         lst.clear()
         for row in rows or ():
             running = row.state == "recording"

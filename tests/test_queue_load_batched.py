@@ -39,4 +39,7 @@ def test_the_queue_loads_in_the_same_few_queries_at_any_length(tmp_path):
     big_names, big = _load(_queue(tmp_path, 40))
     assert small_names == [f"Title {i}" for i in range(10)]
     assert len(big_names) == 40
-    assert big == small and big <= 5
+    # 6 since the unavailable-titles change added one fixed availability query
+    # (has the source stopped listing a title?). What matters is that the count
+    # does not grow with the queue's length.
+    assert big == small and big <= 6
