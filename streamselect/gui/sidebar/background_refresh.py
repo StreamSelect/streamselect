@@ -32,6 +32,7 @@ submit into that contention, ``refresh()`` checks ``migration_gate.is_running()`
 same sibling pattern as ``TmdbEnrichmentManager._defer_for_migration`` on the write side —
 renders a waiting row, and retries itself once, 3s later.
 """
+import weakref
 from concurrent.futures import ThreadPoolExecutor
 
 from PyQt6.QtCore import QTimer
@@ -45,6 +46,38 @@ _WAITING_FOR_MIGRATION_MESSAGE = "Waiting for the library update…"
 
 #: How long to wait before a deferred refresh() retries itself.
 _MIGRATION_RETRY_MS = 3000
+
+
+#: Sections whose first load is waiting for the window to finish building, or
+#: None once it has. A sidebar load running in a worker while the main thread
+#: builds the window slows that build badly (Python runs one thread at a time):
+#: the Watch Alerts guide load was the only busy worker in both launch freezes
+#: of 0.85 s and 1.07 s on the owner's machine (2026-12-13). Off by default, so
+#: a section built anywhere but the launch loads at once.
+_launch_waiting: "weakref.WeakSet | None" = None
+
+
+def hold_loads_for_launch() -> None:
+    """Hold sidebar loads until :func:`release_launch_loads` runs."""
+    global _launch_waiting
+    _launch_waiting = weakref.WeakSet()
+
+
+def submit_load(section) -> None:
+    """Start *section*'s ``_bg_refresh`` on its executor, or hold it for the
+    launch. The one way a sidebar section starts a load."""
+    if _launch_waiting is not None:
+        _launch_waiting.add(section)
+    else:
+        section._executor.submit(section._bg_refresh)
+
+
+def release_launch_loads() -> None:
+    """Start every load held since :func:`hold_loads_for_launch`, once each."""
+    global _launch_waiting
+    waiting, _launch_waiting = _launch_waiting, None
+    for section in list(waiting or ()):
+        section._executor.submit(section._bg_refresh)
 
 
 class BackgroundRefreshMixin:
@@ -125,7 +158,7 @@ class BackgroundRefreshMixin:
         self._capture_scroll(lst)
         self._clear_for_refresh(lst)
         self.show_loading(lst, self._loading_message())
-        self._executor.submit(self._bg_refresh)
+        submit_load(self)
 
     def _defer_for_migration_wait(self) -> None:
         """Render a waiting row and arm a single retry instead of contending.

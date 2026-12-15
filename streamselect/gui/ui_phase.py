@@ -38,6 +38,15 @@ from loguru import logger
 #: leave no trace at all.
 SLOW_PHASE_MS = 200
 
+#: When this module was first imported, which is early in the launch: the
+#: zero for the launch timeline lines (see :func:`since_launch_s`).
+LAUNCHED_AT = time.perf_counter()
+
+
+def since_launch_s() -> float:
+    """Seconds since :data:`LAUNCHED_AT`."""
+    return time.perf_counter() - LAUNCHED_AT
+
 #: (name, started_at) for every phase currently open, outermost first.
 _open: list[tuple[str, float]] = []
 
@@ -71,7 +80,9 @@ def phase(name: str) -> Iterator[None]:
                     break
         elapsed = (time.perf_counter() - started) * 1000
         if elapsed >= SLOW_PHASE_MS:
-            logger.debug("phase {} took {:.0f}ms", name, elapsed)
+            # INFO, not DEBUG: the app logs at INFO, so at DEBUG this line never
+            # reached the file and the slow steps it names were never seen.
+            logger.info("phase {} took {:.0f}ms", name, elapsed)
 
 
 def timed(name: str):

@@ -14,6 +14,7 @@ from streamselect.gui.chip_row import (
     CHIP_LANG, CHIP_QUALITY, CHIP_YEAR, MiddleElideLabel as _MiddleElideLabel,
     build_chip_row, media_icon_role, quality_word, sidebar_meta_line,
 )
+from streamselect.gui.sidebar import background_refresh as _bg_loads
 from streamselect.gui.sidebar.base import SectionAction, CollapsibleSection, make_seamless
 from streamselect.gui import deferred_config_save as _cfgsave
 from streamselect.gui import icon_utils as _icon_utils
@@ -151,7 +152,7 @@ class RecommendedSection(CollapsibleSection):
         # get recommendations" state during the load window. _on_rec_data_ready clears
         # the list first, which replaces this placeholder.
         self.show_loading(self._list, "Loading recommendations…")
-        self._executor.submit(self._bg_refresh)
+        _bg_loads.submit_load(self)
 
     def _bg_refresh(self) -> None:
         from streamselect.core.preference_engine import RecScoringSettings

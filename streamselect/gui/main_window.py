@@ -58,7 +58,6 @@ from streamselect.data.layer import Data
 from streamselect.core.notifications import NotificationManager
 from streamselect.core.player_manager import PlayerManager
 from streamselect.gui.notification_widget import NotificationWidget
-from streamselect.gui.provider_editor import ProviderEditorView
 from streamselect.gui.sidebar_sections import (
     WatchAlertsSection,
     HistorySection, FavoritesSection,
@@ -1589,31 +1588,14 @@ class MainWindow(_HistoryMixin, _ProviderMixin, _SourceAddMixin, _EmptyStateMixi
         self.epg_manager.refresh_error.connect(self._on_provider_epg_refreshed)
         self._refresh_watch_alerts()
 
-        # Provider editor — embedded inside the Sources manager view's center pane
-        # (below), never added to the content stack directly. Constructed here
-        # (unparented) so its existing save/delete/refresh/account-info plumbing
-        # stays exactly as-is; SourcesManagerView.__init__ reparents it.
-        self.provider_editor = ProviderEditorView(self.db, self.config, self.epg_manager,
-                                                  run_data=self._run_data)
-        # Analytics tab "Browse them": the source's only-here titles as a strict
-        # context filter, through the one chokepoint every chip uses.
-        self.provider_editor.browse_ids_requested.connect(
-            lambda label, ids: self._activate_context_filter(label, _details_id_filter=set(ids)))
-        self.provider_editor.done.connect(self.exit_provider_edit_mode)
-        self.provider_editor.provider_saved.connect(self._on_provider_saved)
-        self.provider_editor.provider_added.connect(self._on_provider_added)
-        self.provider_editor.provider_delete_requested.connect(self._on_provider_delete_requested)
-        self.provider_editor.refresh_requested.connect(self.refresh_provider)
-        self.provider_editor.account_info_updated.connect(self._on_account_info_updated)
-        self.provider_editor.setVisible(False)
 
         # Sources manager view (Wave 6, hidden by default) — LEFT: every provider as
-        # a selectable source chip; CENTER: the provider_editor above. Opened
+        # a selectable source chip; CENTER: the provider editor. Opened
         # (and, Wave 7, toggled closed) from the sidebar status strip
         # (on_sources_manager_toggle → switch_to_sources_manager/switch_to_list_view).
+        # The editor is built the first time Sources needs it, not at launch.
         self.sources_manager_view = SourcesManagerView(
-            self.config, self.db, self.provider_editor, self
-        )
+            self.config, self.db, None, self, editor_factory=self._build_provider_editor)
         self.sources_manager_view.providerToggleClicked.connect(self.toggle_provider_active)
         self.sources_manager_view.providerEpgRefreshClicked.connect(self._on_provider_epg_refresh)
         self.sources_manager_view.addProviderClicked.connect(self.add_provider)

@@ -136,12 +136,16 @@ class SourcesManagerView(QWidget):
     addProviderClicked = pyqtSignal()
 
     def __init__(
-        self, config: "Config", db: "Database", provider_editor: QWidget, parent=None
+        self, config: "Config", db: "Database", provider_editor: QWidget | None,
+        parent=None, *, editor_factory=None,
     ) -> None:
         super().__init__(parent)
         self.config = config
         self.db = db
-        self._provider_editor = provider_editor
+        # Either the editor, or a factory that builds it the first time it is
+        # needed (the app's case: building it at launch froze the window).
+        self._provider_editor: QWidget | None = None
+        self._editor_factory = editor_factory
         # provider_ids with an operation in flight — survives refresh() rebuilds
         # (mirrors the retired SourcesSection's _busy_ids, same purpose).
         self._busy_ids: set[str] = set()
@@ -177,7 +181,6 @@ class SourcesManagerView(QWidget):
         center = QWidget()
         self._center_layout = QVBoxLayout(center)
         self._center_layout.setContentsMargins(0, 0, 0, 0)
-        self._center_layout.addWidget(self._provider_editor)
 
         # Pass-through wiring (Wave 7): the editor's action bar replaced the row
         # buttons as the source of these clicks — re-point by relaying the
@@ -187,15 +190,13 @@ class SourcesManagerView(QWidget):
         # (previously unemitted) `refresh_requested` signal, already connected
         # directly to `self.refresh_provider` on this same embedded instance —
         # no pass-through needed here for it.
-        self._provider_editor.toggle_active_requested.connect(self.providerToggleClicked.emit)
-        self._provider_editor.epg_refresh_requested.connect(self.providerEpgRefreshClicked.emit)
-        self._provider_editor.new_source_cancelled.connect(self._on_new_source_cancelled)
-
         self._empty_label = QLabel("Select a source above to view its configuration.")
         self._empty_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self._empty_label.setWordWrap(True)
         _theme.style(self._empty_label, "EXPLORE_STATUS")
         self._center_layout.addWidget(self._empty_label)
+        if provider_editor is not None:
+            self._attach_editor(provider_editor)
 
         outer.addWidget(center, 1)
 
@@ -214,10 +215,24 @@ class SourcesManagerView(QWidget):
         elif self._chips:
             self.select_provider(next(iter(self._chips)))
 
+    def _attach_editor(self, editor: QWidget) -> None:
+        self._provider_editor = editor
+        self._center_layout.insertWidget(0, editor)
+        editor.toggle_active_requested.connect(self.providerToggleClicked.emit)
+        editor.epg_refresh_requested.connect(self.providerEpgRefreshClicked.emit)
+        editor.new_source_cancelled.connect(self._on_new_source_cancelled)
+
+    def _editor(self) -> QWidget:
+        """The editor, built now if this is the first time it is needed."""
+        if self._provider_editor is None:
+            self._attach_editor(self._editor_factory())
+        return self._provider_editor
+
     def on_deactivate(self) -> None:
         """Hide the embedded editor so a stale form isn't visible under another
         view (the row selection itself is kept for next activation)."""
-        self._provider_editor.setVisible(False)
+        if self._provider_editor is not None:
+            self._provider_editor.setVisible(False)
 
     # ------------------------------------------------------------------ #
     # Selection                                                            #
@@ -230,30 +245,33 @@ class SourcesManagerView(QWidget):
         for pid, chip in self._chips.items():
             chip.set_selected(pid == provider_id)
         self._empty_label.setVisible(False)
-        self._provider_editor.setVisible(True)
-        self._provider_editor.load_provider(provider_id)
+        editor = self._editor()
+        editor.setVisible(True)
+        editor.load_provider(provider_id)
         # A busy toggle for this provider may have started while a different
         # row was selected (or before any row was) — resync the action bar's
         # busy visual so switching back to it mid-operation still shows it.
-        self._provider_editor.set_toggle_busy(provider_id in self._busy_ids)
+        editor.set_toggle_busy(provider_id in self._busy_ids)
 
     def start_new_source(self) -> None:
         """Show the editor on a blank source: the one Add Source path."""
         for chip in self._chips.values():
             chip.set_selected(False)
         self._empty_label.setVisible(False)
-        self._provider_editor.setVisible(True)
-        self._provider_editor.start_new_source()
+        editor = self._editor()
+        editor.setVisible(True)
+        editor.start_new_source()
 
     def _on_new_source_cancelled(self) -> None:
         """Back to the previously selected source, or the empty prompt."""
         if self._selected_id and self._selected_id in self._chips:
-            self._provider_editor.load_provider(self._selected_id, force=True)
+            self._editor().load_provider(self._selected_id, force=True)
             self.select_provider(self._selected_id)
         elif self._chips:
             self.select_provider(next(iter(self._chips)))
         else:
-            self._provider_editor.setVisible(False)
+            if self._provider_editor is not None:
+                self._provider_editor.setVisible(False)
             self._empty_label.setVisible(True)
 
     # ------------------------------------------------------------------ #
@@ -277,7 +295,8 @@ class SourcesManagerView(QWidget):
 
         if not providers:
             self._selected_id = None
-            self._provider_editor.setVisible(False)
+            if self._provider_editor is not None:
+                self._provider_editor.setVisible(False)
             self._empty_label.setText("No sources yet. Click + to add one.")
             self._empty_label.setVisible(True)
 
@@ -299,7 +318,7 @@ class SourcesManagerView(QWidget):
             self._busy_ids.add(provider_id)
         else:
             self._busy_ids.discard(provider_id)
-        if provider_id == self._selected_id:
+        if provider_id == self._selected_id and self._provider_editor is not None:
             self._provider_editor.set_toggle_busy(busy)
 
     def set_provider_epg_refreshing(self, provider_id: str, busy: bool) -> None:
@@ -307,7 +326,7 @@ class SourcesManagerView(QWidget):
         Guide" button when *provider_id* is the one currently loaded — mirrors
         the retired row EPG pip's spinner, which never persisted across a
         ``refresh()`` rebuild either (no ``_busy_ids``-style tracking needed)."""
-        if provider_id == self._selected_id:
+        if provider_id == self._selected_id and self._provider_editor is not None:
             self._provider_editor.set_epg_busy(busy)
 
     def has_busy(self) -> bool:

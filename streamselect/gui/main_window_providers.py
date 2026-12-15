@@ -412,6 +412,31 @@ class _ProviderMixin:
             )
             logger.error(f"Provider {provider_id} delete failed: {error}")
 
+    def _build_provider_editor(self):
+        """Build and wire the Sources editor, the first time Sources needs it.
+
+        It used to be built while the window opened, which froze launch for
+        0.85-1.4 s on the owner's machine (2026-12-13) for a screen most launches
+        never open. Code that reaches it first checks ``"provider_editor" in
+        self.__dict__``, as it already did.
+        """
+        from streamselect.gui.provider_editor import ProviderEditorView
+        editor = ProviderEditorView(self.db, self.config, self.epg_manager,
+                                    run_data=self._run_data)
+        # Analytics tab "Browse them": the source's only-here titles as a strict
+        # context filter, through the one chokepoint every chip uses.
+        editor.browse_ids_requested.connect(
+            lambda label, ids: self._activate_context_filter(label, _details_id_filter=set(ids)))
+        editor.done.connect(self.exit_provider_edit_mode)
+        editor.provider_saved.connect(self._on_provider_saved)
+        editor.provider_added.connect(self._on_provider_added)
+        editor.provider_delete_requested.connect(self._on_provider_delete_requested)
+        editor.refresh_requested.connect(self.refresh_provider)
+        editor.account_info_updated.connect(self._on_account_info_updated)
+        editor.setVisible(False)
+        self.provider_editor = editor
+        return editor
+
     def _on_account_info_updated(self, provider_id: str):
         """Refresh the Sources UI when account info is updated.
 

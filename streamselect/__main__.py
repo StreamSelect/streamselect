@@ -2,6 +2,7 @@
 
 import sys
 
+from PyQt6.QtCore import QTimer
 from PyQt6.QtGui import QIcon
 from PyQt6.QtWidgets import QApplication
 from loguru import logger
@@ -12,7 +13,9 @@ from streamselect.core.app_logging import configure_logging
 from streamselect.gui import cursor_affordance
 from streamselect.gui import theme as _theme
 from streamselect.gui import ui_phase as _phase
+from streamselect.gui import ui_phase_marks as _phase_marks
 from streamselect.gui.main_window import MainWindow
+from streamselect.gui.sidebar import background_refresh as _bg_loads
 from streamselect.core.config import Config
 from streamselect.core.url_policy import UrlRankingPolicy, set_url_ranking_policy
 
@@ -117,10 +120,16 @@ def main():
     # Create and show main window. Both are phases: the gap between "Main
     # window initialized" and the first channel query is where a ~3s stall has
     # been read off log gaps for three sessions, and a gap is not evidence.
+    # Sidebar loads wait until the window is built and shown: a worker running
+    # Python beside the build slows the build (see background_refresh).
+    _bg_loads.hold_loads_for_launch()
+    _phase_marks.install()
     with _phase.phase("startup.MainWindow"):
         window = MainWindow(config, config_recovered=recovered_from_backup)
     with _phase.phase("startup.show"):
         window.show()
+    logger.info("startup: window shown {:.1f}s after launch", _phase.since_launch_s())
+    QTimer.singleShot(0, _bg_loads.release_launch_loads)
     if kept_sources:
         window.restore_sources(kept_sources)
 

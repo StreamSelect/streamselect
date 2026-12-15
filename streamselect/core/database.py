@@ -10,7 +10,7 @@ from sqlalchemy.exc import OperationalError, SQLAlchemyError
 from sqlalchemy.orm import sessionmaker, Session
 from loguru import logger
 
-from streamselect.core import channel_index_policy, write_gate
+from streamselect.core import channel_index_policy, slow_query_log, write_gate
 from streamselect.core.schema_migrations import COLUMN_MIGRATIONS
 from streamselect.core.tag_source import TagSourceType, FeederList
 
@@ -798,11 +798,9 @@ class Database:
     """Database connection manager"""
 
     def __init__(self, database_url: str):
-        self.engine = create_engine(
-            database_url,
-            echo=False,
-            connect_args={"check_same_thread": False, "timeout": 30},
-        )
+        self.engine = create_engine(database_url, echo=False,
+                                    connect_args={"check_same_thread": False, "timeout": 30})
+        slow_query_log.install(self.engine, event)   # names slow queries in the log
 
         @event.listens_for(self.engine, "connect")
         def _set_pragmas(dbapi_conn, _record):

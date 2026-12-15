@@ -173,5 +173,9 @@ class _AsyncMixin:
     def _note_first_list_shown(self) -> None:
         """Release everything :meth:`_after_first_list` held, once."""
         waiters, self._first_list_waiters = self._first_list_waiters, None
+        if waiters is not None:
+            from streamselect.gui import ui_phase
+            logger.info("startup: first channel list {:.1f}s after launch",
+                        ui_phase.since_launch_s())
         for callback, delay_ms in waiters or ():
             QTimer.singleShot(delay_ms, callback)

@@ -3,7 +3,7 @@
   "file_lines": {
     "streamselect/core/channel_name_utils.py": 1793,
     "streamselect/core/config.py": 1953,
-    "streamselect/core/database.py": 1280,
+    "streamselect/core/database.py": 1278,
     "streamselect/core/filter_utils.py": 1059,
     "streamselect/core/players/mpv.py": 1200,
     "streamselect/core/repositories/channel.py": 1701,
@@ -14,7 +14,7 @@
     "streamselect/gui/epg_watchlist_mixin.py": 1055,
     "streamselect/gui/filter_panel.py": 1000,
     "streamselect/gui/global_filter_dialog.py": 1309,
-    "streamselect/gui/main_window.py": 2318,
+    "streamselect/gui/main_window.py": 2300,
     "streamselect/gui/main_window_channels.py": 1547,
     "streamselect/gui/main_window_streaming.py": 1280,
     "streamselect/gui/qa_checklist_window.py": 2450,
