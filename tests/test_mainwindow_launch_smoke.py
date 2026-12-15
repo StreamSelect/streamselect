@@ -76,6 +76,18 @@ _trail_map = win._ensure_trail_map()
 assert _trail_map is not None
 assert win._ensure_trail_map() is _trail_map, "cached, not rebuilt"
 
+# Launch work that slowed the first channel list waits for it (2026-12-15):
+# the filter counts and the maintenance tasks. No list ever comes here
+# (_submit_job is stubbed), so both are still waiting.
+_waiting = [getattr(cb, "__name__", "") for cb, _ms in (win._first_list_waiters or ())]
+assert "initialize_filter_stats" in _waiting, _waiting
+assert "run_pending" in _waiting, _waiting
+# The Sources editor is built when Sources first needs it, not at launch;
+# build it for real so its wiring (_build_provider_editor) is exercised.
+assert "provider_editor" not in win.__dict__, "Sources editor must not build at launch"
+win.sources_manager_view.start_new_source()
+assert win.__dict__.get("provider_editor") is not None
+
 # CLOSE IT. The window was built and walked away from, so closeEvent — every
 # registered cleanup, the view deactivation sweep, db.close() — ran in no test
 # that boots a real window. An exception or an init-order fault anywhere in

@@ -2,7 +2,6 @@
 
 import sys
 
-from PyQt6.QtCore import QTimer
 from PyQt6.QtGui import QIcon
 from PyQt6.QtWidgets import QApplication
 from loguru import logger
@@ -129,7 +128,8 @@ def main():
     with _phase.phase("startup.show"):
         window.show()
     logger.info("startup: window shown {:.1f}s after launch", _phase.since_launch_s())
-    QTimer.singleShot(0, _bg_loads.release_launch_loads)
+    # ...and until the first channel list, which they slowed as well (2026-12-15).
+    window._after_first_list(_bg_loads.release_launch_loads, 0)
     if kept_sources:
         window.restore_sources(kept_sources)
 

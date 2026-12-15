@@ -45,7 +45,7 @@ from loguru import logger
 
 from streamselect.core.connection_accountant import acquire_or_proceed, release_quietly
 from streamselect.core.epg_utils import EPG_FILLER_THRESHOLD, now_utc
-from streamselect.core.notifications import StepStatus, condense_error
+from streamselect.core.notifications import condense_error, steps_at
 from streamselect.core.repositories.provider import persist_url_stats
 from streamselect.core.url_cycle import UrlCycler
 from streamselect.core.xmltv_parser import (
@@ -122,9 +122,7 @@ def guide_stage(message: str) -> int:
 
 def guide_steps(active: int) -> list:
     """The checklist with step *active* running; ``len(GUIDE_STEPS)``: all done."""
-    return [(label, StepStatus.DONE if i < active else
-             StepStatus.ACTIVE if i == active else StepStatus.PENDING)
-            for i, label in enumerate(GUIDE_STEPS)]
+    return steps_at(GUIDE_STEPS, active)
 
 
 class _EpgFetchMixin:

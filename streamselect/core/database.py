@@ -239,11 +239,11 @@ class ChannelDB(Base):
     added_at = Column(DateTime, default=datetime.now)
     updated_at = Column(DateTime, default=datetime.now, onupdate=datetime.now)
 
-    # The channel list filters on type and sorts by name; "not hidden" is a
-    # NOT IN over the user's small hidden set (core/user_state.py), so no index
-    # carries it any more.
+    # type_name: the channel list (type filter, name sort). listing_seen: a
+    # source's newest last_seen_at per type (data/conditions/availability.py).
     __table_args__ = (
         Index("ix_channels_type_name", "media_type", "name"),
+        Index("ix_channels_listing_seen", "provider_id", "media_type", "last_seen_at"),
     ) + channel_index_policy.CHANNEL_PARTIAL_INDEXES  # STORAGE-1a
 
 

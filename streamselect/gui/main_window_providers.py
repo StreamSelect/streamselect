@@ -16,7 +16,7 @@ from __future__ import annotations
 from PyQt6.QtCore import QTimer
 from loguru import logger
 
-from streamselect.core.notifications import StepStatus
+from streamselect.core.notifications import StepStatus, steps_at
 from streamselect.core.repositories.channel_pruning import PROVIDER_DELETE_STAGES
 
 
@@ -36,14 +36,12 @@ _BASE_STEPS: list[str] = [_STEP_FETCH, _STEP_STORE, _STEP_PARSE]
 
 def _make_steps() -> list[tuple[str, StepStatus]]:
     """Return the initial step list with all steps pending."""
-    return [(lbl, StepStatus.PENDING) for lbl in _BASE_STEPS]
+    return steps_at(_BASE_STEPS, -1)
 
 
 def _delete_steps(active: int) -> list[tuple[str, StepStatus]]:
     """The source-delete checklist with stage *active* running (-1: none yet)."""
-    return [(label, StepStatus.DONE if i < active else
-             StepStatus.ACTIVE if i == active else StepStatus.PENDING)
-            for i, label in enumerate(PROVIDER_DELETE_STAGES)]
+    return steps_at(PROVIDER_DELETE_STAGES, active)
 
 
 def _advance_steps(

@@ -549,14 +549,14 @@ class MainWindow(_HistoryMixin, _ProviderMixin, _SourceAddMixin, _EmptyStateMixi
             self.load_channels()
 
         # Initialize filter statistics
-        self.initialize_filter_stats()
+        # The filter counts (3.5 s of tag scans) and the maintenance tasks wait
+        # for the first list: at the same time they held it to 4.2 s (2026-12-15).
+        self._after_first_list(self.initialize_filter_stats, 0)
 
         # Test provider connections in background
         self.test_all_providers()
 
-        # MigrationManager: run any pending one-time background migrations.
-        # Deferred 1 s so channels load and the UI paints before the worker starts.
-        QTimer.singleShot(1000, self.migration_manager.run_pending)
+        self._after_first_list(self.migration_manager.run_pending, 1000)
 
         # No TMDb *id* enrichment sweep at launch: it is now lazy/on-demand — result
         # surfaces feed tmdb_enrichment_manager.enqueue() with the rows they load

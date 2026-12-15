@@ -71,6 +71,18 @@ class StepStatus(Enum):
     DONE    = "done"
 
 
+def steps_at(labels, active: int) -> list[tuple[str, StepStatus]]:
+    """A step checklist with step *active* running: earlier steps done, later
+    pending. ``-1``: none started; ``len(labels)``: all done.
+
+    The one builder for every card's checklist (catalog refresh, source delete,
+    guide refresh), so each feature names its steps and nothing else.
+    """
+    return [(label, StepStatus.DONE if i < active else
+             StepStatus.ACTIVE if i == active else StepStatus.PENDING)
+            for i, label in enumerate(labels)]
+
+
 @dataclass
 class Notification:
     """Notification data"""

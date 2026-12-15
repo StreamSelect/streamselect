@@ -58,7 +58,7 @@ _launch_waiting: "weakref.WeakSet | None" = None
 
 
 def hold_loads_for_launch() -> None:
-    """Hold sidebar loads until :func:`release_launch_loads` runs."""
+    """Hold sidebar loads until :func:`release_launch_loads` runs (the first list)."""
     global _launch_waiting
     _launch_waiting = weakref.WeakSet()
 
