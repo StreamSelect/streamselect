@@ -19,7 +19,7 @@ from loguru import logger
 from streamselect.core import watchlist
 from streamselect.core.watchlist_matching import matches_any
 from streamselect.core.config import Config
-from streamselect.core.epg_fetch import _EpgFetchMixin
+from streamselect.core.epg_fetch import GUIDE_STEPS, _EpgFetchMixin, guide_stage, guide_steps
 from streamselect.core.epg_utils import (
     epg_auto_delta,
     epg_auto_refresh_delta,
@@ -129,14 +129,18 @@ class EpgManager(_EpgFetchMixin, QObject):
 
     def _do_progress_update(self, notif_id: str, current: int, total: int, message: str) -> None:
         if self.notifications and notif_id:
-            kwargs: dict = {"progress_current": current, "message": message}
+            kwargs: dict = {"progress_current": current, "message": message,
+                            "steps": guide_steps(guide_stage(message))}
             if total > 0:
                 kwargs["progress_total"] = total
                 kwargs["progress"] = current / total
+            else:
+                kwargs["progress"] = None      # a busy bar: this stage has no total
             self.notifications.update(notif_id, **kwargs)
 
     def _do_progress_done(self, notif_id: str, message: str) -> None:
         if self.notifications and notif_id:
+            self.notifications.set_steps(notif_id, guide_steps(len(GUIDE_STEPS)))
             self.notifications.complete_progress(notif_id, message)
 
     def _do_progress_error(self, notif_id: str) -> None:

@@ -45,7 +45,7 @@ from loguru import logger
 
 from streamselect.core.connection_accountant import acquire_or_proceed, release_quietly
 from streamselect.core.epg_utils import EPG_FILLER_THRESHOLD, now_utc
-from streamselect.core.notifications import condense_error
+from streamselect.core.notifications import StepStatus, condense_error
 from streamselect.core.repositories.provider import persist_url_stats
 from streamselect.core.url_cycle import UrlCycler
 from streamselect.core.xmltv_parser import (
@@ -106,6 +106,27 @@ class GuideFetch:
     partial: bool = False
 
 
+#: The guide card's checklist, like a catalog refresh's (owner, 2026-12-15).
+#: Downloading has no size the app can measure, so its bar is a busy bar;
+#: saving counts up. One bar that stayed busy for the first ~21 s of a ~58 s
+#: refresh read as stuck ("the bar go back and forth for 15-30 seconds").
+GUIDE_STEPS = ("Downloading guide", "Saving guide")
+#: Progress messages that belong to the second step; everything before is the first.
+_SAVE_STAGE_PREFIXES = ("Matching", "Clearing", "Saving")
+
+
+def guide_stage(message: str) -> int:
+    """Which :data:`GUIDE_STEPS` entry a fetch progress *message* belongs to."""
+    return 1 if message.startswith(_SAVE_STAGE_PREFIXES) else 0
+
+
+def guide_steps(active: int) -> list:
+    """The checklist with step *active* running; ``len(GUIDE_STEPS)``: all done."""
+    return [(label, StepStatus.DONE if i < active else
+             StepStatus.ACTIVE if i == active else StepStatus.PENDING)
+            for i, label in enumerate(GUIDE_STEPS)]
+
+
 class _EpgFetchMixin:
     """Guide download → parse → store, mixed into ``EpgManager``. See module
     docstring for the attributes/signals the host must provide."""
@@ -148,7 +169,8 @@ class _EpgFetchMixin:
         if self.notifications:
             notif_id = self.notifications.show_progress(
                 title=f"EPG: {provider_name}",
-                total=None,  # indeterminate — we don't know the total yet
+                total=None,  # a busy bar until saving gives it a total
+                steps=guide_steps(0),
             )
             self.notifications.update(notif_id, message="Connecting…")
 
