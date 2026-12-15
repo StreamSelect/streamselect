@@ -24,7 +24,23 @@ from streamselect.core import write_gate
 from streamselect.core.database import ChannelDB, EpgProgramDB, ProviderDB
 from streamselect.core.repositories import RepositoryFactory
 from streamselect.core.repositories.epg import EpgRepository, delete_programmes_chunked
+from streamselect.core.repositories.guide_generation import guide_changed
 from streamselect.data.plain import PlainRow, plain_row
+
+
+def _changes_guide(fn):
+    """Mark the guide changed before and after *fn*, so an answer read while it
+    was writing is not kept as current."""
+    import functools
+
+    @functools.wraps(fn)
+    def wrapper(*args, **kwargs):
+        guide_changed()
+        try:
+            return fn(*args, **kwargs)
+        finally:
+            guide_changed()
+    return wrapper
 
 #: Programmes per INSERT batch; each batch commits, releasing the write lock.
 STORE_BATCH = 2000
@@ -142,6 +158,7 @@ class EpgStoreArea:
 
         return self._read(lambda s: build_match_map(s, channels, provider_id, config))
 
+    @_changes_guide
     def relink(self, provider_id: str, config) -> int:
         """Re-match a source's stored programmes to streams without fetching:
         the distinct (guide channel, name) pairs go through the matcher as
@@ -173,6 +190,7 @@ class EpgStoreArea:
                                     synchronize_session=False))
             return updated
 
+    @_changes_guide
     def unlink_channel(self, channel_id: str) -> tuple[str | None, int]:
         """Clear a channel's guide link and unlink its programmes;
         ``(its source id or None, programme rows unlinked)``."""
@@ -201,6 +219,7 @@ class EpgStoreArea:
 
     # ── the store run ──────────────────────────────────────────────────────
 
+    @_changes_guide
     def store_guide(self, provider_id: str, channels, programmes, *, partial: bool,
                     config, now: datetime, honest_end: datetime | None,
                     progress: Callable[[int, int, str], None],

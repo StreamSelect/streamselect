@@ -49,7 +49,8 @@ def test_snapshot_is_one_guide_read_with_the_same_answers(db_session):
     rules = ["Stargate SG-1", "Two and a Half Men", "Stargate"]
 
     reads = []
-    listener = lambda *a: reads.append(a[2]) if "epg_programmes" in a[2] else None  # noqa: E731
+    # The text search, not the cheap count that checks a remembered answer is current.
+    listener = lambda *a: reads.append(a[2]) if "LIKE" in a[2].upper() else None  # noqa: E731
     event.listen(db.engine, "before_cursor_execute", listener)
     try:
         upcoming, live, counts = repo.watchlist_snapshot(rules)

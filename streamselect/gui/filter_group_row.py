@@ -178,6 +178,20 @@ class _ItemRow(QWidget):
     def key(self) -> str:
         return self._key
 
+    def shape(self) -> tuple[str, str, bool]:
+        """What a rebuild would change: key, label, and whether a count shows."""
+        return self._key, self._label.text(), self._count_lbl is not None
+
+    def set_count(self, count: int) -> None:
+        """New count, same row (only called when :meth:`shape` still matches)."""
+        if self._count_lbl is not None:
+            self._count_lbl.setText(_fmt(count))
+
+
+def _item_shape(key: str, label: str, count: int) -> tuple[str, str, bool]:
+    """The :meth:`_ItemRow.shape` a row built from these values would have."""
+    return key, label, count > 0
+
 
 # ── Expandable group row (Region hierarchy) ────────────────────────────────────
 
@@ -313,6 +327,17 @@ class _GroupRow(QWidget):
         for row in self._children:
             row.set_checked(row.key() in selected_keys)
         self._update_tri()
+
+    def shape(self) -> tuple:
+        return (self._group_name, self._count_lbl is not None,
+                tuple(r.shape() for r in self._children))
+
+    def set_counts(self, total: int, children: list[tuple[str, str, int]]) -> None:
+        """New counts, same rows (only called when :meth:`shape` still matches)."""
+        if self._count_lbl is not None:
+            self._count_lbl.setText(_fmt(total))
+        for row, (_key, _label, count) in zip(self._children, children):
+            row.set_count(count)
 
 
 # ── Section widget ─────────────────────────────────────────────────────────────
@@ -483,7 +508,18 @@ class _Section(QWidget):
         The cap is display-only — all items are tracked in ``self._rows`` so
         that ``get_selected_keys``, ``get_all_keys``, ``restore_selection``,
         etc. always cover the full set.
+
+        When the values are the same as the rows already shown (only counts
+        moved, the usual case for a refresh), the rows are kept and their
+        counts updated: deleting and rebuilding every row froze the window for
+        0.35-0.73 s each time the counts came in (owner's log, 2026-12-15).
         """
+        if (self._rows and not self._groups
+                and [r.shape() for r in self._rows] == [_item_shape(*i) for i in items]):
+            for row, (_key, _label, count) in zip(self._rows, items):
+                row.set_count(count)
+            self._update_ui()
+            return
         self._clear()
         total = len(items)
         needs_cap = total > _SHOW_ALL_THRESHOLD
@@ -522,6 +558,14 @@ class _Section(QWidget):
 
     def set_grouped_items(self,
                           groups: list[tuple[str, int, list[tuple[str, str, int]]]]):
+        # Same groups and values as shown: update counts in place (see set_flat_items).
+        if (self._groups and not self._rows and [g.shape() for g in self._groups] == [
+                (name, total > 0, tuple(_item_shape(*c) for c in children))
+                for name, total, children in groups]):
+            for g, (_name, total, children) in zip(self._groups, groups):
+                g.set_counts(total, children)
+            self._update_ui()
+            return
         self._clear()
         for group_name, total, children in groups:
             g = _GroupRow(group_name, total, children, config=self._config)

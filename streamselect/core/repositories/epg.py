@@ -12,6 +12,7 @@ from streamselect.core.database import EpgProgramDB, ChannelDB
 from streamselect.core.epg_utils import now_utc as _now_utc, local_day_window as _local_day_window
 from streamselect.core.epg_utils import contiguous_guide_end as _contiguous_guide_end
 from streamselect.core.epg_utils import _local_tz  # re-exported so test patches still work
+from streamselect.core.repositories.guide_generation import guide_changed
 from streamselect.core.repositories.epg_watchlist import EpgWatchlistMixin, _scope_programmes
 from streamselect.data.conditions.text import like_ci
 
@@ -92,6 +93,7 @@ def delete_programmes_chunked(
                 synchronize_session=False
             )
             session.commit()
+        guide_changed()
         total += len(ids)
 
 

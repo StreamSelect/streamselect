@@ -20,9 +20,10 @@ from dataclasses import replace
 from datetime import timedelta
 
 from loguru import logger
-from sqlalchemy import or_
+from sqlalchemy import func, or_
 
 from streamselect.core.database import EpgProgramDB, ChannelDB
+from streamselect.core.repositories.guide_generation import guide_generation
 from streamselect.core.epg_utils import now_utc as _now_utc
 from streamselect.core.watchlist_matching import as_rules, refine
 from streamselect.data.conditions.watch_rules import sql_prefilter
@@ -32,6 +33,11 @@ from streamselect.data.conditions.text import like_ci
 #: a superset, so the real 20-row limit is applied after matching; this bounds
 #: the work between. The call site logs when it is hit — never a silent cut.
 _WATCHLIST_PREFETCH = 400
+
+#: How long one text search's answer is reused while the guide is unchanged.
+_CANDIDATE_SLACK = timedelta(hours=1)
+#: search key -> (guide mark, valid until, [(id, start, stop)]).
+_CANDIDATES: dict[tuple, tuple[int, object, list]] = {}
 
 
 def _scope_programmes(
@@ -141,6 +147,49 @@ class EpgWatchlistMixin:
         if not rules:
             return [], False
         now = _now_utc()
+        cap = _WATCHLIST_PREFETCH * len(rules)
+        key = (tuple(rules), descriptions, round((until - now).total_seconds() / 60),
+               tuple(sorted(provider_ids or ())), lang_code or "",
+               tuple(sorted(excluded_channel_provider_ids or ())))
+        # What the remembered answer is checked against: the store's change
+        # counter (catches relinks) plus the table's size and latest start (any
+        # insert or delete, whatever wrote it), and which database this is.
+        mark = (str(self.session.get_bind().url), guide_generation(),
+                tuple(self.session.query(func.count(EpgProgramDB.id),
+                                         func.max(EpgProgramDB.start_time)).one()))
+        hit = _CANDIDATES.get(key)
+        if hit is not None and hit[0] == mark and now < hit[1]:
+            # The text search ran already and the guide has not changed since:
+            # the answer is the remembered rows still inside the window, read
+            # back by id. 0.5-3.3 s per search, several a minute (owner's log,
+            # 2026-12-15) -> a primary-key read.
+            ids = [i for i, start, stop in hit[2] if stop > now and start <= until]
+            if not ids:
+                return [], False
+            rows = (self.session.query(EpgProgramDB).filter(EpgProgramDB.id.in_(ids))
+                    .order_by(EpgProgramDB.start_time).all())
+            return rows, False
+        # Searched a slack beyond *until*, so the same answer stays exact for
+        # every later call within the slack: a programme that enters the window
+        # in that time is already in it.
+        rows = self._search_candidates(rules, now, until + _CANDIDATE_SLACK, provider_ids,
+                                       lang_code, excluded_channel_provider_ids,
+                                       descriptions, cap)
+        if len(rows) < cap:
+            _CANDIDATES[key] = (mark, now + _CANDIDATE_SLACK,
+                                [(r.id, r.start_time, r.stop_time) for r in rows])
+            rows = [r for r in rows if r.start_time <= until]
+            return rows, False
+        # The widened search hit the ceiling: answer exactly as asked, uncached.
+        rows = self._search_candidates(rules, now, until, provider_ids, lang_code,
+                                       excluded_channel_provider_ids, descriptions, cap)
+        if len(rows) == cap:
+            logger.debug("watchlist: prefetch cap hit ({} rows for {} rules)", cap, len(rules))
+        return rows, len(rows) == cap
+
+    def _search_candidates(self, rules, now, until, provider_ids, lang_code,
+                           excluded_channel_provider_ids, descriptions, cap):
+        """The text search itself: programmes on at *now* or starting by *until*."""
         widened = [replace(r, search_description=True) for r in rules] if descriptions else rules
         query = self.session.query(EpgProgramDB).filter(
             or_(*(sql_prefilter(r, EpgProgramDB.title, EpgProgramDB.description)
@@ -151,11 +200,7 @@ class EpgWatchlistMixin:
         )
         query = self._scope_watchlist_query(
             query, provider_ids, lang_code, excluded_channel_provider_ids)
-        cap = _WATCHLIST_PREFETCH * len(rules)
-        rows = query.order_by(EpgProgramDB.start_time).limit(cap).all()
-        if len(rows) == cap:
-            logger.debug("watchlist: prefetch cap hit ({} rows for {} rules)", cap, len(rules))
-        return rows, len(rows) == cap
+        return query.order_by(EpgProgramDB.start_time).limit(cap).all()
 
     def watchlist_snapshot(
         self,
