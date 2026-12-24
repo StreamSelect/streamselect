@@ -127,7 +127,40 @@ class _CatalogRefreshTickMixin:
         """
         if not provider_id:
             return
+        failures = self._auto_refresh_failures()
+        failures.pop((provider_id, kind), None)
+        if kind == "full":   # a full refresh includes the live half
+            failures.pop((provider_id, "live_only"), None)
         self.data.sources.mark_refreshed(provider_id, kind)
+
+    def _auto_refresh_failures(self) -> dict[tuple[str, str], datetime]:
+        """(provider_id, kind) -> when that refresh last FAILED, this session.
+
+        Read through ``__dict__`` so a host built without
+        ``_init_catalog_refresh_tick`` (test skeletons) still works.
+        """
+        return self.__dict__.setdefault("_auto_refresh_failed_at", {})
+
+    def _note_refresh_failed(self, provider_id: str | None, kind: str = "full") -> None:
+        """Record a failed refresh so the timers wait a full interval before retrying.
+
+        Only success stamps ``last_*_refresh_at``, so a source that kept
+        failing stayed "overdue" and the 5-minute live tick re-ran it on
+        every tick: one morning (2026-12-24) a source answering with 0 live
+        channels was refreshed 12 times an hour for five hours, each run
+        ~34 s of re-processing plus a full game-finder pass, and the UI
+        stalled throughout. A failure now counts as an attempt.
+        """
+        if provider_id:
+            self._auto_refresh_failures()[(provider_id, kind)] = datetime.now()
+
+    def _last_attempt(self, provider_id: str, kind: str,
+                      last_success: datetime | None) -> datetime | None:
+        """The later of *last_success* and this session's last failure of *kind*."""
+        failed = self._auto_refresh_failures().get((provider_id, kind))
+        if failed is None:
+            return last_success
+        return failed if last_success is None or failed > last_success else last_success
 
     def _currently_streaming_provider_ids(self) -> set[str]:
         """provider_ids with a live mpv instance right now.
@@ -170,7 +203,8 @@ class _CatalogRefreshTickMixin:
             now = datetime.now()
             streaming = self._currently_streaming_provider_ids()
             for provider_id, name, schedule, effective in rows:
-                if not catalog_refresh_due(schedule, effective, now, at_launch=at_launch):
+                last = self._last_attempt(provider_id, "full", effective)
+                if not catalog_refresh_due(schedule, last, now, at_launch=at_launch):
                     continue
                 if provider_id in streaming:
                     logger.info(
@@ -200,6 +234,8 @@ class _CatalogRefreshTickMixin:
         now = datetime.now()
 
         def on_result(rows) -> None:
+            rows = [(pid, name, self._last_attempt(pid, "live_only", last))
+                    for pid, name, last in rows or ()]
             self._enqueue_due_live_sources(
                 rows, lambda last: live_refresh_due(mode, last, now)
             )

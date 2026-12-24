@@ -462,3 +462,55 @@ def test_live_refresh_tick_already_queued_is_not_re_enqueued(tmp_path):
     )
 
 
+
+
+# ---------------------------------------------------------------------------
+# A failed refresh counts as an attempt — no retry on every 5-minute tick
+# ---------------------------------------------------------------------------
+
+def _overdue_live_source(tmp_path) -> Database:
+    db = make_file_db(tmp_path / "catalog_refresh.db")
+    with db.session_scope() as session:
+        _insert_provider(
+            session, "p1", name="P1", refresh_schedule="daily",
+            last_catalog_refresh_at=datetime.now() - timedelta(days=2),
+            last_live_refresh_at=datetime.now() - timedelta(hours=4),
+        )
+    return db
+
+
+def test_a_failed_live_refresh_is_not_retried_on_the_next_tick(tmp_path):
+    """2026-12-24: a source answering with 0 live channels was re-run on every
+    5-minute tick for five hours, because only success stamps the clock."""
+    host = _Host(_overdue_live_source(tmp_path), live_refresh_mode="3h")
+    host._maybe_live_refresh_tick()
+    assert host.refresh_queue_manager.enqueued_kinds == [("p1", "P1", "live_only")]
+
+    host._note_refresh_failed("p1", "live_only")
+    host.refresh_queue_manager = _FakeQueueManager()   # the failed run has left the queue
+    host._maybe_live_refresh_tick()
+    assert host.refresh_queue_manager.enqueued_kinds == [], "retried straight after failing"
+
+
+def test_a_failure_older_than_the_interval_is_retried(tmp_path):
+    host = _Host(_overdue_live_source(tmp_path), live_refresh_mode="3h")
+    host._auto_refresh_failures()[("p1", "live_only")] = datetime.now() - timedelta(hours=3, minutes=1)
+    host._maybe_live_refresh_tick()
+    assert host.refresh_queue_manager.enqueued_kinds == [("p1", "P1", "live_only")]
+
+
+def test_a_failed_full_refresh_waits_for_the_hourly_tick_too(tmp_path):
+    host = _Host(_overdue_live_source(tmp_path))
+    host._maybe_auto_refresh_catalogs(at_launch=False)
+    assert host.refresh_queue_manager.enqueued == [("p1", "P1")], "precondition: overdue"
+    host.refresh_queue_manager = _FakeQueueManager()
+    host._note_refresh_failed("p1", "full")
+    host._maybe_auto_refresh_catalogs(at_launch=False)
+    assert host.refresh_queue_manager.enqueued == [], "a daily source re-run hourly after failing"
+
+
+def test_success_clears_the_failure(tmp_path):
+    host = _Host(_overdue_live_source(tmp_path), live_refresh_mode="3h")
+    host._note_refresh_failed("p1", "live_only")
+    host._mark_catalog_refreshed("p1", kind="full")
+    assert host._auto_refresh_failures() == {}, "a full refresh covers the live half"

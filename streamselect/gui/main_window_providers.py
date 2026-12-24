@@ -681,6 +681,8 @@ class _ProviderMixin:
             # Channel load failed — drop any pending add-time EPG flag.
             if provider_id:
                 self._epg_fetch_after_add.discard(provider_id)
+            # ...and make the auto-refresh timers wait an interval before retrying.
+            self._note_refresh_failed(provider_id, getattr(thread, "kind", "full"))
 
     def _on_all_refreshes_finished(self) -> None:
         """Whole-library dedup re-sweep after the whole refresh queue drains.
