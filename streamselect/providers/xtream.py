@@ -195,8 +195,15 @@ class XtreamAPI:
                 f"&password={quote(str(self.password), safe='')}"
             )
             async with self.session.get(url, timeout=aiohttp.ClientTimeout(total=10)) as response:
-                if response.status == 200:
-                    return await response.json(content_type=None)
+                # A non-200 raises ClientResponseError carrying the status, so
+                # the cycling caller can tell a refusal (403) from a dead host.
+                response.raise_for_status()
+                return await response.json(content_type=None)
+        except (aiohttp.ClientError, asyncio.TimeoutError):
+            # Connection failures belong to the caller's UrlCycler loop, which
+            # records the real cause per host. Swallowing them here recorded
+            # every DNS failure as "empty response".
+            raise
         except Exception as e:
             logger.error(f"Failed to get server info: {e}")
         return None
@@ -611,5 +618,11 @@ class XtreamProvider(ProviderPlugin):
                 logger.warning(f"fetch_account_info: {base_url} failed: {e}, trying next…")
                 cycler.record_failure(base_url, str(e), response_time_ms=int((monotonic() - t0) * 1000),
                                       status=getattr(e, "status", None))
-        logger.error(f"fetch_account_info: all URLs failed for provider '{provider.name}'")
+        summary = cycler.failure_summary()
+        logger.error(f"fetch_account_info: all URLs failed for provider '{provider.name}': {summary}")
+        if summary:
+            # Both callers catch this; the editor shows it in place of the
+            # bare "No response from source", which hid that every address
+            # had been tried.
+            raise RuntimeError(summary)
         return None

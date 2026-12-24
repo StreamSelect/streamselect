@@ -16,6 +16,8 @@ recorded onto the in-memory :class:`~streamselect.core.models.Provider`.
 
 from __future__ import annotations
 
+import re
+from collections import Counter
 from datetime import datetime, timedelta
 
 from loguru import logger
@@ -23,6 +25,34 @@ from loguru import logger
 from streamselect.core.url_policy import UrlRankingPolicy, get_url_ranking_policy
 from streamselect.core.connection_diagnosis import REFUSAL_STATUSES
 from streamselect.core.models import ConnectionAttempt, Provider, ProviderURL
+
+
+#: Resolver messages across platforms: glibc ("Temporary failure in name
+#: resolution", "No address associated with hostname", "Name or service not
+#: known"), macOS ("nodename nor servname provided") and Windows ("getaddrinfo
+#: failed"). Matched on the message because aiohttp and urllib both bury the
+#: ``socket.gaierror`` inside their own exception types.
+_DNS_RE = re.compile(
+    r"name resolution|no address associated|name or service not known|"
+    r"nodename nor servname|getaddrinfo failed", re.IGNORECASE)
+_TIMEOUT_RE = re.compile(r"timed? ?out", re.IGNORECASE)
+
+
+def _failure_kind(error: str, status: int | None) -> str:
+    """Bucket one failed attempt: ``refused``, ``http``, ``dns``, ``timeout`` or ``other``.
+
+    *status* decides HTTP outcomes rather than the message, for the reason
+    :meth:`UrlCycler.record_failure` gives (the message embeds the URL, port
+    digits included). An empty message is a timeout: ``asyncio.TimeoutError``
+    stringifies to ``""``.
+    """
+    if status is not None:
+        return "refused" if str(status) in REFUSAL_STATUSES else "http"
+    if _DNS_RE.search(error):
+        return "dns"
+    if not error.strip() or _TIMEOUT_RE.search(error):
+        return "timeout"
+    return "other"
 
 
 class UrlCycler:
@@ -62,6 +92,9 @@ class UrlCycler:
         self.provider = provider
         self.operation = operation
         self._dirty = False
+        #: (kind, status, error) per failure recorded by THIS cycler — the
+        #: evidence :meth:`failure_summary` reads. Per run, never persisted.
+        self._failures: list[tuple[str, int | None, str]] = []
 
     def candidates(self, policy: UrlRankingPolicy | None = None) -> list[str]:
         """Return the provider's base URLs in reliability-first order.
@@ -203,6 +236,7 @@ class UrlCycler:
                 is ``str(exc)``, which embeds the URL — so a host on port 8403
                 would read as a 403 forever.
         """
+        self._failures.append((_failure_kind(error, status), status, error))
         pu = self._find(base_url)
         if pu is None:
             logger.debug(
@@ -233,6 +267,39 @@ class UrlCycler:
                 f"{self.operation}: {base_url} refused with HTTP {status} — recorded, but "
                 f"not counted against this host (every host on the account returns it): {error}"
             )
+
+    def failure_summary(self) -> str:
+        """One line saying why every address this cycler tried failed.
+
+        Showing only the LAST attempt's error made a twenty-address outage
+        read as one dead address — the user concluded the fallback addresses
+        were never tried. This line states the count and groups the causes,
+        so "every address failed to resolve" points at the network and "every
+        address refused" points at the account or a VPN.
+
+        Returns:
+            ``""`` when nothing failed; the bare error when only one address
+            was tried; otherwise e.g. ``"All 20 addresses failed: 19 couldn't
+            be looked up (DNS — check your connection), 1 refused (HTTP 403)"``.
+        """
+        if not self._failures:
+            return ""
+        if len(self._failures) == 1:
+            return self._failures[0][2] or "timed out"
+        kinds = Counter(kind for kind, _, _ in self._failures)
+        codes = {kind: sorted({str(st) for k, st, _ in self._failures if k == kind and st})
+                 for kind in ("refused", "http")}
+        parts = []
+        if kinds["dns"]:
+            parts.append(f"{kinds['dns']} couldn't be looked up (DNS — check your connection)")
+        if kinds["timeout"]:
+            parts.append(f"{kinds['timeout']} timed out")
+        for kind, word in (("refused", "refused"), ("http", "returned an error")):
+            if kinds[kind]:
+                parts.append(f"{kinds[kind]} {word} (HTTP {', '.join(codes[kind])})")
+        if kinds["other"]:
+            parts.append(f"{kinds['other']} failed otherwise")
+        return f"All {len(self._failures)} addresses failed: " + ", ".join(parts)
 
     @property
     def dirty(self) -> bool:

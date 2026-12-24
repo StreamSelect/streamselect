@@ -256,7 +256,11 @@ class _EpgFetchMixin:
                     logger.warning(
                         f"EPG fetch failed for {provider_name} @ {base_url}: {e}"
                     )
-                    cycler.record_failure(base_url, str(e))
+                    # urllib's HTTPError carries the status as ``code``; passing
+                    # it lets a refusal (403) be told apart from a dead host.
+                    code = getattr(e, "code", None)
+                    cycler.record_failure(base_url, str(e),
+                                          status=code if isinstance(code, int) else None)
                     if cycler.dirty:
                         persist_url_stats(self.db, provider_model)
                     last_error = e
@@ -283,9 +287,11 @@ class _EpgFetchMixin:
                 self._remember_good_epg_host(provider_id, base_url)
                 return GuideFetch(channels, programmes)
 
-            raise last_error or RuntimeError(
-                f"All EPG hosts failed for provider {provider_name!r}"
-            )
+            if last_error is None:
+                raise RuntimeError(f"All EPG hosts failed for provider {provider_name!r}")
+            # The stored error is the summary of EVERY host, not the last one:
+            # the last host's DNS error alone read as "only one address tried".
+            raise RuntimeError(cycler.failure_summary()) from last_error
 
         finally:
             self._release_slot(getattr(provider_model, "id", ""), _holder)
