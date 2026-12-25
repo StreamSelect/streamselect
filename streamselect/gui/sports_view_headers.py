@@ -102,6 +102,8 @@ class SportsHeadersMixin:
         h.addWidget(chip)
         h.addWidget(rule(), 1, Qt.AlignmentFlag.AlignVCenter)
         band.title, band.chip = title, chip
+        if key in self._folded():
+            self._mark_alert_on(band, games)
         self.headers[key] = band
         return band
 
@@ -147,5 +149,7 @@ class SportsHeadersMixin:
             h.insertWidget(h.indexOf(count) + 1, band.alert_chip)
             count.hide()
         h.addStretch(1)
+        if key in self._folded():
+            self._mark_alert_on(band, games)
         self.headers[key] = band
         return band

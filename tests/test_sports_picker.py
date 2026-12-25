@@ -177,7 +177,8 @@ def test_the_sport_on_screen_is_highlighted_as_you_scroll(games_db, qapp, owned_
     bar.setValue(view.headers["sport:hockey"].mapTo(view._body, QPoint(0, 0)).y())
     _settle(qapp)
     assert rows[HOCKEY].current and not rows[BALL].current
-    assert view.picker.strip_buttons["hockey"].role == "SEGMENTED_ACTIVE"
+    strip = view.picker.strip_buttons
+    assert strip["hockey"].property("current") == "true" and strip["basketball"].property("current") == "false"
 
 
 def test_edit_shows_ticks_and_done_lists_only_what_is_ticked(games_db, qapp, owned_widgets):
@@ -350,13 +351,17 @@ def test_collapsed_to_a_strip_it_still_goes_to_each_sport(games_db, qapp, owned_
     assert view.picker.collapsed and view.picker.width() == STRIP_WIDTH
     assert view._scroll.width() == before + LIST_WIDTH - STRIP_WIDTH, "the games get the room"
     assert not view.picker.editing and not view.picker.search.text(), "nothing left running unseen"
+    def edge(widget):
+        return widget.grab().toImage().pixelColor(0, widget.height() // 2)
     button = view.picker.strip_buttons["hockey"]
     assert button.number.text() == "2" and button.rect().contains(
         button.number.mapTo(button, button.number.rect().bottomRight())), "on now, inside its button"
     _click(qapp, button)
     _wait_scroll(qapp)
     assert _at_top(view, view.headers["sport:hockey"])
-    assert button.styleSheet() != view.picker.strip_buttons["basketball"].styleSheet()
+    other = view.picker.strip_buttons["basketball"]
+    assert button.property("current") == "true" and other.property("current") == "false"
+    assert edge(button) != edge(other), "drawn, not only recorded"
     again = _make(games_db, qapp, owned_widgets, config=view.config)
     assert again.picker.collapsed, "remembered"
     _click(qapp, again.picker.find_button)
@@ -385,3 +390,68 @@ def test_the_minute_redraw_keeps_the_rows_and_the_typed_text(games_db, qapp, own
     view._render()
     _settle(qapp)
     assert view.picker.rows[HOCKEY] is row and row.chip.count_label.text() == "1", "updated in place"
+
+
+def _alert_on(view, qapp, *games):
+    from streamselect.data.games_alerts import EventAlert
+    from streamselect.core.watchlist_matching import ANY_WORD
+    view._alerts = [EventAlert(f"r{i}", (g.team_a,), ANY_WORD, "") for i, g in enumerate(games)]
+    view._render()
+    _settle(qapp)
+
+
+def _is_green(widget) -> bool:
+    """Its left, top and right edges are painted in the palette's green."""
+    from PyQt6.QtGui import QColor
+    from streamselect.gui import theme
+    want, image = QColor(theme.COLOR_OK), widget.grab().toImage()
+    w, h = image.width(), image.height()
+    # An on-screen row keeps its accent edge on the left, so look at the other three.
+    points = [(w // 2, 0), (w - 1, h // 2), (w // 2, h - 1)]
+    return all(max(abs(c.red() - want.red()), abs(c.green() - want.green()), abs(c.blue() - want.blue())) < 12
+               for c in (image.pixelColor(*p) for p in points))
+
+
+def test_an_alerted_game_on_now_is_green_from_the_sport_down_to_its_card(games_db, qapp, owned_widgets):
+    view = _make(games_db, qapp, owned_widgets)
+    nhl = next(g for g in view._raw if g.league == "NHL")
+    _arrow(qapp, view, HOCKEY)
+    assert not _is_green(view.picker.rows[HOCKEY]), "no alert yet"
+    _alert_on(view, qapp, nhl)
+    rows, strip = view.picker.rows, view.picker.strip_buttons
+    assert _is_green(rows[HOCKEY]) and _is_green(rows[NHL])
+    assert not _is_green(rows[AHL]) and not _is_green(rows[BALL])
+    assert "1 with an alert on now" in rows[NHL].toolTip()
+    assert {c.game.league: _is_green(c) for c in view.cards} == {"NHL": True, "AHL": False}
+    assert _is_green(strip["hockey"]) and not _is_green(strip["basketball"])
+    _search(qapp, view, nhl.team_a.lower())
+    assert _is_green(view.picker.rows[("team", "hockey", "NHL", nhl.team_a)])
+
+
+def test_an_alert_on_a_game_still_to_come_is_not_green(games_db, qapp, owned_widgets):
+    view = _make(games_db, qapp, owned_widgets)
+    _alert_on(view, qapp, next(g for g in view._raw if g.league == "NBA"))
+    assert not _is_green(view.picker.rows[BALL]) and not _is_green(view.picker.strip_buttons["basketball"])
+
+
+def test_a_collapsed_heading_is_green_while_the_game_is_under_it(games_db, qapp, owned_widgets):
+    view = _make(games_db, qapp, owned_widgets)
+    _alert_on(view, qapp, next(g for g in view._raw if g.league == "NHL"))
+    assert not _is_green(view.headers["sport:hockey"]), "open: the card shows it"
+    for folded in ("hockey:league:NHL", "sport:hockey"):
+        view._state()["folded"] = [folded]
+        view._render()
+        _settle(qapp)
+        band = view.headers[folded]
+        assert _is_green(band)
+        m = band.layout().contentsMargins()
+        assert m.top() == m.bottom() > 0, "its words sit in the middle of the outline"
+
+
+def test_the_strip_counts_only_what_is_ticked(games_db, qapp, owned_widgets):
+    view = _make(games_db, qapp, owned_widgets)
+    _alert_on(view, qapp, next(g for g in view._raw if g.league == "NHL"))
+    view._set_hidden({"hockey/NHL"})
+    _settle(qapp)
+    assert view.picker.strip_buttons["hockey"].number.text() == "1"
+    assert not _is_green(view.picker.strip_buttons["hockey"])

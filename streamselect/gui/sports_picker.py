@@ -56,6 +56,7 @@ class PickerRow:
     dim: bool = False
     note: str = ""                    # a muted word before the count
     tip: str = ""
+    alerts_on: int = 0                # games under it, on now, with an alert set
 
 
 @dataclass(frozen=True)
@@ -64,6 +65,20 @@ class StripItem:
     label: str
     live: int
     count: int
+    alerts_on: int = 0
+
+
+def _alerts_words(n: int) -> str:
+    return f"{n} with an alert on now" if n else ""
+
+
+def _flag(widget: QWidget, name: str, on: bool) -> None:
+    """Set a style property and restyle, only when it changes."""
+    value = "true" if on else "false"
+    if widget.property(name) != value:
+        widget.setProperty(name, value)
+        widget.style().unpolish(widget)
+        widget.style().polish(widget)
 
 
 class _Row(QFrame):
@@ -115,11 +130,8 @@ class _Row(QFrame):
                 spec.dim, spec.note)
 
     def set_current(self, on: bool) -> None:
-        if on != self.current:
-            self.current = on
-            self.setProperty("current", "true" if on else "false")
-            self.style().unpolish(self)
-            self.style().polish(self)
+        self.current = on
+        _flag(self, "current", on)
 
     def update_to(self, spec: PickerRow) -> None:
         if spec != self.spec:
@@ -137,8 +149,10 @@ class _Row(QFrame):
             self.box.blockSignals(False)
             self.box.setToolTip(f"{'Hide' if spec.tick == ALL_TICKED else 'Show'} {spec.text}")
             self.box.setAccessibleName(spec.text)
-        self.setToolTip(spec.tip)
-        self.name.setToolTip(spec.tip)       # MiddleElideLabel puts its own text there
+        _flag(self, "alertOn", bool(spec.alerts_on))
+        tip = " · ".join(t for t in (spec.tip, _alerts_words(spec.alerts_on)) if t)
+        self.setToolTip(tip)
+        self.name.setToolTip(tip)            # MiddleElideLabel puts its own text there
         if self.chip is not None:
             self._lay.removeWidget(self.chip)
             self.chip.hide()
@@ -302,10 +316,7 @@ class SportsPicker(QWidget):
         for k, row in self.rows.items():
             row.set_current(k == at)
         for sport, button in self.strip_buttons.items():
-            role = "SEGMENTED_ACTIVE" if key is not None and sport == key[1] else "SEGMENTED_INACTIVE"
-            if button.role != role:
-                button.role = role
-                _theme.style(button, role)
+            _flag(button, "current", key is not None and sport == key[1])
 
     def set_editing(self, on: bool) -> None:
         """Edit (tick boxes on every sport and league) or Done."""
@@ -352,9 +363,11 @@ class SportsPicker(QWidget):
     def _strip_button(self, item: StripItem) -> QPushButton:
         button = QPushButton()
         button.setFixedSize(40, 44)
-        button.role = "SEGMENTED_INACTIVE"         # set_current marks the one on screen
-        _theme.style(button, button.role)
-        listed = f"{item.count} listed" + (f", {item.live} on now" if item.live else "")
+        _flag(button, "current", False)            # set_current marks the one on screen
+        _flag(button, "alertOn", bool(item.alerts_on))
+        _theme.style(button, "SPORTS_STRIP_ITEM")
+        listed = ", ".join(t for t in (f"{item.count} listed", f"{item.live} on now" if item.live else "",
+                                       _alerts_words(item.alerts_on)) if t)
         button.setToolTip(f"Go to {item.label} ({listed})")
         button.setAccessibleName(f"Go to {item.label}")
         button.clicked.connect(lambda _c=False, s=item.sport: self.nameClicked.emit(("sport", s)))

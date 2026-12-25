@@ -27,6 +27,10 @@ def build(t: Mapping[str, object]) -> dict[str, str]:
             f"QFrame#gameCard[selected=\"true\"] {{ border: 2px solid {_('COLOR_ACCENT')}; }}"
             # Only one collection lists it (Level 2): dashed, the app's "guessed" mark.
             f"QFrame#gameCard[certain=\"false\"] {{ border-style: dashed; }}"
+            # On now with an alert set: green, one line thin (owner, 2026-12-25). Watching
+            # it is thicker still and says WATCHING.
+            f"QFrame#gameCard[alertOn=\"true\"] {{ border: 1px solid {_('COLOR_OK')}; }}"
+            f"QFrame#gameCard[alertOn=\"true\"][selected=\"true\"] {{ border: 2px solid {_('COLOR_OK')}; }}"
             # The card you're watching: green and thicker, colour AND shape, so the
             # word on its play line can be short (Sports Desk SV-Q81, owner 2026-11-14).
             f"QFrame#gameCard[playing=\"true\"] {{ border: 2px solid {_('COLOR_OK')}; }}"
@@ -123,9 +127,26 @@ def build(t: Mapping[str, object]) -> dict[str, str]:
         # The Sports side list's row; the one for what is on screen gets a tint AND an
         # accent edge, so it is not told by colour alone.
         "SPORTS_PICKER_ROW": (
-            "QFrame#sportsPickerRow { border: none; border-left: 2px solid transparent; background: transparent; }"
+            "QFrame#sportsPickerRow { border: 1px solid transparent; border-left: 2px solid transparent;"
+            f" border-radius: {_('RADIUS_SM')}; background: transparent; }}"
             f"QFrame#sportsPickerRow[current=\"true\"] {{ background: {_('OVERLAY_BLUE_15')};"
             f" border-left: 2px solid {_('COLOR_ACCENT')}; }}"
+            # A game under it with an alert set is on now: outlined all round.
+            f"QFrame#sportsPickerRow[alertOn=\"true\"] {{ border: 1px solid {_('COLOR_OK')}; }}"
+            f"QFrame#sportsPickerRow[alertOn=\"true\"][current=\"true\"] {{ border-left: 2px solid {_('COLOR_ACCENT')}; }}"
+        ),
+        # The collapsed side list's sport buttons: SEGMENTED_*'s look, plus a thicker
+        # green outline while a game with an alert set is on now.
+        "SPORTS_STRIP_ITEM": (
+            f"QPushButton {{ border: 1px solid {_('COLOR_BORDER')}; border-radius: {_('RADIUS_SM')};"
+            " background: transparent; }"
+            f"QPushButton[current=\"true\"] {{ border-color: {_('COLOR_ACCENT')}; background: {_('OVERLAY_BLUE_15')}; }}"
+            f"QPushButton[alertOn=\"true\"] {{ border: 2px solid {_('COLOR_OK')}; }}"
+        ),
+        # A collapsed heading with such a game under it.
+        "SPORTS_ALERT_BAND": (
+            f"QWidget#sportsAlertBand {{ border: 1px solid {_('COLOR_OK')}; border-radius: {_('RADIUS_SM')}; }}"
+            f"QWidget#sportsAlertBand[tinted=\"true\"] {{ background: {_('OVERLAY_10')}; }}"
         ),
         # "EPG": this listing came from the programme guide, which is less reliable.
         "GAME_GUIDE_CHIP": (

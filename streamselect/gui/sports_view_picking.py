@@ -20,13 +20,15 @@ from collections import defaultdict
 from datetime import datetime
 from typing import Optional
 
-from PyQt6.QtCore import QPoint, QTimer
+from PyQt6.QtCore import QPoint, Qt, QTimer
 from PyQt6.QtWidgets import QWidget
 
 from streamselect.core import sports_catalog
 from streamselect.core.epg_utils import to_local
 from streamselect.core.games.listing_text import norm
+from streamselect.data.games_alerts import alerts_for
 from streamselect.data.games_read import ENDING, ON_NOW, UPCOMING, game_state
+from streamselect.gui import theme as _theme
 from streamselect.gui.broadcast_card import BroadcastCard
 from streamselect.gui.sports_picker import ALL_TICKED, NONE, SOME, PickerRow, SportsPicker, StripItem
 
@@ -284,19 +286,39 @@ class SportsPickingMixin:
 
     # ── the list's rows ────────────────────────────────────────────────────
 
+    def _alerts_on_now(self, games: list) -> list:
+        """The games on now that you have an alert set on."""
+        now = self._clock()
+        return [g for g in games if game_state(g, now, self.sports[g.sport]) in (ON_NOW, ENDING)
+                and alerts_for(g, self._alerts)]
+
+    def _mark_alert_on(self, band: QWidget, games: list) -> None:
+        """Outline a collapsed heading in green while one of those is under it."""
+        if self._alerts_on_now(games):
+            band.setProperty("tinted", "true" if band.objectName() == "sectionHeader" else "false")
+            m = band.layout().contentsMargins()          # the gap above a heading, shared: centred in its outline
+            half = (m.top() + m.bottom() + 1) // 2
+            band.layout().setContentsMargins(m.left(), half, m.right(), half)
+            band.setObjectName("sportsAlertBand")
+            band.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+            _theme.style(band, "SPORTS_ALERT_BAND")
+
     def _tally(self, games: list, now: datetime) -> dict[tuple, list[int]]:
-        """How many games are [on now, on now or to come, listed at all], per
+        """How many games are [on now, on now or to come, listed at all, on now with an
+        alert set], per
         ``(sport,)``, ``(sport, league)`` and ``(sport, league, team)``."""
-        out: dict[tuple, list[int]] = defaultdict(lambda: [0, 0, 0])
+        out: dict[tuple, list[int]] = defaultdict(lambda: [0, 0, 0, 0])
         for g in games:
             state = game_state(g, now, self.sports[g.sport])
             on = state in (ON_NOW, ENDING)
+            alerted = on and bool(alerts_for(g, self._alerts))
             for key in ((g.sport,), (g.sport, g.league), (g.sport, g.league, norm(g.team_a)),
                         (g.sport, g.league, norm(g.team_b))):
                 n = out[key]
                 n[0] += on
                 n[1] += on or state == UPCOMING
                 n[2] += 1
+                n[3] += alerted
         return out
 
     def _refresh_picker(self, games: list) -> None:
@@ -305,19 +327,24 @@ class SportsPickingMixin:
         order = self._active_first(self._ranked(list(self.sports), self._sport_watch),
                                    lambda sp: [g for g in games if g.sport == sp], now)
         tally = self._tally(games, now)
+        self._alerted_on = {g.id for g in self._alerts_on_now(games)}
         leagues, hidden = self._leagues_of(), self.hidden_leagues
         chosen = {sp for sp in order if any(league_key(sp, lg) not in hidden for lg in leagues[sp])}
-        strip = [StripItem(sp, sports_catalog.sport_label(sp), tally[(sp,)][0], tally[(sp,)][1])
-                 for sp in order if sp in chosen]
+        ticked = [g for g in games if g.league_key not in hidden]
+        shown = self._tally(ticked, now) if hidden else tally
+        strip = []
+        for sp in order:
+            if sp in chosen:
+                live, ahead, _, alerts_on = shown[(sp,)]
+                strip.append(StripItem(sp, sports_catalog.sport_label(sp), live, ahead, alerts_on))
         if self._search:
             rows = self._search_rows(order, games, tally, leagues, hidden, now)
         elif self.picker.editing:
             rows = self._list_rows(order, games, tally, leagues, hidden)
         else:                    # only what is chosen: there is nothing to go to for the rest
-            games = [g for g in games if g.league_key not in hidden]
             leagues = {sp: [lg for lg in names if league_key(sp, lg) not in hidden]
                        for sp, names in leagues.items()}
-            rows = self._list_rows([sp for sp in order if sp in chosen], games, self._tally(games, now),
+            rows = self._list_rows([sp for sp in order if sp in chosen], ticked, shown,
                                    leagues, hidden)
         self.picker.show_rows(rows, strip)
 
@@ -334,10 +361,10 @@ class SportsPickingMixin:
         for sp in order:
             label, names = sports_catalog.sport_label(sp), leagues[sp]
             off = sum(1 for lg in names if league_key(sp, lg) in hidden)
-            live, ahead, listed = tally[(sp,)]
+            live, ahead, listed, alerts_on = tally[(sp,)]
             rows.append(self._row(
                 ("sport", sp), label, NONE if off == len(names) else SOME if off else ALL_TICKED,
-                live=live, count=ahead, icon=f"sport_{sp}",
+                live=live, count=ahead, alerts_on=alerts_on, icon=f"sport_{sp}",
                 arrow="collapse" if sp in opened else "expand", dim=not listed))
             if sp not in opened:
                 continue
@@ -345,10 +372,10 @@ class SportsPickingMixin:
             quiet = sorted((lg for lg in names if lg not in with_games), key=str.lower)
 
             def league_row(lg: str, dim: bool, sport=sp) -> PickerRow:
-                live, ahead, _ = tally[(sport, lg)]
+                live, ahead, _, alerts_on = tally[(sport, lg)]
                 return self._row(("league", sport, lg), lg,
                                  NONE if league_key(sport, lg) in hidden else ALL_TICKED,
-                                 live=live, count=ahead, level=1, arrow="", dim=dim)
+                                 live=live, count=ahead, alerts_on=alerts_on, level=1, arrow="", dim=dim)
             rows += [league_row(lg, False) for lg in with_games]
             if quiet:
                 shown = sp in self._quiet_open
@@ -387,11 +414,11 @@ class SportsPickingMixin:
                     under += self._found_league_rows(sp, lg, list(teams.values()), others, tally, key in hidden)
             if under:
                 off = [league_key(sp, lg) in hidden for lg in leagues[sp]]
-                live, count, _ = tally[(sp,)]
+                live, count, _, alerts_on = tally[(sp,)]
                 shut = ("sport", sp) in self._search_folds
                 rows.append(self._found_row(
                     ("sport", sp), label, all(off), tick=NONE if all(off) else SOME if any(off) else ALL_TICKED,
-                    live=live, count=count, icon=f"sport_{sp}", arrow="expand" if shut else "collapse"))
+                    live=live, count=count, alerts_on=alerts_on, icon=f"sport_{sp}", arrow="expand" if shut else "collapse"))
                 rows += [] if shut else under
         return rows
 
@@ -399,17 +426,19 @@ class SportsPickingMixin:
                            off: bool) -> list[PickerRow]:
         key = ("league", sp, lg)
         shut = key in self._search_folds
-        live, count, _ = tally[(sp, lg)]
-        rows = [self._found_row(key, lg, off, tick=NONE if off else ALL_TICKED, live=live, count=count, level=1,
-                                arrow=("expand" if shut else "collapse") if teams or others else "")]
+        live, count, _, alerts_on = tally[(sp, lg)]
+        rows = [self._found_row(key, lg, off, tick=NONE if off else ALL_TICKED, live=live, count=count,
+                                alerts_on=alerts_on, level=1, arrow=("expand" if shut else "collapse") if teams or others else "")]
         if shut or self.picker.editing:            # only sports and leagues are chosen
             return rows
         teams = sorted(teams, key=lambda t: (not tally[(sp, lg, norm(t))][2], t.lower()))
         for team in teams[:FOUND_SHOWN]:
-            live, count, listed = tally[(sp, lg, norm(team))]
+            live, count, listed, alerts_on = tally[(sp, lg, norm(team))]
             rows.append(PickerRow(("team", sp, lg, team), team, live, count, level=3, dim=off or not listed,
+                                  alerts_on=alerts_on,
                                   tip=f"Go to {team}" if listed else f"No {team} games are listed now"))
-        rows += [PickerRow(k, text, level=3, dim=off, tip=f"Go to {text}")
+        rows += [PickerRow(k, text, level=3, dim=off, tip=f"Go to {text}",
+                           alerts_on=int(k[0] == "game" and k[3] in self._alerted_on))
                  for k, text in dict(others[:FOUND_SHOWN]).items()]
         more = max(0, len(teams) - FOUND_SHOWN) + max(0, len(others) - FOUND_SHOWN)
         if more:

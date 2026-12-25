@@ -510,9 +510,10 @@ class SportsView(SportsPickingMixin, SportsRecordingsMixin, SportsBroadcastsMixi
         if not on_now:
             return
         # No count: the league's chip right above says how many are on (owner, 2026-11-18).
-        self._layout.addWidget(self._header(key, "On now", None, foldable=True,
-                                            what="the list of games on now", sub=sub, controls=controls))
+        band = self._header(key, "On now", None, foldable=True, what="the list of games on now", sub=sub, controls=controls)
+        self._layout.addWidget(band)
         if key in self._folded():
+            self._mark_alert_on(band, [g for g, _state in on_now])
             return                           # folded like any other section (owner, 2026-11-13)
         opened = [gs for gs in on_now if _game_key(gs[0]) == self._open]
         for g, state in opened:              # the open game spans the full width, first (SV-Q17)

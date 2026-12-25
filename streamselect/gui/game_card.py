@@ -615,6 +615,7 @@ class GameCard(QFrame):
         self.setProperty("certain", "true" if game.level == 1 else "false")
         self.setProperty("playing", "true" if playing_id and any(
             f.channel_id == playing_id for f in game.playable) else "false")
+        self.setProperty("alertOn", "true" if alerts and state in (ON_NOW, ENDING) else "false")
         _theme.style(self, "GAME_CARD")
         if expanded:
             self.setMinimumWidth(CARD_WIDTH)
