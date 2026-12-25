@@ -2,7 +2,7 @@ from streamselect.whats_new import WhatsNewEntry
 
 ENTRY = WhatsNewEntry(
     id=199,
-    version="1.9.1",
+    version="1.10.0",
     date="2026-12-24",
     title="A failed automatic refresh no longer repeats every five minutes",
     items=(
