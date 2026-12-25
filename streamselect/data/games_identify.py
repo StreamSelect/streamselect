@@ -59,12 +59,18 @@ class LeagueTeams:
         return exact[0] if len(exact) == 1 else None
 
 
-def load_leagues(session) -> list[LeagueTeams]:
-    """Every league with confirmed teams, from ``sport_teams``."""
+def confirmed_teams(session) -> dict[str, list[str]]:
+    """League key ("hockey/NHL") -> the teams seen in one of its games."""
     confirmed: dict[str, list[str]] = defaultdict(list)
     for key, name in session.execute(select(SportTeamDB.league_key, SportTeamDB.name)
                                      .where(SportTeamDB.last_in_game.is_not(None))):
         confirmed[key].append(name)
+    return dict(confirmed)
+
+
+def load_leagues(session) -> list[LeagueTeams]:
+    """Every league with confirmed teams, from ``sport_teams``."""
+    confirmed = confirmed_teams(session)
     listed = {f"{lg.sport}/{lg.name}": lg for s in sports_catalog.sports() for lg in s.leagues}
     return [LeagueTeams(key, names, listed[key].words if key in listed else (),
                         listed[key].renamed if key in listed else ())

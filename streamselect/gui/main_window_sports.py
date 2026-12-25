@@ -90,9 +90,9 @@ class _SportsViewMixin:
         from streamselect.gui.sports_tips import on_rendered
         on_rendered(self, self.sports_view)
 
-    def _offer_league_hidden_tip(self, sport: str, league: str) -> None:
+    def _offer_league_hidden_tip(self, _sport: str, _league: str) -> None:
         from streamselect.gui.sports_tips import on_league_hidden
-        on_league_hidden(self, self.sports_view, sport, league)
+        on_league_hidden(self, self.sports_view)
 
     def maybe_offer_improved_defaults(self) -> None:
         """After an update: if a default moved for a Sports setting the user had set,

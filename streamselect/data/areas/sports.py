@@ -11,6 +11,7 @@ from datetime import datetime
 
 from streamselect.data.games_alerts import add_alert, load_alerts, remove_alerts
 from streamselect.data.games_broadcasts import load_broadcasts
+from streamselect.data.games_identify import confirmed_teams
 from streamselect.data.games_read import load_games, load_watch_history, mark_finished, mark_not_finished
 from streamselect.core.repositories.provider import ProviderRepository
 from streamselect.core.watchlist_matching import NOTIFY, RECORD
@@ -23,13 +24,13 @@ class SportsArea:
 
     def view_snapshot(self, sports, top: int, now: datetime) -> tuple:
         """Everything the Sports view renders: ``(games, watch history, alert rules,
-        league watch, other broadcasts, record rules)``."""
+        league watch, other broadcasts, record rules, known teams per league)``."""
         with self._db.session_scope(commit=False) as session:
             hidden = set(ProviderRepository(session).get_hidden_provider_ids())
             games = [g for sp in sports for g in load_games(session, sp, hidden, 1, top)]
             return (games, load_watch_history(session, sports), load_alerts(session),
                     load_league_watch(session), load_broadcasts(session, sports, hidden, now),
-                    load_alerts(session, RECORD))
+                    load_alerts(session, RECORD), confirmed_teams(session))
 
     def waiting_alerts(self, settings, now: datetime) -> tuple:
         """Watch Alerts' Sports group: ``(alerted events still to come or on now, on

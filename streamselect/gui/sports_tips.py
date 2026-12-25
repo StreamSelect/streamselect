@@ -1,7 +1,7 @@
 """The Sports view's first-time help: a short tour, then one-off tips at their moments.
 
 Owner, 2026-11-18 (TQ1-TQ4): the tour starts on its own the first time Sports
-shows games — the sport header, the league chips, a league's banner, a game, its
+shows games — the sport header, the side list, a league's banner, a game, its
 bell, and the toolbar (Less certain explained). Settings is not in it: the app
 should be tuned so most people never need Settings. Then each one-off tip shows
 the first time its moment comes: a game's channel list opens, a finished game's
@@ -19,7 +19,6 @@ from __future__ import annotations
 
 from typing import Optional
 
-from PyQt6.QtCore import QRect
 from PyQt6.QtWidgets import QWidget
 
 from streamselect.gui.just_in_time_tips import seen, show_tip_once
@@ -33,14 +32,6 @@ def _stops(view) -> list:
     """The tour's stops for what *view* shows now; a stop with nothing to ring is left out."""
     from streamselect.gui.guided_tour import TourStop
 
-    def area_of(widgets: list[QWidget]):
-        def area(_parent: QWidget) -> QRect:
-            rect = QRect()
-            for w in widgets:
-                rect = rect.united(w.geometry())
-            return rect
-        return area
-
     out = []
     header = next((w for k, w in view.headers.items() if k.startswith("sport:")), None)
     if header is not None:
@@ -48,13 +39,10 @@ def _stops(view) -> list:
             "Sports", "Each sport has its own section with every game on now and still to come. "
             "Click its header to collapse it. The sports and leagues you watch most come "
             "first.", lambda _h, w=header: w))
-    toggles = [c.parentWidget() for c in view.league_chips.values()]
-    toggles = [t for t in toggles if header is not None and t.parentWidget() is header]
-    if toggles:
-        out.append(TourStop(
-            "Leagues", "Click a league to hide it from this list, and click it again to bring "
-            "it back. A dot and a number mean games are on now.",
-            lambda _h, w=header: w, area=area_of(toggles)))
+    out.append(TourStop(
+        "Pick your sports", "Tick the sports and leagues you want in the list, or click a name "
+        "to show only that one. Search finds teams, leagues and channels in every sport. "
+        "The arrow collapses this list to a strip of icons.", lambda _h: view.picker))
     banner = next((w for k, w in view.headers.items()
                    if ":league:" in k and not k.endswith(":panel")), None)
     if banner is not None:
@@ -112,7 +100,5 @@ def on_rendered(host, view) -> None:
         show_tip_once(host, "sports_still_on", still_on.parentWidget())
 
 
-def on_league_hidden(host, view, sport: str, league: str) -> None:
-    chip = view.league_chips.get((sport, league))
-    if chip is not None:
-        show_tip_once(host, "sports_league_hidden", chip.parentWidget())
+def on_league_hidden(host, view) -> None:
+    show_tip_once(host, "sports_league_hidden", view.picker)

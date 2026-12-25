@@ -28,7 +28,7 @@ STATE_KEY = "other_broadcasts"
 
 class SportsBroadcastsMixin:
     """See the module docstring. The host supplies ``_state``, ``_save``, ``_render``,
-    ``_header``, ``_folded``, ``_on_now_section``, ``_layout`` and ``playRequested``."""
+    ``_header``, ``_folded``, ``_on_now_section``, ``_shown_broadcasts``, ``_layout`` and ``playRequested``."""
 
     _broadcasts: list
 
@@ -43,7 +43,7 @@ class SportsBroadcastsMixin:
             QTimer.singleShot(0, self._render)
 
     def _broadcasts_of(self, league_key: Optional[str] = None) -> list:
-        return [b for b in self._broadcasts if league_key is None or b.league_key == league_key]
+        return [b for b in self._shown_broadcasts() if league_key is None or b.league_key == league_key]
 
     def _broadcast_track(self, n: int) -> QWidget:
         """On now's Games | All track, built like the app's view switcher."""

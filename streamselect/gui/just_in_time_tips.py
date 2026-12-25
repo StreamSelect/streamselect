@@ -88,9 +88,9 @@ TIPS: dict[str, Tip] = {
         "and choose \"Not finished — still on\" to put it back in On now.",
     ),
     "sports_league_hidden": Tip(
-        "League hidden",
-        "Hidden from this list only: its games are still found and its alerts still "
-        "come. Click the dashed chip to show it again.",
+        "Hidden from this list",
+        "Unticking only hides games here: they are still found and their alerts still "
+        "come. Tick it again, or click Select all, to bring them back.",
     ),
     "sports_length": Tip(
         "Game length",

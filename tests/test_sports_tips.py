@@ -44,7 +44,7 @@ def _host(db, qapp, owned_widgets, tmp_path, now=LIVE_AT):
     host = owned_widgets.own(_Host(db, tmp_path, now))
     view = host.sports_view
     view.rendered.connect(lambda: on_rendered(host, view))
-    view.leagueHidden.connect(lambda sp, lg: on_league_hidden(host, view, sp, lg))
+    view.leagueHidden.connect(lambda _sp, _lg: on_league_hidden(host, view))
     host.show()
     view.on_activate()
     qapp.processEvents()
@@ -74,7 +74,7 @@ def test_the_first_time_sports_shows_games_its_tour_starts_on_its_own(sports_db,
     assert _wait(qapp, lambda: _overlay(host) is not None), "the tour starts by itself (TQ2)"
     tour = _overlay(host)
     titles = [s.title for s in tour._stops]
-    assert titles == ["Sports", "Leagues", "A league", "A game on now", "Alerts", "How games are listed"]
+    assert titles == ["Sports", "Pick your sports", "A league", "A game on now", "Alerts", "How games are listed"]
     assert not any("Settings" in s.body for s in tour._stops), "Settings is not in the tour (owner)"
     assert "Less certain" in tour._stops[-1].body
     assert _ringed(host, view.headers["sport:hockey"]), "stop 1 rings the sport header"
@@ -114,10 +114,10 @@ def test_one_off_tips_wait_for_the_tour_then_come_at_their_moment(sports_db, qap
 def test_hiding_a_league_explains_it_once(sports_db, qapp, owned_widgets, tmp_path):
     host, view = _host(sports_db, qapp, owned_widgets, tmp_path)
     host.config.tips_seen = ["sports_tour", "sports_channels", "sports_finished_bell", "sports_still_on"]
-    view._toggle_league("hockey", "NHL")
+    view._on_ticked(("league", "hockey", "NHL"), False)
     assert _wait(qapp, lambda: _overlay(host) is not None)
-    assert _overlay(host)._title.text() == "League hidden"
-    assert _ringed(host, view.league_chips[("hockey", "NHL")].parentWidget())
+    assert _overlay(host)._title.text() == "Hidden from this list"
+    assert _ringed(host, view.picker)
 
 
 def test_changing_a_games_length_in_settings_explains_it_is_kept(qapp, owned_widgets, tmp_path):

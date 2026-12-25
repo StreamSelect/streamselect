@@ -6,6 +6,7 @@ later and finished games are rows under day / Finished headings, grouped by
 start time with the time shown once, and any game opens the same channel list.
 Two orderings: By sport (Sport ▸ League ▸ day) or By time (every sport in one
 list, each row naming its sport · league).
+The side list picks the sports and leagues shown (``sports_view_picking``).
 Section headers sit on the sidebar's header band and fold (Finished starts
 folded); the grouping, the "Less certain games" toggle and the folds are
 remembered (``Config.sports_view_state``). The user's preferred channel and
@@ -54,6 +55,7 @@ from streamselect.gui.game_card import (
 from streamselect.gui.sidebar.base import GroupHeading, _ClickableHeader
 from streamselect.gui.similar_lightbox_card import _ClickableFrame
 from streamselect.gui.sports_view_headers import SportsHeadersMixin, alert_count_chip
+from streamselect.gui.sports_view_picking import SportsPickingMixin
 from streamselect.gui.sports_view_recordings import SportsRecordingsMixin
 from streamselect.gui.sports_view_broadcasts import SportsBroadcastsMixin
 
@@ -96,7 +98,7 @@ def _games_list_name(label: str) -> str:
     name = label.split(" · ")[0]
     return f"{name}'s games list" if name in _RELATIVE_DAYS else f"the games list for {name}"
 
-class SportsView(SportsRecordingsMixin, SportsBroadcastsMixin, SportsHeadersMixin, ContentView):
+class SportsView(SportsPickingMixin, SportsRecordingsMixin, SportsBroadcastsMixin, SportsHeadersMixin, ContentView):
     """Games on now as cards, later and finished games as rows; see the module docstring."""
 
     playRequested = pyqtSignal(str)           # channel id
@@ -107,7 +109,7 @@ class SportsView(SportsRecordingsMixin, SportsBroadcastsMixin, SportsHeadersMixi
     recordingPlayRequested = pyqtSignal(str)   # recording id: a SAVED game's file
     recordingCancelRequested = pyqtSignal(str)  # recording id: "Don't record this game"
     rendered = pyqtSignal()                   # the list was rebuilt: the host may offer a tip (sports_tips)
-    leagueHidden = pyqtSignal(str, str)       # sport, league: a chip hid its league
+    leagueHidden = pyqtSignal(str, str)       # sport, league ("": the whole sport): its tick was removed
     listingsRefreshRequested = pyqtSignal()   # the listings line's Refresh (sports_freshness)
 
     def __init__(self, db, config, run_data: Callable, parent=None, *,
@@ -142,8 +144,9 @@ class SportsView(SportsRecordingsMixin, SportsBroadcastsMixin, SportsHeadersMixi
         self._tick.setInterval(TICK_MS)
         self._tick.timeout.connect(self._render)
 
-        outer = QVBoxLayout(self)
+        outer = QHBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
+        outer.addWidget(self._init_picker())
         scroll = self._scroll = QScrollArea(self)
         self._scroll_target: Optional[int] = None    # where a redraw must leave the list (_render)
         scroll.verticalScrollBar().rangeChanged.connect(self._restore_scroll)
@@ -153,7 +156,7 @@ class SportsView(SportsRecordingsMixin, SportsBroadcastsMixin, SportsHeadersMixi
         scroll.setFrameShape(QFrame.Shape.NoFrame)
         # The centre panel never scrolls sideways: cards wrap, long names elide.
         scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        outer.addWidget(scroll)
+        outer.addWidget(scroll, 1)
         self._body = QWidget()
         scroll.setWidget(self._body)
         self._layout = QVBoxLayout(self._body)
@@ -162,7 +165,6 @@ class SportsView(SportsRecordingsMixin, SportsBroadcastsMixin, SportsHeadersMixi
         self.cards: list[GameCard] = []
         self.rows: list[QWidget] = []          # a QPushButton, or a QLabel for an earlier day's finished game
         self.headers: dict[str, QWidget] = {}
-        self.league_chips: dict[tuple[str, str], QWidget] = {}   # (sport, league) -> its chip
         self.open_list = self.toolbar = None
         self._open_order: dict = {}     # open game -> its list's order, kept after PREFERRED (_channel_list)
         self._sub_text_x = 0            # set by each sub-heading; its rows line up under its words
@@ -226,7 +228,10 @@ class SportsView(SportsRecordingsMixin, SportsBroadcastsMixin, SportsHeadersMixi
         return bool(self._state().get("less_certain", False))
 
     def _folded(self) -> set[str]:
-        """Folded section keys, each ``"<sport>:<section>"`` or ``"sport:<sport>"``."""
+        """Folded section keys, each ``"<sport>:<section>"`` or ``"sport:<sport>"``.
+        A search has its own, starting with everything open."""
+        if self._search:
+            return set(self._search_folds)
         st = self._state()
         if "folded" not in st:
             # Finished starts folded (SV-Q21), By time's too.
@@ -316,7 +321,9 @@ class SportsView(SportsRecordingsMixin, SportsBroadcastsMixin, SportsHeadersMixi
             self.reload()
 
     def _on_games(self, result) -> None:
-        games, history, alerts, watch, broadcasts, records = (tuple(result or ()) + ([], {}, [], {}, [], []))[:6]
+        games, history, alerts, watch, broadcasts, records, teams = (
+            tuple(result or ()) + ([], {}, [], {}, [], [], {})[len(result or ()):])
+        self._teams = dict(teams or {})
         self._record_rules = list(records or [])
         self._broadcasts = list(broadcasts or [])
         self._raw, self._history, self._alerts = list(games or []), dict(history or {}), list(alerts or [])
@@ -353,7 +360,7 @@ class SportsView(SportsRecordingsMixin, SportsBroadcastsMixin, SportsHeadersMixi
                 w.deleteLater()
             elif item.layout() is not None:
                 QWidget().setLayout(item.layout())
-        self.cards, self.rows, self.headers, self.league_chips = [], [], {}, {}
+        self.cards, self.rows, self.headers = [], [], {}
         self.open_list = self.toolbar = None   # the open game's channel list; the toolbar
 
     def _render(self, error: bool = False) -> None:
@@ -383,10 +390,11 @@ class SportsView(SportsRecordingsMixin, SportsBroadcastsMixin, SportsHeadersMixi
 
     def _build(self, error: bool = False) -> None:
         self._clear()
+        games = self._games() if self._loaded and not error else []
+        self._refresh_picker(games)
         if not self._loaded:
             self._message("Loading games…", "")
             return
-        games = self._games() if not error else []
         if self._finding and not games:
             # Never "0 games" before the finder has looked: on a fresh launch the
             # table is empty until the first run stores what it found.
@@ -411,19 +419,21 @@ class SportsView(SportsRecordingsMixin, SportsBroadcastsMixin, SportsHeadersMixi
             _theme.style(looking, "TEXT_SM_MUTED")
             self._layout.addWidget(looking)
         folded = self._folded()
-        if self.ordering == ORDER_TIME:
-            self._render_by_time(games, now, folded)        # no chips there to show a league again
+        shown = self._shown_games(games)
+        sports = self._shown_sports(shown)
+        if not sports:
+            self._nothing_shown()
+        elif self.ordering == ORDER_TIME:
+            self._render_by_time(shown, now, folded)
         else:
-            for sport in self._active_first(self._ranked(list(self.sports), self._sport_watch),
-                                            lambda sp: [g for g in games if g.sport == sp], now):
-                mine = [g for g in games if g.sport == sport]
+            for sport in self._active_first(self._ranked(sports, self._sport_watch),
+                                            lambda sp: [g for g in shown if g.sport == sp], now):
+                mine = [g for g in shown if g.sport == sport]
                 self._layout.addWidget(self._sport_header(sport, mine))
-                if f"sport:{sport}" in folded:
-                    continue
-                shown = self.shown_games(mine)
-                if mine and not shown:
-                    self._message_line("All leagues hidden. Click a league to show it.")
-                self._render_sport(sport, shown, now, folded)
+                if f"sport:{sport}" not in folded:
+                    self._render_sport(sport, mine, now, folded)
+            if not shown and not self._search:
+                self._message("No games listed right now", "")
         self._layout.addStretch(1)
         self.rendered.emit()
 
@@ -450,6 +460,8 @@ class SportsView(SportsRecordingsMixin, SportsBroadcastsMixin, SportsHeadersMixi
         Hockey's leagues (owner, 2026-11-18). Cards then carry no league line.
         """
         leagues = self._league_order(sport, games)
+        if self._search:         # a broadcast can be all a search found in a league
+            leagues += sorted({b.league for b in self._shown_broadcasts() if b.sport == sport} - set(leagues))
         for league in leagues:
             mine = [g for g in games if g.league == league]
             key = f"{sport}:league:{league}"
@@ -549,7 +561,7 @@ class SportsView(SportsRecordingsMixin, SportsBroadcastsMixin, SportsHeadersMixi
         # list appears; after that the user's fold is remembered either way.
         st = self._state()
         seen = st.setdefault("finished_seen", [])
-        if key not in seen:
+        if key not in seen and not self._search:
             seen.append(key)
             if key not in folded:
                 folded.add(key)
@@ -846,8 +858,11 @@ class SportsView(SportsRecordingsMixin, SportsBroadcastsMixin, SportsHeadersMixi
     def _toggle_fold(self, key: str) -> None:
         folded = self._folded()
         folded.symmetric_difference_update({key})
-        self._state()["folded"] = sorted(folded)
-        self._save()
+        if self._search:
+            self._search_folds = folded
+        else:
+            self._state()["folded"] = sorted(folded)
+            self._save()
         QTimer.singleShot(0, self._render)
 
     def _toggle_rank(self) -> None:
