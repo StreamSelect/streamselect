@@ -189,7 +189,10 @@ def get_recently_added(session, limit: int = 30, fav_ids=None, queue_ids=None,
         session.query(ChannelDB, MetadataDB)
         .outerjoin(MetadataDB, ChannelDB.metadata_id == MetadataDB.id)
         .filter(
-            ChannelDB.media_type.in_(["movie", "series"]),
+            # The added-date index, newest first, stopping at the limit. A bare
+            # media_type lets SQLite pick that index instead, and it then checks
+            # every movie and series before sorting: 3.5 s against 0.08 s.
+            ChannelDB.media_type.concat("").in_(["movie", "series"]),
             not_hidden(ChannelDB),
             ChannelDB.raw_data.isnot(None),
         )

@@ -216,6 +216,31 @@ class TestShelfQueriesReadStoredColumns:
         )
         db.close()
 
+    def test_get_recently_added_walks_the_date_index(self, tmp_path):
+        """Newest first off the index, stopping at the limit: never every movie
+        and series checked and then sorted."""
+        from sqlalchemy import event
+
+        from streamselect.data.discover_queries import get_recently_added
+
+        db = _make_db(tmp_path)
+        with db.session_scope() as session:
+            _add_provider(session)
+            for n in range(300):
+                _add_channel(session, f"m{n}", f"Movie {n}", "p1", raw_data={"x": 1}, detected_added=n)
+            _add_channel(session, "live", "Live", "p1", media_type="live", raw_data={"x": 1},
+                         detected_added=999)
+        ran = []
+        with db.session_scope(commit=False) as session:
+            event.listen(session.get_bind(), "before_cursor_execute", lambda *a: ran.append(a[2:4]))
+            cards = get_recently_added(session, limit=3)
+            sql, params = next(r for r in ran if "detected_added DESC" in r[0])
+            plan = " | ".join(r[3] for r in session.connection().exec_driver_sql(
+                "EXPLAIN QUERY PLAN " + sql, params))
+        assert [c.title for c in cards] == ["Movie 299", "Movie 298", "Movie 297"]
+        assert "ix_channels_detected_added" in plan and "ORDER BY" not in plan, plan
+        db.close()
+
     def test_get_top_rated_rating_predicate_reads_stored_column(self, tmp_path):
         """A row whose raw_data implies a passing rating but whose STORED
         column is below the floor must be excluded (and vice versa)."""
