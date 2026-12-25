@@ -90,7 +90,7 @@ TIPS: dict[str, Tip] = {
     "sports_league_hidden": Tip(
         "Hidden from this list",
         "Unticking only hides games here: they are still found and their alerts still "
-        "come. Tick it again, or click Select all, to bring them back.",
+        "come. To bring them back later, click Edit and tick it again.",
     ),
     "sports_length": Tip(
         "Game length",

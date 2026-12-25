@@ -40,8 +40,8 @@ def _stops(view) -> list:
             "Click its header to collapse it. The sports and leagues you watch most come "
             "first.", lambda _h, w=header: w))
     out.append(TourStop(
-        "Pick your sports", "Tick the sports and leagues you want in the list, or click a name "
-        "to show only that one. Search finds teams, leagues and channels in every sport. "
+        "Your sports", "Click a sport or league to go to its games. Search finds teams, leagues "
+        "and channels in every sport. Edit chooses which sports and leagues are listed. "
         "The arrow collapses this list to a strip of icons.", lambda _h: view.picker))
     banner = next((w for k, w in view.headers.items()
                    if ":league:" in k and not k.endswith(":panel")), None)

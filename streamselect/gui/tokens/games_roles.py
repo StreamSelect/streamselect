@@ -120,6 +120,13 @@ def build(t: Mapping[str, object]) -> dict[str, str]:
             f" border-bottom-left-radius: {_('RADIUS_MD')}; border-bottom-right-radius: {_('RADIUS_MD')};"
             " background: transparent; }"
         ),
+        # The Sports side list's row; the one for what is on screen gets a tint AND an
+        # accent edge, so it is not told by colour alone.
+        "SPORTS_PICKER_ROW": (
+            "QFrame#sportsPickerRow { border: none; border-left: 2px solid transparent; background: transparent; }"
+            f"QFrame#sportsPickerRow[current=\"true\"] {{ background: {_('OVERLAY_BLUE_15')};"
+            f" border-left: 2px solid {_('COLOR_ACCENT')}; }}"
+        ),
         # "EPG": this listing came from the programme guide, which is less reliable.
         "GAME_GUIDE_CHIP": (
             f"color: {_('COLOR_MUTED_2')}; border: 1px solid {_('COLOR_BORDER')};"

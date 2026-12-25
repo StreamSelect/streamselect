@@ -74,7 +74,7 @@ def test_the_first_time_sports_shows_games_its_tour_starts_on_its_own(sports_db,
     assert _wait(qapp, lambda: _overlay(host) is not None), "the tour starts by itself (TQ2)"
     tour = _overlay(host)
     titles = [s.title for s in tour._stops]
-    assert titles == ["Sports", "Pick your sports", "A league", "A game on now", "Alerts", "How games are listed"]
+    assert titles == ["Sports", "Your sports", "A league", "A game on now", "Alerts", "How games are listed"]
     assert not any("Settings" in s.body for s in tour._stops), "Settings is not in the tour (owner)"
     assert "Less certain" in tour._stops[-1].body
     assert _ringed(host, view.headers["sport:hockey"]), "stop 1 rings the sport header"

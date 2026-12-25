@@ -1,9 +1,9 @@
-"""The Sports view's side list: pick sports and leagues, search them, or collapse it.
+"""The Sports view's side list: go to a sport or league, search, edit, or collapse it.
 
-Design "Switching sports", option B final (owner, 2026-12-25). A tick box adds or
-removes a sport or league; a click on the NAME shows only that one, so flipping
-between sports is one click. A search shows the path to every match and no tick
-boxes. Collapsed, a strip of sport icons still switches sports.
+Design "Switching sports", option B, with two modes (owner, 2026-12-25). Normally
+a click on a row goes to it in the games beside it. Edit adds a tick box to every
+sport and league to choose what is listed; Done goes back. Collapsed, a strip of
+sport icons still goes to each sport.
 
 This module only draws and reports clicks: it is handed :class:`PickerRow` and
 :class:`StripItem` lists and knows nothing about games. What is listed, ticked or
@@ -42,7 +42,8 @@ _CHECK = {NONE: Qt.CheckState.Unchecked, SOME: Qt.CheckState.PartiallyChecked,
 @dataclass(frozen=True)
 class PickerRow:
     """One line of the list. ``key`` is ``("sport", s)``, ``("league", s, l)``,
-    ``("quiet", s)``, ``("team", s, l, t)`` or ``("more", s, l)``."""
+    ``("quiet", s)``, ``("team", s, l, t)``, ``("game", s, l, id)``,
+    ``("broadcast", s, l, title)`` or ``("more", s, l)``."""
 
     key: tuple
     text: str
@@ -53,7 +54,7 @@ class PickerRow:
     level: int = 0
     arrow: Optional[str] = None       # "expand" / "collapse"; "" keeps its space; None = no space
     dim: bool = False
-    picked: bool = False
+    note: str = ""                    # a muted word before the count
     tip: str = ""
 
 
@@ -63,7 +64,6 @@ class StripItem:
     label: str
     live: int
     count: int
-    shown: bool
 
 
 class _Row(QFrame):
@@ -75,11 +75,12 @@ class _Row(QFrame):
 
     def __init__(self, spec: PickerRow) -> None:
         super().__init__()
-        self.setObjectName("sectionHeader")
+        self.setObjectName("sportsPickerRow")
         self.spec = spec
+        self.current = False
         lay = self._lay = QHBoxLayout(self)
-        lay.setContentsMargins(6 + INDENT * spec.level, 3, 6, 3)
-        lay.setSpacing(6)
+        lay.setContentsMargins(4 + INDENT * spec.level, 3, 6, 3)
+        lay.setSpacing(5)
         self.arrow = self.box = self.chip = None
         if spec.arrow is not None:
             self.arrow = QLabel()
@@ -96,20 +97,29 @@ class _Row(QFrame):
         self.name = MiddleElideLabel(spec.text, color_token="COLOR_MUTED_2" if spec.dim else "COLOR_TEXT")
         self.name.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Preferred)
         _theme.style(self.name, "TEXT_SM_MUTED" if spec.dim else "TEXT_MD")
-        lay.addWidget(self.name)
-        lay.addStretch(1)
+        lay.addWidget(self.name, 1)
+        if spec.note:
+            note = QLabel(spec.note)
+            _theme.style(note, "TEXT_SM_MUTED")
+            lay.addWidget(note)
         if spec.key[0] != "more":
             cursor_affordance.set_clickable(self)
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
-        if spec.picked:
-            _theme.style(self, "SECTION_HEADER_TINT")
+        _theme.style(self, "SPORTS_PICKER_ROW")
         self._fill(spec)
 
     @staticmethod
     def shape(spec: PickerRow) -> tuple:
         """What a drawn row cannot change in place."""
         return (spec.key, spec.text, spec.icon, spec.level, spec.arrow is None, spec.tick is None,
-                spec.dim, spec.picked)
+                spec.dim, spec.note)
+
+    def set_current(self, on: bool) -> None:
+        if on != self.current:
+            self.current = on
+            self.setProperty("current", "true" if on else "false")
+            self.style().unpolish(self)
+            self.style().polish(self)
 
     def update_to(self, spec: PickerRow) -> None:
         if spec != self.spec:
@@ -160,7 +170,8 @@ class SportsPicker(QWidget):
     """The side list and its collapsed strip; see the module docstring."""
 
     ticked = pyqtSignal(tuple, bool)       # row key, on
-    nameClicked = pyqtSignal(tuple)        # row key: show only this (or narrow a search to it)
+    nameClicked = pyqtSignal(tuple)        # row key: go to it (editing: tick it)
+    editingChanged = pyqtSignal(bool)
     arrowClicked = pyqtSignal(tuple)       # row key: open / close what is under it
     allClicked = pyqtSignal()
     noneClicked = pyqtSignal()
@@ -171,6 +182,8 @@ class SportsPicker(QWidget):
         super().__init__(parent)
         self._user_collapsed = collapsed
         self._narrow = False
+        self.editing = False
+        self._current: Optional[tuple] = None
         self._opened_narrow = False        # opened by hand in a narrow window: until it is wide again
         self.rows: dict[tuple, _Row] = {}
         self.strip_buttons: dict[str, QPushButton] = {}
@@ -194,20 +207,23 @@ class SportsPicker(QWidget):
         bar = QHBoxLayout()
         bar.setContentsMargins(2, 4, 2, 4)
         bar.setSpacing(12)
+        self.edit_button = self._link("Edit", "Choose the sports and leagues to list")
+        self.edit_button.clicked.connect(lambda: self.set_editing(not self.editing))
         self.all_button = self._link("Select all", "Show every sport and league")
         self.all_button.clicked.connect(self.allClicked)
         self.none_button = self._link("Select none", "Untick everything, then pick what you want")
         self.none_button.clicked.connect(self.noneClicked)
         self.searching_label = QLabel("Searching every sport")
         _theme.style(self.searching_label, "TEXT_SM_MUTED")
-        self.searching_label.hide()
         self.collapse_button = self._link("", "Collapse the sports list")
         self.collapse_button.setAccessibleName("Collapse the sports list")
         _icon_utils.set_button_icon(self.collapse_button, "back")
         self.collapse_button.clicked.connect(lambda: self._set_collapsed(True))
         for w in (self.all_button, self.none_button, self.searching_label):
+            w.hide()
             bar.addWidget(w)
         bar.addStretch(1)
+        bar.addWidget(self.edit_button)
         bar.addWidget(self.collapse_button)
         col.addLayout(bar)
         self._scroll, self._rows_layout = self._scroller()
@@ -276,6 +292,36 @@ class SportsPicker(QWidget):
             for item in strip:
                 button = self.strip_buttons[item.sport] = self._strip_button(item)
                 self._strip_layout.insertWidget(self._strip_layout.count() - 1, button)
+        self.set_current(self._current)
+
+    def set_current(self, key: Optional[tuple]) -> None:
+        """Highlight the row for *key*, else the nearest one above it that is drawn."""
+        self._current = key
+        at = None if key is None or self.editing else next(
+            (k for k in (key, ("league", *key[1:3]), ("sport", key[1])) if k in self.rows), None)
+        for k, row in self.rows.items():
+            row.set_current(k == at)
+        for sport, button in self.strip_buttons.items():
+            role = "SEGMENTED_ACTIVE" if key is not None and sport == key[1] else "SEGMENTED_INACTIVE"
+            if button.role != role:
+                button.role = role
+                _theme.style(button, role)
+
+    def set_editing(self, on: bool) -> None:
+        """Edit (tick boxes on every sport and league) or Done."""
+        if on != self.editing:
+            self.editing = on
+            self.edit_button.setText("Done" if on else "Edit")
+            self.edit_button.setToolTip("Go back to the list" if on else "Choose the sports and leagues to list")
+            self._show_tools()
+            self.editingChanged.emit(on)
+            self._apply_collapsed()
+
+    def _show_tools(self) -> None:
+        searching = bool(self.search.current_filter())
+        for w in (self.all_button, self.none_button):
+            w.setVisible(self.editing and not searching)
+        self.searching_label.setVisible(searching)
 
     def _show_list(self, rows: list[PickerRow]) -> None:
         if [_Row.shape(r.spec) for r in self.rows.values()] == [_Row.shape(r) for r in rows]:
@@ -306,10 +352,11 @@ class SportsPicker(QWidget):
     def _strip_button(self, item: StripItem) -> QPushButton:
         button = QPushButton()
         button.setFixedSize(40, 44)
-        _theme.style(button, "SEGMENTED_ACTIVE" if item.shown else "SEGMENTED_INACTIVE")
+        button.role = "SEGMENTED_INACTIVE"         # set_current marks the one on screen
+        _theme.style(button, button.role)
         listed = f"{item.count} listed" + (f", {item.live} on now" if item.live else "")
-        button.setToolTip(f"Show only {item.label} ({listed})")
-        button.setAccessibleName(f"Show only {item.label}")
+        button.setToolTip(f"Go to {item.label} ({listed})")
+        button.setAccessibleName(f"Go to {item.label}")
         button.clicked.connect(lambda _c=False, s=item.sport: self.nameClicked.emit(("sport", s)))
         col = QVBoxLayout(button)
         col.setContentsMargins(0, 4, 0, 3)
@@ -334,9 +381,7 @@ class SportsPicker(QWidget):
         return button
 
     def _on_search(self, text: str) -> None:
-        for w in (self.all_button, self.none_button):
-            w.setVisible(not text)
-        self.searching_label.setVisible(bool(text))
+        self._show_tools()
         self.searchChanged.emit(text)
         self._apply_collapsed()                    # a narrow window waits for the search to end
 
@@ -355,7 +400,8 @@ class SportsPicker(QWidget):
 
     def _set_collapsed(self, on: bool) -> None:
         if on:
-            self.search.clear()                    # never a search still narrowing the games, unseen
+            self.search.clear()
+            self.set_editing(False)
         if self._narrow:
             self._opened_narrow = not on           # this window only, not remembered …
         if on != self._user_collapsed and not (self._narrow and on):
@@ -368,7 +414,8 @@ class SportsPicker(QWidget):
         self.search.setFocus(Qt.FocusReason.ShortcutFocusReason)
 
     def _apply_collapsed(self) -> None:
-        narrow = self._narrow and not self._opened_narrow and not self.search.current_filter()
+        narrow = self._narrow and not self._opened_narrow and not (
+            self.search.current_filter() or self.editing)
         strip = self._user_collapsed or narrow
         self._stack.setCurrentIndex(1 if strip else 0)
         self.setFixedWidth(STRIP_WIDTH if strip else LIST_WIDTH)

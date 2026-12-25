@@ -151,7 +151,8 @@ class SportsView(SportsPickingMixin, SportsRecordingsMixin, SportsBroadcastsMixi
         self._scroll_target: Optional[int] = None    # where a redraw must leave the list (_render)
         scroll.verticalScrollBar().rangeChanged.connect(self._restore_scroll)
         # The user scrolling (wheel, drag, arrows) ends a redraw's hold: theirs wins.
-        scroll.verticalScrollBar().actionTriggered.connect(lambda _a: setattr(self, "_scroll_target", None))
+        scroll.verticalScrollBar().actionTriggered.connect(self._user_scrolled)
+        scroll.verticalScrollBar().valueChanged.connect(self._mark_current)
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QFrame.Shape.NoFrame)
         # The centre panel never scrolls sideways: cards wrap, long names elide.
@@ -228,10 +229,7 @@ class SportsView(SportsPickingMixin, SportsRecordingsMixin, SportsBroadcastsMixi
         return bool(self._state().get("less_certain", False))
 
     def _folded(self) -> set[str]:
-        """Folded section keys, each ``"<sport>:<section>"`` or ``"sport:<sport>"``.
-        A search has its own, starting with everything open."""
-        if self._search:
-            return set(self._search_folds)
+        """Folded section keys, each ``"<sport>:<section>"`` or ``"sport:<sport>"``."""
         st = self._state()
         if "folded" not in st:
             # Finished starts folded (SV-Q21), By time's too.
@@ -380,13 +378,16 @@ class SportsView(SportsPickingMixin, SportsRecordingsMixin, SportsBroadcastsMixi
         QTimer.singleShot(RESTORE_SCROLL_MS, self._end_restore_scroll)
 
     def _restore_scroll(self, *_args) -> None:
-        """Put the list back where it was (also on the bar's ``rangeChanged``)."""
+        """Put the list back where it was, or on what was jumped to (also on the
+        bar's ``rangeChanged``)."""
+        self._follow_jump()
         if self._scroll_target is not None:
             self._scroll.verticalScrollBar().setValue(self._scroll_target)
 
     def _end_restore_scroll(self) -> None:
         self._restore_scroll()
-        self._scroll_target = None
+        self._scroll_target = self._jump = None
+        self._mark_current()
 
     def _build(self, error: bool = False) -> None:
         self._clear()
@@ -420,7 +421,7 @@ class SportsView(SportsPickingMixin, SportsRecordingsMixin, SportsBroadcastsMixi
             self._layout.addWidget(looking)
         folded = self._folded()
         shown = self._shown_games(games)
-        sports = self._shown_sports(shown)
+        sports = self._shown_sports()
         if not sports:
             self._nothing_shown()
         elif self.ordering == ORDER_TIME:
@@ -432,7 +433,7 @@ class SportsView(SportsPickingMixin, SportsRecordingsMixin, SportsBroadcastsMixi
                 self._layout.addWidget(self._sport_header(sport, mine))
                 if f"sport:{sport}" not in folded:
                     self._render_sport(sport, mine, now, folded)
-            if not shown and not self._search:
+            if not shown:
                 self._message("No games listed right now", "")
         self._layout.addStretch(1)
         self.rendered.emit()
@@ -460,8 +461,9 @@ class SportsView(SportsPickingMixin, SportsRecordingsMixin, SportsBroadcastsMixi
         Hockey's leagues (owner, 2026-11-18). Cards then carry no league line.
         """
         leagues = self._league_order(sport, games)
-        if self._search:         # a broadcast can be all a search found in a league
-            leagues += sorted({b.league for b in self._shown_broadcasts() if b.sport == sport} - set(leagues))
+        # A league with only a broadcast on has no section, unless a search went to it.
+        leagues += sorted({b.league for b in self._shown_broadcasts()
+                           if b.sport == sport and b.league_key in self._revealed} - set(leagues))
         for league in leagues:
             mine = [g for g in games if g.league == league]
             key = f"{sport}:league:{league}"
@@ -561,7 +563,7 @@ class SportsView(SportsPickingMixin, SportsRecordingsMixin, SportsBroadcastsMixi
         # list appears; after that the user's fold is remembered either way.
         st = self._state()
         seen = st.setdefault("finished_seen", [])
-        if key not in seen and not self._search:
+        if key not in seen:
             seen.append(key)
             if key not in folded:
                 folded.add(key)
@@ -814,6 +816,7 @@ class SportsView(SportsPickingMixin, SportsRecordingsMixin, SportsBroadcastsMixi
             back = can_mark_not_finished(g, self._clock(), self.sports.get(g.sport))
             row.setToolTip(f"{when} · Finished" + (" · right-click if it is still on" if back else ""))
         row.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
+        row.game = g
         row.finished = playable                # ("playable" marks a finished game here) for sports_tips
         row.still_on = not openable and can_mark_not_finished(g, self._clock(), self.sports.get(g.sport))
         line = GameLine(when, first=first, times=times)
@@ -858,11 +861,8 @@ class SportsView(SportsPickingMixin, SportsRecordingsMixin, SportsBroadcastsMixi
     def _toggle_fold(self, key: str) -> None:
         folded = self._folded()
         folded.symmetric_difference_update({key})
-        if self._search:
-            self._search_folds = folded
-        else:
-            self._state()["folded"] = sorted(folded)
-            self._save()
+        self._state()["folded"] = sorted(folded)
+        self._save()
         QTimer.singleShot(0, self._render)
 
     def _toggle_rank(self) -> None:
