@@ -1,7 +1,7 @@
 from streamselect.whats_new import WhatsNewEntry
 
 ENTRY = WhatsNewEntry(
-    id=198,
+    id=200,
     version="1.10.0",
     date="2026-12-25",
     title="Sports: American football, with the NFL and college on trial",

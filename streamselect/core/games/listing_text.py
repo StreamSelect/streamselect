@@ -67,7 +67,8 @@ NOT_TEAM_WORDS = frozenset({"HERRAR", "DAMER", "HERREN", "DAMEN", "MATCHDAY", "P
                             # Jaguars", "Live NFL Rams @ Seahawks", "49ers @ Chargers Highlights".
                             "WEEK", "MATCHWEEK", "SNF", "MNF", "TNF", "LIVE", "HIGHLIGHT", "HIGHLIGHTS"})
 #: A matchup whose name says this is a recap of the game, not the game.
-RECAP_RE = re.compile(r"(?<![A-Z])HIGHLIGHTS?(?![A-Z])")
+#: One guide shortens it: "BBL Melbourne.R v Hobart.H Hlts".
+RECAP_RE = re.compile(r"(?<![A-Z])(?:HIGHLIGHTS?|HLTS)(?![A-Z])")
 _STRIP_WORDS = set(MONTH_WORD) | set(WEEKDAY_WORD) | {"AM", "PM"} | set(ZONE_LABELS) | NOT_TEAM_WORDS
 #: A side holding one of these runs of words is a broadcaster or a credit, never a
 #: team: "… - MIT SKY SPORT" (German "with Sky Sport"), "M1 Group - Sports to the
@@ -239,6 +240,9 @@ def clean_side(part: str, league: re.Pattern[str]) -> Optional[Side]:
     """The words of one side, without clock times, league words, dates and zone labels."""
     p = _CLOCK_IN_SIDE_RE.sub(" ", part)
     p = league.sub(" ", p)
+    # A dot between two words separates them ("SYDNEY.S V BRISBANE.H" is not
+    # "SYDNEYS"); in initials it goes ("N.Y.", "ST.LOUIS").
+    p = re.sub(r"(?<=[A-Z]{3})\.(?=[A-Z])", " ", p)
     # "&" joining letters is part of the name ("TEXAS A&M", ESPN's "TA&M"): split
     # there, it read "TA M", and the "AM" of "TEXAS A M" went as a clock word.
     p = re.sub(r"[^A-Z0-9 &]", " ", p.replace(".", ""))

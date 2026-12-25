@@ -230,6 +230,13 @@ sports:
         shared: true
       Europa League:
         words: [Europa League, UEL]
+      # TRIAL (owner, 2026-12-25): one snapshot; its one game matched the published
+      # fixture list. The European leagues stay off: outside a match day their guide
+      # entries are nearly all replays, and nothing tells those apart yet.
+      A-League:
+        words: [A-League, A League Men]
+        rest_days: 2
+        finder: trial
       La Liga:
         words: [La Liga]
         gates: true
@@ -345,6 +352,13 @@ sports:
     leagues:
       IPL:
         words: [IPL]
+      # TRIAL (owner, 2026-12-25): one snapshot; both games matched the published
+      # fixture list. Each is on one guide channel, so they are less certain games.
+      Big Bash:
+        words: [BBL, Big Bash]
+        capitals: true
+        rest_days: 1
+        finder: trial
       Test cricket:
         words: [Test Match]
       ODI:
@@ -505,3 +519,12 @@ sport_defaults:
     long_limit: 255         # min (4 h 15)
     stale_after: 168        # h
     replay_within: 144      # h
+  # Soccer (A-League trial, 2026-12-25): two halves of 45 min, a 15 min break and
+  # added time. The usual length for the sport, not measured from watched games.
+  soccer:
+    usual_length: 115       # min (1 h 55)
+    long_limit: 165         # min (2 h 45: extra time and penalties)
+  # Cricket (Big Bash trial, 2026-12-25): a 20-over match. Not measured either.
+  cricket:
+    usual_length: 200       # min (3 h 20)
+    long_limit: 255         # min (4 h 15)
