@@ -353,3 +353,20 @@ class TestUntaggedCounts:
         session.commit()
 
         assert repos.tags.get_facet_untagged_counts()["genre"] == 1
+
+    def test_both_counts_come_from_one_statement(self, session):
+        """Two or three statements each work out the visible channels again,
+        which is most of the time the panel takes to fill on a big library."""
+        from sqlalchemy import event
+
+        repos = RepositoryFactory(session)
+        _tag(repos, _ch(session, "A"), ("genre", "Comedy"), ("genre", "Drama"))
+        _tag(repos, _ch(session, "B"), ("genre", "Comedy"))
+        _ch(session, "C")
+        _tag(repos, _ch(session, "## HEADER ##"), ("genre", "Drama"))
+        session.commit()
+        ran = []
+        event.listen(session.get_bind(), "before_cursor_execute", lambda *a: ran.append(a[2]))
+        values, untagged = repos.tags.get_facet_stats()
+        assert len(ran) == 1
+        assert values["genre"] == {"Comedy": 2, "Drama": 1} and untagged["genre"] == 1

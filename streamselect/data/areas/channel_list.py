@@ -32,8 +32,7 @@ class ChannelListArea:
         def read(r):
             scope = {"excluded_provider_ids": list(r.providers.get_hidden_provider_ids()),
                      **exclusion_scope}
-            return (r.tags.get_facet_value_counts(**scope),
-                    r.tags.get_facet_untagged_counts(**scope))
+            return r.tags.get_facet_stats(**scope)
         return self._read(read)
 
     def playable_many(self, channel_ids) -> list:

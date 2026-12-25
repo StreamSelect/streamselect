@@ -146,12 +146,12 @@ def test_initialize_filter_stats_on_result_is_handler():
     assert call["on_result"] == host._on_filter_stats_loaded
 
 
-def test_initialize_filter_stats_query_fn_calls_get_facet_value_counts():
-    """query_fn must call TagRepository.get_facet_value_counts with excluded_provider_ids.
+def test_initialize_filter_stats_query_fn_calls_get_facet_stats():
+    """query_fn must call TagRepository.get_facet_stats with excluded_provider_ids.
 
     Slice B: initialize_filter_stats uses the tag-model query instead of
     get_prefix_stats.  We run the lambda against a fake repos to confirm:
-    - get_facet_value_counts is called (not get_prefix_stats)
+    - get_facet_stats is called (not get_prefix_stats)
     - excluded_provider_ids from providers.get_hidden_provider_ids() is forwarded
     """
     host = _make_host()
@@ -162,15 +162,10 @@ def test_initialize_filter_stats_query_fn_calls_get_facet_value_counts():
     received_kwargs: list[dict] = []
 
     class _FakeTagRepo:
-        def get_facet_value_counts(self, **kwargs) -> dict:
+        def get_facet_stats(self, **kwargs) -> tuple:
             received_kwargs.append(kwargs)
-            return {"language": {"EN": 100}, "quality": {"HD": 50}}
-
-        def get_facet_untagged_counts(self, **kwargs) -> dict:
-            # Same scope kwargs — the two must describe one population, or the
-            # footer count and the value counts disagree.
-            received_kwargs.append(kwargs)
-            return {"language": 7, "quality": 12}
+            return ({"language": {"EN": 100}, "quality": {"HD": 50}},
+                    {"language": 7, "quality": 12})
 
     class _FakeProviderRepo:
         def get_hidden_provider_ids(self) -> list[str]:
@@ -182,12 +177,7 @@ def test_initialize_filter_stats_query_fn_calls_get_facet_value_counts():
 
     result = query_fn(data_over(_FakeRepos()))
 
-    assert len(received_kwargs) == 2, (
-        "both the value counts and the untagged counts must be fetched"
-    )
-    assert received_kwargs[0] == received_kwargs[1], (
-        "both queries must run under the SAME visibility scope"
-    )
+    assert len(received_kwargs) == 1, "both counts come from one read, over one population"
     kw = received_kwargs[0]
     # Active-source scoping: hidden provider IDs must be forwarded
     assert "excluded_provider_ids" in kw, (
