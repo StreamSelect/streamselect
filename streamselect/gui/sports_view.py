@@ -375,7 +375,7 @@ class SportsView(SportsPickingMixin, SportsRecordingsMixin, SportsBroadcastsMixi
         # The old widgets go on the next event-loop pass (deleteLater), which empties
         # the range for a moment and then refills it; hold the position until that
         # has settled, re-applying it on every rangeChanged meanwhile.
-        QTimer.singleShot(RESTORE_SCROLL_MS, self._end_restore_scroll)
+        self._restore_timer.start(RESTORE_SCROLL_MS)
 
     def _restore_scroll(self, *_args) -> None:
         """Put the list back where it was, or on what was jumped to (also on the

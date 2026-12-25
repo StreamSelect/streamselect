@@ -455,3 +455,15 @@ def test_the_strip_counts_only_what_is_ticked(games_db, qapp, owned_widgets):
     _settle(qapp)
     assert view.picker.strip_buttons["hockey"].number.text() == "1"
     assert not _is_green(view.picker.strip_buttons["hockey"])
+
+
+def test_a_redraw_just_before_a_click_does_not_end_the_jump(games_db, qapp, owned_widgets):
+    view = _make(games_db, qapp, owned_widgets)
+    _long(view, qapp)
+    QTest.qWait(60)
+    left = view._restore_timer.remainingTime()
+    _name(qapp, view, HOCKEY)
+    assert view._restore_timer.remainingTime() > left, "the redraw before it no longer has a say"
+    while view._restore_timer.isActive():
+        QTest.qWait(20)
+    assert view._scroll.verticalScrollBar().value() > 300 and _at_top(view, view.headers["sport:hockey"])

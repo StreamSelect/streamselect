@@ -61,6 +61,11 @@ class SportsPickingMixin:
         self._revealed: set[str] = set()            # leagues a search went to: shown until it is cleared
         self._listed: list = []                     # the games last drawn from, for redrawing the list alone
         self._jump: Optional[tuple] = None                    # the row being scrolled to, while the list settles
+        # One timer, restarted by every redraw: a timer per redraw let an earlier one
+        # end a jump the user had just made, and the games stayed where they were.
+        self._restore_timer = QTimer(self)
+        self._restore_timer.setSingleShot(True)
+        self._restore_timer.timeout.connect(self._end_restore_scroll)
         self._jumped: Optional[tuple] = None                  # the row last jumped to, until the user scrolls
         self._quiet_open: set[str] = set()          # sports whose leagues with nothing listed show
         self._teams: dict[str, list[str]] = {}      # league key -> its known teams
