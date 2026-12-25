@@ -62,7 +62,12 @@ _CLOCK_IN_SIDE_RE = re.compile(r"\d{1,2}(:\d{2}){1,2}\s*(AM|PM)?|\d{1,2}\s*(AM|P
 #: and its broadcaster; "UK Basketball: Countdown to Tip_Off" stored "Uk Basketball".
 #: HOCKEY is not here: it is a word of "Utah Hockey Club".
 NOT_TEAM_WORDS = frozenset({"HERRAR", "DAMER", "HERREN", "DAMEN", "MATCHDAY", "PREGAME",
-                            "POSTGAME", "COUNTDOWN", "PRESS", "CONFERENCE", "BASKETBALL"})
+                            "POSTGAME", "COUNTDOWN", "PRESS", "CONFERENCE", "BASKETBALL",
+                            # Football (2026-12-25): "2026 Week 16 Green Bay Packers", "SNF 8:20pm
+                            # Jaguars", "Live NFL Rams @ Seahawks", "49ers @ Chargers Highlights".
+                            "WEEK", "MATCHWEEK", "SNF", "MNF", "TNF", "LIVE", "HIGHLIGHT", "HIGHLIGHTS"})
+#: A matchup whose name says this is a recap of the game, not the game.
+RECAP_RE = re.compile(r"(?<![A-Z])HIGHLIGHTS?(?![A-Z])")
 _STRIP_WORDS = set(MONTH_WORD) | set(WEEKDAY_WORD) | {"AM", "PM"} | set(ZONE_LABELS) | NOT_TEAM_WORDS
 #: A side holding one of these runs of words is a broadcaster or a credit, never a
 #: team: "… - MIT SKY SPORT" (German "with Sky Sport"), "M1 Group - Sports to the
@@ -143,6 +148,12 @@ def find_date(u: str, now: datetime) -> Optional[datetime]:
                 pass
         if opts:
             return min(opts, key=lambda d: abs(d - now))
+    # "12/25 4:30pm": month first, as every clock written with AM/PM right after it is.
+    m = re.search(r"(?<![\d/])(\d{1,2})/(\d{1,2})\s+(?=\d{1,2}(?::\d{2})?\s*[AP]M(?![A-Z]))", u)
+    if m:
+        d = _nearest_year(int(m.group(1)), int(m.group(2)), now)
+        if d:
+            return d
     wd_m = re.search(rf"(?<![A-Z]){_WW}\.?(?![A-Z])", u)
     wd = WEEKDAY_WORD[wd_m.group(1)] if wd_m else None
     m = re.search(rf"(?<![A-Z0-9])(\d{{1,2}})(?:ST|ND|RD|TH)?\s+{_MW}\.?(?![A-Z])", u)
@@ -217,7 +228,9 @@ def acronyms_of(words) -> frozenset[str]:
 
 
 def segments(u: str) -> list[str]:
-    """A name's parts: split on | • ( ) , [ ] and on a colon that is not inside a clock."""
+    """A name's parts: split on | • ( ) , [ ], on a colon that is not inside a
+    clock, and on a lone underscore ("Fenway Bowl _ James Madison vs. Pittsburgh")."""
+    u = re.sub(r"\s_\s", "|", u)
     u = re.sub(r"(?<!\d):|:(?!\d)", "|", u)
     return [s for s in re.split(r"[|•(),\[\]]", u) if s.strip()]
 

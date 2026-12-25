@@ -25,7 +25,7 @@ from typing import Optional
 
 from streamselect.core.event_datetime import zone_label_to_utc
 from streamselect.core.games.listing_text import (
-    HOME_SECOND, StatedTime, candidate_days, find_date, find_time, acronyms_of, league_matcher, matchups,
+    HOME_SECOND, RECAP_RE, StatedTime, candidate_days, find_date, find_time, acronyms_of, league_matcher, matchups,
     matchups_with_separator, names_league, norm,
 )
 from streamselect.core.games import tuning
@@ -97,6 +97,9 @@ class SportSettings:
     renamed: tuple[tuple[str, str], ...] = ()
     #: The league's ``capitals: true``: its all-capitals words count only in capitals.
     capitals: bool = False
+    #: The league's ``rest_days``: no team plays twice this close together. Zero when
+    #: the league states none (hockey and basketball teams play on back-to-back days).
+    rest: timedelta = timedelta(0)
 
 
 @dataclass(frozen=True)
@@ -297,7 +300,9 @@ def _read(listings: list[ListingIn], book: TeamBook, league, now: datetime) -> l
         if li.guide_utc is not None:
             L.utc, L.time_from = li.guide_utc, "guide"
         resolved = [p for p in pairs if p["ra"] and p["rb"]]
-        if len({frozenset((tuple(p["ra"]), tuple(p["rb"]))) for p in resolved}) >= 2:
+        if pairs and RECAP_RE.search(u):
+            L.kind = "recap"
+        elif len({frozenset((tuple(p["ra"]), tuple(p["rb"]))) for p in resolved}) >= 2:
             L.kind = "multi"
         elif resolved and "unknown" not in (resolved[0]["ka"], resolved[0]["kb"]):
             L.kind = "game"
@@ -383,7 +388,7 @@ def region_tag(collection: str) -> str:
     return collection.split("|", 1)[0].strip().upper() if "|" in collection else ""
 
 
-def _with_borrowed(clocks: dict, known, work: list[_L]) -> dict:
+def _with_borrowed(clocks: dict, known, work: list[_L], agree_min: int = _D["clock_agree_min"]) -> dict:
     """*clocks* plus a borrowed clock for each collection that states clock times
     but never showed its own clock — nothing typed in, only what was learned.
 
@@ -394,6 +399,10 @@ def _with_borrowed(clocks: dict, known, work: list[_L]) -> dict:
     learned from NHL games; owner, 2026-11-17: "it should have to have a way to
     figure it out internally"). Siblings that disagree, or none, lend nothing,
     and such a listing still gets no time.
+
+    A collection with some evidence of its own, too little to be learned (one game),
+    keeps its own offset when every learned sibling is within *agree_min* of it: the
+    NFL package showed one game at -300 beside siblings at -270 to -330 (2026-12-25).
     """
     pool = {(c.source, c.collection): c for c in known if c.learned}
     pool.update({k: c for k, c in clocks.items() if c.learned})
@@ -410,7 +419,11 @@ def _with_borrowed(clocks: dict, known, work: list[_L]) -> dict:
         tag = region_tag(coll)
         siblings = [c for (s, cn), c in pool.items() if s == src and cn != coll and tag
                     and region_tag(cn) == tag]
-        if siblings and len({c.offset_min for c in siblings}) == 1:
+        own = out.get((src, coll))
+        if own and siblings and all(abs(c.offset_min - own.offset_min) <= agree_min for c in siblings):
+            out[(src, coll)] = replace(own, agree=own.agree + len(siblings), total=own.total + len(siblings),
+                                       borrowed_from=", ".join(sorted(c.collection for c in siblings)))
+        elif siblings and len({c.offset_min for c in siblings}) == 1:
             first = siblings[0]
             out[(src, coll)] = Clock(src, coll, first.offset_min,
                                      sum(c.agree for c in siblings), sum(c.total for c in siblings),
@@ -418,16 +431,29 @@ def _with_borrowed(clocks: dict, known, work: list[_L]) -> dict:
     return out
 
 
-def _place_times(work: list[_L], anchors, clocks, now: datetime) -> None:
+def _place_times(work: list[_L], anchors, clocks, now: datetime,
+                 rest: timedelta = timedelta(0), same_game: timedelta = _D["same_game"]) -> None:
+    """Give each listing that states a clock time its UTC start.
+
+    A league whose teams *rest* for days lists a whole week at once, so "1pm
+    Buccaneers at Falcons" on a Friday is Sunday's game, not today's: a dateless
+    listing is placed only on a start another listing of that pair gives.
+    """
+    if rest:       # dated listings first: they say which day the dateless ones mean
+        work = sorted(work, key=lambda L: L.date is None)
     for L in work:
-        if L.utc is not None or not L.time:
+        if L.utc is not None or not L.time or L.kind == "recap":
             continue
         h, m, zone = L.time
         clock = clocks.get((L.src.source, L.src.collection))
+        pk = _pair_key(L)
+        # The days a dateless time can mean: around now, or around the pair's stated starts.
+        around = [now] if not rest else (anchors.get(pk, ()) if pk else ())
+        dateless = [d for a in around for d in candidate_days(a, h, m)]
         if zone:
             # A stated zone is read with the stated date when there is one: "Fri 27 Nov
             # 17:55 CET" was never placed at all (only dateless zones were read).
-            days = [L.date.replace(hour=h, minute=m)] if L.date else candidate_days(now, h, m)
+            days = [L.date.replace(hour=h, minute=m)] if L.date else dateless
             cands = [u for d in days if (u := zone_label_to_utc(d, zone))]
             how = "zone"
         elif clock and clock.learned:
@@ -435,15 +461,18 @@ def _place_times(work: list[_L], anchors, clocks, now: datetime) -> None:
             if L.date:
                 cands = [L.date.replace(hour=h, minute=m) - off]
             else:
-                cands = [d - off for d in candidate_days(now, h, m)]
+                cands = [d - off for d in dateless]
             how = "borrowed" if clock.borrowed_from else "clock"
         else:
             continue
+        if rest and L.date is None:
+            cands = [c for c in cands if any(abs(c - a) <= same_game for a in around)]
         if not cands:
             continue
-        pk = _pair_key(L)
         target = min(anchors[pk], key=lambda a: abs(a - now)) if pk and anchors.get(pk) else now
         L.utc, L.time_from = min(cands, key=lambda x: abs(x - target)), how
+        if rest and L.date and pk and L.kind == "game":
+            anchors[pk].append(L.utc)
 
 
 def _mark_stale(work: list[_L], memory: Memory, now: datetime, stale_after: timedelta) -> dict:
@@ -460,6 +489,28 @@ def _mark_stale(work: list[_L], memory: Memory, now: datetime, stale_after: time
 
 
 _LIVE_WORD = re.compile(r"(?<![A-Z])LIVE(?![A-Z])")
+
+
+def _mark_rested(games: list[dict], rest: timedelta) -> None:
+    """Of two games within *rest* that share a team, the weaker is a replay.
+
+    The team-clash rule over days instead of one game's length: last week's game
+    runs on the guide all week, and its original may be too old to be listed.
+    Games outside the window count as evidence but are left as they are. Two
+    collections beat one; then a listing, or a guide title saying LIVE, beats a
+    plain guide airing; then the earlier start (the original precedes its rerun).
+    """
+    def weakness(g: dict) -> tuple:
+        stated = any(L.src.source != GUIDE or _LIVE_WORD.search(L.u) for L in g["timed"])
+        return (g["colls"] < 2, not stated, -g["colls"], g["utc"])
+
+    kept: list[dict] = []
+    for g in sorted((g for g in games if not g["replay"]), key=weakness):
+        if any(g["pair"] & k["pair"] and abs(g["utc"] - k["utc"]) < rest for k in kept):
+            if g["level"] in (1, 2):
+                g["level"], g["replay"] = 3, True
+        else:
+            kept.append(g)
 
 
 def _broadcasts(work: list[_L], groups: list[dict], league: re.Pattern[str]) -> list[Broadcast]:
@@ -545,8 +596,8 @@ def find_games(listings: list[ListingIn], settings: SportSettings, now: datetime
 
     anchors = _anchor_times(work)
     samples = _clock_samples(work, anchors, memory, now, settings.same_game, settings.clock_keep)
-    clocks = _with_borrowed(_learn_clocks(samples, settings.clock_agree_min), known, work)
-    _place_times(work, anchors, clocks, now)
+    clocks = _with_borrowed(_learn_clocks(samples, settings.clock_agree_min), known, work, settings.clock_agree_min)
+    _place_times(work, anchors, clocks, now, settings.rest, settings.same_game)
     first_seen = _mark_stale(work, memory, now, settings.stale_after)
 
     # Group: same pair, starts within same_game, at least one seed listing.
@@ -649,6 +700,9 @@ def find_games(listings: list[ListingIn], settings: SportSettings, now: datetime
             g["level"], g["replay"] = 3, True
         else:
             kept.append(g)
+
+    if settings.rest:
+        _mark_rested(G, settings.rest)
 
     # Teamless guide programmes: a feed, never evidence, when exactly one game starts close by.
     for L in work:

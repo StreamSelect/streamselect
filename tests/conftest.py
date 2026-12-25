@@ -1357,6 +1357,8 @@ def mock_settings_density_widget(dlg) -> None:
     dlg._history_min_spin.value.return_value = 5
     dlg._text_size_combo = MagicMock()
     dlg._text_size_combo.currentData.return_value = 1.0
+    dlg._start_view_combo = MagicMock()
+    dlg._start_view_combo.currentData.return_value = "auto"
     dlg._time_format_combo = MagicMock()
     dlg._time_format_combo.currentData.return_value = "system"
     dlg._date_format_combo = MagicMock()
@@ -1955,6 +1957,7 @@ def make_close_event_window():
                  "_save_filter_panel_width", "_layout_save_debounce"):
         setattr(win, name, MagicMock())
     win.saveGeometry = MagicMock(return_value=b"geometry")
+    win.view_mode = "list"          # start_view.remember, on every layout save
     return win
 
 

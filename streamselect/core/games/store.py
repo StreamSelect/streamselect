@@ -10,7 +10,7 @@ and the reads and writes go through the data layer (``data.games``).
 from __future__ import annotations
 
 import time
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Mapping, Optional
 
 from loguru import logger
@@ -42,7 +42,7 @@ def enabled_leagues(overrides: Optional[Mapping] = None) -> tuple[SportSettings,
     per_sport = {lg.sport: tuning.settings_kwargs(tuning.values(lg.sport, overrides))
                  for lg in _league_words()}
     return tuple(SportSettings(lg.sport, lg.name, lg.words, **per_sport[lg.sport], renamed=lg.renamed,
-                                capitals=lg.capitals)
+                                capitals=lg.capitals, rest=timedelta(days=lg.rest_days))
                  for lg in _league_words())
 
 

@@ -75,6 +75,7 @@ def _shell_window():
         win = mw.MainWindow.__new__(mw.MainWindow)
 
     win.config = MagicMock()
+    win.view_mode = "list"          # start_view.remember, on every layout save
 
     main_sp = MagicMock()
     main_sp.settled_sizes.return_value = [340, 900, 420]

@@ -225,7 +225,8 @@ if TYPE_CHECKING:                                    # pragma: no cover
 #: v18: cyclocross, flobikes and the UCI are cycling (owner, 2026-11-27).
 #: v19: "Formel 1", Tissot Sprint / Moto2 / Moto3, "Grand Prix" as a racing guess,
 #: and figure skating in German, Spanish and French (owner, 2026-11-27).
-CURRENT_VERSION = 19
+#: v20: college football is a league of American football (NCAAF, owner, 2026-12-25).
+CURRENT_VERSION = 20
 
 #: Fields the classifier owns end-to-end. Cleared before each recompute so a row
 #: that stops matching loses its stale label instead of keeping it.

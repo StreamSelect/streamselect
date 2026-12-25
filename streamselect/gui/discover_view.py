@@ -753,6 +753,7 @@ class DiscoverView(DiscoverGroupsMixin, DiscoverTilesMixin, QWidget):
         shelf.menuRequested.connect(self._on_shelf_menu_requested)
         shelf.wire(self.card_signals())
         shelf.tile = ShelfTile(shelf, self._image_cache)          # how it shows while collapsed
+        shelf.tile.setParent(self)      # an open shelf's tile is in no layout: never a window of its own
         shelf.destroyed.connect(shelf.tile.deleteLater)
         if data.loading:
             shelf.set_loading()             # its cards follow on the loader's cardsReady

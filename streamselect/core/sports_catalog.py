@@ -76,6 +76,8 @@ class League:
     #: An all-capitals word ("AHL") names the league only where a listing writes it
     #: in capitals, from the list's ``capitals: true``.
     capitals: bool = False
+    #: Days in which no team plays twice, from the list's ``rest_days:`` (0: not stated).
+    rest_days: int = 0
 
 
 @dataclass(frozen=True)
@@ -182,7 +184,7 @@ def _parse(data: dict) -> Catalog:
             if any(not old.strip() or not new.strip() for old, new in renamed):
                 raise ValueError(f"sports.{key}.leagues.{name}: renamed needs a former and a current name")
             leagues.append(League(key, str(name), _strs(lb.get("words")), bool(lb.get("gates")),
-                                  bool(lb.get("shared")), finder, renamed, bool(lb.get("capitals"))))
+                                  bool(lb.get("shared")), finder, renamed, bool(lb.get("capitals")), int(lb.get("rest_days") or 0)))
         sports.append(Sport(str(key), str(body.get("name") or key), words, tuple(leagues)))
         for w in words:
             by_word.setdefault(w, []).append(_Entry(order, key, None))

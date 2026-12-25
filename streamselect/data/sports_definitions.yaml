@@ -24,6 +24,9 @@
 #         shared: true     the name is used by more than one sport or country
 #                          ("Premier League"): it names the sport only when nothing
 #                          else on the listing does, as a guess.
+#         rest_days: N     no team plays twice within N days. A listing with a time but
+#                          no date is then not taken for today's, and a second game
+#                          of a team inside those days is a replay.
 #         finder:          listed | trial | off (default off). Only listed and trial
 #                          leagues have games found (core/games/). A league is
 #                          listed only after the method's test: zero false Level 1
@@ -245,11 +248,21 @@ sports:
         words: [Eredivisie]
   american_football:
     name: American football
-    words: [american football, ncaa football, flofootball]
+    words: [american football, flofootball]
     leagues:
       NFL:
         words: [NFL, Super Bowl, Superbowl]
         gates: true
+        # TRIAL (owner, 2026-12-25): one snapshot, a Friday with three games. Not yet
+        # through the test above. The shortest rest is Sunday to Thursday, four days.
+        rest_days: 3
+        finder: trial
+      # TRIAL (owner, 2026-12-25): one snapshot, in bowl season.
+      NCAAF:
+        words: [NCAAF, NCAA Football, College Football]
+        gates: true
+        rest_days: 3
+        finder: trial
   baseball:
     name: Baseball
     words: [baseball, flobaseball]
@@ -484,4 +497,11 @@ sport_defaults:
   basketball:
     usual_length: 105       # min (1 h 45)
     long_limit: 135         # min (2 h 15: one overtime)
-
+  # American football (NFL and NCAAF trial, 2026-12-25). Lengths are the usual ones
+  # for the sport (about 3 h 10, college a little longer), not measured from watched
+  # games yet. Listings are posted days ahead and replays run all week.
+  american_football:
+    usual_length: 195       # min (3 h 15)
+    long_limit: 255         # min (4 h 15)
+    stale_after: 168        # h
+    replay_within: 144      # h

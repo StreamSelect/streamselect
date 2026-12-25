@@ -19,6 +19,10 @@ Match = Literal["exact", "abbrev"]
 Resolution = Literal["exact", "abbrev", "ambiguous", "unknown"]
 
 
+#: A word in front of this many different name segments may be a station (TeamBook).
+STATION_TAILS = 5
+
+
 def _initials_runs(team: Side) -> set[str]:
     return {"".join(w[0] for w in team[i:j])
             for i in range(len(team)) for j in range(i + 1, len(team) + 1)}
@@ -104,7 +108,15 @@ class TeamBook:
                 w = clean_side(seg, league)
                 if w and 2 <= len(w) <= 4 and any(set(sd) < set(w) for sd in side_count):
                     longer[w] += 1
-        side_count.update(longer)
+        # One word in front of many segments that never opens a matchup side is a
+        # station, not a team: "CBS BRONCOS DENVER CO", "FOX BEARS CHICAGO IL" name
+        # local channels (2026-12-25). Places ("NEW", "SAN") open matchup sides too.
+        tails: dict[str, set[Side]] = collections.defaultdict(set)
+        for w in longer:
+            tails[w[0]].add(w[1:])
+        opens = {sd[0] for sd in side_count}
+        stations = {head for head, ts in tails.items() if len(ts) >= STATION_TAILS and head not in opens}
+        side_count.update({w: n for w, n in longer.items() if w[0] not in stations})
         # A two-word prefix in front of 3+ different sides is a label ("NHL TEAM"),
         # not part of a name. One-word prefixes are usually places ("NEW", "SAN").
         rest: dict[Side, set[Side]] = collections.defaultdict(set)
