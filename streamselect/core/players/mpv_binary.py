@@ -19,7 +19,8 @@ from streamselect.core.runtime_env import bundle_resource_path, is_frozen, is_wi
 #: Where CI vendors mpv inside a frozen build, relative to the bundle root.
 _BUNDLED_MPV = "mpv/mpv.exe" if is_windows() else "mpv/mpv"
 
-_FLAG_CHECK_TIMEOUT_S = 5
+#: Generous: a new mpv.exe can be virus-scanned on its first start.
+_FLAG_CHECK_TIMEOUT_S = 15
 
 # Cached result of _resolve_mpv_binary().  Resolution is stable for a process
 # lifetime (frozen-ness, env, and PATH don't change), so resolve once.

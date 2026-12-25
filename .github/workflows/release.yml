@@ -249,6 +249,11 @@ jobs:
           codesign --verify --deep --strict dist/StreamSelect.app \
             || echo "codesign verify reported issues (non-fatal)"
 
+      - name: The packaged mpv must reconnect
+        # Homebrew hands us whatever mpv is newest; 0.42 silently stopped reconnecting.
+        run: python packaging/check_mpv_reconnect.py dist/StreamSelect.app/Contents/Resources/mpv/mpv
+        timeout-minutes: 5
+
       - name: Smoke test — the built app must actually launch
         # Every packaging bug found so far has been a MISSING FILE, not bad code,
         # and the suite cannot see any of them: tests run from a source checkout

@@ -78,6 +78,11 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: The packaged mpv must reconnect
+        # The build takes whatever mpv is newest; 0.42 silently stopped reconnecting.
+        run: python packaging/check_mpv_reconnect.py dist/StreamSelect/mpv/mpv.exe
+        timeout-minutes: 5
+
       - name: Zip the build
         run: |
           set -euo pipefail
