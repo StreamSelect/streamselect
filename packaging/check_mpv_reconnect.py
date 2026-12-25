@@ -26,6 +26,7 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from socketserver import TCPServer
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
@@ -53,6 +54,11 @@ class Source(ThreadingHTTPServer):
         self.cut_at = None
         self.back_at = None
         self.stopping = False
+
+    def server_bind(self) -> None:
+        # HTTPServer's own looks up this machine's name, which can hang for 35 s on a Mac.
+        TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[:2]
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -131,7 +137,8 @@ def check(mpv: str) -> str | None:
     source = Source()
     threading.Thread(target=source.serve_forever, daemon=True).start()
     addr = mpv_ipc.address(f"reconnect-check-{os.getpid()}")
-    flags = stream_args()
+    say("source: ready")
+    flags = stream_args()              # asks mpv which flags it knows
     say(f"app flags: {' '.join(flags)}")
     player = subprocess.Popen(
         [mpv, "--no-config", "--vo=null", "--ao=null", "--hwdec=no", "--idle=yes", "--cache=yes",
