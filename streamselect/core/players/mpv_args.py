@@ -6,6 +6,7 @@ both start the command line with :func:`stream_args`.
 
 from __future__ import annotations
 
+from streamselect.core.players.mpv_binary import accepts_flag
 from streamselect.core.stream_access import PLAYBACK, StreamAccess, ffmpeg_reconnect_options
 
 
@@ -34,8 +35,15 @@ RECONNECT_FLAG = _reconnect_flag(PLAYBACK)
 NO_READ_TIMEOUT_FLAG = _read_timeout_flag(PLAYBACK)
 
 
+#: mpv 0.42 reads http(s) with its own libcurl code by default, which ignores the
+#: reconnect options above: a dropped stream just stops, and a refused first
+#: connection is never retried (measured 2026-12-25 against a one-connection server
+#: and a real source). FFmpeg's reader obeys them.
+FFMPEG_NETWORK_FLAG = "--curl-enabled=no"
+
+
 def stream_args(policy: StreamAccess = PLAYBACK) -> list[str]:
-    """User-Agent, reconnect and read-timeout flags — in that order.
+    """User-Agent, reconnect and read-timeout flags — in that order — then the rest.
 
     The order matters: user-supplied args come after these, so mpv's last-value
     rule lets the user override any of them.
@@ -44,7 +52,8 @@ def stream_args(policy: StreamAccess = PLAYBACK) -> list[str]:
     return [f"--user-agent={policy.user_agent}",
             *([reconnect] if reconnect else []),
             _read_timeout_flag(policy),
-            NO_YTDL_FOR_PROVIDER_STREAMS]
+            NO_YTDL_FOR_PROVIDER_STREAMS,
+            *([FFMPEG_NETWORK_FLAG] if accepts_flag(FFMPEG_NETWORK_FLAG) else [])]
 
 
 #: mpv's label for the normalization filter: it is what lets a running player

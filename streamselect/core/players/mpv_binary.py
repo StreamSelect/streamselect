@@ -7,12 +7,19 @@ from __future__ import annotations
 
 import os
 import shutil
+import subprocess
+from functools import lru_cache
 from typing import Optional
 
+from loguru import logger
+
+from streamselect.core.child_process import NO_WINDOW
 from streamselect.core.runtime_env import bundle_resource_path, is_frozen, is_windows
 
 #: Where CI vendors mpv inside a frozen build, relative to the bundle root.
 _BUNDLED_MPV = "mpv/mpv.exe" if is_windows() else "mpv/mpv"
+
+_FLAG_CHECK_TIMEOUT_S = 5
 
 # Cached result of _resolve_mpv_binary().  Resolution is stable for a process
 # lifetime (frozen-ness, env, and PATH don't change), so resolve once.
@@ -67,3 +74,19 @@ def _resolve_mpv_binary() -> str:
 
     _MPV_BINARY_CACHE = resolved or "mpv"
     return _MPV_BINARY_CACHE
+
+
+@lru_cache(maxsize=None)
+def _accepts(binary: str, flag: str) -> bool:
+    try:
+        return subprocess.run([binary, "--no-config", flag, "--version"], stdout=subprocess.DEVNULL,
+                              stderr=subprocess.DEVNULL, timeout=_FLAG_CHECK_TIMEOUT_S, **NO_WINDOW).returncode == 0
+    except (OSError, subprocess.SubprocessError) as exc:
+        logger.warning(f"could not ask mpv about {flag}: {exc}")
+        return False
+
+
+def accepts_flag(flag: str) -> bool:
+    """Whether the mpv we spawn knows *flag*; an unknown flag stops mpv from starting,
+    and each package bundles its own mpv version. Asked once per run (~50 ms)."""
+    return _accepts(_resolve_mpv_binary(), flag)

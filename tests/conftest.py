@@ -39,6 +39,15 @@ def _capture_features_on(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _mpv_without_own_network_code(monkeypatch):
+    """Player command lines must not depend on the mpv installed where the tests run
+    (nor start one to ask): act as an mpv that lacks ``--curl-enabled``."""
+    from streamselect.core.players import mpv_args
+
+    monkeypatch.setattr(mpv_args, "accepts_flag", lambda _flag: False)
+
+
+@pytest.fixture(autouse=True)
 def _clear_tag_id_cache():
     """Clear the process-level tag-id cache around every test.
 
