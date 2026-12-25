@@ -17,7 +17,7 @@ from streamselect.core.players import mpv_ipc
 from streamselect.core.players.base import PlayerPlugin, QueueMode
 from streamselect.core.players.mpv_log_tap import clear_exit, start_log_tap
 from streamselect.core.config import Config
-from streamselect.core.players.mpv_args import player_setting_args, stream_args
+from streamselect.core.players.mpv_args import file_options, loadfile_command, player_setting_args, stream_args
 from streamselect.core.players.mpv_binary import _resolve_mpv_binary
 
 # Constant instance key used when split_streams_by_source is False.
@@ -484,7 +484,7 @@ class MPVPlayer(PlayerPlugin):
         In single-instance mode:
         - If the instance for *instance_key* is not running, launch it.
         - Send ``loadfile … replace`` over its IPC socket, with this stream's
-          per-file options (``_file_options``: resume point, subtitles off).
+          per-file options (``file_options``: resume point, subtitles off, live reconnect).
         - Fall back to a new standalone process if that fails, with the same
           options and buffer mode.
 
@@ -539,7 +539,8 @@ class MPVPlayer(PlayerPlugin):
         subtitles_off = live and self.config.live_subtitles_off
         # What this one stream needs, whichever way it ends up being started. Every
         # launch below takes exactly this, so no route can drop part of it.
-        launch: dict = {"start_seconds": start_seconds, "subtitles_off": subtitles_off}
+        launch: dict = {"start_seconds": start_seconds, "subtitles_off": subtitles_off,
+                        "live_reconnect": live and not getattr(self.config, "mpv_args_override_all", False)}
         launch_args: list[str] | None = None   # None: the window's usual args will do
 
         # Deep-cache ("Buffer without limit", VOD-only): a pre-flight (cap sweep /
@@ -590,31 +591,10 @@ class MPVPlayer(PlayerPlugin):
                        "falling back to a standalone process")
         return self._launch_new_instance(url, title, **launch)
 
-    @staticmethod
-    def _file_options(start_seconds: int = 0, subtitles_off: bool = False) -> dict[str, str]:
-        """The options that belong to one stream rather than to the window.
-
-        The one list both launch routes read: ``loadfile``'s per-file options
-        string and a standalone process's command line.
-        """
-        options: dict[str, str] = {}
-        if start_seconds > 0:
-            options["start"] = str(start_seconds)   # begin at the resume point, no seek race
-        if subtitles_off:
-            options["sid"] = "no"
-        return options
-
     def _load_into(self, key: str, url: str, title: str, *, start_seconds: int = 0,
-                   subtitles_off: bool = False, **_launch_only) -> bool:
-        """Load *url* into the running window *key* over IPC and title it.
-
-        ``loadfile <url> replace <index> <options>``: mpv takes the per-file
-        options as one comma-separated ``key=value`` string after the index.
-        """
-        options = self._file_options(start_seconds, subtitles_off)
-        command = ["loadfile", url, "replace"]
-        if options:
-            command += [0, ",".join(f"{k}={v}" for k, v in options.items())]
+                   subtitles_off: bool = False, live_reconnect: bool = False, **_launch_only) -> bool:
+        """Load *url* into the running window *key* over IPC and title it."""
+        command = loadfile_command(url, file_options(start_seconds, subtitles_off, live_reconnect))
         if not self._send_ipc_command({"command": command, "request_id": 1}, key):
             return False
         self._send_ipc_command(
@@ -693,6 +673,7 @@ class MPVPlayer(PlayerPlugin):
         deep_buffer: bool = False,
         record_path: str = "",
         subtitles_off: bool = False,
+        live_reconnect: bool = False,
     ) -> bool:
         """Launch a standalone (no-IPC) mpv process for *url*.
 
@@ -711,6 +692,7 @@ class MPVPlayer(PlayerPlugin):
             record_path: The ``--stream-record`` target path — required (and
                 only used) when ``deep_buffer`` is True.
             subtitles_off: Start with no subtitle track (``--sid=no``).
+            live_reconnect: Reconnect when the stream ends (``file_options``).
 
         Returns:
             True if the process was spawned successfully.
@@ -726,7 +708,7 @@ class MPVPlayer(PlayerPlugin):
             cmd = ([_resolve_mpv_binary(), f"--force-media-title={title}",
                     "--msg-level=all=warn,cplayer=info"] + extra_args)
             cmd += [f"--{k}={v}" for k, v in
-                    self._file_options(start_seconds, subtitles_off).items()]
+                    file_options(start_seconds, subtitles_off, live_reconnect).items()]
             cmd.append(url)
 
             logger.info(f"Launching new mpv instance: {' '.join(cmd[:3])}...")

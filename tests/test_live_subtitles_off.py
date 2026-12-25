@@ -20,6 +20,9 @@ from streamselect.core.players import mpv as mpv_mod
 from streamselect.core.players.mpv import MPVPlayer
 
 
+RECONNECT = "stream-lavf-o-append=reconnect_at_eof=1"
+
+
 @dataclass
 class _Config:
     default_cache_size: str = "auto"
@@ -75,17 +78,33 @@ def test_falling_back_to_a_standalone_player_keeps_the_resume_point(failure):
 
 def test_a_live_channel_loads_with_no_subtitle_track():
     assert _loadfile(MPVPlayer(_Config()), live=True) == [
-        "loadfile", "http://x/s", "replace", 0, "sid=no"]
+        "loadfile", "http://x/s", "replace", 0, f"sid=no,{RECONNECT}"]
 
 
 def test_resume_and_subtitles_off_go_together():
-    assert _loadfile(MPVPlayer(_Config()), live=True, start_seconds=30)[4] == "start=30,sid=no"
+    assert _loadfile(MPVPlayer(_Config()), live=True, start_seconds=30)[4] == f"start=30,sid=no,{RECONNECT}"
 
 
 @pytest.mark.parametrize("live,setting", [(False, True), (True, False)])
 def test_subtitles_stay_when_not_live_or_when_the_setting_is_off(live, setting):
-    assert _loadfile(MPVPlayer(_Config(live_subtitles_off=setting)), live=live) == [
-        "loadfile", "http://x/s", "replace"]
+    command = _loadfile(MPVPlayer(_Config(live_subtitles_off=setting)), live=live)
+    assert command == ["loadfile", "http://x/s", "replace"] + ([0, RECONNECT] if live else [])
+
+
+# ── reconnecting when the stream closes: live only, every route ────────────
+
+def test_only_a_live_channel_reconnects_when_its_stream_ends():
+    quiet = _Config(live_subtitles_off=False)
+    assert _loadfile(MPVPlayer(quiet), live=True)[4] == RECONNECT
+    assert len(_loadfile(MPVPlayer(quiet), live=False)) == 3, "a movie that ends has ended"
+    windows = _Config(player_mode="multiple-instances")
+    assert f"--{RECONNECT}" in _spawned_command(MPVPlayer(windows), live=True)
+    assert f"--{RECONNECT}" not in _spawned_command(MPVPlayer(windows), live=False)
+
+
+def test_override_all_sends_no_reconnect_option():
+    player = MPVPlayer(_Config(mpv_args_override_all=True, live_subtitles_off=False))
+    assert len(_loadfile(player, live=True)) == 3
 
 
 def test_a_live_channel_in_its_own_window_starts_with_no_subtitles():
@@ -94,7 +113,7 @@ def test_a_live_channel_in_its_own_window_starts_with_no_subtitles():
 
 
 def test_a_buffer_mode_relaunch_keeps_subtitles_off():
-    assert _loadfile(MPVPlayer(_Config()), live=True, open_ended_buffer=True)[4] == "sid=no"
+    assert _loadfile(MPVPlayer(_Config()), live=True, open_ended_buffer=True)[4] == f"sid=no,{RECONNECT}"
 
 
 # ── the play chokepoint says whether it is live ────────────────────────────

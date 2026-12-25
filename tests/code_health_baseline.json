@@ -5,7 +5,7 @@
     "streamselect/core/config.py": 1953,
     "streamselect/core/database.py": 1278,
     "streamselect/core/filter_utils.py": 1059,
-    "streamselect/core/players/mpv.py": 1200,
+    "streamselect/core/players/mpv.py": 1182,
     "streamselect/core/repositories/channel.py": 1701,
     "streamselect/core/repositories/channel_ingestion.py": 1255,
     "streamselect/gui/details_pane.py": 1000,

@@ -1,7 +1,8 @@
 """Does the mpv we are about to package reconnect? Run by the Windows and macOS builds.
 
 They take whatever mpv is newest that day, and mpv 0.42 silently stopped obeying the
-app's reconnect options: a dropped stream just ended. So each build plays a made-up
+app's reconnect options: a dropped stream just ended. FFmpeg changed the same thing
+its own way weeks later. So each build plays a made-up
 stream from this machine (no account, nothing leaves it) with the app's own playback
 flags. The stream's server:
 
@@ -102,20 +103,20 @@ def say(text: str) -> None:
     print(f"{time.monotonic() - _START:5.1f}s  {text}", flush=True)
 
 
-def position(addr: str) -> float | None:
-    """mpv's playback position, or None while it has none."""
+def ask(addr: str, *command: object):
+    """mpv's answer to one command, or None when it gave none."""
     from streamselect.core.players import mpv_ipc
 
     try:
         with mpv_ipc.connect(addr, timeout=2) as conn:
-            conn.sendall(b'{"command": ["get_property", "time-pos"], "request_id": 7}\n')
+            conn.sendall(json.dumps({"command": command, "request_id": 7}).encode() + b"\n")
             data = b""
             while chunk := conn.recv(65536):
                 data += chunk
                 for line in data.split(b"\n")[:-1]:
                     reply = json.loads(line)
                     if reply.get("request_id") == 7:
-                        return reply.get("data")
+                        return reply.get("data", reply.get("error"))
     except (OSError, ValueError):
         pass
     return None
@@ -125,7 +126,7 @@ def check(mpv: str) -> str | None:
     """Play the made-up stream; returns what went wrong, or None."""
     os.environ["MPV_BINARY"] = mpv
     from streamselect.core.players import mpv_ipc
-    from streamselect.core.players.mpv_args import stream_args
+    from streamselect.core.players.mpv_args import file_options, loadfile_command, stream_args
 
     source = Source()
     threading.Thread(target=source.serve_forever, daemon=True).start()
@@ -134,15 +135,24 @@ def check(mpv: str) -> str | None:
     say(f"app flags: {' '.join(flags)}")
     player = subprocess.Popen(
         [mpv, "--no-config", "--vo=null", "--ao=null", "--hwdec=no", "--idle=yes", "--cache=yes",
-         f"--input-ipc-server={addr}", *flags, f"http://127.0.0.1:{source.server_port}/live/test/test/1.ts"],
+         f"--input-ipc-server={addr}", *flags],
         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     last, moved = None, 0.0            # moved: seconds of polling in which the picture moved, since the reconnect
     try:
+        # Started the way the app starts a live channel: into a window already open.
+        while not mpv_ipc.is_ready(addr) and time.monotonic() - _START < GIVE_UP_S:
+            time.sleep(0.1)
+        load = loadfile_command(f"http://127.0.0.1:{source.server_port}/live/test/test/1.ts",
+                                file_options(live_reconnect=True))
+        say(f"live options: {load[3:]}")
+        if (answer := ask(addr, *load)) is None or answer in ("invalid parameter", "error running command"):
+            return f"it did not accept the app's play command ({answer})"
         while time.monotonic() - _START < GIVE_UP_S:
             time.sleep(0.5)
             if player.poll() is not None:
                 return f"mpv exited by itself with code {player.returncode}"
-            pos = position(addr)
+            pos = ask(addr, "get_property", "time-pos")
+            pos = pos if isinstance(pos, (int, float)) else None
             # The first LEAD_S after the cut may still be what was buffered before it.
             if source.back_at and time.monotonic() - source.back_at > LEAD_S and pos is not None and pos != last:
                 moved += 0.5
@@ -173,7 +183,7 @@ def main() -> int:
     problem = check(mpv)
     if problem:
         print(f"::error::The packaged mpv does not reconnect: {problem}. "
-              "See FFMPEG_NETWORK_FLAG in streamselect/core/players/mpv_args.py.")
+              "See FFMPEG_NETWORK_FLAG and LIVE_RECONNECT_OPTION in streamselect/core/players/mpv_args.py.")
         return 1
     print("The packaged mpv reconnects.")
     return 0

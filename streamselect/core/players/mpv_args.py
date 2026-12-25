@@ -56,6 +56,40 @@ def stream_args(policy: StreamAccess = PLAYBACK) -> list[str]:
             *([FFMPEG_NETWORK_FLAG] if accepts_flag(FFMPEG_NETWORK_FLAG) else [])]
 
 
+#: A live channel has no end, so a connection that closes cleanly was cut. FFmpeg
+#: since 2026-11-19 (after 9.1) reads that as "finished" unless told otherwise. Live
+#: only: a movie would ask again when it really ends. ``-append`` adds it to
+#: ``RECONNECT_FLAG`` for this one stream; mpv takes it off again for the next.
+LIVE_RECONNECT_OPTION = ("stream-lavf-o-append", "reconnect_at_eof=1")
+
+
+def file_options(start_seconds: int = 0, subtitles_off: bool = False,
+                 live_reconnect: bool = False) -> dict[str, str]:
+    """The mpv options that belong to one stream rather than to the window.
+
+    The one list both launch routes read: ``loadfile``'s per-file options
+    string and a standalone process's command line.
+    """
+    options: dict[str, str] = {}
+    if start_seconds > 0:
+        options["start"] = str(start_seconds)   # begin at the resume point, no seek race
+    if subtitles_off:
+        options["sid"] = "no"
+    if live_reconnect:
+        name, value = LIVE_RECONNECT_OPTION
+        options[name] = value
+    return options
+
+
+def loadfile_command(url: str, options: dict[str, str]) -> list:
+    """The IPC command that plays *url* in a running window: ``loadfile <url> replace
+    <index> <options>``, the options one comma-separated ``key=value`` string."""
+    command: list = ["loadfile", url, "replace"]
+    if options:
+        command += [0, ",".join(f"{k}={v}" for k, v in options.items())]
+    return command
+
+
 #: mpv's label for the normalization filter: it is what lets a running player
 #: add or remove this one filter without touching any other, and adding it twice
 #: replaces rather than stacks it.

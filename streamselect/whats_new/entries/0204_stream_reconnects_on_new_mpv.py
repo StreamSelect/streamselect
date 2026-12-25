@@ -6,7 +6,7 @@ ENTRY = WhatsNewEntry(
     date="2026-12-25",
     title="Dropped streams reconnect again",
     items=(
-        "With the newest version of the mpv player, a stream that dropped just stopped, and one "
+        "With the newest versions of the mpv player, a stream that dropped just stopped, and one "
         "that was refused at first was never tried again. Both reconnect by themselves again.",
     ),
     test_steps=(
