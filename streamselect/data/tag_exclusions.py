@@ -38,6 +38,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
+from streamselect.core import app_tuning
 
 if TYPE_CHECKING:                       # pragma: no cover
     from datetime import datetime
@@ -52,10 +53,9 @@ UPCOMING_PREFIX = "upcoming-events:"
 
 #: The threshold units the Exclusions dialog offers, in seconds. A month and a
 #: year are approximate on purpose — "more than 2 months away" needs no calendar.
-#: The default: each source's ``refresh_schedule`` (catalog_refresh), 24 hours
-#: for a manual or on-launch source that has no cycle.
+#: The default: each source's ``refresh_schedule`` (catalog_refresh), and the
+#: ``upcoming_cutoff`` setting for a manual or on-launch source that has no cycle.
 UPCOMING_REFRESH = "refresh"
-UPCOMING_FALLBACK_S = 24 * 3600
 
 UPCOMING_UNITS: dict[str, int] = {
     "minutes": 60, "hours": 3600, "days": 86400, "weeks": 7 * 86400,
@@ -154,9 +154,22 @@ def excluded_tag_content_types(config) -> set[str]:
     return out
 
 
+def _key_in(channel_key_col, keys):
+    """The channel's key is one *keys* (a one-column select) gives.
+
+    Worked out ONCE per statement and probed per row. As a correlated EXISTS each
+    axis was asked again for every channel: checking a 500k-channel library took
+    820 ms against 523 ms, same rows (2026-12-26). A NULL key is in no set.
+    """
+    from sqlalchemy import and_
+
+    return and_(channel_key_col.isnot(None), channel_key_col.in_(keys))
+
+
 def _has_tag(channel_key_col, tag_type: str, values, outside: bool = False):
-    """Correlated EXISTS: the channel carries a *tag_type* tag in (or, with
-    *outside*, NOT in) *values*. Generated and user tags both count."""
+    """The channel carries a *tag_type* tag in (or, with *outside*, NOT in)
+    *values*. Generated and user tags both count. *outside* names most of a tag
+    type, so it stays a correlated EXISTS, asked only of rows already matched."""
     from sqlalchemy import exists, select
     from sqlalchemy.orm import aliased
 
@@ -165,6 +178,9 @@ def _has_tag(channel_key_col, tag_type: str, values, outside: bool = False):
     _ct = aliased(ContentTagDB, flat=True)
     _t = aliased(TagDB, flat=True)
     match = _t.value.notin_(list(values)) if outside else _t.value.in_(list(values))
+    if not outside:
+        return _key_in(channel_key_col, select(_ct.channel_key).where(
+            _ct.tag_id.in_(select(_t.id).where(_t.type == tag_type, match))))
     return exists(
         select(_ct.channel_key)
         .join(_t, _t.id == _ct.tag_id)
@@ -175,15 +191,15 @@ def _has_tag(channel_key_col, tag_type: str, values, outside: bool = False):
 
 def _ended(channel_cls, now):
     """A fixture slot whose window is over at *now*: started, and past its own
-    stop or, with none, ``DEFAULT_EVENT_DURATION`` after the start. The SQL
+    stop or, with none, ``event_duration()`` after the start. The SQL
     twin of ``not event_is_on_now`` after the start, for stored UTC times."""
     from sqlalchemy import and_, func, or_
 
-    from streamselect.core.event_datetime import DEFAULT_EVENT_DURATION
+    from streamselect.core.event_datetime import event_duration
 
     start, stop = channel_cls.event_start_time, channel_cls.event_stop_time
-    hours = int(DEFAULT_EVENT_DURATION.total_seconds() // 3600)
-    default_stop = func.datetime(start, f"+{hours} hours")
+    minutes = int(event_duration().total_seconds() // 60)
+    default_stop = func.datetime(start, f"+{minutes} minutes")
     return and_(start.isnot(None), or_(
         and_(stop.isnot(None), stop <= now),
         and_(stop.is_(None), default_stop <= func.datetime(now)),
@@ -202,7 +218,7 @@ def _upcoming(channel_cls, now, spec: str):
 
     if spec != UPCOMING_REFRESH:
         return channel_cls.event_start_time > now + timedelta(seconds=int(spec))
-    fallback = func.datetime(now, f"+{UPCOMING_FALLBACK_S} seconds")
+    fallback = func.datetime(now, f"+{app_tuning.value('upcoming_cutoff')} hours")
     cycle = case(*[(ProviderDB.refresh_schedule == k, f"+{int(td.total_seconds())} seconds")
                    for k, td in CATALOG_REFRESH_THRESHOLDS.items()], else_=None)
     next_refresh = func.datetime(ProviderDB.last_catalog_refresh_at, cycle)
@@ -235,25 +251,25 @@ def next_refresh_times(session, now) -> list[tuple[str, datetime]]:
 
 
 def _has_upcoming_event(channel_key_col, now, spec: str):
-    from sqlalchemy import exists, select
+    from sqlalchemy import select
     from sqlalchemy.orm import aliased
 
     from streamselect.core.database import ChannelDB
 
     _c = aliased(ChannelDB, flat=True)
-    return exists(select(_c.channel_key).where(_c.channel_key == channel_key_col, _upcoming(_c, now, spec))
-                  .correlate_except(_c))
+    return _key_in(channel_key_col, select(_c.channel_key).where(
+        _c.channel_key.isnot(None), _c.event_start_time.isnot(None), _upcoming(_c, now, spec)))
 
 
 def _has_ended_event(channel_key_col, now):
-    from sqlalchemy import exists, select
+    from sqlalchemy import select
     from sqlalchemy.orm import aliased
 
     from streamselect.core.database import ChannelDB
 
     _c = aliased(ChannelDB, flat=True)
-    return exists(select(_c.channel_key).where(_c.channel_key == channel_key_col, _ended(_c, now))
-                  .correlate_except(_c))
+    return _key_in(channel_key_col, select(_c.channel_key).where(
+        _c.channel_key.isnot(None), _ended(_c, now)))
 
 
 def _collection_match(tag_cls, channel_cls, pairs):
@@ -263,20 +279,17 @@ def _collection_match(tag_cls, channel_cls, pairs):
 
 
 def _has_collection(channel_key_col, pairs):
-    """Correlated EXISTS: the channel carries an excluded collection on its own source."""
-    from sqlalchemy import exists, select
+    """The channel carries an excluded collection on its own source."""
+    from sqlalchemy import select
     from sqlalchemy.orm import aliased
 
     from streamselect.core.database import ChannelDB, ContentTagDB, TagDB
 
     _ct, _t, _c = (aliased(m, flat=True) for m in (ContentTagDB, TagDB, ChannelDB))
-    return exists(
-        select(_ct.channel_key)
-        .join(_t, _t.id == _ct.tag_id)
-        .join(_c, _c.channel_key == _ct.channel_key)
-        .where(_ct.channel_key == channel_key_col, _collection_match(_t, _c, pairs))
-        .correlate_except(_ct, _t, _c)
-    )
+    return _key_in(channel_key_col, select(_ct.channel_key)
+                   .join(_t, _t.id == _ct.tag_id)
+                   .join(_c, _c.channel_key == _ct.channel_key)
+                   .where(_collection_match(_t, _c, pairs)))
 
 
 def tag_exclusion_hit(excluded_slugs, channel_key_col):
@@ -308,9 +321,9 @@ def tag_exclusion_hit(excluded_slugs, channel_key_col):
 def tag_content_type_exclusion_criterion(excluded_slugs, channel_key_col):
     """Return the SQLAlchemy KEEP criterion for the tag Global Exclusions.
 
-    Keeps exactly the channels no tag axis excludes, as correlated
-    ``NOT EXISTS`` clauses — no id-set is materialised, so pagination and row
-    counts stay in SQL over 1M+ ``content_tags`` rows.
+    Keeps exactly the channels no tag axis excludes, all in SQL (pagination and
+    row counts too), each axis's keys worked out once per statement
+    (:func:`_key_in`).
 
     Args:
         excluded_slugs: Built by :func:`excluded_tag_content_types`. Empty → a

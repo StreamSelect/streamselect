@@ -518,7 +518,7 @@ class ViewingDTO:
     seconds_watched: int
     watched_since: datetime | None                # first recorded play, None when none
     only_here: int = 0                            # played titles no other source carries
-    recent: int = 0                               # titles played in the last RECENT_DAYS
+    recent: int = 0                               # titles played in the last ``recent_days``
     favourites: int = 0                           # titles favourited on this source
     episodes: int = 0                             # episodes played
     episode_series: int = 0                       # series those episodes belong to
@@ -872,7 +872,7 @@ class SpecialContentDTO:
     event_start_time: "datetime | None" = None
     #: The provider's OWN end time, from the "start:… stop:…" slot form. None
     #: for every other shape, where "still on" falls back to
-    #: event_datetime.DEFAULT_EVENT_DURATION.
+    #: event_datetime.event_duration().
     event_stop_time: "datetime | None" = None
     #: The classifier's parsed blob. The two buckets carry different keys and
     #: that is the providers' doing, not ours: ppv rows have event_name,

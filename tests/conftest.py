@@ -838,8 +838,11 @@ def pytest_terminal_summary(terminalreporter, exitstatus, config) -> None:
 @pytest.fixture(scope="function")
 def db_session():
     """In-memory SQLite session — isolated per test."""
+    from streamselect.core.migrations.content_tags_rebuild import _ensure_channel_key_trigger
     engine = create_engine("sqlite:///:memory:", echo=False)
     Base.metadata.create_all(engine)
+    with engine.begin() as conn:
+        _ensure_channel_key_trigger(conn)      # every channel has its key, as in the app
     Session = sessionmaker(bind=engine)
     session = Session()
     yield session
@@ -3924,3 +3927,12 @@ def rate(session, channel_id: str, rating: int, rated_at=None):
     channel.rated_at = rated_at or datetime.utcnow()
     session.flush()
     return channel
+
+
+@pytest.fixture
+def tuned():
+    """``tuned({key: [value, default]})`` puts the user's choices of the app's own
+    timings and limits (``core/app_tuning.py``) in force for one test."""
+    from streamselect.core import app_tuning
+    yield app_tuning.use
+    app_tuning.use({})

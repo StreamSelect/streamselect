@@ -943,7 +943,7 @@ class ChannelRepository(ChannelIngestionMixin, ChannelEnrichmentMixin,
 
         # Person filter — from details-pane cast/director/crew chip clicks, and
         # the lightbox person lens. The predicate (enriched metadata, the channel
-        # NAME incl. live, and the raw provider blobs) is defined once in
+        # NAME incl. live) is defined once in
         # channel_lens.person_predicate so both surfaces resolve the same set.
         if person_filter:
             query = query.filter(person_predicate(person_filter))

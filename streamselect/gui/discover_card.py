@@ -17,6 +17,7 @@ from streamselect.gui import cursor_affordance
 from streamselect.gui import icon_utils as _icon_utils
 from streamselect.gui import theme as _theme
 from streamselect.gui import icons as _icons
+from streamselect.core import app_tuning
 
 if TYPE_CHECKING:
     from streamselect.core.image_cache import ImageCache
@@ -25,18 +26,21 @@ _CARD_W = 120
 _CARD_H = 220
 _POSTER_H = 175
 
-_ZOOM_MIN = 0.6
-_ZOOM_MAX = 1.8
+
+def clamp_zoom(zoom: float) -> float:
+    """*zoom* inside the poster size range (the ``poster_*`` settings)."""
+    return max(app_tuning.value("poster_smallest") / 100, min(app_tuning.value("poster_largest") / 100, zoom))
+
 
 
 def card_zoom_slider(config) -> QSlider:
-    """The one card-size slider: range [60, 180], value = round(zoom * 100).
+    """The one card-size slider: the poster size range, value = round(zoom * 100).
 
     Discover's header and Search's poster mode each show one, and both drive
     ``DiscoverView.set_zoom``, so the size is one setting with two handles.
     """
     slider = QSlider(Qt.Orientation.Horizontal)
-    slider.setRange(60, 180)
+    slider.setRange(app_tuning.value("poster_smallest"), app_tuning.value("poster_largest"))
     slider.setFixedWidth(110)
     slider.blockSignals(True)
     slider.setValue(round(config.discover_zoom * 100))
@@ -55,7 +59,7 @@ class CardMetrics(NamedTuple):
 def card_metrics(zoom: float) -> CardMetrics:
     """Return card dimensions for the given zoom factor.
 
-    The zoom is clamped to [0.6, 1.8] before scaling.  All three values are
+    The zoom is clamped (:func:`clamp_zoom`) before scaling.  All three values are
     rounded to the nearest pixel so geometry stays crisp.
 
     Args:
@@ -64,7 +68,7 @@ def card_metrics(zoom: float) -> CardMetrics:
     Returns:
         A :class:`CardMetrics` with integer pixel dimensions.
     """
-    z = max(_ZOOM_MIN, min(_ZOOM_MAX, zoom))
+    z = clamp_zoom(zoom)
     return CardMetrics(
         card_w=round(_CARD_W * z),
         card_h=round(_CARD_H * z),
@@ -305,7 +309,7 @@ class _ContentCard(QWidget):
         # Derive all geometry from the zoom-aware metrics so card + shelf stay in sync.
         m = card_metrics(config.discover_zoom)
         cw, ch, ph = m.card_w, m.card_h, m.poster_h
-        z = max(_ZOOM_MIN, min(_ZOOM_MAX, config.discover_zoom))
+        z = clamp_zoom(config.discover_zoom)
 
         self.setFixedSize(cw, ch)
         cursor_affordance.set_clickable(self)

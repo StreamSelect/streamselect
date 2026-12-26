@@ -24,8 +24,9 @@ import pathlib
 
 # From the module that DEFINES them (the project rules): they live in watchlist_burst,
 # and epg_manager merely imports the composer.
+from streamselect.core import app_tuning
 from streamselect.core.watchlist_burst import (
-    BURST_DISMISS_MS, BURST_NAMED_LIMIT, SINGLE_DISMISS_MS, burst_banner,
+    burst_banner,
 )
 
 
@@ -39,7 +40,7 @@ def test_one_programme_keeps_the_banner_it_always_had() -> None:
 
     assert title == "Starting in 15 min: Match of the Day"
     assert message == "On BBC One"
-    assert dismiss == SINGLE_DISMISS_MS
+    assert dismiss == app_tuning.ms("alert_stays")
 
 
 def test_seven_at_once_becomes_one_banner() -> None:
@@ -49,16 +50,16 @@ def test_seven_at_once_becomes_one_banner() -> None:
 
     assert title == "7 shows starting in 15 min"
     assert message == "Show 1, Show 2, Show 3 and 4 more"
-    assert dismiss == BURST_DISMISS_MS
+    assert dismiss == app_tuning.ms("alert_burst_stays")
 
 
 def test_a_burst_names_what_it_can_and_counts_the_rest() -> None:
     """Names stop being scannable past a few; the number is the useful part."""
-    named = burst_banner([_prog(f"S{i}") for i in range(BURST_NAMED_LIMIT)])[1]
-    assert named == ", ".join(f"S{i}" for i in range(BURST_NAMED_LIMIT))
+    named = burst_banner([_prog(f"S{i}") for i in range(app_tuning.value("alert_names"))])[1]
+    assert named == ", ".join(f"S{i}" for i in range(app_tuning.value("alert_names")))
     assert "more" not in named, "nothing was left over, so say nothing about it"
 
-    over = burst_banner([_prog(f"S{i}") for i in range(BURST_NAMED_LIMIT + 1)])[1]
+    over = burst_banner([_prog(f"S{i}") for i in range(app_tuning.value("alert_names") + 1)])[1]
     assert over.endswith(" and 1 more")
 
 

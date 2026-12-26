@@ -37,7 +37,7 @@ import pytest
 
 from streamselect.core.database import ChannelDB, Database, EpgProgramDB
 from streamselect.core.epg_utils import (
-    EPG_FILLER_THRESHOLD,
+    filler_after,
     contiguous_guide_end,
     to_local,
 )
@@ -233,7 +233,7 @@ def test_contiguous_end_stops_at_hole():
 
 def test_contiguous_end_filler_does_not_bridge_hole():
     """A multi-day filler span must NOT extend coverage across a real hole."""
-    filler_stop = _NOW + EPG_FILLER_THRESHOLD + timedelta(hours=1)  # > 12 h → filler
+    filler_stop = _NOW + filler_after() + timedelta(hours=1)  # > 12 h → filler
     spans = [
         (datetime(2026, 6, 28, 20, 0), datetime(2026, 6, 28, 23, 0)),
         (datetime(2026, 6, 28, 18, 0), filler_stop),                  # filler bridging the gap

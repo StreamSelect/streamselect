@@ -29,9 +29,9 @@ from streamselect.gui.relative_time import humanize_remaining, humanize_until
 from streamselect.gui.sidebar.alerts_rows import _AlertRow
 from streamselect.gui.sidebar.base import GroupHeading
 from streamselect.gui.sports_game_record import record_window
+from streamselect.gui.tuned_timer import TunedTimer
 
 #: How often the group re-reads its events: a start, an end or a watch changes membership.
-SPORTS_POLL_MS = 60_000
 
 
 def _live_end(game: GameDTO, now, settings):
@@ -72,8 +72,7 @@ class SportsGroupMixin:
         self._sports_list.customContextMenuRequested.connect(self._on_sports_context_menu)
         self.content_layout.addWidget(self._sports_list)
 
-        self._sports_timer = QTimer(self)
-        self._sports_timer.setInterval(SPORTS_POLL_MS)
+        self._sports_timer = TunedTimer("sports_list_reread", self)
         self._sports_timer.timeout.connect(self.refresh_sports)
         self._sports_timer.start()
         QTimer.singleShot(0, self.refresh_sports)

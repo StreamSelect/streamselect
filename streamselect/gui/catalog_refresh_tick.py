@@ -51,15 +51,9 @@ from streamselect.core.catalog_refresh import (
     live_refresh_due,
 )
 from streamselect.gui.event_alert_notifier import EventAlertNotifier
-from streamselect.gui.game_tracker import GAME_TRACKER_LAUNCH_DELAY_MS, GameTracker
-
-#: Hourly tick interval, in milliseconds — see _maybe_auto_refresh_catalogs.
-CATALOG_REFRESH_TICK_MS = 60 * 60 * 1000
-
-#: LIVE-1's live-refresh lane tick interval, in milliseconds. Much finer than
-#: the hourly full-catalog tick above: the shortest interval mode is 15
-#: minutes, so an hourly granularity would miss it entirely.
-LIVE_REFRESH_TICK_MS = 5 * 60 * 1000
+from streamselect.gui.game_tracker import GameTracker
+from streamselect.core import app_tuning
+from streamselect.gui.tuned_timer import TunedTimer
 
 
 class _CatalogRefreshTickMixin:
@@ -75,20 +69,20 @@ class _CatalogRefreshTickMixin:
         exists. The one-time launch check is a separate ``QTimer.singleShot``
         in ``_start_deferred_fetches`` (needs channels loaded first).
         """
-        self._catalog_refresh_timer = QTimer(self)
+        self._catalog_refresh_timer = TunedTimer("catalog_check", self)
         self._catalog_refresh_timer.timeout.connect(
             lambda: self._maybe_auto_refresh_catalogs(at_launch=False)
         )
-        self._catalog_refresh_timer.start(CATALOG_REFRESH_TICK_MS)
+        self._catalog_refresh_timer.start()
         self._register_cleanable(
             "catalog_refresh_timer", self._catalog_refresh_timer.stop
         )
 
         # LIVE-1's live-refresh lane — finer granularity than the hourly tick
         # above because its shortest interval mode is 15 minutes.
-        self._live_refresh_timer = QTimer(self)
+        self._live_refresh_timer = TunedTimer("live_check", self)
         self._live_refresh_timer.timeout.connect(self._maybe_live_refresh_tick)
-        self._live_refresh_timer.start(LIVE_REFRESH_TICK_MS)
+        self._live_refresh_timer.start()
         self._register_cleanable(
             "live_refresh_timer", self._live_refresh_timer.stop
         )
@@ -102,7 +96,7 @@ class _CatalogRefreshTickMixin:
         self._register_cleanable("game_tracker", self.game_tracker.shutdown)
         self.refresh_queue_manager.all_refreshes_finished.connect(self.game_tracker.request)
         self.epg_manager.refresh_finished.connect(self.game_tracker.request)
-        self._after_first_list(self.game_tracker.request_first, GAME_TRACKER_LAUNCH_DELAY_MS)
+        self._after_first_list(self.game_tracker.request_first, app_tuning.ms("games_start"))
         # Newly found games can match an event alert: the Watch Alerts Sports group re-reads.
         self.game_tracker.games_updated.connect(lambda _counts: self._refresh_sports_alerts())
         # Event alerts set with the Sports bell: notify before and at the start (SV-Q43).

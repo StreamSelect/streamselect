@@ -98,6 +98,7 @@ from streamselect.gui.recipe_saved_widgets import (  # noqa: F401
     _SavedRecipeCard,
     _SavedRecipesPanel,
 )
+from streamselect.core import app_tuning
 
 if TYPE_CHECKING:
     from streamselect.core.config import Config
@@ -574,9 +575,6 @@ class RecipeView(_RecipeClusterMixin, _RecipeBrowseMixin, _RecipeSavedMixin, QWi
                              display_map=display_map)
         self._show_cloud()
 
-    # Result-shelf card cap — the bounded preview never materialises the full set.
-    _RESULTS_CARD_CAP: int = 60
-
     # Debounce window for _load_results (ms).
     _DEBOUNCE_MS: int = 300
 
@@ -588,7 +586,7 @@ class RecipeView(_RecipeClusterMixin, _RecipeBrowseMixin, _RecipeSavedMixin, QWi
         includes = {k: set(v) for k, v in self._recipe_includes.items() if v}
         excludes = {k: set(v) for k, v in self._recipe_excludes.items() if v}
         scope = self._tag_scope()
-        cap = self._RESULTS_CARD_CAP
+        cap = app_tuning.value("recipe_cards")   # the preview never loads the full set
 
         self._run_data(
             lambda data: data.recipes.yields(includes, excludes, scope, limit=cap),

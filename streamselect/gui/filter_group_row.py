@@ -5,8 +5,8 @@ streamselect.gui.filter_panel, not these classes directly.
 
 Top-N cap for large sections
 ─────────────────────────────
-When a flat section has more than ``_SHOW_ALL_THRESHOLD`` items (default 40),
-``set_flat_items`` renders only the top ``_SHOW_ALL_TOP_N`` rows (default 30)
+When a flat section has more than ``filter_capped_past`` items (default 40),
+``set_flat_items`` renders only the top ``filter_capped_to`` rows (default 30)
 and appends a "Show all (N) ⋯" button.  Activating the button reveals all
 remaining rows and changes the button to "Show less".  Collapsing again
 restores the capped view.
@@ -28,6 +28,7 @@ from streamselect.gui import cursor_affordance
 from streamselect.gui import icon_utils as _icon_utils
 from streamselect.gui import icons as _icons
 from streamselect.gui import theme as _theme
+from streamselect.core import app_tuning
 
 
 #: Chrome for the three 16px icon-only buttons here — a literal, no token, so
@@ -59,10 +60,14 @@ def _accent_colors() -> dict[str, str]:
     }
 
 # Top-N cap configuration — display-only, no values are dropped.
-# Sections with more than _SHOW_ALL_THRESHOLD items render only _SHOW_ALL_TOP_N
-# rows; the rest are hidden behind a "Show all (N)" expander button.
-_SHOW_ALL_THRESHOLD: int = 40
-_SHOW_ALL_TOP_N:     int = 30
+# Longer sections render only their top rows; the rest are hidden behind a
+# "Show all (N)" expander button.
+def capped_rows(total: int) -> int:
+    """How many of *total* values show before "Show all": all of them in a short
+    section (the ``filter_capped_past`` and ``filter_capped_to`` settings)."""
+    if total <= app_tuning.value("filter_capped_past"):
+        return total
+    return min(total, app_tuning.value("filter_capped_to"))
 
 
 def _fmt(n: int) -> str:
@@ -500,8 +505,8 @@ class _Section(QWidget):
     def set_flat_items(self, items: list[tuple[str, str, int]]):
         """Populate the section with a sorted flat list of (key, label, count) tuples.
 
-        When ``len(items) > _SHOW_ALL_THRESHOLD``, only the first
-        ``_SHOW_ALL_TOP_N`` rows are shown initially; a "Show all (N) ⋯"
+        In a long section only the first :func:`capped_rows` rows are shown
+        initially; a "Show all (N) ⋯"
         button is appended that reveals the remaining rows on click.  Small
         sections (≤ threshold) are rendered without any cap.
 
@@ -522,7 +527,8 @@ class _Section(QWidget):
             return
         self._clear()
         total = len(items)
-        needs_cap = total > _SHOW_ALL_THRESHOLD
+        shown = self._shown_first = capped_rows(total)
+        needs_cap = shown < total
 
         for idx, (key, label, count) in enumerate(items):
             row = _ItemRow(key, label, count)
@@ -536,19 +542,19 @@ class _Section(QWidget):
             self._content_layout.addWidget(row)
             self._rows.append(row)
 
-            if needs_cap and idx >= _SHOW_ALL_TOP_N:
+            if needs_cap and idx >= shown:
                 # Overflow: hidden until the user expands
                 row.hide()
                 self._overflow_rows.append(row)
 
         if needs_cap:
-            overflow_count = total - _SHOW_ALL_TOP_N
+            overflow_count = total - shown
             self._show_all_btn = QPushButton(
                 f"{_icons.show_all_icon} Show all ({total})"
             )
             _theme.style(self._show_all_btn, "FILTER_SHOW_ALL_BTN")
             self._show_all_btn.setToolTip(
-                f"Show all {total} values — {overflow_count} more below the top {_SHOW_ALL_TOP_N}"
+                f"Show all {total} values — {overflow_count} more below the top {shown}"
             )
             self._show_all_btn.clicked.connect(self._toggle_show_all)
             self._content_layout.addWidget(self._show_all_btn)
@@ -778,12 +784,12 @@ class _Section(QWidget):
             total = len(self._rows)
             if self._show_all_expanded:
                 self._show_all_btn.setText(f"{_icons.collapse_icon} Show less")
-                self._show_all_btn.setToolTip(f"Collapse back to top {_SHOW_ALL_TOP_N}")
+                self._show_all_btn.setToolTip(f"Collapse back to top {self._shown_first}")
             else:
                 self._show_all_btn.setText(f"{_icons.show_all_icon} Show all ({total})")
                 self._show_all_btn.setToolTip(
                     f"Show all {total} values — "
-                    f"{total - _SHOW_ALL_TOP_N} more below the top {_SHOW_ALL_TOP_N}"
+                    f"{total - self._shown_first} more below the top {self._shown_first}"
                 )
 
     def _on_select_all(self, state_val: int):

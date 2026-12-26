@@ -44,7 +44,6 @@ def _manager(db, *, default_interval="auto") -> EpgManager:
     config = MagicMock()
     config.epg_auto_refresh = True
     config.epg_default_refresh_interval = default_interval
-    config.epg_retention_hours = 24
     return EpgManager(db, config, notifications=None)
 
 

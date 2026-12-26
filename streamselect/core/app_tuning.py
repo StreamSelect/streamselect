@@ -18,6 +18,7 @@ network timeouts) stays a constant where it is used.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import timedelta
 from typing import Mapping, Optional
 
 from streamselect.core.games.tuning import Spec
@@ -25,9 +26,16 @@ from streamselect.core.games.tuning import Spec
 
 @dataclass(frozen=True)
 class AppSpec(Spec):
-    """One value: ``group`` is the Settings page it shows on, ``default`` what ships."""
+    """One value: ``group`` is the Settings page it shows on, ``default`` what ships.
+    ``advanced`` ones sit behind that page's Advanced toggle."""
 
     default: int = 0
+    advanced: bool = False
+
+
+def _s(key: str, label: str, page: str, unit: str, lo: int, hi: int, default: int, suffix: str,
+       tip: str, advanced: bool = False) -> AppSpec:
+    return AppSpec(key, label, page, unit, lo, hi, suffix, tip, "", default=default, advanced=advanced)
 
 
 SPECS: tuple[AppSpec, ...] = (
@@ -49,6 +57,101 @@ SPECS: tuple[AppSpec, ...] = (
             "The most sports alerts, and the most Watch Alerts, the tray menu lists", "", default=5),
     AppSpec("tray_ahead", "The menu looks ahead:", "tray", "h", 1, 72, " h",
             "Upcoming alerts further away than this are left off the tray menu", "", default=12),
+    _s("tray_refresh", "Re-read the alerts every:", "tray", "min", 1, 60, 5, " min",
+       "How often the tray menu and its tooltip catch up with the guide"),
+    _s("tray_message", "A notification stays:", "tray", "s", 3, 60, 10, " s",
+       "How long a system notification stays up, where your system lets the app choose"),
+    # Playback
+    _s("play_history_days", "Keep each play for:", "playback", "days", 7, 3650, 90, " days",
+       "Older plays are kept as weekly totals for each source"),
+    _s("wait_give_up", "Wait for a free connection for:", "playback", "min", 5, 720, 60, " min",
+       "When a source says every connection is in use, how long to keep waiting before giving up"),
+    _s("wait_check", "While waiting, check every:", "playback", "s", 10, 300, 30, " s",
+       "How often the source is asked whether a connection is free", True),
+    _s("wait_early", "Start checking early by:", "playback", "s", 0, 600, 60, " s",
+       "When it is known how long a source usually takes to free a connection, the first "
+       "check goes out this long before", True),
+    _s("wait_carry", "Playing again continues a wait for:", "playback", "min", 1, 60, 5, " min",
+       "Press Play again within this long after cancelling a wait and it carries on as the same one",
+       True),
+    _s("reconnect_wait", "Longest pause between reconnects:", "playback", "s", 8, 300, 60, " s",
+       "When a stream drops, the player tries again with longer and longer pauses, up to this. "
+       "Too short, and it gives up before the source has freed your old connection. Applies "
+       "when the player next opens.", True),
+    _s("stream_read_again", "Measure a stream again after:", "playback", "s", 5, 300, 30, " s",
+       "Picture and sound details are read when a stream starts, and once more after this long, "
+       "when the bitrate has settled", True),
+    # Content
+    _s("event_length", "An event with no end time lasts:", "content", "hm", 30, 720, 240, "",
+       "How long a live event counts as on when the source gives only its start"),
+    _s("upcoming_cutoff", "Upcoming events, without a schedule:", "content", "h", 1, 720, 24, " h",
+       "Upcoming events hidden \"until the next refresh\" use this for a source that is only "
+       "refreshed by hand or at launch"),
+    # Guide
+    _s("guide_keep", "Keep finished programmes for:", "metadata", "h", 6, 336, 24, " h",
+       "Programmes that ended longer ago are removed after the next guide refresh"),
+    _s("guide_filler", "Longer than this is not a real programme:", "metadata", "h", 2, 48, 12, " h",
+       "Sources fill gaps with placeholders that last for days. They are left out when working "
+       "out how far ahead a guide goes.", True),
+    # Watch Alerts
+    _s("alert_stays", "An alert stays on screen:", "alerts", "s", 3, 120, 10, " s",
+       "How long the notification for one programme stays up"),
+    _s("alert_burst_stays", "Several at once stay:", "alerts", "s", 3, 120, 15, " s",
+       "How long one notification for several programmes stays up"),
+    _s("alert_names", "Titles named in one alert:", "alerts", "n", 1, 10, 3, " titles",
+       "When more programmes start together, the rest are counted"),
+    _s("alerts_start", "First check after launch:", "alerts", "s", 0, 900, 60, " s",
+       "Alerts for new movies and series wait this long, so they don't slow the start", True),
+    _s("alerts_repaint", "Update the times shown every:", "alerts", "s", 10, 300, 30, " s",
+       "How often the Watch Alerts list moves its progress and countdowns along", True),
+    # Sports
+    _s("sports_repaint", "Update the Sports page every:", "sports", "s", 15, 600, 60, " s",
+       "How often progress and on-now move along while Sports is open", True),
+    _s("sports_alerts_check", "Check for games to announce every:", "sports", "s", 10, 300, 30, " s",
+       "How often the app looks for an alerted game that is about to start", True),
+    _s("sports_list_reread", "Re-read the alerted games every:", "sports", "s", 15, 600, 60, " s",
+       "How often the games under Watch Alerts are read again", True),
+    _s("games_start", "Look for games after launch in:", "sports", "s", 0, 600, 15, " s",
+       "The first search for games waits this long after the channel list shows. Applies at "
+       "the next start.", True),
+    # Interface
+    _s("see_all_cards", "Titles behind \"See all\":", "interface", "n", 60, 5000, 500, " titles",
+       "The most titles a Discover row opens into. More take longer to show."),
+    _s("recipe_cards", "Titles a recipe previews:", "interface", "n", 12, 300, 60, " titles",
+       "How many of a recipe's titles show under it before \"Show all\""),
+    _s("similar_titles", "Similar titles in the preview:", "interface", "n", 6, 100, 24, " titles",
+       "How many titles by the same person or in the same genre the preview lists"),
+    _s("explore_similar", "Similar titles in Explore:", "interface", "n", 6, 60, 18, " titles",
+       "How many similar titles each Explore column lists"),
+    _s("filter_capped_past", "Shorten a filter section past:", "interface", "n", 10, 500, 40, " values",
+       "A longer section shows its most common values and a \"Show all\""),
+    _s("filter_capped_to", "A shortened section shows:", "interface", "n", 5, 500, 30, " values",
+       "How many values show before \"Show all\""),
+    _s("recent_days", "\"Played recently\" means the last:", "interface", "days", 1, 365, 30, " days",
+       "Used in a source's Analytics"),
+    _s("update_check", "Look for a new version every:", "interface", "h", 1, 720, 24, " h",
+       "How often the app asks whether a newer version is out"),
+    _s("poster_smallest", "Smallest poster size:", "interface", "n", 40, 100, 60, " %",
+       "Where the poster size slider starts. Applies when the app next starts.", True),
+    _s("poster_largest", "Largest poster size:", "interface", "n", 100, 300, 180, " %",
+       "Where the poster size slider ends. Applies when the app next starts.", True),
+    _s("explore_titles", "Titles Explore starts from:", "interface", "n", 20, 2000, 200, " titles",
+       "The most titles in Explore's first column for History, Favorites and the Queue", True),
+    _s("explore_recommended", "Recommendations Explore starts from:", "interface", "n", 5, 200, 20,
+       " titles", "How many recommendations Explore's first column lists", True),
+    _s("catalog_check", "Check which sources are due every:", "interface", "min", 5, 1440, 60, " min",
+       "How often the app looks for a source whose scheduled refresh is due", True),
+    _s("live_check", "Check for due live refreshes every:", "interface", "min", 1, 60, 5, " min",
+       "The same, for sources that refresh their live channels more often", True),
+    _s("image_host_fails", "Rest an image site after:", "interface", "n", 1, 20, 3, " failures",
+       "This many failed connections in a row and the site is left alone for a while", True),
+    _s("image_host_rest", "Rest it for:", "interface", "h", 1, 72, 3, " h",
+       "How long an image site that keeps failing is left alone", True),
+    _s("image_url_rest", "Retry a missing image after:", "interface", "min", 1, 1440, 60, " min",
+       "How long before an image the site did not have is asked for again", True),
+    # Sidebar
+    _s("history_rows", "Titles listed in History:", "sidebar", "n", 20, 5000, 300, " titles",
+       "The most titles the sidebar's History lists"),
 )
 BY_KEY: dict[str, AppSpec] = {s.key: s for s in SPECS}
 
@@ -70,6 +173,19 @@ def value(key: str) -> int:
     """What *key* is now: the user's choice, else the shipped default."""
     mine = _chosen.get(key)
     return int(mine[0]) if mine else BY_KEY[key].default
+
+
+_UNITS = {"hm": "minutes", "min": "minutes", "h": "hours", "days": "days", "s": "seconds"}
+
+
+def span(key: str) -> timedelta:
+    """:func:`value` as a length of time."""
+    return timedelta(**{_UNITS[BY_KEY[key].unit]: value(key)})
+
+
+def ms(key: str) -> int:
+    """:func:`value` in milliseconds, for a timer."""
+    return int(span(key).total_seconds() * 1000)
 
 
 def set_choice(overrides: dict, key: str, number: int) -> None:

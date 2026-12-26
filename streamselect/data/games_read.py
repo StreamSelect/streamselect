@@ -19,7 +19,7 @@ from sqlalchemy import case, func, select
 from streamselect.core.category_headings import split_head
 from streamselect.core.database import ChannelDB
 from streamselect.core.epg_utils import to_local
-from streamselect.core.event_datetime import DEFAULT_EVENT_DURATION, event_is_on_now
+from streamselect.core.event_datetime import event_duration, event_is_on_now
 from streamselect.core.games.finder import SportSettings
 from streamselect.core.games.models import GameDB, GameEndDB, GameFeedDB
 from streamselect.core.playback_models import PlaybackEventDB
@@ -222,7 +222,6 @@ WatchHistory = dict[str, tuple[Optional[datetime], int, int]]
 #: a game whose card should have offered the channel then watched for minutes; the play
 #: log separates bails (seconds) from watches (minutes) cleanly. A play still running
 #: (no seconds yet) counts as watched.
-_PLAY_CAP_S = int(DEFAULT_EVENT_DURATION.total_seconds())
 
 
 #: Channel reports (SV-Q37-Q39), shown as "Nothing showing" and "Not this game"
@@ -379,6 +378,7 @@ def load_watch_history(session, settings: Optional[Mapping[str, SportSettings]] 
     (smallest) of *settings* (sport -> ``SportSettings``; None: the defaults).
     """
     chosen = list((settings or {}).values()) or [_BASE]
+    play_cap_s = int(event_duration().total_seconds())
     watched_after_s = min(s.watched_after_s for s in chosen)
     report_back_s = 60 * min(s.report_back_min for s in chosen)
     watched = PlaybackEventDB.seconds_watched.is_(None) | (PlaybackEventDB.seconds_watched >= watched_after_s)
@@ -387,7 +387,7 @@ def load_watch_history(session, settings: Optional[Mapping[str, SportSettings]] 
                func.max(case((watched, PlaybackEventDB.started_at), else_=None)),
                # One play counts at most one event's length: rows stored before ledger D73's
                # fix can hold a broadcast-clock jump (one read 92,693 s).
-               func.coalesce(func.sum(func.min(PlaybackEventDB.seconds_watched, _PLAY_CAP_S)), 0),
+               func.coalesce(func.sum(func.min(PlaybackEventDB.seconds_watched, play_cap_s)), 0),
                func.count())
         .join(ChannelDB, ChannelDB.id == PlaybackEventDB.channel_id)
         .where(PlaybackEventDB.outcome.in_(("started", "dropped")))
@@ -397,7 +397,7 @@ def load_watch_history(session, settings: Optional[Mapping[str, SportSettings]] 
         select(PlaybackEventDB.channel_id,
                func.max(case((PlaybackEventDB.seconds_watched >= report_back_s,
                               PlaybackEventDB.started_at), else_=None)),
-               func.coalesce(func.sum(func.min(PlaybackEventDB.seconds_watched, _PLAY_CAP_S)), 0),
+               func.coalesce(func.sum(func.min(PlaybackEventDB.seconds_watched, play_cap_s)), 0),
                func.count())
         .where(PlaybackEventDB.outcome.in_(("started", "dropped")))
         .group_by(PlaybackEventDB.channel_id)).all()

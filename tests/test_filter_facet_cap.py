@@ -98,7 +98,7 @@ def _make_items(n: int, *, start_count: int = 1000) -> list[tuple[str, str, int]
 # ---------------------------------------------------------------------------
 
 class TestCapActivation:
-    """_SHOW_ALL_THRESHOLD = 40, _SHOW_ALL_TOP_N = 30."""
+    """Capped past 40 values, to 30 (the shipped ``filter_capped_*``)."""
 
     def test_large_section_renders_show_all_button(self, qapp):
         """A section with 42 items must render a 'Show all' affordance button."""

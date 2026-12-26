@@ -23,6 +23,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from streamselect.core.title_years import year_label
+from streamselect.core import app_tuning
 
 
 @dataclass(frozen=True)
@@ -238,13 +239,13 @@ def load_similar_rows(
 
 # Explore seed size (History / Favorites / Watch Queue).  The trail column scrolls,
 # so this is a generous cap, not a page — it bounds the one ordered read each view
-# issues.  ``HISTORY_SEED_LIMIT`` is the original name, kept as the alias.
-EXPLORE_SEED_LIMIT = 200
-HISTORY_SEED_LIMIT = EXPLORE_SEED_LIMIT
+# issues: the ``explore_titles`` setting.
+def seed_limit() -> int:
+    return app_tuning.value("explore_titles")
 
 
 def load_history_ids(
-    session, limit: int = HISTORY_SEED_LIMIT, adult_mode: str = "all", min_seconds: int = 0
+    session, limit: int | None = None, adult_mode: str = "all", min_seconds: int = 0
 ) -> list[str]:
     """Return recently-played channel ids, most-recent first.
 
@@ -259,13 +260,13 @@ def load_history_ids(
     repos = RepositoryFactory(session)
     return [
         ch.id
-        for ch in repos.channels.get_recent_history(limit=limit, adult_mode=adult_mode,
+        for ch in repos.channels.get_recent_history(limit=limit or seed_limit(), adult_mode=adult_mode,
                                                     min_seconds=min_seconds)
     ]
 
 
 def load_history_seed_rows(
-    session, ids: list[str] | None = None, *, limit: int = HISTORY_SEED_LIMIT
+    session, ids: list[str] | None = None, *, limit: int | None = None
 ) -> list[TrailRowDTO]:
     """Hydrate the Watch-History seed (column 0) as ``TrailRowDTO``s.
 
@@ -289,7 +290,7 @@ def load_history_seed_rows(
 
 
 def load_favorite_ids(
-    session, limit: int = EXPLORE_SEED_LIMIT, adult_mode: str = "all"
+    session, limit: int | None = None, adult_mode: str = "all"
 ) -> list[str]:
     """Return favorited channel ids in the SAME order the Favorites rail shows them.
 
@@ -310,10 +311,10 @@ def load_favorite_ids(
         [d for d in dtos if d.last_played], key=lambda d: d.last_played, reverse=True
     )
     never = sorted([d for d in dtos if not d.last_played], key=lambda d: d.name)
-    return [d.id for d in (*watched, *never)][:limit]
+    return [d.id for d in (*watched, *never)][:limit or seed_limit()]
 
 
-def load_queue_ids(session, limit: int = EXPLORE_SEED_LIMIT) -> list[str]:
+def load_queue_ids(session, limit: int | None = None) -> list[str]:
     """Return queued channel ids in the user's own queue order (``position``).
 
     Reads the single ``WatchQueueRepository.get_all`` chokepoint the sidebar uses, so
@@ -334,16 +335,12 @@ def load_queue_ids(session, limit: int = EXPLORE_SEED_LIMIT) -> list[str]:
     from streamselect.core.repositories import RepositoryFactory
 
     repos = RepositoryFactory(session)
-    return [e.channel_id for e in repos.queue.get_all() if e.channel_id][:limit]
+    return [e.channel_id for e in repos.queue.get_all() if e.channel_id][:limit or seed_limit()]
 
-
-# Recommended Explore seed size.  Matches the sidebar rail's own ``limit=20`` so the
-# Explore column shows the SAME set the rail does (not a deeper, divergent list).
-RECOMMENDED_SEED_LIMIT = 20
 
 
 def load_recommended_ids(
-    session, config, limit: int = RECOMMENDED_SEED_LIMIT
+    session, config, limit: int | None = None
 ) -> list[str]:
     """Return the current recommendations, in engine order — the rail's own call.
 
@@ -372,7 +369,7 @@ def load_recommended_ids(
     # get_active_category_filter alone as excluded_prefixes without unioning
     # get_excluded_prefixes — so per-prefix exclusions never applied here.
     recs = score_candidates(
-        session, weights, limit=limit,
+        session, weights, limit=limit or app_tuning.value("explore_recommended"),
         **recommendation_scope(session, config),
         version_scorer=lambda ch: version_score(ch, config),
         balance_media_types=True,

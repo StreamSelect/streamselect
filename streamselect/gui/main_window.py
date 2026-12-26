@@ -95,23 +95,13 @@ from streamselect.gui.main_window_tray import _TrayMixin
 
 import streamselect.whats_new as _whats_new
 
-#: Delay before the first watchlist pass, so it does not land on the play the
-#: user opened the app to make. A pass is one get_series_info per monitored
-#: series per mirror; on a one-connection account that IS the playback slot.
-#: Three minutes clears the launch burst (sources tested, filters restored,
-#: migrations queued) and still runs long before anyone notices it did not.
-_WATCHLIST_STARTUP_DELAY_MS = 3 * 60 * 1000
-# Background passes nobody waits for start after launch settles: at 0-3 s they
-# competed with the channel list, sidebar and filters for the GIL (~30 s of
-# stutter in a user's log).
-_BACKGROUND_SETTLE_MS = 60 * 1000
-
 #: Padding above every view in the content column (px). Structural spacing, so
 #: a literal rather than a token — the theme scale's SPACE_* are stylesheet
 #: strings and a layout margin needs an int.
 CONTENT_TOP_PAD = 2
 
 from streamselect.core.config import dev_mode_enabled as _dev_mode_enabled
+from streamselect.core import app_tuning
 
 def _tab_btn_sheet(extra: str) -> str:
     """Shared body of the All/Downloaded/Hidden scope-tab sheets.
@@ -603,7 +593,8 @@ class MainWindow(_HistoryMixin, _ProviderMixin, _SourceAddMixin, _EmptyStateMixi
         logger.info("Main window initialized")
 
     def _after_settle(self, callback) -> None:
-        """Run *callback* once launch has settled (``_BACKGROUND_SETTLE_MS``).
+        """Run *callback* once launch has settled (the ``alerts_start`` setting): at 0-3 s
+        such a pass competed with the channel list, sidebar and filters.
 
         A timer OWNED by the window, not ``QTimer.singleShot``: a bare
         single-shot outlives the window that scheduled it, and a minute is long
@@ -613,7 +604,7 @@ class MainWindow(_HistoryMixin, _ProviderMixin, _SourceAddMixin, _EmptyStateMixi
         timer.setSingleShot(True)
         timer.timeout.connect(callback)
         timer.timeout.connect(timer.deleteLater)
-        timer.start(_BACKGROUND_SETTLE_MS)
+        timer.start(app_tuning.ms("alerts_start"))
 
     def _gate_startup_fetches(self) -> None:
         """Sequence the startup bulk-write kickoffs behind any pending migration.
@@ -653,7 +644,7 @@ class MainWindow(_HistoryMixin, _ProviderMixin, _SourceAddMixin, _EmptyStateMixi
         # catalog, which only moves at a catalog refresh, and every full refresh
         # already runs the check (main_window_providers). A launch pass found nothing.
 
-        # VOD watch-alert startup check — after launch settles (_BACKGROUND_SETTLE_MS).
+        # VOD watch-alert startup check — after launch settles.
         self._after_settle(self.vod_watch_alert_manager.check_all)
 
         # EPG startup refresh check — 2 s after the first channel list is on

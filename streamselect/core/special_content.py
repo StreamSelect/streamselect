@@ -289,7 +289,7 @@ def update_channel_special_content(channel: ChannelDB) -> bool:
             if pe.start_time is not None:
                 channel.event_start_time = pe.start_time
                 # This grammar names a start and nothing else; "still on" falls
-                # back to DEFAULT_EVENT_DURATION. Assigned rather than left alone
+                # back to event_duration(). Assigned rather than left alone
                 # so a row that changes shape cannot keep a stop from its old form.
                 channel.event_stop_time = None
 

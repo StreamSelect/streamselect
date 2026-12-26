@@ -70,7 +70,7 @@ class ChannelDB(Base):
     event_start_time = Column(DateTime)  # Parsed event date/time for PPV/events — partial index, see __table_args__
     #: The provider's OWN end time, from the "start:… stop:…" slot form — the
     #: only shape that sends one; NULL elsewhere, where "still on" falls back to
-    #: event_datetime.DEFAULT_EVENT_DURATION. Read by the Sports lane CASE.
+    #: event_datetime.event_duration(). Read by the Sports lane CASE.
     event_stop_time = Column(DateTime)  # partial index, see __table_args__
     sport_type = Column(String)  # a key from core/sports_catalog.py, or network/slot/unknown — partial index, see __table_args__
 

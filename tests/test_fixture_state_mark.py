@@ -29,7 +29,7 @@ import pytest
 from PyQt6.QtCore import QRect
 from PyQt6.QtGui import QColor, QFont
 
-from streamselect.core.event_datetime import DEFAULT_EVENT_DURATION, event_is_on_now
+from streamselect.core.event_datetime import event_duration, event_is_on_now
 from streamselect.core.repositories.dtos import ChannelListDTO
 from streamselect.gui import theme as _theme
 from streamselect.gui.channel_list_delegate import ChannelRowDelegate
@@ -117,7 +117,7 @@ def test_a_long_slot_is_still_on_now_past_the_assumed_duration(qapp):
     Fails against a mark derived from the assumed duration alone.
     """
     start = NOW - 5 * H
-    assert 5 * H > DEFAULT_EVENT_DURATION, "precondition"
+    assert 5 * H > event_duration(), "precondition"
     cell = _state_cell((start, start + LONG_SLOT), NOW)
     assert cell is not None and cell.text == "On now"
 

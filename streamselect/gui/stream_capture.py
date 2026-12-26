@@ -2,7 +2,7 @@
 
 Driven by the playback health poll: once a play has really progressed, read
 mpv's track list and video parameters and store them for the channel; read
-again after :data:`CAPTURE_AGAIN_AFTER_S`, when mpv's bitrate estimate has
+again after the ``stream_read_again`` setting, when mpv's bitrate estimate has
 settled. The mpv read and the write run off the UI thread through the host's
 ``_run_data`` seam; the details pane is then refreshed through
 ``_load_stream_info`` — the same path a future "Get details" probe will use
@@ -16,16 +16,15 @@ from typing import Any
 from loguru import logger
 
 from streamselect.core.stream_info import MPV_PROPS, parse_mpv
+from streamselect.core import app_tuning
 
-#: Second read, once mpv's running bitrate estimate is meaningful.
-CAPTURE_AGAIN_AFTER_S = 30.0
 
 
 def on_health_tick(host: Any, key: "str | None") -> None:
     """Call on every health tick that reports a loaded file.
 
     Captures at most twice per play: at first progress, and again after
-    :data:`CAPTURE_AGAIN_AFTER_S`. A play that has not progressed (yet) resets
+    the ``stream_read_again`` setting. A play that has not progressed (yet) resets
     the window's state, so the next play of the same channel measures again.
     """
     state: dict = host.__dict__.setdefault("_stream_capture", {})
@@ -43,7 +42,7 @@ def on_health_tick(host: Any, key: "str | None") -> None:
     if st is None or st["channel_id"] != channel_id:
         st = state[key] = {"channel_id": channel_id, "first_at": time.monotonic(), "reads": 0}
     if st["reads"] == 0 or (
-            st["reads"] == 1 and time.monotonic() - st["first_at"] >= CAPTURE_AGAIN_AFTER_S):
+            st["reads"] == 1 and time.monotonic() - st["first_at"] >= app_tuning.value("stream_read_again")):
         st["reads"] += 1
         _capture(host, key, channel_id)
 

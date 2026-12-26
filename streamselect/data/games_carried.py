@@ -19,7 +19,7 @@ from typing import Iterable
 from sqlalchemy import select
 
 from streamselect.core.epg_utils import local_date
-from streamselect.core.event_datetime import DEFAULT_EVENT_DURATION
+from streamselect.core.event_datetime import event_duration
 from streamselect.core.games.models import GameDB, GameFeedDB
 
 #: The levels the Sports view lists by default (data/games_read.py load_games).
@@ -39,7 +39,7 @@ class CarriedGame:
 def pick(starts: list[tuple[datetime, CarriedGame]], now: datetime) -> CarriedGame | None:
     """Of one channel's games, the one it carries: the latest started and not yet
     past the usual event length, else the next to start today (local)."""
-    on = [(s, g) for s, g in starts if s <= now < s + DEFAULT_EVENT_DURATION]
+    on = [(s, g) for s, g in starts if s <= now < s + event_duration()]
     if on:
         return max(on, key=lambda t: t[0])[1]
     today = local_date(now)              # *now*'s day, never the real clock's

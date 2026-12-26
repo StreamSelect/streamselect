@@ -18,6 +18,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 from PyQt6.QtCore import QObject, pyqtSignal
 
+from streamselect.core import app_tuning
 from streamselect.core.database import Database, ProviderDB
 from streamselect.core.playback_models import ConnectionHoldDB
 from streamselect.core.repositories import RepositoryFactory
@@ -145,7 +146,7 @@ def test_it_gives_up_after_an_hour(qapp, db, fake_account):
     host = _host(db)
     _refuse(host)
     wait = host._connection_wait
-    wait.started -= connection_wait.GIVE_UP_AFTER_S + 1
+    wait.started -= app_tuning.span("wait_give_up").total_seconds() + 1
     wait.poll()
     assert "_connection_wait" not in host.__dict__
     assert host.notification_manager.show.call_args.kwargs["title"] == "Stopped waiting for a connection"
@@ -214,7 +215,7 @@ def test_an_old_cancelled_hold_is_not_continued(qapp, db):
     _refuse(host)
     first = host._connection_wait.ledger
     connection_wait.cancel(host)
-    first.cancelled_at -= connection_wait.CARRY_S + 1
+    first.cancelled_at -= app_tuning.span("wait_carry").total_seconds() + 1
     _refuse(host)
     assert host._connection_wait.ledger is not first
     connection_wait.cancel(host)
@@ -239,8 +240,8 @@ def test_with_past_holds_the_first_check_waits_for_the_usual_free_up(qapp, db):
 
 def test_first_check_timing():
     now = datetime(2026, 11, 16, 21, 0)
-    assert connection_wait.first_check_ms(None, None, now) == connection_wait.POLL_MS
-    assert connection_wait.first_check_ms(600, now - timedelta(minutes=20), now) == connection_wait.POLL_MS
+    assert connection_wait.first_check_ms(None, None, now) == app_tuning.ms("wait_check")
+    assert connection_wait.first_check_ms(600, now - timedelta(minutes=20), now) == app_tuning.ms("wait_check")
     assert connection_wait.first_check_ms(600, None, now) == 540_000
 
 

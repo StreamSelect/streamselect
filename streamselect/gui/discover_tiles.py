@@ -22,6 +22,7 @@ from PyQt6.QtWidgets import QFrame, QHBoxLayout, QLabel, QVBoxLayout, QWidget
 from streamselect.gui import cursor_affordance
 from streamselect.gui import icon_utils as _icon_utils
 from streamselect.gui import theme as _theme
+from streamselect.gui.discover_card import clamp_zoom
 
 TILE_MIN_W = 250          # at zoom 1.0; scaled by the Discover card zoom
 TILE_GAP = 12
@@ -171,7 +172,7 @@ class TileGrid(QWidget):
     def __init__(self, zoom: float = 1.0) -> None:
         super().__init__()
         self._tiles: list[ShelfTile] = []
-        self._min_w = int(TILE_MIN_W * max(0.6, min(1.8, zoom)))
+        self._min_w = int(TILE_MIN_W * clamp_zoom(zoom))
 
     def add(self, tile: ShelfTile) -> None:
         tile.setParent(self)

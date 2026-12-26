@@ -15,7 +15,7 @@ from sqlalchemy import delete, or_, select
 
 from streamselect.core.database import ChannelDB, EpgProgramDB
 from streamselect.core.epg_utils import to_local
-from streamselect.core.event_datetime import DEFAULT_EVENT_DURATION
+from streamselect.core.event_datetime import event_duration
 from streamselect.core.games.finder import GUIDE, ListingIn, PlayIn, SportSettings
 from streamselect.core.games.listing_text import (
     MATCHUP_LIKE_PATTERNS, NOT_PLAIN_GLOB, acronyms_of, broadcast_title, clean_side, league_matcher, norm,
@@ -35,7 +35,7 @@ def _recent_plays(session, now: datetime, days: int) -> list[PlayIn]:
                PlaybackEventDB.seconds_watched)
         .where(PlaybackEventDB.started_at >= since,
                PlaybackEventDB.outcome.in_(("started", "dropped")))).all()
-    cap = int(DEFAULT_EVENT_DURATION.total_seconds())      # one play counts at most one event
+    cap = int(event_duration().total_seconds())      # one play counts at most one event
     return [PlayIn(pid, title or "", to_local(at).date().isoformat(), min(int(secs or 0), cap))
             for pid, title, at, secs in rows]
 

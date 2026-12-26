@@ -46,6 +46,7 @@ from streamselect.data.areas.explore import ExploreArea
 from streamselect.data.explore_rows import TrailRowDTO
 from streamselect.gui.trail_map_data import metadata_to_detail
 from streamselect.gui.trail_map_detail import TrailDetailStrip
+from streamselect.core import app_tuning
 
 if TYPE_CHECKING:
     from streamselect.core.config import Config
@@ -55,7 +56,6 @@ if TYPE_CHECKING:
 
 _THUMB_W, _THUMB_H = 34, 51
 _TRAIL_COL_W, _DRILL_COL_W = 292, 262
-_SIMILAR_LIMIT = 18
 
 
 class _ClickableThumb(QLabel):
@@ -564,7 +564,7 @@ class TrailMapView(QWidget):
     def _bg_load_similars(self, parent_id: str) -> None:
         try:
             rows = self._similars_loader(
-                self._explore, parent_id, config=self._config, limit=_SIMILAR_LIMIT,
+                self._explore, parent_id, config=self._config, limit=app_tuning.value("explore_similar"),
             )
             self._similars_ready.emit(parent_id, rows)
         except Exception:

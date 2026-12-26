@@ -7,7 +7,7 @@ both start the command line with :func:`stream_args`.
 from __future__ import annotations
 
 from streamselect.core.players.mpv_binary import accepts_flag
-from streamselect.core.stream_access import PLAYBACK, StreamAccess, ffmpeg_reconnect_options
+from streamselect.core.stream_access import StreamAccess, ffmpeg_reconnect_options, playback
 
 
 def _reconnect_flag(policy: StreamAccess) -> str | None:
@@ -31,8 +31,9 @@ def _read_timeout_flag(policy: StreamAccess) -> str:
 #: they keep the fallback they need.
 NO_YTDL_FOR_PROVIDER_STREAMS = "--script-opts=ytdl_hook-exclude=/live/|/movie/|/series/"
 
-RECONNECT_FLAG = _reconnect_flag(PLAYBACK)
-NO_READ_TIMEOUT_FLAG = _read_timeout_flag(PLAYBACK)
+#: The flags as shipped; :func:`stream_args` builds them from the setting in force.
+RECONNECT_FLAG = _reconnect_flag(playback())
+NO_READ_TIMEOUT_FLAG = _read_timeout_flag(playback())
 
 
 #: mpv 0.42 reads http(s) with its own libcurl code by default, which ignores the
@@ -42,12 +43,13 @@ NO_READ_TIMEOUT_FLAG = _read_timeout_flag(PLAYBACK)
 FFMPEG_NETWORK_FLAG = "--curl-enabled=no"
 
 
-def stream_args(policy: StreamAccess = PLAYBACK) -> list[str]:
+def stream_args(policy: StreamAccess | None = None) -> list[str]:
     """User-Agent, reconnect and read-timeout flags — in that order — then the rest.
 
     The order matters: user-supplied args come after these, so mpv's last-value
     rule lets the user override any of them.
     """
+    policy = policy or playback()
     reconnect = _reconnect_flag(policy)
     return [f"--user-agent={policy.user_agent}",
             *([reconnect] if reconnect else []),

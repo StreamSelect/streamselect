@@ -10,12 +10,14 @@ import pytest
 from PyQt6.QtCore import QPoint, QPointF, QEvent, Qt
 from PyQt6.QtGui import QHelpEvent, QWheelEvent
 from PyQt6.QtTest import QTest
-from PyQt6.QtWidgets import QAbstractSlider, QApplication, QGroupBox, QLabel, QToolTip
+from PyQt6.QtWidgets import (QAbstractSlider, QApplication, QGroupBox, QLabel, QToolTip, QVBoxLayout,
+                             QWidget)
 
 from streamselect.core.config import Config
 from streamselect.gui.icon_utils import label_role
 from streamselect.gui.settings_dialog import SECTIONS, SettingsDialog
 from streamselect.gui.side_list import STRIP_WIDTH
+from tests.conftest import destroy_widget
 
 
 @pytest.fixture(scope="module")
@@ -105,8 +107,19 @@ def test_the_arrow_shows_a_sections_groups_and_a_click_on_one_goes_there(dialog,
     assert panel.cursorForPosition(QPoint(30, 12)).block().text() == "CHANNEL LIST", "explanations follow"
 
 
-def test_a_section_with_one_group_of_its_own_name_has_no_arrow(dialog):
-    assert dialog._nav.menu.rows[_section(dialog, "alerts")].spec.arrow == ""
+def test_a_section_with_one_group_of_its_own_name_has_no_arrow(qapp):
+    from streamselect.gui.three_panel_section_nav import ThreePanelSectionNav
+    nav = ThreePanelSectionNav()
+    for section_id, groups in (("alone", ("Alone",)), ("two", ("Two", "Timings and limits"))):
+        page = QWidget()
+        lay = QVBoxLayout(page)
+        for title in groups:
+            lay.addWidget(QGroupBox(title))
+        nav.add_section(section_id, section_id.capitalize(), page, "play")
+    nav.refresh_menu()
+    arrows = [nav.menu.rows[("section", i)].spec.arrow for i in (0, 1)]
+    destroy_widget(nav)
+    assert arrows[0] == "" and arrows[1] != ""
 
 
 def test_the_last_section_lights_up_though_it_cannot_reach_the_top(dialog, qapp):
@@ -171,6 +184,8 @@ def test_the_wheel_over_a_value_scrolls_the_page_and_keeps_the_value(dialog, qap
 
 def test_find_leaves_only_matching_groups_and_the_whole_page(dialog, qapp):
     menu = dialog._nav.menu
+    _find(qapp, dialog, "refresh")             # opens the Advanced rows that match
+    _find(qapp, dialog, "")
     height = dialog._nav.scroll.widget().height()
     _find(qapp, dialog, "refresh")
     groups = [k for k in menu.rows if k[0] == "group"]

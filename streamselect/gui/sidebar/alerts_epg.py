@@ -39,6 +39,7 @@ from streamselect.gui.sidebar.alerts_common import (
 )
 from streamselect.gui import deferred_config_save as _cfgsave
 from streamselect.gui.recording_indicators import indicator_for
+from streamselect.gui.tuned_timer import TunedTimer
 
 #: A group-header row (``_add_parent``) has no single channel by the shared
 #: ``Qt.ItemDataRole.UserRole`` convention — that role means "this row's own
@@ -71,7 +72,6 @@ class EpgGroupMixin:
     #: How often the visible rows recompute their own time text. Cheap by
     #: construction: no query, no network, just arithmetic against timestamps
     #: the rows already hold.
-    TICK_MS = 30_000
 
     def _epg_empty_notice(self, reason: str) -> tuple[str, str, str]:
         """Icon, sentence and tooltip for an EPG group with nothing to list.
@@ -757,8 +757,7 @@ class EpgGroupMixin:
         """
         if "_clock" in self.__dict__:
             return
-        self._clock = QTimer(self)
-        self._clock.setInterval(self.TICK_MS)
+        self._clock = TunedTimer("alerts_repaint", self)
         self._clock.timeout.connect(self._tick)
         self._clock.start()
 

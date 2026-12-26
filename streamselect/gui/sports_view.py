@@ -58,11 +58,10 @@ from streamselect.gui.sports_view_headers import SportsHeadersMixin, alert_count
 from streamselect.gui.sports_view_picking import SportsPickingMixin
 from streamselect.gui.sports_view_recordings import SportsRecordingsMixin
 from streamselect.gui.sports_view_broadcasts import SportsBroadcastsMixin
+from streamselect.gui.tuned_timer import TunedTimer
 
 #: Sports are not named here: every sport with a finder league in the one sports list
 #: gets its own section (owner, 2026-11-13: hockey is one segment, not the view).
-#: Re-render this often while open: progress bars and on-now/finished move with the clock.
-TICK_MS = 60_000
 ORDER_SPORT, ORDER_TIME = "sport", "time"
 #: The order of sports and leagues (owner, 2026-11-18): the ones you watch on the most
 #: days come first, or A–Z. Never-watched ones always follow, A–Z.
@@ -140,8 +139,7 @@ class SportsView(SportsPickingMixin, SportsRecordingsMixin, SportsBroadcastsMixi
         #: sport -> its settings (the first listed league's lengths), in listed order.
         self.sports: dict = sport_settings(config.sport_settings_overrides)
 
-        self._tick = QTimer(self)
-        self._tick.setInterval(TICK_MS)
+        self._tick = TunedTimer("sports_repaint", self)     # progress and on-now move with the clock
         self._tick.timeout.connect(self._render)
 
         outer = QHBoxLayout(self)

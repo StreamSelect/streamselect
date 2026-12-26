@@ -18,11 +18,11 @@ from pathlib import Path
 
 import pytest
 
+from streamselect.core.event_datetime import event_duration
 from streamselect.core.database import ChannelDB, Database, ProviderDB
 from streamselect.core.repositories import RepositoryFactory
 from streamselect.core.repositories.dtos import LiveEventDTO
 from streamselect.gui.epg_events_mixin import (
-    LIVE_EVENT_WINDOW,
     group_events_timeline,
     group_events_by_network,
 )
@@ -282,9 +282,9 @@ class TestGroupEventsTimeline:
         assert dto in active
 
     def test_passed_event_outside_window(self):
-        """An event older than LIVE_EVENT_WINDOW falls in the passed group."""
+        """An event older than the assumed length falls in the passed group."""
         now = datetime(2026, 6, 15, 18, 0, 0)
-        dto = self._dto(now - LIVE_EVENT_WINDOW - timedelta(seconds=1))
+        dto = self._dto(now - event_duration() - timedelta(seconds=1))
         active, always, passed = group_events_timeline([dto], now)
         assert dto in passed
         assert dto not in active
@@ -310,8 +310,8 @@ class TestGroupEventsTimeline:
     def test_passed_sorted_most_recent_first(self):
         """Passed events are sorted most-recent-first."""
         now = datetime(2026, 6, 15, 18, 0, 0)
-        dto_older = self._dto(now - LIVE_EVENT_WINDOW - timedelta(hours=5))
-        dto_recent = self._dto(now - LIVE_EVENT_WINDOW - timedelta(seconds=1))
+        dto_older = self._dto(now - event_duration() - timedelta(hours=5))
+        dto_recent = self._dto(now - event_duration() - timedelta(seconds=1))
         _, _, passed = group_events_timeline([dto_older, dto_recent], now)
         assert passed[0] is dto_recent   # most-recent first
         assert passed[1] is dto_older
@@ -374,7 +374,7 @@ class TestGroupEventsByNetwork:
         now = datetime(2026, 6, 15, 18, 0, 0)
         active_dto = self._dto("ESPN+", now - timedelta(hours=1))
         always_dto = self._dto("ESPN+", always=True)
-        passed_dto = self._dto("ESPN+", now - LIVE_EVENT_WINDOW - timedelta(hours=1))
+        passed_dto = self._dto("ESPN+", now - event_duration() - timedelta(hours=1))
         groups = group_events_by_network([passed_dto, always_dto, active_dto], now)
         active, always_list, passed = groups["ESPN+"]
         assert active_dto in active

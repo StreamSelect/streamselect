@@ -21,14 +21,7 @@ rather than a cap on the feature.
 
 from __future__ import annotations
 
-#: Titles named in a burst before it switches to a count — three fits the banner
-#: without a third line, and past that the number is the useful part.
-BURST_NAMED_LIMIT = 3
-
-#: A burst dismisses slower than a single alert: more to read, and missing it
-#: means missing several shows rather than one.
-BURST_DISMISS_MS = 15_000
-SINGLE_DISMISS_MS = 10_000
+from streamselect.core import app_tuning
 
 
 def burst_banner(pending: list[tuple[str, str, str]]) -> tuple[str, str, int]:
@@ -64,7 +57,7 @@ def burst_banner(pending: list[tuple[str, str, str]]) -> tuple[str, str, int]:
         where = ("On " + channel_name if not others
                  else f"On {channel_name} and {others} other channel"
                       f"{'s' if others > 1 else ''}")
-        return (f"Starting {time_str}: {title}", where, SINGLE_DISMISS_MS)
+        return (f"Starting {time_str}: {title}", where, app_tuning.ms("alert_stays"))
 
     # Say the time only when every programme agrees on it. A tick CAN catch a
     # spread — the first sweep, or a resume from sleep — and naming one time
@@ -72,7 +65,7 @@ def burst_banner(pending: list[tuple[str, str, str]]) -> tuple[str, str, int]:
     times = {t for _title, _chan, t in pending}
     when = f" {times.pop()}" if len(times) == 1 else ""
 
-    named = titles[:BURST_NAMED_LIMIT]
+    named = titles[:app_tuning.value("alert_names")]
     rest = len(titles) - len(named)
     listed = ", ".join(named) + (f" and {rest} more" if rest else "")
-    return (f"{len(titles)} shows starting{when}", listed, BURST_DISMISS_MS)
+    return (f"{len(titles)} shows starting{when}", listed, app_tuning.ms("alert_burst_stays"))

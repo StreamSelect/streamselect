@@ -33,7 +33,7 @@ import pytest
 
 from streamselect.core.database import ChannelDB, Database, EpgProgramDB
 from streamselect.core.epg_fetch import _compute_honest_guide_end
-from streamselect.core.epg_utils import EPG_FILLER_THRESHOLD
+from streamselect.core.epg_utils import filler_after
 from streamselect.core.repositories.epg import EpgRepository
 from streamselect.core.xmltv_parser import XmltvProgramme
 from streamselect.gui.epg_browse_mixin import _EpgBrowseMixin
@@ -130,14 +130,14 @@ def test_honest_guide_end_empty_feed():
 
 def test_filler_threshold_exactly_at_boundary():
     """A programme of exactly 12 h is NOT filler; 12 h + 1 s IS filler."""
-    at_limit = _prog(_BASE, _BASE + EPG_FILLER_THRESHOLD, "Long Movie")
-    over_limit = _prog(_BASE, _BASE + EPG_FILLER_THRESHOLD + timedelta(seconds=1), "Filler")
+    at_limit = _prog(_BASE, _BASE + filler_after(), "Long Movie")
+    over_limit = _prog(_BASE, _BASE + filler_after() + timedelta(seconds=1), "Filler")
 
     # Exactly 12 h → real programme, contributes to honest guide end
-    assert _compute_honest_guide_end([at_limit]) == _BASE + EPG_FILLER_THRESHOLD
+    assert _compute_honest_guide_end([at_limit]) == _BASE + filler_after()
 
     # 12 h + 1 s → filler, falls back to filler bucket
-    assert _compute_honest_guide_end([over_limit]) == _BASE + EPG_FILLER_THRESHOLD + timedelta(seconds=1)
+    assert _compute_honest_guide_end([over_limit]) == _BASE + filler_after() + timedelta(seconds=1)
 
 
 # ---------------------------------------------------------------------------

@@ -29,6 +29,7 @@ from PyQt6.QtWidgets import (
 )
 
 from streamselect.gui import theme as _theme
+from streamselect.gui.advanced_toggle import AdvancedToggle
 
 #: The kinds of widget that hold a setting's value. Buttons are actions, not settings.
 SETTING_WIDGETS = (QCheckBox, QRadioButton, QComboBox, QAbstractSpinBox, QLineEdit, QListWidget)
@@ -239,6 +240,8 @@ class SettingsHelp(QObject):
                 if entry.label is not entry.control:
                     self._at[id(entry.label)] = (index, i)
                     entry.label.installEventFilter(self)
+            for toggle in page.findChildren(AdvancedToggle):
+                toggle.clicked.connect(self.refresh)     # its rows join or leave the column
             page.installEventFilter(self)
             self._entries[index] = found
         return self._entries[index]
@@ -255,10 +258,6 @@ class SettingsHelp(QObject):
         page = self._nav.page(index)
         entries = self.entries(index)
         active = self._active[1] if self._active is not None and self._active[0] == index else None
-        if self._query:
-            for entry in entries:
-                if self._matches(entry) and not entry.control.isVisibleTo(page):
-                    self._nav.reveal(index, entry.control)
         parts = [f"<p>{html.escape(self._section_help.get(self._nav.section_id(index), ''))}</p>"]
         group = None
         for i, entry in enumerate(entries):
@@ -401,6 +400,8 @@ class SettingsHelp(QObject):
         for index in range(self._nav.count()):
             for i, entry in enumerate(self.entries(index)):
                 if self._matches(entry):
+                    if not entry.control.isVisibleTo(self._nav.page(index)):
+                        self._nav.reveal(index, entry.control)
                     first = first or (index, i)
                     key = (index, entry.group)
                     matches[key] = matches.get(key, 0) + 1

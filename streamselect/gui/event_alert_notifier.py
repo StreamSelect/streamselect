@@ -18,8 +18,7 @@ from streamselect.core.games.auto_record import games_to_record
 from streamselect.data.games_read import (ON_NOW, ENDING, arrange_feeds, best_feed, game_key, game_state)
 from streamselect.core.games.store import sport_settings
 from streamselect.core.tray_state import KIND_GAME, TrayItem
-
-POLL_MS = 30_000
+from streamselect.gui.tuned_timer import TunedTimer
 
 
 class EventAlertNotifier(QObject):
@@ -37,8 +36,7 @@ class EventAlertNotifier(QObject):
         self._recorded: set[str] = set()           # games a record rule scheduled this run
         #: The alerted games from the latest poll, for the tray menu ("Tray Mode" TQ3).
         self.upcoming: list[TrayItem] = []
-        self._timer = QTimer(self)
-        self._timer.setInterval(POLL_MS)
+        self._timer = TunedTimer("sports_alerts_check", self)
         self._timer.timeout.connect(self.check)
 
     def start(self) -> None:

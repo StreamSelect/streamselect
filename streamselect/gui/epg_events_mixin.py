@@ -10,7 +10,6 @@ owns:
     * ``_classify_event``
     * ``group_events_timeline``
     * ``group_events_by_network``
-    * ``LIVE_EVENT_WINDOW``
 
 These are imported back into ``streamselect.gui.epg_view`` for backwards compatibility
 (tests import them from the original module).
@@ -34,7 +33,7 @@ from PyQt6.QtWidgets import (
 )
 from loguru import logger
 
-from streamselect.core.event_datetime import DEFAULT_EVENT_DURATION
+from streamselect.core.event_datetime import event_duration
 from streamselect.core.time_display import clock_text
 from streamselect.core.epg_utils import (
     now_utc as _now_utc,
@@ -51,10 +50,9 @@ from streamselect.gui import theme as _theme
 
 # Deliberate heuristic compromise (mirrors content_dedup.py): live-event feeds carry
 # no explicit stop time, so "on now" is approximated by a look-back window — the one
-# assumed event length (event_datetime.DEFAULT_EVENT_DURATION, 4 h), not a copy of it.
+# assumed event length (event_datetime.event_duration), not a copy of it.
 # Events that started within the window are grouped as on-now/upcoming; older ones
 # are filed under "Already passed".
-LIVE_EVENT_WINDOW = DEFAULT_EVENT_DURATION
 
 
 def _classify_event(dto, now: datetime):
@@ -62,12 +60,12 @@ def _classify_event(dto, now: datetime):
 
     Returns:
         ``"always"`` for sentinel/always-available feeds,
-        ``"active"`` for events within LIVE_EVENT_WINDOW (on-now + upcoming),
-        ``"passed"`` for events older than LIVE_EVENT_WINDOW.
+        ``"active"`` for events within the assumed length (on-now + upcoming),
+        ``"passed"`` for events older than that.
     """
     if dto.always_available or dto.start_time is None:
         return "always"
-    if dto.start_time >= now - LIVE_EVENT_WINDOW:
+    if dto.start_time >= now - event_duration():
         return "active"
     return "passed"
 
@@ -330,7 +328,7 @@ class _EpgEventsMixin:
             st = dto.start_time
             if st is None:
                 return "Always on"
-            if st < now - LIVE_EVENT_WINDOW:
+            if st < now - event_duration():
                 return "ended"
             local_dt = _to_local(st)
             if _is_local_today(st):
@@ -351,7 +349,7 @@ class _EpgEventsMixin:
                 f"\nDouble-click to play · Single-click for details"
             )
             # Dim passed events
-            if not dto.always_available and dto.start_time and dto.start_time < now - LIVE_EVENT_WINDOW:
+            if not dto.always_available and dto.start_time and dto.start_time < now - event_duration():
                 item.setForeground(QColor(_theme.COLOR_FAINT))
             elif not dto.always_available and dto.start_time and dto.start_time <= now:
                 item.setForeground(QColor(_theme.COLOR_OK))

@@ -32,11 +32,11 @@ from streamselect.data.discover_shelves import (
     _RECIPE_PREFIX, _USER_CAT_PREFIX, _YEAR_PREFIX,
 )
 from streamselect.gui import icons as _icons
+from streamselect.core import app_tuning
 
 if TYPE_CHECKING:
     from streamselect.core.database import Database
 
-_SEE_ALL_LIMIT = 500  # max cards fetched for the "See All" browse grid
 
 # Zone constants (mirrored in discover_view to avoid circular import)
 _ZONE_PINNED    = "pinned"
@@ -299,7 +299,7 @@ class _SeeAllWorker(QObject):
 
     def run(self) -> None:
         try:
-            cards = Data(self._db).discover.cards(self._config, self._shelf_key, _SEE_ALL_LIMIT)
+            cards = Data(self._db).discover.cards(self._config, self._shelf_key, app_tuning.value("see_all_cards"))
         except Exception:
             logger.exception("SeeAllWorker error for %s", self._shelf_key)
             cards = []

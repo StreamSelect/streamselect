@@ -23,13 +23,13 @@ from streamselect.gui import cursor_affordance
 from streamselect.gui import deferred_config_save as _cfgsave
 from streamselect.gui import icon_utils as _icon_utils
 from streamselect.gui import theme as _theme
+from streamselect.core import app_tuning
 
 
 #: How many history entries to load. A bound on MEMORY, not a product decision
 #: about how much history is worth keeping: 30 was arbitrary from when a section
 #: could only ever show a handful of rows, and once scrolling could reveal more
 #: it became the ceiling a viewer hits rather than a height anyone chose.
-HISTORY_ROW_LIMIT = 300
 
 #: The kinds History can leave out, in menu order: (media type, what the menu calls it).
 #: Live is the one people turn off: most live entries are event slots whose names change
@@ -206,7 +206,7 @@ class HistorySection(BackgroundRefreshMixin, CollapsibleSection):
 
     def _load_rows(self):
         return Data(self.db).user_state.history(
-            limit=HISTORY_ROW_LIMIT,
+            limit=app_tuning.value("history_rows"),
             adult_mode=getattr(self.config, "filter_adult_mode", "all"),
             min_seconds=history_min_seconds(self.config))
 

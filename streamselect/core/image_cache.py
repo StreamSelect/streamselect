@@ -17,6 +17,7 @@ from PyQt6.QtCore import QObject, pyqtSignal
 from loguru import logger
 
 from streamselect.core import app_paths, profile_store
+from streamselect.core import app_tuning
 
 
 # Negative-cache windows. Keyed at two grains because the two failure modes
@@ -37,16 +38,14 @@ from streamselect.core import app_paths, profile_store
 # before three downloads from that same host succeeded — one missed 3.05s
 # connect blacklisted a global CDN for 3 hours, persisted, surviving every
 # relaunch in between, and TMDb hosts most of the library's posters, so
-# Discover went blank. A host cooldown now requires _HOST_FAILURE_THRESHOLD
+# Discover went blank. A host cooldown now requires image_host_fails
 # consecutive connect/connection failures against that host (see
 # _record_host_failure); a single failure just fails that one attempt, same
 # as it always has. A success is proof of life and clears the count and any
 # active cooldown for that host, in memory and in the persisted store (see
 # _record_host_success) — a host that just served an image must never stay
 # blacklisted.
-_HOST_COOLDOWN_S = 3 * 3600  # 3 hours: repeated connect-timeout / connection error
-_HOST_FAILURE_THRESHOLD = 3   # consecutive host failures required before cooling it
-_URL_COOLDOWN_S = 3600        # HTTP error status (e.g. 404): skip just that url
+# How long, and after how many failures: the ``image_*`` settings (core/app_tuning.py).
 
 # IMG-2: persisted host cooldowns moved to a new key. The v1 key
 # ("image_host_cooldowns") was written under the single-timeout policy this
@@ -139,7 +138,7 @@ class ImageCache(QObject):
         self._download_cooldowns: Dict[str, float] = {}
 
         # IMG-2: consecutive connect/connection failures per host, reset to 0
-        # by any success. Only a count reaching _HOST_FAILURE_THRESHOLD sets
+        # by any success. Only a count reaching image_host_fails sets
         # a host cooldown — see _record_host_failure/_record_host_success.
         # Guarded by the same lock as _inflight (and _download_cooldowns).
         self._host_failures: Dict[str, int] = {}
@@ -495,7 +494,7 @@ class ImageCache(QObject):
                     # down just this url, not the whole host.
                     logger.debug(f"HTTP error downloading from {attempt_url}: {e}")
                     last_error = str(e)
-                    self._set_cooldown(attempt_url, _URL_COOLDOWN_S)
+                    self._set_cooldown(attempt_url, app_tuning.span("image_url_rest").total_seconds())
                     continue  # Try next URL
                 except (requests.exceptions.ConnectionError, requests.exceptions.Timeout) as e:
                     # A host that failed to connect ONCE is not proof it is
@@ -535,7 +534,7 @@ class ImageCache(QObject):
         """A connect/connection failure against *host* (IMG-2).
 
         Increments the host's failure count; only once it reaches
-        ``_HOST_FAILURE_THRESHOLD`` does this actually cool the host down
+        ``image_host_fails`` does this actually cool the host down
         (and only then persisted — see ``_set_cooldown``). Below the
         threshold nothing is cooled: the individual attempt just fails, as
         it always has.
@@ -545,13 +544,13 @@ class ImageCache(QObject):
         with self._inflight_lock:
             count = self._host_failures.get(host, 0) + 1
             self._host_failures[host] = count
-            should_cool = count >= _HOST_FAILURE_THRESHOLD
+            should_cool = count >= app_tuning.value("image_host_fails")
         if should_cool:
             logger.debug(
                 f"cooldown: {host} crossed the failure threshold "
                 f"({count} consecutive failures) - cooling down"
             )
-            self._set_cooldown(host, _HOST_COOLDOWN_S, persist=True)
+            self._set_cooldown(host, app_tuning.span("image_host_rest").total_seconds(), persist=True)
 
     def _record_host_success(self, host: str) -> None:
         """A successful download from *host* is proof of life (IMG-2).

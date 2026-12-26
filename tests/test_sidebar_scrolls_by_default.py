@@ -24,8 +24,9 @@ from PyQt6.QtWidgets import QListWidgetItem
 
 import pytest
 
+from streamselect.core import app_tuning
 from streamselect.core.config import Config
-from streamselect.gui.sidebar.history import HISTORY_ROW_LIMIT, HistorySection
+from streamselect.gui.sidebar.history import HistorySection
 from tests.conftest import destroy_widget
 
 
@@ -135,4 +136,4 @@ def test_history_loads_deep_enough_to_scroll_back_through(qapp):
     "limit=30" is a SUBSTRING of "limit=300", so the obvious guard passes and
     fails for the same reason.
     """
-    assert HISTORY_ROW_LIMIT >= 200
+    assert app_tuning.BY_KEY["history_rows"].default >= 200

@@ -18,6 +18,7 @@ import re
 from datetime import date, datetime, timedelta
 from typing import NamedTuple, Optional
 from zoneinfo import ZoneInfo
+from streamselect.core import app_tuning
 
 #: UTC offsets, in MINUTES, for the timezone abbreviations providers actually
 #: emit. Measured on the a large library across 555 day-name rows:
@@ -196,20 +197,22 @@ def placeholder_slot_start(name: str) -> "Optional[datetime]":
         return None
 
 
-#: How long an event is assumed to run when the provider names no end.
-#:
-#: A FALLBACK, not a rule — :func:`event_is_on_now` prefers the real stop time
-#: whenever the name carries one. It stays 4h because that is the value the
-#: three surfaces already used independently (``channel_stats.LIVE_WINDOW``,
-#: ``relative_time.ELAPSED_WINDOW_S``, ``signal_check_manager.LIVE_WINDOW``);
-#: this is where the number lives now, so the next change to it moves one
-#: definition rather than three that can disagree.
-#:
-#: An assumed duration cannot simply be made longer: it is what expires "under
-#: way", and a fixture that started 20 hours ago is over — "20h 0m in" says the
-#: opposite with confidence. That is exactly why the real end time is worth
-#: reading rather than tuning this.
-DEFAULT_EVENT_DURATION = timedelta(hours=4)
+def event_duration() -> timedelta:
+    """How long an event is assumed to run when the provider names no end.
+
+    A FALLBACK, not a rule — :func:`event_is_on_now` prefers the real stop time
+    whenever the name carries one. It ships as 4h because that is the value the
+    three surfaces already used independently (``channel_stats.LIVE_WINDOW``,
+    ``relative_time.ELAPSED_WINDOW_S``, ``signal_check_manager.LIVE_WINDOW``);
+    this is where the number lives now, so the next change to it moves one
+    definition rather than three that can disagree.
+
+    An assumed duration cannot simply be made longer: it is what expires "under
+    way", and a fixture that started 20 hours ago is over — "20h 0m in" says the
+    opposite with confidence. That is exactly why the real end time is worth
+    reading rather than tuning this.
+    """
+    return app_tuning.span("event_length")
 
 
 class EventWindow(NamedTuple):
@@ -298,7 +301,7 @@ def event_is_on_now(start: "Optional[datetime]", stop: "Optional[datetime]",
     """
     if start is None or now < start:
         return False
-    return now < (stop if stop is not None else start + DEFAULT_EVENT_DURATION)
+    return now < (stop if stop is not None else start + event_duration())
 
 
 def _resolve_year_by_weekday(month: int, day: int, weekday: str,
@@ -475,7 +478,7 @@ def parse_event_window(name: str, *, reference: "Optional[date]" = None
 
     offset = _zone_offset_min(tz_name)
     # No end: these forms name a start and nothing else, so a caller falls back
-    # to DEFAULT_EVENT_DURATION via event_is_on_now.
+    # to event_duration() via event_is_on_now.
     return EventWindow(local - timedelta(minutes=offset), None)
 
 

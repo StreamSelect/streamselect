@@ -19,7 +19,7 @@ So the rule here is one bit of memory — *has this play ever had a loaded file?
   → the play FAILED, and the user is told.
 * loaded but genuinely OPENING (no ``time-pos``, no ``demuxer-cache-duration``
   at all yet — mpv is mid ``reconnect_delay_max`` backoff against a source
-  still counting the previous stream, PLAY-10) for :data:`OPENING_AFTER_TICKS`
+  still counting the previous stream, PLAY-10) for :func:`opening_after_ticks`
   ticks → the play FAILED. Counted separately from FROZEN below so a same-
   provider switch's retry schedule (~+1,+3,+7,+15,+23s) has room to land
   before this reports.
@@ -82,7 +82,6 @@ from loguru import logger
 from PyQt6.QtCore import QTimer
 
 from streamselect.core import app_tuning, epg_utils
-from streamselect.core.stream_access import RECONNECT_DELAY_MAX_S
 from streamselect.core.players.mpv_log_tap import STREAM_EXIT_REASONS, last_http_error
 from streamselect.core.stream_diagnostics import CONNECTION_LIMIT_STATUSES, connection_limit_detail
 from streamselect.core.time_display import clock_text
@@ -148,9 +147,9 @@ def ffmpeg_retry_window_s(delay_max: int) -> int:
 #: flight when the schedule ended, in ticks. There is no socket read timeout
 #: to add any more (PLAY-18): a held open now waits on the kernel's own TCP
 #: timeout, so the verdict is what tells the user, and mpv keeps trying.
-OPENING_AFTER_TICKS = (
-    (ffmpeg_retry_window_s(RECONNECT_DELAY_MAX_S) + 30) // (POLL_MS // 1000)
-)
+def opening_after_ticks() -> int:
+    return (ffmpeg_retry_window_s(app_tuning.value("reconnect_wait")) + 30) // (POLL_MS // 1000)
+
 
 #: Minimum time-pos increase (seconds) that counts as real progress — guards
 #: against float jitter between two probes of a genuinely frozen position.
@@ -244,7 +243,7 @@ def _push_waiting_line(host: Any, ticks: int) -> None:
     From the 2nd tick (4s) onward — before that, a fast-opening stream would
     flash a line it never needed. Stops once the tick's own failure verdict
     has reported (:func:`_report_never_started` sets ``_health_reported`` and
-    owns the status bar from there). The :data:`OPENING_AFTER_TICKS`/
+    owns the status bar from there). The :func:`opening_after_ticks`/
     :data:`STALLED_AFTER_TICKS` reports are unchanged — this only fills the
     silent gap before them, which is the delay a user saw as an
     unexplained spinner.
@@ -274,7 +273,7 @@ def on_loaded_tick(host: Any, time_pos: Any, paused: bool, cache_duration: Any =
     * OPENING — no ``time-pos`` AND no ``cache_duration``: no demuxer data has
       arrived at all, e.g. mpv mid ``reconnect_delay_max`` backoff against a
       source still counting the previous stream. Counted in
-      ``_health_opening_ticks``, reported at :data:`OPENING_AFTER_TICKS`.
+      ``_health_opening_ticks``, reported at :func:`opening_after_ticks`.
     * FROZEN — a numeric ``time-pos`` that never increases: mpv accepted the
       file, video output may even have painted a garbage frame, but playback
       never actually advances (user report: black with a green bar, no
@@ -295,7 +294,7 @@ def on_loaded_tick(host: Any, time_pos: Any, paused: bool, cache_duration: Any =
     PLAY-12: both counted branches also push a "still waiting" status-bar line
     via :func:`_push_waiting_line` from their 2nd tick onward, so a user's
     "it's just hanging" silence now counts and names what it's waiting on. The
-    OPENING_AFTER_TICKS/STALLED_AFTER_TICKS reports below are unchanged — they
+    opening_after_ticks/STALLED_AFTER_TICKS reports below are unchanged — they
     are the failure verdicts; this only fills the gap before them.
 
     Deliberately NOT consulted by :func:`on_player_gone` or the idle path:
@@ -376,7 +375,7 @@ def on_loaded_tick(host: Any, time_pos: Any, paused: bool, cache_duration: Any =
         ticks = host.__dict__.get("_health_opening_ticks", 0) + 1
         host._health_opening_ticks = ticks
         _push_waiting_line(host, ticks)
-        if ticks == OPENING_AFTER_TICKS:
+        if ticks == opening_after_ticks():
             _report_never_started(host, opening=True)
         return
 
@@ -594,7 +593,7 @@ def _report_never_started(host: Any, *, exited: bool = False, stalled: bool = Fa
     elif opening:
         logger.warning("playback never started for {!r} — mpv never received any "
                        "demuxer data within {}s (resume={}s, refused={})",
-                       name, OPENING_AFTER_TICKS * 2, resume, refused)
+                       name, opening_after_ticks() * 2, resume, refused)
     else:
         logger.warning(
             "playback never started for {!r} — mpv accepted the file and loaded "

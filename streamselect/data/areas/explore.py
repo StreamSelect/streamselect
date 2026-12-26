@@ -8,7 +8,6 @@ Each method opens its own read session and returns plain data
 from __future__ import annotations
 
 from streamselect.data import explore_rows as rows
-from streamselect.data.explore_rows import EXPLORE_SEED_LIMIT
 
 
 class ExploreArea:
@@ -16,17 +15,17 @@ class ExploreArea:
         self._db = db
 
     # Column-0 ids, one per Explore entry point.
-    def history_ids(self, *, limit: int = EXPLORE_SEED_LIMIT, adult_mode: str = "all",
+    def history_ids(self, *, limit: int | None = None, adult_mode: str = "all",
                     min_seconds: int = 0) -> list[str]:
         with self._db.session_scope(commit=False) as session:
             return rows.load_history_ids(
                 session, limit=limit, adult_mode=adult_mode, min_seconds=min_seconds)
 
-    def favorite_ids(self, *, limit: int = EXPLORE_SEED_LIMIT, adult_mode: str = "all") -> list[str]:
+    def favorite_ids(self, *, limit: int | None = None, adult_mode: str = "all") -> list[str]:
         with self._db.session_scope(commit=False) as session:
             return rows.load_favorite_ids(session, limit=limit, adult_mode=adult_mode)
 
-    def queue_ids(self, *, limit: int = EXPLORE_SEED_LIMIT) -> list[str]:
+    def queue_ids(self, *, limit: int | None = None) -> list[str]:
         with self._db.session_scope(commit=False) as session:
             return rows.load_queue_ids(session, limit=limit)
 

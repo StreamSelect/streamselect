@@ -4,7 +4,7 @@ Ground truth (the design notes + Wave 3 brief):
 no age-based pruning existed before this — ``epg_programmes`` only ever grew,
 since each fetch replaces one provider's rows but never reclaims programmes
 that simply expired.  ``prune_expired()`` deletes rows across ALL providers
-whose ``stop_time`` is older than ``Config.epg_retention_hours`` (default 24h,
+whose ``stop_time`` is older than the ``guide_keep`` setting (default 24h,
 floored at 6h), and runs automatically after every successful fetch inside
 ``_fetch_worker`` (right after the provider-timestamp commit) so a provider
 that stopped refreshing still gets its stale rows swept whenever ANY other
@@ -65,7 +65,6 @@ def test_prune_expired_deletes_only_rows_past_retention(db):
         _add_programme(session, "p1", stop_offset_hours=5, title="Future Show")
 
     config = MagicMock()
-    config.epg_retention_hours = 24
     manager = EpgManager(db, config, notifications=None)
 
     deleted = manager.prune_expired()
@@ -80,7 +79,7 @@ def test_prune_expired_deletes_only_rows_past_retention(db):
     manager._executor.shutdown(wait=False)
 
 
-def test_prune_expired_respects_custom_retention_config(db):
+def test_prune_expired_respects_custom_retention_config(db, tuned):
     """A shorter configured retention window prunes more aggressively."""
     with db.session_scope() as session:
         _add_provider(session, "p1")
@@ -88,7 +87,7 @@ def test_prune_expired_respects_custom_retention_config(db):
         _add_programme(session, "p1", stop_offset_hours=-4, title="4h ago")
 
     config = MagicMock()
-    config.epg_retention_hours = 6  # shorter than the 24h default
+    tuned({"guide_keep": [6, 24]})  # shorter than the 24h default
     manager = EpgManager(db, config, notifications=None)
 
     deleted = manager.prune_expired()
@@ -101,7 +100,7 @@ def test_prune_expired_respects_custom_retention_config(db):
     manager._executor.shutdown(wait=False)
 
 
-def test_prune_expired_floors_at_minimum_retention(db):
+def test_prune_expired_floors_at_minimum_retention(db, tuned):
     """A configured retention below the 6h floor is clamped — a programme that
     expired 3h ago must survive even if the config asks for a 1h retention."""
     with db.session_scope() as session:
@@ -109,7 +108,7 @@ def test_prune_expired_floors_at_minimum_retention(db):
         _add_programme(session, "p1", stop_offset_hours=-3, title="3h ago")
 
     config = MagicMock()
-    config.epg_retention_hours = 1  # below _MIN_EPG_RETENTION_HOURS (6)
+    tuned({"guide_keep": [1, 24]})  # below the setting's own minimum (6)
     manager = EpgManager(db, config, notifications=None)
 
     deleted = manager.prune_expired()
@@ -137,7 +136,6 @@ def test_prune_expired_sweeps_across_all_providers(db):
         _add_programme(session, "p2", stop_offset_hours=1, title="P2 upcoming")
 
     config = MagicMock()
-    config.epg_retention_hours = 24
     manager = EpgManager(db, config, notifications=None)
 
     deleted = manager.prune_expired()
@@ -149,28 +147,6 @@ def test_prune_expired_sweeps_across_all_providers(db):
 
     manager._executor.shutdown(wait=False)
 
-
-def test_prune_expired_default_hours_when_config_missing(db):
-    """A config lacking epg_retention_hours entirely falls back to the 24h default
-    (getattr fallback), never crashing."""
-    with db.session_scope() as session:
-        _add_provider(session, "p1")
-        _add_programme(session, "p1", stop_offset_hours=-30, title="Old")
-        _add_programme(session, "p1", stop_offset_hours=-2, title="Recent")
-
-    class _BareConfig:
-        pass
-
-    manager = EpgManager(db, _BareConfig(), notifications=None)
-    deleted = manager.prune_expired()
-    assert deleted == 1
-
-    manager._executor.shutdown(wait=False)
-
-
-# ---------------------------------------------------------------------------
-# Hook wiring — prune_expired runs automatically after a successful fetch
-# ---------------------------------------------------------------------------
 
 def test_fetch_worker_prunes_expired_rows_across_all_providers(db, monkeypatch):
     """A successful _fetch_worker run for provider A also sweeps provider B's
@@ -195,7 +171,6 @@ def test_fetch_worker_prunes_expired_rows_across_all_providers(db, monkeypatch):
 
     config = MagicMock()
     config.epg_default_refresh_interval = "3d"
-    config.epg_retention_hours = 24
     manager = EpgManager(db, config, notifications=None)
 
     manager._fetch_worker("fetch-p", "Fetch P", None)

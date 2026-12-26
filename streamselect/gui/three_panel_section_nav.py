@@ -296,10 +296,16 @@ class ThreePanelSectionNav(QWidget):
         self.scroll.verticalScrollBar().setValue(self._y(box or self._holders[index]))
 
     def reveal(self, index: int, control: Optional[QWidget]) -> None:
-        """A control inside a closed box: ask its page to open it (only some pages can)."""
-        opener = getattr(self._pages[index], "reveal_setting", None)
-        if opener is not None and control is not None:
-            opener(control)
+        """A control inside a closed box: ask what holds it to open it, up to its page
+        (only some boxes and pages can)."""
+        holder = control
+        while holder is not None:
+            opener = getattr(holder, "reveal_setting", None)
+            if opener is not None:
+                opener(control)
+            if holder is self._pages[index]:
+                return
+            holder = holder.parentWidget()
 
     def scroll_to_widget(self, widget: QWidget) -> None:
         """Bring *widget* into view with room around it, and stay there."""

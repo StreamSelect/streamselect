@@ -36,21 +36,21 @@ from __future__ import annotations
 
 
 from streamselect.core.players.mpv_args import RECONNECT_FLAG
-from streamselect.core.stream_access import RECONNECT_DELAY_MAX_S
+from streamselect.core import app_tuning
 from streamselect.gui.playback_start_watch import ffmpeg_retry_window_s
 
 
 def test_ffmpeg_retry_window_covers_the_measured_slot_lag():
     """Floor + the property that would break: 8 gives 11s and fails, 30 gives
     26s and fails, 60 gives 57s and passes — the panel takes up to ~40s."""
-    total = ffmpeg_retry_window_s(RECONNECT_DELAY_MAX_S)
+    total = ffmpeg_retry_window_s(app_tuning.value("reconnect_wait"))
     assert total >= 40, f"mpv gives up after {total}s; the panel takes up to ~40s to free a slot"
 
 
 def test_the_schedule_helper_matches_the_measurements():
     """The three ``reconnect_delay_max`` values measured (see the
     module docstring): 8 -> 11s, 30 -> 26s, 60 -> 57s. PLAY-16 derives
-    ``OPENING_AFTER_TICKS`` from this same helper — pinned here so a change to
+    ``opening_after_ticks`` from this same helper — pinned here so a change to
     the formula shows up against the real measurements, not just itself."""
     assert ffmpeg_retry_window_s(8) == 11
     assert ffmpeg_retry_window_s(30) == 26
@@ -58,7 +58,7 @@ def test_the_schedule_helper_matches_the_measurements():
 
 
 def test_the_flag_is_composed_from_the_constants():
-    assert f"reconnect_delay_max={RECONNECT_DELAY_MAX_S}" in RECONNECT_FLAG
+    assert f"reconnect_delay_max={app_tuning.value('reconnect_wait')}" in RECONNECT_FLAG
     assert "rw_timeout" not in RECONNECT_FLAG
 
 

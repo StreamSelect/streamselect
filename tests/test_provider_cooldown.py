@@ -248,14 +248,14 @@ def test_mpv_retries_a_5xx_on_the_initial_open():
     4xx is excluded on purpose: being told no must still fail fast.
     """
     from streamselect.core.players.mpv_args import RECONNECT_FLAG
-    from streamselect.core.stream_access import RECONNECT_DELAY_MAX_S
+    from streamselect.core import app_tuning
 
     assert "reconnect_on_http_error=5xx" in RECONNECT_FLAG
     assert "4xx" not in RECONNECT_FLAG, (
         "retrying a 401/403/404 for half a minute hides a real answer")
     # The originals must survive — they cover mid-stream drops, a different case.
     for opt in ("reconnect=1", "reconnect_streamed=1",
-                f"reconnect_delay_max={RECONNECT_DELAY_MAX_S}"):
+                f"reconnect_delay_max={app_tuning.value('reconnect_wait')}"):
         assert opt in RECONNECT_FLAG, f"dropped {opt}"
 
 
@@ -271,7 +271,7 @@ def test_mpv_errors_out_of_a_held_connection_instead_of_hanging_on_it():
     uncapped (effectively infinite) connect/read timeout.
     """
     from streamselect.core.players.mpv_args import RECONNECT_FLAG
-    from streamselect.core.stream_access import RECONNECT_DELAY_MAX_S
+    from streamselect.core import app_tuning
 
     assert "reconnect_on_network_error=1" in RECONNECT_FLAG
     # PLAY-18: no socket read timeout at all — rw_timeout was a no-op, and
@@ -280,6 +280,6 @@ def test_mpv_errors_out_of_a_held_connection_instead_of_hanging_on_it():
     assert "rw_timeout" not in RECONNECT_FLAG
     # The PLAY-10 options must survive alongside the new ones.
     for opt in ("reconnect=1", "reconnect_streamed=1",
-                f"reconnect_delay_max={RECONNECT_DELAY_MAX_S}",
+                f"reconnect_delay_max={app_tuning.value('reconnect_wait')}",
                 "reconnect_on_http_error=5xx"):
         assert opt in RECONNECT_FLAG, f"dropped {opt}"

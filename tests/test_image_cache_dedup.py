@@ -21,8 +21,9 @@ import pytest
 import requests
 from PyQt6.QtGui import QPixmap
 
+from streamselect.core import app_tuning
 from streamselect.core.image_cache import (
-    _HOST_COOLDOWN_S, _RESIDENT_BUDGET_BYTES, _RESIDENT_CAP, ImageCache,
+    _RESIDENT_BUDGET_BYTES, _RESIDENT_CAP, ImageCache,
 )
 
 
@@ -123,7 +124,7 @@ def test_connect_failure_puts_the_host_on_cooldown(cache, monkeypatch) -> None:
     url1 = "http://203.0.113.10/a.jpg"
     url2 = "http://203.0.113.10/b.jpg"  # same host, different file
 
-    for _ in range(3):  # _HOST_FAILURE_THRESHOLD consecutive failures
+    for _ in range(3):  # image_host_fails consecutive failures
         cache._download_and_cache(url1)
     assert call_count == 3
 
@@ -171,11 +172,11 @@ def test_cooldown_expires(cache, monkeypatch) -> None:
 
     url = "http://203.0.113.10/a.jpg"
 
-    for _ in range(3):  # IMG-2: _HOST_FAILURE_THRESHOLD consecutive failures to cool the host
+    for _ in range(3):  # IMG-2: image_host_fails consecutive failures to cool the host
         cache._download_and_cache(url)
     assert call_count == 3
 
-    fake_now[0] += _HOST_COOLDOWN_S + 1  # step past the deadline
+    fake_now[0] += app_tuning.span("image_host_rest").total_seconds() + 1  # step past the deadline
     cache._download_and_cache(url)
     assert call_count == 4, "the host was still on cooldown after its window expired"
 

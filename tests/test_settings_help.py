@@ -14,6 +14,8 @@ from PyQt6.QtCore import QPoint, QRect, Qt, QUrl
 from PyQt6.QtTest import QTest
 from PyQt6.QtWidgets import QAbstractSpinBox, QApplication, QCheckBox, QComboBox, QLabel
 
+from streamselect.gui.advanced_toggle import AdvancedToggle
+
 #: Saved and shown, but read by nothing — reported to the owner (2026-11-22), not explained,
 #: since an explanation would describe something that does not happen.
 UNUSED_SETTINGS = {"Network timeout", "Reconnect attempts", "Cache TTL (fresh content)"}
@@ -79,10 +81,15 @@ def test_the_column_lists_every_setting_on_the_page(dialog, qapp):
     dialog._nav.set_current_row(_index(dialog, "Playback"))
     _settle(qapp)
     text = dialog._nav.help_panel.toPlainText()
+    page = dialog._nav.page(_index(dialog, "Playback"))
     entries = dialog._help.entries(_index(dialog, "Playback"))
-    assert len(entries) >= 15
-    for entry in entries:
-        assert entry.title in text
+    shown = [e for e in entries if e.control.isVisibleTo(page)]
+    behind = [e for e in entries if e not in shown]
+    assert len(shown) >= 15 and behind
+    assert all(e.title in text for e in shown) and not any(e.title in text for e in behind)
+    page.findChild(AdvancedToggle).click()
+    text = dialog._nav.help_panel.toPlainText()
+    assert all(e.title in text for e in entries), "opening Advanced adds its rows to the column"
     assert "PLAYER" in text and "NETWORK" in text            # grouped like the page
 
 
@@ -116,7 +123,7 @@ def test_clicking_a_name_in_the_column_scrolls_the_page_to_it(dialog, qapp):
     dialog._nav.set_current_row(index)
     _settle(qapp)
     entries = dialog._help.entries(index)
-    last = len(entries) - 1
+    last = max(i for i, e in enumerate(entries) if e.control.isVisibleTo(dialog._nav.page(index)))
     dialog._nav.help_panel.anchorClicked.emit(QUrl(f"setting:{last}"))
     _settle(qapp)
     area = dialog._nav.scroll

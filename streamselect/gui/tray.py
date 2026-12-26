@@ -23,11 +23,7 @@ from streamselect.core import app_tuning, runtime_env, tray_state, watchlist
 from streamselect.core.epg_utils import now_utc
 from streamselect.gui import theme
 from streamselect.gui.icon_utils import role_icon, role_pixmap
-
-#: How often the guide's Watch Alert matches and the tooltip are re-read.
-REFRESH_MS = 5 * 60_000
-#: How long a system notification stays up, where the system lets the app say.
-MESSAGE_MS = 10_000
+from streamselect.gui.tuned_timer import TunedTimer
 
 #: Settings switch per notification kind.
 #: Plain attribute reads, not names for getattr, so the stored-field reader
@@ -196,8 +192,7 @@ class TrayController(QObject):
         self._icon.setContextMenu(self._menu)
         self._icon.activated.connect(self._on_activated)
         self._icon.messageClicked.connect(self._on_message_clicked)
-        self._timer = QTimer(self)
-        self._timer.setInterval(REFRESH_MS)
+        self._timer = TunedTimer("tray_refresh", self)
         self._timer.timeout.connect(self.refresh)
         # A game going live changes the badge between menu opens; the notifier
         # is built first (``catalog_refresh_tick``) and says when it re-reads.
@@ -385,4 +380,4 @@ class TrayController(QObject):
         if alert:
             self._unseen.add(alert)
             self.refresh_icon()
-        self._icon.showMessage(title, body, self._icon.icon(), MESSAGE_MS)
+        self._icon.showMessage(title, body, self._icon.icon(), app_tuning.ms("tray_message"))

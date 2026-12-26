@@ -52,9 +52,6 @@ def _config():
     config = MagicMock()
     config.epg_auto_refresh = True
     config.epg_default_refresh_interval = "3d"
-    # A real int: prune_expired() does max(_MIN_EPG_RETENTION_HOURS, this),
-    # which TypeErrors against an auto-generated MagicMock attribute.
-    config.epg_retention_hours = 24
     return config
 
 

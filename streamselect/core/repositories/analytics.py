@@ -7,7 +7,7 @@ collapse on (DR-0009/DR-0011) — for live channels, films and series alike.
 
 from streamselect.data.conditions.user_state import favorite, not_hidden
 from collections import defaultdict
-from datetime import datetime, timedelta
+from datetime import datetime
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -26,6 +26,7 @@ from streamselect.core.repositories.dtos import (
 from streamselect.core.content_identity import title_key
 from streamselect.data.conditions.identity import title_key_expr
 from streamselect.core.prefix_vocabulary import is_known_prefix
+from streamselect.core import app_tuning
 
 _SAMPLE_NAMES = 5
 #: The order the unknown-prefix list groups media types in.
@@ -33,8 +34,6 @@ _PREFIX_MEDIA_ORDER = ("live", "movie", "series")
 
 #: Most-played titles a source's Viewing section names.
 TOP_TITLES = 10
-#: "Played recently" window for What you watch here.
-RECENT_DAYS = 30
 
 #: One title per content_key; a row without one is its own title.
 _TITLE_KEY = title_key_expr(ChannelDB.content_key, ChannelDB.id)
@@ -205,7 +204,7 @@ class AnalyticsRepository:
         for g in groups.values():
             if g[1]:
                 by_media[g[1]] += 1
-        cutoff = now_utc() - timedelta(days=RECENT_DAYS)
+        cutoff = now_utc() - app_tuning.span("recent_days")
         ranked = sorted(groups.values(), key=lambda g: (-g[2], -g[3].timestamp()))
         favourites = self.session.query(func.count(func.distinct(_TITLE_KEY))).filter(
             ChannelDB.provider_id == provider_id, favorite(ChannelDB)).scalar()

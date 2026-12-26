@@ -42,7 +42,6 @@ from streamselect.core.history_buckets import history_min_seconds
 from streamselect.gui import icon_utils as _icon_utils
 from streamselect.gui import theme as _theme
 from streamselect.data.areas.explore import ExploreArea
-from streamselect.data.explore_rows import EXPLORE_SEED_LIMIT
 from streamselect.gui.trail_map_view import TrailMapView
 
 if TYPE_CHECKING:
@@ -94,17 +93,17 @@ def _adult_mode(config) -> str:
 
 def _history_ids(explore: ExploreArea, config) -> list[str]:
     return explore.history_ids(
-        limit=EXPLORE_SEED_LIMIT, adult_mode=_adult_mode(config),
+        adult_mode=_adult_mode(config),
         min_seconds=history_min_seconds(config),
     )
 
 
 def _favorite_ids(explore: ExploreArea, config) -> list[str]:
-    return explore.favorite_ids(limit=EXPLORE_SEED_LIMIT, adult_mode=_adult_mode(config))
+    return explore.favorite_ids(adult_mode=_adult_mode(config))
 
 
 def _queue_ids(explore: ExploreArea, _config) -> list[str]:
-    return explore.queue_ids(limit=EXPLORE_SEED_LIMIT)
+    return explore.queue_ids()
 
 
 def _recommended_ids(explore: ExploreArea, config) -> list[str]:

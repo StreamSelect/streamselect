@@ -32,6 +32,7 @@ from PyQt6.QtWidgets import QHBoxLayout, QPushButton, QVBoxLayout, QWidget
 from streamselect.gui import icon_utils as _icon_utils
 from streamselect.gui import theme as _theme
 from streamselect.gui.similar_lightbox_card import _LightboxCard
+from streamselect.core import app_tuning
 
 if TYPE_CHECKING:
     from streamselect.core.config import Config
@@ -42,7 +43,6 @@ if TYPE_CHECKING:
 
 # Max titles a facet lens pages through. Generous enough that a prolific actor's
 # set is worth walking, bounded so one click never becomes an unbounded scan.
-_LENS_LIMIT = 24
 
 
 class SimilarTitleLightbox(QWidget):
@@ -437,7 +437,7 @@ class SimilarTitleLightbox(QWidget):
         try:
             from streamselect.data.layer import Data
             rows = Data(self._db).details.lens_titles(lens, value, anchor_id, self._config,
-                                                      limit=_LENS_LIMIT)
+                                                      limit=app_tuning.value("similar_titles"))
         except Exception:
             logger.exception("Lightbox lens load failed for %s=%s", lens, value)
             rows = []

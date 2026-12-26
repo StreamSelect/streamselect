@@ -34,16 +34,10 @@ from streamselect.core.time_display import clock_text, weekday_date_text
 from streamselect.core.watchlist_burst import burst_banner
 from streamselect.core.repositories.provider import parse_provider_urls
 from streamselect.data.layer import Data
+from streamselect.core import app_tuning
 
 if TYPE_CHECKING:                                    # pragma: no cover
     from streamselect.core.database import Database, ProviderDB
-
-
-# Floor for Config.epg_retention_hours — enforced in prune_expired() (not on the
-# Config field itself) so a stray tiny value can never wipe data still needed for
-# "on now" / near-term watchlist matches.
-_MIN_EPG_RETENTION_HOURS = 6
-_DEFAULT_EPG_RETENTION_HOURS = 24
 
 
 class EpgManager(_EpgFetchMixin, QObject):
@@ -481,15 +475,14 @@ class EpgManager(_EpgFetchMixin, QObject):
         ``epg_programmes`` only ever grows (each fetch replaces one provider's
         rows but never reclaims programmes that simply expired).
 
-        Retention is ``Config.epg_retention_hours`` (default 24h), floored at
-        ``_MIN_EPG_RETENTION_HOURS`` (6h) so a stray small value can never prune
+        Retention is the ``guide_keep`` setting (``core/app_tuning.py``), floored at
+        its own minimum so a stray small value can never prune
         programmes still relevant to "on now" / near-term watchlist matches.
 
         Returns:
             Number of ``EpgProgramDB`` rows deleted.
         """
-        configured = getattr(self.config, "epg_retention_hours", _DEFAULT_EPG_RETENTION_HOURS)
-        hours = max(_MIN_EPG_RETENTION_HOURS, configured or _DEFAULT_EPG_RETENTION_HOURS)
+        hours = max(app_tuning.BY_KEY["guide_keep"].lo, app_tuning.value("guide_keep"))
         cutoff = now_utc() - timedelta(hours=hours)
         deleted = self._data.epg_store.prune(cutoff)
         if deleted:

@@ -15,7 +15,7 @@ One missed 3.05s connect blacklisted image.tmdb.org for 3 hours — persisted,
 surviving every relaunch in between — one second before three downloads from
 that same host succeeded. TMDb hosts most of the library's posters, so
 Discover went blank. The fix: a host cooldown now requires
-``_HOST_FAILURE_THRESHOLD`` CONSECUTIVE connect/connection failures against
+``image_host_fails`` CONSECUTIVE connect/connection failures against
 that host (``_record_host_failure``), and any success is proof of life —
 it resets the count and clears an active cooldown, in memory and in the
 profile store (``_record_host_success``). The old persisted key
@@ -31,13 +31,13 @@ from urllib.parse import urlparse
 import pytest
 import requests
 
+from streamselect.core import app_tuning
 from streamselect.core import profile_store
 from streamselect.core.database import Database
 from streamselect.core.image_cache import (
     ImageCache,
     _HOST_COOLDOWN_PROFILE_KEY,
     _HOST_COOLDOWN_PROFILE_KEY_V1,
-    _HOST_FAILURE_THRESHOLD,
 )
 
 
@@ -96,7 +96,7 @@ def bound_cache(profile_db, qapp, tmp_path):
 
 def test_single_connect_timeout_does_not_cool_the_host(bound_cache, monkeypatch):
     """THE fix. Must FAIL against pre-IMG-2 main: there, the ConnectTimeout
-    except-branch calls ``_set_cooldown(host, _HOST_COOLDOWN_S, persist=True)``
+    except-branch calls ``_set_cooldown(host, <image_host_rest>, persist=True)``
     directly on the FIRST failure, so ``_cooldown_active(host)`` would already
     be True here and the second url would be skipped, not tried."""
     cache = bound_cache
@@ -144,9 +144,9 @@ def test_three_consecutive_failures_cool_and_persist_the_host(bound_cache, monke
     monkeypatch.setattr("streamselect.core.image_cache.requests.get", fake_get)
 
     host = "dead.example.com"
-    for i in range(_HOST_FAILURE_THRESHOLD):
+    for i in range(app_tuning.value("image_host_fails")):
         cache._download_and_cache(f"http://{host}/f{i}.jpg")
-    assert call_count == _HOST_FAILURE_THRESHOLD
+    assert call_count == app_tuning.value("image_host_fails")
 
     assert cache._cooldown_active(host) is True
 
@@ -205,7 +205,7 @@ def test_success_clears_an_active_cooldown_in_memory_and_persisted(bound_cache, 
     monkeypatch.setattr("streamselect.core.image_cache.requests.get", fake_get)
 
     host = "unstable.example.com"
-    for i in range(_HOST_FAILURE_THRESHOLD):
+    for i in range(app_tuning.value("image_host_fails")):
         cache._download_and_cache(f"http://{host}/f{i}.jpg")
     assert cache._cooldown_active(host) is True
 
@@ -266,7 +266,7 @@ def test_url_level_404_never_touches_the_host_failure_count(cache, monkeypatch):
     url1 = f"http://{host}/missing.jpg"
     url2 = f"http://{host}/other.jpg"
 
-    for _ in range(_HOST_FAILURE_THRESHOLD + 2):  # well past the host threshold, if it counted
+    for _ in range(app_tuning.value("image_host_fails") + 2):  # well past the host threshold, if it counted
         cache._download_and_cache(url1)
     # Only the FIRST attempt reaches the network — later ones are skipped by
     # url1's OWN cooldown, never the host's.

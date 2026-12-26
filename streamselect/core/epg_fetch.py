@@ -44,7 +44,7 @@ from typing import Callable
 from loguru import logger
 
 from streamselect.core.connection_accountant import acquire_or_proceed, release_quietly
-from streamselect.core.epg_utils import EPG_FILLER_THRESHOLD, now_utc
+from streamselect.core.epg_utils import filler_after, now_utc
 from streamselect.core.notifications import condense_error, steps_at
 from streamselect.core.repositories.provider import persist_url_stats
 from streamselect.core.url_cycle import UrlCycler
@@ -62,8 +62,8 @@ def _compute_honest_guide_end(
 ) -> datetime | None:
     """Return the maximum ``stop_time`` among non-filler programmes.
 
-    A programme is "filler" when its duration exceeds ``EPG_FILLER_THRESHOLD``
-    (12h) — e.g. a multi-day "Program" placeholder — which would otherwise
+    A programme is "filler" when its duration exceeds ``filler_after()``
+    — e.g. a multi-day "Program" placeholder — which would otherwise
     inflate ``epg_data_end`` past the real schedule depth and make Browse show
     nothing while the provider appears "good through" a far-future date. Falls
     back to the filler-only max when every programme is filler, so the result
@@ -71,9 +71,10 @@ def _compute_honest_guide_end(
     """
     real_end: datetime | None = None
     filler_end: datetime | None = None
+    longest = filler_after()
 
     for prog in programmes:
-        if (prog.stop_time - prog.start_time) > EPG_FILLER_THRESHOLD:
+        if (prog.stop_time - prog.start_time) > longest:
             if filler_end is None or prog.stop_time > filler_end:
                 filler_end = prog.stop_time
         else:

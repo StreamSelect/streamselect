@@ -42,7 +42,7 @@ from PyQt6.QtWidgets import (
 from streamselect.core.config import Config
 from streamselect.core.discovery_engine import ContentCard
 from streamselect.gui.discover_browse import _BrowseView
-from streamselect.gui.discover_card import card_zoom_slider
+from streamselect.gui.discover_card import card_zoom_slider, clamp_zoom
 from streamselect.gui.discover_groups import DEFAULT_EXPANDED, DiscoverGroupsMixin, seed_dashboard_defaults
 from streamselect.gui.scroll_into_view import bring_into_view
 from streamselect.gui.discover_shelf import _Shelf
@@ -905,7 +905,7 @@ class DiscoverView(DiscoverGroupsMixin, DiscoverTilesMixin, QWidget):
         just get their scroll-area height updated when they're next expanded.
         """
         raw = self._zoom_slider.value() / 100.0
-        zoom = max(0.6, min(1.8, raw))
+        zoom = clamp_zoom(raw)
         if abs(zoom - self._config.discover_zoom) < 0.005:
             return  # no meaningful change
 

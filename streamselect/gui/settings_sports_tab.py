@@ -18,10 +18,10 @@ from __future__ import annotations
 import copy
 from typing import Optional
 
-from PyQt6.QtCore import QTime, Qt, pyqtSignal
+from PyQt6.QtCore import QTime, pyqtSignal
 from PyQt6.QtWidgets import (
     QCheckBox, QComboBox, QFormLayout, QGroupBox, QHBoxLayout, QLabel, QPushButton, QSpinBox,
-    QTimeEdit, QToolButton, QVBoxLayout, QWidget,
+    QTimeEdit, QVBoxLayout, QWidget,
 )
 
 from streamselect.core.games import tuning
@@ -29,6 +29,7 @@ from streamselect.core.games.store import sport_settings
 from streamselect.gui import cursor_affordance
 from streamselect.gui import icon_utils as _icon_utils
 from streamselect.gui import theme as _theme
+from streamselect.gui.advanced_toggle import AdvancedToggle
 
 #: The Settings page's help text (the dialog's right-hand column).
 SPORTS_HELP = (
@@ -167,11 +168,7 @@ class SportsSettingsPage(QWidget):
             forms[group] = form
             self._boxes[group] = box
             if group == tuning.ADVANCED:
-                self.advanced_toggle = QToolButton()
-                self.advanced_toggle.setText(group)
-                self.advanced_toggle.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
-                cursor_affordance.set_clickable(self.advanced_toggle)
-                self.advanced_toggle.clicked.connect(self._toggle_advanced)
+                self.advanced_toggle = AdvancedToggle(box, group)
                 lay.addWidget(self.advanced_toggle)
                 why = QLabel("These decide which listings are one game. The defaults were measured "
                              "on real listings; change them only to fix a sport the defaults get wrong.")
@@ -204,7 +201,6 @@ class SportsSettingsPage(QWidget):
                                   "improved default. Off: keep yours and never ask.")
         lay.addWidget(self.ask_check)
         lay.addStretch(1)
-        self._set_advanced(False)
         self._show()
 
     # ── the dialog's load/save ────────────────────────────────────────────
@@ -278,22 +274,13 @@ class SportsSettingsPage(QWidget):
         self._sport = self.sport_combo.currentData() or self._sport
         self._show()
 
-    def _toggle_advanced(self) -> None:
-        self._set_advanced(self.advanced_box.isHidden())
-
-    def _set_advanced(self, open_: bool) -> None:
-        self.advanced_box.setVisible(open_)
-        _icon_utils.set_button_icon(self.advanced_toggle, "collapse" if open_ else "expand")
-        self.advanced_toggle.setToolTip("Collapse the advanced settings" if open_
-                                        else "Expand the advanced settings")
-
     def reveal_setting(self, widget: QWidget) -> None:
         """Bring the row holding *widget* on screen: open Advanced, or pick a sport the
         row applies to. Settings calls this before jumping to a row from Find or a link."""
         for row in self.rows.values():
             if row.box is widget or row.box.isAncestorOf(widget):
                 if row.spec.group == tuning.ADVANCED:
-                    self._set_advanced(True)
+                    self.advanced_toggle.set_open(True)
                 if not row.spec.settable_for(self._sport):
                     sport = next((s for s in self._sports if row.spec.settable_for(s)), None)
                     if sport is not None:

@@ -20,12 +20,11 @@ from streamselect.core.database import ProviderDB
 from streamselect.core.epg_utils import to_local
 from streamselect.core.playback_models import ConnectionHoldDB, PlaybackEventDB, PlaybackWeeklyDB
 from streamselect.core.repositories.dtos import ConnectionsDTO, PlaybackSummaryDTO
+from streamselect.core import app_tuning
 
 #: Outcomes a row can carry. ``refused`` = the source's connection limit.
 OUTCOMES = ("started", "never_started", "refused", "dropped")
 
-#: Raw rows older than this fold into PlaybackWeeklyDB (user report, Q8).
-KEEP_DAYS = 90
 
 
 def _week_start(when: datetime) -> date:
@@ -141,9 +140,9 @@ class PlaybackEventRepository:
                               median_seconds=int(median(waits)) if waits else None,
                               longest_seconds=waits[-1] if waits else None)
 
-    def fold_old(self, now: datetime, keep_days: int = KEEP_DAYS) -> int:
-        """Fold rows older than *keep_days* into weekly per-source counts; returns rows folded."""
-        cutoff = now - timedelta(days=keep_days)
+    def fold_old(self, now: datetime, keep_days: int | None = None) -> int:
+        """Fold rows older than *keep_days* (the ``play_history_days`` setting) into weekly per-source counts; returns rows folded."""
+        cutoff = now - timedelta(days=keep_days or app_tuning.value("play_history_days"))
         old = self.session.query(PlaybackEventDB).filter(PlaybackEventDB.started_at < cutoff).all()
         tally: dict[tuple, int] = {}
         for row in old:
@@ -160,9 +159,9 @@ class PlaybackEventRepository:
             self.session.delete(row)
         return len(old)
 
-    def has_old(self, now: datetime, keep_days: int = KEEP_DAYS) -> bool:
+    def has_old(self, now: datetime, keep_days: int | None = None) -> bool:
         """Cheap probe: is there anything for :meth:`fold_old` to do?"""
-        cutoff = now - timedelta(days=keep_days)
+        cutoff = now - timedelta(days=keep_days or app_tuning.value("play_history_days"))
         return self.session.query(PlaybackEventDB.id).filter(
             PlaybackEventDB.started_at < cutoff).first() is not None
 

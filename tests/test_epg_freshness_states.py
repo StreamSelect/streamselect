@@ -52,7 +52,6 @@ def _manager(db) -> EpgManager:
     # Real numbers: the post-fetch prune_expired() sweep does arithmetic with
     # this, and a MagicMock there fails the STORE phase, not the fetch — which
     # would let these tests pass for the wrong reason.
-    config.epg_retention_hours = 24
     return EpgManager(db, config, notifications=None)
 
 

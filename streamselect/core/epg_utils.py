@@ -42,10 +42,11 @@ def now_utc() -> datetime:
 
 # A programme longer than this is treated as a multi-day placeholder ("filler")
 # rather than a real broadcast, so it never inflates guide-depth / coverage
-# calculations. 12 h covers all realistic broadcasts. Single source of truth —
-# imported by both epg_manager (provider-wide honest end) and the EPG repository
+# calculations. The default covers all realistic broadcasts. Single source of truth —
+# read by both epg_fetch (provider-wide honest end) and the EPG repository
 # (per-scope contiguous coverage).
-EPG_FILLER_THRESHOLD = timedelta(hours=12)
+def filler_after() -> timedelta:
+    return app_tuning.span("guide_filler")
 
 
 def epg_status(epg_url: str | None, epg_data_end: datetime | None,
@@ -497,7 +498,7 @@ def contiguous_guide_end(
     missing tonight's late-night block reports coverage ending at the hole, never
     the far-future max stop somewhere past it (the dishonest "reaches tomorrow").
 
-    Multi-day filler spans (> :data:`EPG_FILLER_THRESHOLD`) are ignored so a
+    Multi-day filler spans (> :func:`filler_after`) are ignored so a
     placeholder "Program" entry can't bridge a real hole and fake full coverage.
 
     Args:
@@ -511,11 +512,12 @@ def contiguous_guide_end(
         programme ends after ``_now``.
     """
     now = _now or now_utc()
+    longest = filler_after()
     future = sorted(
         (
             (start, stop)
             for start, stop in spans
-            if stop > now and (stop - start) <= EPG_FILLER_THRESHOLD
+            if stop > now and (stop - start) <= longest
         ),
         key=lambda s: s[0],
     )
@@ -606,7 +608,7 @@ def epg_auto_refresh_delta(last_fetched: "datetime | None", last_start: "datetim
     """The Auto refresh interval: half of what the last fetch had AHEAD of it.
 
     Measured 2026-11-18 (owner): a source serving ~24 h of programme starts
-    ahead, plus the 24 h of past programmes kept by ``epg_retention_hours``,
+    ahead, plus the 24 h of past programmes kept by the ``guide_keep`` setting,
     read as a ~60 h "depth" to :func:`epg_auto_delta`, so Auto waited ~30 h and
     the guide ran out every day before the next fetch. What matters is how far
     ahead the guide reached when it was fetched: ``last_start`` (the latest

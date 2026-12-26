@@ -56,6 +56,7 @@ from streamselect.gui.connection_wait import minutes_text
 from streamselect.gui.chip_row import MiddleElideLabel
 from streamselect.gui.hour_strip import HourStrip, struggle_span
 from streamselect.gui.tool_view import clear_layout, show_loading, show_panel_error
+from streamselect.core import app_tuning
 
 #: (media_type, plural noun) in the order every section lists them.
 MEDIA = (("movie", "films"), ("series", "series"), ("live", "live channels"))
@@ -453,7 +454,7 @@ class SourceAnalyticsTab(QWidget):
             (f"{viewing.titles:,}", "titles watched", kinds),
             (f"{viewing.plays:,}", "plays" if viewing.plays != 1 else "play"),
             watched,
-            (f"{viewing.recent:,}", "in the last 30 days"),
+            (f"{viewing.recent:,}", f"in the last {app_tuning.value('recent_days')} days"),
         ]
         if viewing.episodes:
             stats.append((f"{viewing.episodes:,}", "episodes",

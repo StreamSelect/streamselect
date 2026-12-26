@@ -30,7 +30,7 @@ import datetime
 
 import pytest
 
-from streamselect.core.event_datetime import (DEFAULT_EVENT_DURATION,
+from streamselect.core.event_datetime import (event_duration,
                                         event_is_on_now,
                                         parse_event_window)
 from streamselect.core.database import ChannelDB
@@ -304,7 +304,7 @@ def test_a_long_slot_is_on_now_past_the_assumed_duration():
     """a user was watching MLB 04 while the app called it Finished."""
     window = parse_event_window(_MLB04, reference=REF)
     five_hours_in = window.start + datetime.timedelta(hours=5)
-    assert five_hours_in > window.start + DEFAULT_EVENT_DURATION, "precondition"
+    assert five_hours_in > window.start + event_duration(), "precondition"
     assert event_is_on_now(window.start, window.stop, five_hours_in)
 
 
@@ -317,9 +317,9 @@ def test_an_event_is_over_at_its_own_end():
 
 def test_a_row_with_no_end_falls_back_to_the_assumed_duration():
     start = datetime.datetime(2026, 8, 31, 12, 0)
-    assert event_is_on_now(start, None, start + DEFAULT_EVENT_DURATION
+    assert event_is_on_now(start, None, start + event_duration()
                            - datetime.timedelta(minutes=1))
-    assert not event_is_on_now(start, None, start + DEFAULT_EVENT_DURATION)
+    assert not event_is_on_now(start, None, start + event_duration())
 
 
 def test_a_row_with_no_start_is_never_on_now():

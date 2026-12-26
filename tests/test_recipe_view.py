@@ -495,8 +495,8 @@ def test_shelf_rebuild_replaces_previous_cards(qapp):
 
 def test_shelf_results_card_cap_is_a_preview(qapp):
     """The result cap fetches a bounded preview shelf (never the full set)."""
-    from streamselect.gui.recipe_view import RecipeView
-    assert RecipeView._RESULTS_CARD_CAP >= 12
+    from streamselect.core import app_tuning
+    assert app_tuning.BY_KEY["recipe_cards"].default >= 12
 
 
 def test_cloud_has_no_trailing_stretch(qapp):

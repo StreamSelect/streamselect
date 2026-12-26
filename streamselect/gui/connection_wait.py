@@ -5,7 +5,7 @@ itself holds nothing from that source, the slot is almost always a stream that
 just ended and that the source is still counting — a user timed one source holding
 one for ~22 minutes. Instead of a dead-end "Stream did not start", the user gets
 a wait: the account endpoint (which uses no stream slot) is checked every
-:data:`POLL_MS`, the title starts on its own when ``active_cons`` drops below
+the ``wait_check`` setting, the title starts on its own when ``active_cons`` drops below
 ``max_connections``, and the wait is recorded so the Analytics tab can say how
 long this source usually takes to free up.
 
@@ -20,7 +20,7 @@ the next play, and pressing Play again mid-wait is the same hold, not a new one:
 measured from the refusal, a 16-minute hold was stored as 91 s. So each hold
 keeps a :class:`HoldLedger` — when our stream ended (:func:`note_stream_ended`),
 the first refusal, and how many checks and refused plays we sent — carried
-across a cancel for :data:`CARRY_S`, and recorded when a connection frees, by
+across a cancel for the ``wait_carry`` setting, and recorded when a connection frees, by
 the wait's own check or by a play that starts (:func:`note_started`). The
 recorded end-to-free times then decide when the first check goes out: just
 before this source usually lets go, instead of every 30 s from the start.
@@ -35,17 +35,11 @@ from typing import Any
 
 from PyQt6.QtCore import QObject, QTimer
 from loguru import logger
+from streamselect.core import app_tuning
 
 
-#: How often the account endpoint is checked while waiting (user report, Q7: 30 s).
-POLL_MS = 30_000
-#: Past this the source is not merely counting an ended stream; stop waiting.
-GIVE_UP_AFTER_S = 60 * 60
-#: A wait cancelled by a new play is continued by a refusal on the same source
-#: within this long: pressing Play again belongs to the same hold.
-CARRY_S = 5 * 60
-#: The first check goes out this long before the source usually frees one.
-EARLY_S = 60
+# How often the account is checked, when to stop waiting, how long a cancelled wait
+# can be continued, and how early the first check goes out: the ``wait_*`` settings.
 
 
 @dataclass
@@ -71,7 +65,7 @@ def _ledger_for(host: Any, provider_id: str) -> HoldLedger | None:
     """The hold a refusal on *provider_id* continues, if one was cancelled recently."""
     ledger = host.__dict__.get("_hold_ledger")
     if (ledger is None or ledger.provider_id != provider_id or ledger.cancelled_at is None
-            or time.monotonic() - ledger.cancelled_at > CARRY_S):
+            or time.monotonic() - ledger.cancelled_at > app_tuning.span("wait_carry").total_seconds()):
         return None
     return ledger
 
@@ -106,14 +100,14 @@ def _record_hold(host: Any, ledger: HoldLedger, freed_at: datetime) -> None:
 def first_check_ms(typical_s: int | None, ended_at: datetime | None, now: datetime) -> int:
     """How long to wait before the first account check.
 
-    With no recorded holds: :data:`POLL_MS`. Otherwise until :data:`EARLY_S`
+    With no recorded holds: the ``wait_check`` setting. Otherwise until ``wait_early``
     before this source usually frees a connection, counted from our stream's
-    end (or from now when that is unknown), and never sooner than POLL_MS.
+    end (or from now when that is unknown), and never sooner than one check.
     """
     if typical_s is None:
-        return POLL_MS
+        return app_tuning.ms("wait_check")
     since_end = (now - ended_at).total_seconds() if ended_at else 0
-    return max(POLL_MS, int((typical_s - EARLY_S - since_end) * 1000))
+    return max(app_tuning.ms("wait_check"), int((typical_s - app_tuning.value("wait_early") - since_end) * 1000))
 
 #: Cancelled waits whose account check is still out: a QThread whose Python
 #: wrapper is collected while it runs takes the process down, so the wait that
@@ -136,7 +130,7 @@ class _Wait(QObject):
         self.notif_id: str | None = None
         self._thread = None
         self.timer = QTimer(self)
-        self.timer.setInterval(POLL_MS)
+        self.timer.setInterval(app_tuning.ms("wait_check"))
         self.timer.timeout.connect(self.poll)
 
     @property
@@ -148,11 +142,12 @@ class _Wait(QObject):
         self.ledger.refused_at = value
 
     def poll(self) -> None:
-        if self.timer.interval() != POLL_MS:    # the first check was scheduled later
-            self.timer.setInterval(POLL_MS)
+        every = app_tuning.ms("wait_check")
+        if self.timer.interval() != every:      # the first check was scheduled later
+            self.timer.setInterval(every)
         if self._thread is not None:            # the previous check is still out
             return
-        if time.monotonic() - self.started > GIVE_UP_AFTER_S:
+        if time.monotonic() - self.started > app_tuning.span("wait_give_up").total_seconds():
             self._give_up()
             return
         from streamselect.gui.provider_editor_workers import FetchAccountInfoThread
@@ -200,7 +195,7 @@ class _Wait(QObject):
         self.host.notification_manager.show(
             title="Stopped waiting for a connection",
             message=f"{self.source} still had every connection in use after "
-                    f"{minutes_text(GIVE_UP_AFTER_S)}. Try {self.attempt.channel_name} again later.",
+                    f"{minutes_text(app_tuning.span("wait_give_up").total_seconds())}. Try {self.attempt.channel_name} again later.",
             type="warning", auto_dismiss_ms=10000)
 
 
@@ -237,7 +232,7 @@ def begin(host: Any, attempt: Any) -> bool:
     wait = _Wait(host, attempt, source, ledger)
     host._connection_wait = wait
     if typical is None:
-        when = f"Checking every {POLL_MS // 1000} s"
+        when = f"Checking every {app_tuning.value('wait_check')} s"
     else:
         when = (f"It usually frees one {minutes_text(typical)} after a stream ends, so the "
                 f"first check is in {minutes_text(delay_ms / 1000)}")

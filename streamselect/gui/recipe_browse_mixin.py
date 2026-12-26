@@ -42,7 +42,7 @@ class _RecipeBrowseMixin:
         """Swap the bounded teaser for the full-results browse grid.
 
         Page 1 does ZERO new DB/image work: it seeds the browse grid with the
-        cards the teaser already fetched+rendered (≤ :data:`_RESULTS_CARD_CAP`),
+        cards the teaser already fetched+rendered (≤ the ``recipe_cards`` setting),
         sets the pagination offset to that seed count and the known total to the
         teaser's match total, and flags ``set_has_more`` so the next near-bottom
         scroll pages from the DB via :meth:`_load_more_see_all`.  No big up-front
@@ -57,7 +57,7 @@ class _RecipeBrowseMixin:
         """Reset the browse page to a fresh page-1 seed from the current teaser.
 
         Loads the browse grid with the cards the teaser already fetched+rendered
-        (≤ :data:`_RESULTS_CARD_CAP`) — ZERO new DB/image work — then resets the
+        (≤ the ``recipe_cards`` setting) — ZERO new DB/image work — then resets the
         pagination offset to that seed count, the total to the teaser's match
         count, and arms ``set_has_more`` if any matches remain.  Bumps the
         ``_see_all_token`` so any in-flight page from a prior recipe is dropped.

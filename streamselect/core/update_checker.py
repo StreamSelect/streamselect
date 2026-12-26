@@ -29,7 +29,7 @@ import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional
 
@@ -37,14 +37,13 @@ from PyQt6.QtCore import QObject, pyqtSignal
 from loguru import logger
 
 import streamselect
-from streamselect.core import app_paths, update_installer
+from streamselect.core import app_paths, app_tuning, update_installer
 
 # GitHub REST v3 "latest release" endpoint (unauthenticated — ~60 req/hr/IP,
 # far more than a once-a-day check needs).
 GITHUB_LATEST_RELEASE_URL = (
     "https://api.github.com/repos/StreamSelect/streamselect/releases/latest"
 )
-THROTTLE_HOURS = 24
 _NETWORK_TIMEOUT = 10
 
 _SEMVER_RE = re.compile(
@@ -373,7 +372,7 @@ class UpdateChecker(QObject):
     # -- gating ---------------------------------------------------------------
 
     def _throttle_ok(self) -> bool:
-        """Return True when the last automatic check was ≥ 24 h ago (or never)."""
+        """Return True when the last automatic check is due again (or never ran)."""
         last = getattr(self.config, "update_last_checked", "") or ""
         if not last:
             return True
@@ -383,7 +382,7 @@ class UpdateChecker(QObject):
             return True
         if last_dt.tzinfo is None:
             last_dt = last_dt.replace(tzinfo=timezone.utc)
-        return datetime.now(timezone.utc) - last_dt >= timedelta(hours=THROTTLE_HOURS)
+        return datetime.now(timezone.utc) - last_dt >= app_tuning.span("update_check")
 
     # -- workers (background thread) ------------------------------------------
 

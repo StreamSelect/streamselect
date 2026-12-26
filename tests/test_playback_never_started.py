@@ -29,12 +29,12 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from streamselect.core.players import mpv_log_tap
-from streamselect.core.stream_access import RECONNECT_DELAY_MAX_S
+from streamselect.core import app_tuning
 from streamselect.core.time_display import clock_text
 from streamselect.gui import playback_start_watch as watch
 from streamselect.gui.playback_start_watch import (
     FAILED_AFTER_TICKS,
-    OPENING_AFTER_TICKS,
+    opening_after_ticks,
     POLL_MS,
     STALLED_AFTER_TICKS,
     STOP_POLLING_AFTER_TICKS,
@@ -478,7 +478,7 @@ def test_opening_reports_nothing_at_the_frozen_threshold():
 def test_opening_reports_at_its_own_longer_threshold():
     host = _host()
     watch.arm(host, ATTEMPT)
-    for _ in range(OPENING_AFTER_TICKS):
+    for _ in range(opening_after_ticks()):
         watch.on_loaded_tick(host, None, False, cache_duration=None)
     host.notification_manager.show.assert_called_once()
     msg = host.notification_manager.show.call_args.kwargs["message"]
@@ -492,7 +492,7 @@ def test_opening_report_names_the_same_provider_switch_cause():
     host = _host()
     host._switch_same_provider = True
     watch.arm(host, ATTEMPT)
-    for _ in range(OPENING_AFTER_TICKS):
+    for _ in range(opening_after_ticks()):
         watch.on_loaded_tick(host, None, False, cache_duration=None)
     msg = host.notification_manager.show.call_args.kwargs["message"]
     assert "still counting the previous stream" in msg
@@ -800,8 +800,8 @@ def test_the_opening_verdict_lands_after_mpv_has_stopped_trying():
     """Floor + the property that would break: the old 20-tick/40s threshold
     sat INSIDE mpv's 57s reconnect window and fails this; the derived value
     covers mpv's whole scheduled backoff plus one more socket timeout."""
-    mpv_window_s = ffmpeg_retry_window_s(RECONNECT_DELAY_MAX_S)
-    assert OPENING_AFTER_TICKS * (POLL_MS // 1000) > mpv_window_s
+    mpv_window_s = ffmpeg_retry_window_s(app_tuning.value("reconnect_wait"))
+    assert opening_after_ticks() * (POLL_MS // 1000) > mpv_window_s
 
 
 def test_progress_clears_the_channel_s_failure_record():

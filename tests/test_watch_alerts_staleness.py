@@ -13,6 +13,7 @@ true.
 from datetime import datetime, timedelta
 
 
+from streamselect.core import app_tuning
 from streamselect.core.config import Config
 from streamselect.gui.relative_time import humanize_remaining, humanize_until
 from streamselect.gui.sidebar.alerts import WatchAlertsSection
@@ -91,7 +92,7 @@ def test_the_section_runs_a_repaint_tick(qapp, tmp_path):
     clock = sec.__dict__.get("_clock")
     assert clock is not None, "the section owns no repaint tick"
     assert clock.isActive()
-    assert clock.interval() == sec.TICK_MS
+    assert clock.interval() == app_tuning.ms("alerts_repaint")
 
 
 def test_the_tick_is_a_no_op_while_collapsed(qapp, tmp_path):

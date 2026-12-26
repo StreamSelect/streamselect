@@ -16,6 +16,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from streamselect.core.http_headers import stream_user_agent
+from streamselect.core import app_tuning
 
 # Always-on reconnect for transient drops (PLAY-12: a user's one-connection panel holds a new
 # connection while counting the previous stream — an earlier change measured 14-26s, up to ~40s earlier).
@@ -30,7 +31,7 @@ from streamselect.core.http_headers import stream_user_agent
 # the first 2 minutes"). mpv's own --network-timeout (default 60s) is a read timeout too, and on a
 # one-connection source worse: ffmpeg reconnects while STILL holding the stalled socket, the source
 # counts two, and every reconnect gets 509 until mpv is killed (PLAY-20, reproduced).
-RECONNECT_DELAY_MAX_S = 60
+# 60 is the shipped default of the ``reconnect_wait`` setting (core/app_tuning.py).
 
 
 @dataclass(frozen=True)
@@ -51,7 +52,9 @@ class StreamAccess:
 
 
 #: Playback, and anything that must see a stream the way playback does.
-PLAYBACK = StreamAccess(reconnect_delay_max_s=RECONNECT_DELAY_MAX_S, read_timeout_s=None)
+def playback() -> StreamAccess:
+    return StreamAccess(reconnect_delay_max_s=app_tuning.value("reconnect_wait"), read_timeout_s=None)
+
 
 #: A seconds-long health sample: fail fast instead. Without the read timeout a
 #: hung connection sits until the outer timeout, turning a 1.2 s "dead" into 17 s.
