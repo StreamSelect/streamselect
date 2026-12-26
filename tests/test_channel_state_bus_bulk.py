@@ -215,7 +215,7 @@ def test_bulk_hide_channels_calls_view_refreshes_once(db):
         "P", (), {"refresh": staticmethod(lambda: calls.append("preferences"))}
     )()
     host._refresh_recommended_section = lambda: calls.append("recommended")
-    host.load_channels = lambda: calls.append("channels")
+    host._drop_hidden_rows = lambda _ids: calls.append("channels")
 
     host._bulk_hide_channels(ids)
 
@@ -300,6 +300,7 @@ def offthread_host(db, order_log):
     h._refresh_queue_section = lambda: None
     h.load_favorites = lambda: None
     h.load_channels = lambda: None
+    h._drop_hidden_rows = lambda ids: None
     h.status_bar = type("S", (), {"showMessage": lambda self, *a, **k: None})()
     wire_status_method(h)
 

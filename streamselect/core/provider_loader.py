@@ -11,7 +11,7 @@ from loguru import logger
 
 from streamselect.core.models import Provider
 from streamselect.data.catalog_store import (
-    _BAND_CATEGORIZE, _BAND_FETCH, _BAND_PREFIX, _BAND_STATS, _BAND_TAGS,
+    _BAND_CATEGORIZE, _BAND_FETCH, _BAND_PREFIX, _BAND_TAGS,
     CatalogStoreMixin,
 )
 from streamselect.data.series_store import SeriesStoreMixin
@@ -31,10 +31,6 @@ class ProviderLoadThread(CatalogStoreMixin, QThread):
 
     def __init__(self, provider: Provider, db: Database,
                  separators: list[str] | None = None,
-                 language_groups: dict | None = None,
-                 quality_groups: dict | None = None,
-                 platform_groups: dict | None = None,
-                 regional_groups: dict | None = None,
                  kind: str = "full"):
         """
         Args:
@@ -48,13 +44,8 @@ class ProviderLoadThread(CatalogStoreMixin, QThread):
         self.provider = provider
         self.db = db
         self._separators = separators
-        self._language_groups = language_groups or {}
-        self._quality_groups = quality_groups or {}
-        self._platform_groups = platform_groups or {}
-        self._regional_groups = regional_groups or {}
         self.kind = kind
         self._media_scope = ("live",) if kind == "live_only" else None
-        self.prefix_stats: dict | None = None  # populated after run; read by main thread
         self._changed_detected_ids: set[str] = set()  # DERIVE-1: set by _store_channels
     
     def run(self):
@@ -132,20 +123,15 @@ class ProviderLoadThread(CatalogStoreMixin, QThread):
         self._update_tags_in_thread()
         _t_tagged = time.monotonic()
 
-        # Phase: compute prefix stats for the filter bar
-        self.progress.emit(_BAND_STATS[0], 100, "Updating filter statistics…")
-        self._compute_prefix_stats_in_thread()
-        _t_statted = time.monotonic()
-
         # Total + per-phase wall-clock for this refresh — debug visibility into
         # where the time goes (the content-tagging phase dominates large sources).
         def _fmt(secs: float) -> str:
             return f"{int(secs // 60)}m{secs % 60:04.1f}s" if secs >= 60 else f"{secs:.1f}s"
         logger.info(
-            f"Refreshed {self.provider.name}: {total:,} channels in {_fmt(_t_statted - _t_start)} "
+            f"Refreshed {self.provider.name}: {total:,} channels in {_fmt(_t_tagged - _t_start)} "
             f"[fetch {_fmt(_t_fetched - _t_start)} · store {_fmt(_t_stored - _t_fetched)} · "
             f"categorize {_fmt(_t_categorized - _t_stored)} · prefixes {_fmt(_t_prefixed - _t_categorized)} · "
-            f"tags {_fmt(_t_tagged - _t_prefixed)} · stats {_fmt(_t_statted - _t_tagged)}]"
+            f"tags {_fmt(_t_tagged - _t_prefixed)}]"
         )
 
         _kind_label = "live channels" if self.kind == "live_only" else "channels"

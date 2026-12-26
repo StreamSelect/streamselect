@@ -1326,7 +1326,6 @@ class MainWindow(_HistoryMixin, _ProviderMixin, _SourceAddMixin, _EmptyStateMixi
         from streamselect.gui.filter_panel import FilterPanel
         self.filter_panel = FilterPanel(self.config)
         self.filter_panel.filter_changed.connect(self.on_filter_changed)
-        self._filter_unmapped_prefixes: list[str] = []
 
         # list_area: holds banner + all content views (right side of inner splitter)
         list_area = QWidget()

@@ -572,9 +572,9 @@ class _ChannelListMixin:
         self._stats_total_channels = total_channels
         self._stats_hidden_only = bool(params.get('hidden_only'))
         self._stats_downloaded_only = bool(params.get('downloaded_only'))
-        # tag_includes is the active filter indicator (Slice B); the alert id-filter
-        # also drives "Showing N of M · K filtered out" (M = the matched id-set size).
-        self._stats_panel_filtering = bool(params.get('tag_includes')) or bool(params.get('id_filter_active'))
+        # What the filters removed, as the load counted it (the gold bar's number).
+        self._stats_filtered_out = (params.get('filtered_out_count', 0),
+                                    bool(params.get('hidden_by_search_is_floor')))
         # Watched-filter context: count hidden because watched (0 when filter is OFF).
         self._stats_watched_hidden = int(params.get('watched_hidden_count', 0))
         self._stats_hide_watched   = bool(params.get('hide_watched', False))
@@ -647,28 +647,17 @@ class _ChannelListMixin:
             self.stats_label.setText(f"{shown:,} hidden channel{'s' if shown != 1 else ''}")
         elif self.__dict__.get('_stats_downloaded_only', False):
             self.stats_label.setText(_dl_scope.count_text(shown))
-        elif getattr(self, '_stats_panel_filtering', False):
-            excluded = max(0, total - shown)
-            watched_hidden = getattr(self, '_stats_watched_hidden', 0)
-            if getattr(self, '_stats_hide_watched', False) and watched_hidden > 0:
-                self.stats_label.setText(
-                    f"Showing {shown:,} of {total:,} · {excluded:,} filtered out"
-                    f" · {watched_hidden:,} watched hidden"
-                )
-            else:
-                self.stats_label.setText(
-                    f"Showing {shown:,} of {total:,} · {excluded:,} filtered out"
-                )
-        elif getattr(self, '_stats_hide_watched', False):
-            watched_hidden = getattr(self, '_stats_watched_hidden', 0)
-            if watched_hidden > 0:
-                self.stats_label.setText(
-                    f"Showing {shown:,} of {total:,} channels · {watched_hidden:,} watched hidden"
-                )
-            else:
-                self.stats_label.setText(f"Showing {shown:,} of {total:,} channels")
         else:
-            self.stats_label.setText(f"Showing {shown:,} of {total:,} channels")
+            # Rows further down the list are not "filtered out": only what the load
+            # counted as removed by the filters is, and "≥" when it saw one page of it.
+            text = f"Showing {shown:,} of {total:,} channels"
+            removed, at_least = self.__dict__.get('_stats_filtered_out', (0, False))
+            if removed:
+                text += f" · {'≥ ' if at_least else ''}{removed:,} filtered out"
+            watched = getattr(self, '_stats_watched_hidden', 0)
+            if getattr(self, '_stats_hide_watched', False) and watched > 0:
+                text += f" · {watched:,} watched hidden"
+            self.stats_label.setText(text)
 
     def filter_channels(self, _unused: str = "") -> None:
         """Update banner/status state after a channel load completes.
@@ -1005,8 +994,6 @@ class _ChannelListMixin:
     def _on_filter_stats_loaded(self, result) -> None:
         """Main-thread handler: apply tag-facet counts to the filter panel."""
         tag_counts, untagged_counts = result
-        # Legacy prefix field — now always empty since we use the tag model.
-        self._filter_unmapped_prefixes = []
         if hasattr(self, 'filter_panel'):
             self.filter_panel.update_data(tag_counts, untagged_counts)
             # Sections were empty, so a restored filter read "en" until now.

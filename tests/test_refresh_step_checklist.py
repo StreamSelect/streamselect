@@ -92,11 +92,10 @@ class TestAdvanceSteps:
         steps = _advance_steps(self._base(), "Categorizing content (PPV/Events/Sports)…", 30)
         assert _status(steps, _STEP_PARSE) == StepStatus.ACTIVE
 
-    def test_at_97_filter_stats_all_channel_steps_done(self):
-        steps = _advance_steps(self._base(), "Updating filter statistics…", 97)
-        assert _status(steps, _STEP_FETCH) == StepStatus.DONE
+    def test_tagging_near_its_end_is_still_running(self):
+        steps = _advance_steps(self._base(), "Tagging 9,900 / 10,000 channels…", 99)
         assert _status(steps, _STEP_STORE) == StepStatus.DONE
-        assert _status(steps, _STEP_PARSE) == StepStatus.DONE
+        assert _status(steps, _STEP_PARSE) == StepStatus.ACTIVE
 
     def test_at_100_loaded_all_done(self):
         steps = _advance_steps(self._base(), "Loaded 10,000 channels", 100)

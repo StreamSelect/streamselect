@@ -1,6 +1,6 @@
 """Episode repository for data access"""
 
-from streamselect.data.conditions.user_state import counts_in_history, newest_played_first, played, played_via
+from streamselect.data.conditions.user_state import counts_in_history, favorite, newest_played_first, played, played_via
 from typing import Optional, List, Dict
 from datetime import datetime
 from sqlalchemy.orm import Session
@@ -141,7 +141,7 @@ class EpisodeRepository:
         hidden = hidden_provider_ids or set()
         episodes = (
             self.session.query(EpisodeDB)
-            .filter_by(is_favorite=True)
+            .filter(favorite(EpisodeDB))
             .order_by(EpisodeDB.series_name, EpisodeDB.season_num, EpisodeDB.episode_num)
             .all()
         )

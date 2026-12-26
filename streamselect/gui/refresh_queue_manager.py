@@ -295,10 +295,6 @@ class RefreshQueueManager(QObject):
         thread = ProviderLoadProcess(
             provider_model, self._db,
             separators=self._config.prefix_separators,
-            language_groups=self._config.filter_language_groups,
-            quality_groups=self._config.filter_quality_groups,
-            platform_groups=self._config.filter_platform_groups,
-            regional_groups=self._config.filter_regional_groups,
             kind=entry.kind,
         )
         thread.provider_id = entry.provider_id  # Store for the finished handler
@@ -351,7 +347,7 @@ class RefreshQueueManager(QObject):
 
         # Emit so MainWindow can run the canonical post-refresh actions
         # (EPG relink, monitor checks, _refresh_provider_dependent_views, etc.)
-        # The thread is passed through so MainWindow can read prefix_stats.
+        # The thread is passed through so MainWindow can read its kind and fetch_epg.
         self.refresh_finished.emit(
             entry.provider_id,
             success,

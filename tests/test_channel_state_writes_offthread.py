@@ -133,6 +133,7 @@ def host(db, order_log):
     h._refresh_watch_alerts = lambda: None
     h.load_history = lambda: None
     h.load_channels = lambda: None
+    h._drop_hidden_rows = lambda ids: None
     h.status_bar = type("S", (), {"showMessage": lambda self, *a, **k: None})()
     from tests.conftest import wire_status_method
     wire_status_method(h)   # STATUS-1: _apply_favorite_toggle/_write_failed call self.status(...)

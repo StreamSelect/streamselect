@@ -77,14 +77,13 @@ _STORE_BATCH = 500
 # wall-clock on large sources (tags alone ~10 min); fetch is network-bound
 # and fast by comparison. Weighting reflects real time, not phase count.
 #
-# Sequence (non-decreasing): fetch → store → categorize → prefix → tags → stats → done(100)
+# Sequence (non-decreasing): fetch → store → categorize → prefix → tags → done(100)
 # ---------------------------------------------------------------------------
 _BAND_FETCH      = (0,   15)   # network fetch (fast, variable)
 _BAND_STORE      = (15,  22)   # bulk DB upsert
 _BAND_CATEGORIZE = (22,  38)   # special-content classification
 _BAND_PREFIX     = (38,  60)   # channel-prefix detection
-_BAND_TAGS       = (60,  97)   # content-tag decomposer (largest wall-clock phase)
-_BAND_STATS      = (97, 100)   # prefix-stat aggregation
+_BAND_TAGS       = (60, 100)   # content-tag decomposer (largest wall-clock phase)
 
 
 
@@ -372,6 +371,18 @@ class CatalogStoreMixin:
         except RuntimeError:
             pass  # test-only: QObject.__init__ not called via ProviderLoadThread.__new__
 
+    def _live_config(self):
+        """The user's settings, read once per refresh; None when they cannot be read."""
+        if "_loaded_config" not in self.__dict__:
+            from streamselect.core.config import Config
+            try:
+                # Config.load() returns (Config, migrated_bool) — take the Config only.
+                self._loaded_config = Config.load()[0]
+            except Exception as e:
+                logger.warning("refresh: could not load the settings: {}", e)
+                self._loaded_config = None
+        return self._loaded_config
+
     def _update_prefixes_in_thread(self) -> None:
         """Run update_detected_prefixes in the worker thread (never the main thread).
 
@@ -392,6 +403,7 @@ class CatalogStoreMixin:
                     f"Detecting prefixes ({done:,} / {total:,} channels)…",
                 )
 
+        config = self._live_config()
         session = self.db.get_session()
         try:
             repos = RepositoryFactory(session)
@@ -400,11 +412,13 @@ class CatalogStoreMixin:
                 separators=self._separators,
                 progress_cb=_progress_cb,
                 media_types=self._media_scope,
+                config=config,
             )
             logger.info(f"Prefix detection: updated {updated:,} channels")
 
             force_recompute_for_changed_ids(
-                repos.channels, self.provider.id, self._separators, self._changed_detected_ids)
+                repos.channels, self.provider.id, self._separators, self._changed_detected_ids,
+                config=config)
 
             # Content refreshed → clear the provider-native tmdb enrichment marker
             # for this source so the next background pass re-attempts its idless
@@ -453,7 +467,6 @@ class CatalogStoreMixin:
         """
         import hashlib
 
-        from streamselect.core.config import Config as _Config
         from streamselect.core.database import ChannelDB
         from streamselect.data.category_headings import headings_by_provider
         from streamselect.core.migrations.tag_backfill import _collect_tags, is_backfill_active
@@ -474,11 +487,9 @@ class CatalogStoreMixin:
             )
             return
 
-        try:
-            # Config.load() returns (Config, migrated_bool) — take the Config only.
-            config, _ = _Config.load()
-        except Exception as e:
-            logger.warning("_update_tags_in_thread: could not load config — skipping: {}", e)
+        config = self._live_config()
+        if config is None:
+            logger.warning("_update_tags_in_thread: no settings — skipping")
             return
 
         # Step 1: collect IDs for just-loaded provider (column-only, no ORM objects).
@@ -675,25 +686,6 @@ class CatalogStoreMixin:
             skipped,
             self.provider.name,
         )
-
-    def _compute_prefix_stats_in_thread(self) -> None:
-        """Compute prefix stats and store on self.prefix_stats for the main thread."""
-        from streamselect.core.repositories import RepositoryFactory
-        session = self.db.get_session()
-        try:
-            repos = RepositoryFactory(session)
-            self.prefix_stats = repos.channels.get_prefix_stats(
-                provider_id=None,
-                language_groups=self._language_groups,
-                quality_groups=self._quality_groups,
-                platform_groups=self._platform_groups,
-                regional_groups=self._regional_groups,
-            )
-        except Exception as e:
-            logger.error(f"Prefix stats failed: {e}")
-            self.prefix_stats = None
-        finally:
-            session.close()
 
     def _store_catalog(self, channels: list, total: int) -> None:
         """Store a fetched catalogue, re-point queue entries, then prune what the

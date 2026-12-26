@@ -3,7 +3,7 @@
 Stands where ``ProviderLoadThread`` stood for ``RefreshQueueManager``: the same
 constructor, the same ``progress(int, int, str)`` and ``finished(bool, str)``
 signals, and the same attributes the post-refresh handler reads (``kind``,
-``provider_id``, ``fetch_epg``, ``prefix_stats``). The work itself runs in
+``provider_id``, ``fetch_epg``). The work itself runs in
 :func:`streamselect.core.refresh_worker.run_refresh`, whose docstring says why.
 
 The child is started with ``spawn`` everywhere, so it never inherits the
@@ -34,19 +34,12 @@ class ProviderLoadProcess(QObject):
     progress = pyqtSignal(int, int, str)
     finished = pyqtSignal(bool, str)
 
-    def __init__(self, provider, db, *, separators=None, language_groups=None,
-                 quality_groups=None, platform_groups=None, regional_groups=None,
-                 kind: str = "full", parent=None):
+    def __init__(self, provider, db, *, separators=None, kind: str = "full", parent=None):
         super().__init__(parent)
         self.kind = kind
         self.provider_id = provider.id
         self.fetch_epg = True
-        self.prefix_stats: dict | None = None
-        self._request = build_request(provider.id, str(db.engine.url), kind, {
-            "separators": separators, "language_groups": language_groups,
-            "quality_groups": quality_groups, "platform_groups": platform_groups,
-            "regional_groups": regional_groups,
-        })
+        self._request = build_request(provider.id, str(db.engine.url), kind, {"separators": separators})
         self._proc = None
         self._conn = None
         self._done = False
@@ -80,8 +73,7 @@ class ProviderLoadProcess(QObject):
                 if message[0] == "progress":
                     self.progress.emit(*message[1:])
                 elif message[0] == "finished":
-                    _tag, ok, text, stats = message
-                    self.prefix_stats = stats
+                    _tag, ok, text = message
                     self._finish(bool(ok), text)
                     return
         except (EOFError, OSError):

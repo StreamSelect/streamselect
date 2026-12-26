@@ -219,7 +219,7 @@ assert not win.epg_refresh_btn.isVisibleTo(win)
 
 # Keep the EPG activation network-free and deterministic.
 win.epg_view.epg_manager.refresh_all_if_needed = lambda *a, **k: None
-win.epg_view.epg_manager.relink_all = lambda *a, **k: None
+win.epg_view.epg_manager.relink_if_changed = lambda *a, **k: None
 win.epg_view._reload_all = lambda *a, **k: None
 
 # 3) Entering the EPG view shows both, and the source status flows onto the line

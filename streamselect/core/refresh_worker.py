@@ -13,7 +13,7 @@ the refresh's own logic is untouched, only where it runs. It reports over a
 one-way pipe:
 
 - ``("progress", current, total, message)`` as the loader reports it;
-- ``("finished", ok, message, prefix_stats)`` once, last.
+- ``("finished", ok, message)`` once, last.
 
 The window's side is :class:`streamselect.gui.provider_load_process.ProviderLoadProcess`.
 """
@@ -43,14 +43,14 @@ def build_request(provider_id: str, db_url: str, kind: str, loader_kwargs: dict)
 def run_refresh(request: dict, conn) -> None:
     """Child-process entry: refresh one source, report over *conn*, return.
 
-    Never raises: any failure is reported as ``("finished", False, reason, None)``
+    Never raises: any failure is reported as ``("finished", False, reason)``
     so the window always hears how the refresh ended.
     """
     from streamselect.core.app_logging import configure_logging
 
     configure_logging(request.get("log_file"))
     db = None
-    outcome: list = [False, "The refresh ended without reporting a result", None]
+    outcome: list = [False, "The refresh ended without reporting a result"]
     try:
         from PyQt6.QtCore import QCoreApplication
 
@@ -71,7 +71,6 @@ def run_refresh(request: dict, conn) -> None:
         loader.progress.connect(lambda cur, tot, msg: conn.send(("progress", cur, tot, msg)))
         loader.finished.connect(lambda ok, msg: outcome.__setitem__(slice(0, 2), [ok, msg]))
         loader.run()        # in THIS thread: the process is the isolation
-        outcome[2] = loader.prefix_stats
     except Exception as exc:  # reported, never raised: the window must hear the end
         logger.exception("refresh worker failed")
         outcome[:2] = [False, str(exc)]

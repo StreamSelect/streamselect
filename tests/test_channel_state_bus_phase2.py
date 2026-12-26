@@ -234,7 +234,7 @@ def test_hide_channel_from_recommendations_refreshes_synchronously(db):
     host = make_channel_state_bus_host(db)
     refreshed: list = []
     host._refresh_recommended_section = lambda: refreshed.append("recommended")
-    host.load_channels = lambda: refreshed.append("channels")
+    host._drop_hidden_rows = lambda _ids: refreshed.append("channels")
     host.preferences_view = type("_P", (), {"refresh": staticmethod(
         lambda: refreshed.append("preferences"))})()
 

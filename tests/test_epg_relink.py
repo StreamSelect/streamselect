@@ -671,3 +671,35 @@ def test_has_unmatched_unnamed_epg_false_when_matched(db):
         )
         repo = EpgRepository(session)
         assert repo.has_unmatched_unnamed_epg(pid) is False
+
+
+def test_opening_the_guide_again_does_not_match_every_channel_again(db):
+    """The guide asks on every open; only a change to what the match reads runs it."""
+    with db.session_scope() as session:
+        _add_provider(session, "p")
+        channel_id = _add_channel(session, "p", epg_channel_id="cnn.us", name="CNN US").id
+        _add_programme_with_epg_id(session, "p", channel_epg_id="cnn.us", channel_db_id=None)
+    manager = _make_manager(db)
+    manager.config.epg_link_blocklist = []
+    manager.config.epg_fuzzy_prefix_blocklist = []
+    store, runs = manager._data.epg_store, []
+    real = store.relink
+    store.relink = lambda pid, config: (runs.append(pid), real(pid, config))[1]
+
+    manager._relink_worker(True)
+    manager._relink_worker(True)
+    assert runs == ["p"], "nothing changed between the two"
+
+    with db.session_scope() as session:                 # its channel list was refreshed
+        session.get(ProviderDB, "p").last_refresh = now_utc()
+    manager._relink_worker(True)
+    assert len(runs) == 2
+
+    with db.session_scope() as session:                 # the user hid a channel
+        session.get(ChannelDB, channel_id).is_hidden = True
+    manager._relink_worker(True)
+    assert len(runs) == 3
+
+    manager._relink_worker()                            # asked for outright
+    assert len(runs) == 4
+    manager._executor.shutdown(wait=False)

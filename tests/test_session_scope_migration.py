@@ -225,8 +225,7 @@ def test_write_handlers_use_session_scope():
 
 def test_play_handlers_use_session_scope():
     """Play-by-id handlers must use session_scope."""
-    for fn in ("play_queue_item_id", "play_favorite_id", "play_channel_by_id",
-               "play_from_history_id"):
+    for fn in ("_play_by_id", "play_from_history_id"):
         assert (_method_contains("main_window_favorites.py", fn, "session_scope")
                 or _method_contains("main_window_favorites.py", fn, "self.data.channels.playable")), (
             f"{fn} must use session_scope() or the data layer"
@@ -297,8 +296,7 @@ def test_ctx_data_ready_session_closed_before_exec():
 
 def test_play_handlers_use_dto_not_expunge():
     """B10-1: play/queue/history handlers must use get_playable_dto, never session.expunge."""
-    for fn in ("play_queue_item_id", "play_favorite_id", "play_channel_by_id",
-               "play_channel_new_window_by_id"):
+    for fn in ("_play_by_id", "play_from_history_id"):
         src = _func_source("main_window_favorites.py", fn)
         assert "get_playable_dto" in src or "self.data.channels.playable" in src, (
             f"{fn} must use get_playable_dto() or data.channels.playable (B10-1 DTO pattern)"

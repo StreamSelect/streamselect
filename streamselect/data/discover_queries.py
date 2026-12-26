@@ -30,7 +30,6 @@ from streamselect.core.discovery_engine import (
 from streamselect.data.conditions.user_state import (
     favorite,
     finished,
-    has_user_category,
     in_progress,
     in_user_category,
     not_hidden,
@@ -506,27 +505,10 @@ def get_all_user_categories(session, excluded_user_categories: list[str] | None 
     Excludes categories that are in the global exclusion list.
     Returns [{"name": str, "count": int, "mood": str | None}, ...]
     """
-    from streamselect.core.database import ChannelDB
-    rows = (
-        session.query(
-            ChannelDB.user_category,
-            ChannelDB.category_mood,
-            func.count().label("cnt"),
-        )
-        .filter(has_user_category(ChannelDB))
-        .group_by(ChannelDB.user_category, ChannelDB.category_mood)
-        .all()
-    )
-    seen: dict[str, dict] = {}
-    excl = set(excluded_user_categories or [])
-    for name, mood, cnt in rows:
-        if name in excl:
-            continue
-        if name not in seen:
-            seen[name] = {"name": name, "count": cnt, "mood": mood}
-        else:
-            seen[name]["count"] += cnt
-    return sorted(seen.values(), key=lambda x: -x["count"])
+    from streamselect.core.repositories.channel import ChannelRepository
+    excluded = set(excluded_user_categories or [])
+    return [c for c in ChannelRepository(session).get_all_user_categories()
+            if c["name"] not in excluded]
 
 
 def get_by_user_category(session, category: str, limit: int = 30,

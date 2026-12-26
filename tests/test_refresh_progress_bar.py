@@ -50,7 +50,6 @@ class _FakeThread(QThread):
     def __init__(self, provider, db, **kwargs):
         super().__init__()
         self.provider_id = provider.id
-        self.prefix_stats: dict | None = None
 
     def run(self) -> None:
         pass
@@ -419,14 +418,14 @@ class TestTaggingThreadEmitsProgress:
         assert cur_values == sorted(cur_values), (
             f"Tagging progress must be non-decreasing; got {cur_values}"
         )
-        # All values must be in the _BAND_TAGS range (60-97).
-        # At ~50% through the tag phase the bar must be in the 70s — NOT the 90s.
+        # All values must be in the _BAND_TAGS range (60-100).
+        # At ~50% through the tag phase the bar must be at 80 or below — NOT the 90s.
         from streamselect.data.catalog_store import _BAND_TAGS
         _tag_start, _tag_end = _BAND_TAGS
         assert all(_tag_start <= c <= _tag_end for c in cur_values), (
             f"Tagging progress must stay in {_tag_start}–{_tag_end} band; got {cur_values}"
         )
-        # The first batch completes at 500/600 ≈ 83% through; with _BAND_TAGS=(60,97)
+        # The first batch completes at 500/600 ≈ 83% through; with _BAND_TAGS=(60,100)
         # that places the first emit near int(60 + 0.83*37) = ~91. The second (600/600)
         # lands at 97.  Both are in the 60-97 range — crucially NOT stuck in the 90s
         # for the bulk of the work.  We assert the midpoint behaviour: with 600 channels
@@ -447,15 +446,15 @@ class TestBandConstantsMonotonicAndCorrectRange:
     """
 
     def test_band_sequence_is_non_decreasing(self):
-        """The sequence fetch→store→categorize→prefix→tags→stats must be
+        """The sequence fetch→store→categorize→prefix→tags must be
         non-decreasing so the progress bar never jumps backward.
         """
         from streamselect.data.catalog_store import (
             _BAND_FETCH, _BAND_STORE, _BAND_CATEGORIZE,
-            _BAND_PREFIX, _BAND_TAGS, _BAND_STATS,
+            _BAND_PREFIX, _BAND_TAGS,
         )
         bands = [_BAND_FETCH, _BAND_STORE, _BAND_CATEGORIZE,
-                 _BAND_PREFIX, _BAND_TAGS, _BAND_STATS]
+                 _BAND_PREFIX, _BAND_TAGS]
 
         # Each band's start must equal the previous band's end (contiguous).
         for i in range(1, len(bands)):
@@ -466,30 +465,30 @@ class TestBandConstantsMonotonicAndCorrectRange:
                 f"bands must be contiguous and non-decreasing"
             )
 
-        # Last band must end at 100 (the stats phase fills up to 100; done emits 100 too).
-        assert _BAND_STATS[1] == 100, (
-            f"_BAND_STATS must end at 100; got {_BAND_STATS[1]}"
+        # Last band must end at 100 (done emits 100 too).
+        assert _BAND_TAGS[1] == 100, (
+            f"_BAND_TAGS must end at 100; got {_BAND_TAGS[1]}"
         )
 
     def test_tag_band_at_50pct_through_is_in_70s(self):
         """At exactly 50% through the tag phase, the emitted bar value must be
-        in the 70s — NOT the 90s (the bug this PR fixes).
+        at 80 or below — NOT the 90s (the bug this PR fixes).
 
-        With _BAND_TAGS=(60, 97): 50% → int(60 + 0.5 * 37) = 78.
+        With _BAND_TAGS=(60, 100): 50% → 80.
         """
         from streamselect.data.catalog_store import _BAND_TAGS
         _tag_start, _tag_end = _BAND_TAGS
         midpoint = int(_tag_start + 0.5 * (_tag_end - _tag_start))
-        assert 70 <= midpoint <= 79, (
-            f"At 50% through the tag phase the bar must read 70-79 (was stuck in 90s "
+        assert 70 <= midpoint <= 80, (
+            f"At 50% through the tag phase the bar must read 70-80 (was stuck in 90s "
             f"before this fix); got {midpoint} from _BAND_TAGS={_BAND_TAGS}"
         )
 
     def test_tag_band_is_widest_band(self):
-        """The tag band must be the widest of all six bands — it dominates wall-clock."""
+        """The tag band must be the widest of all bands — it dominates wall-clock."""
         from streamselect.data.catalog_store import (
             _BAND_FETCH, _BAND_STORE, _BAND_CATEGORIZE,
-            _BAND_PREFIX, _BAND_TAGS, _BAND_STATS,
+            _BAND_PREFIX, _BAND_TAGS,
         )
         bands = {
             "FETCH": _BAND_FETCH,
@@ -497,7 +496,6 @@ class TestBandConstantsMonotonicAndCorrectRange:
             "CATEGORIZE": _BAND_CATEGORIZE,
             "PREFIX": _BAND_PREFIX,
             "TAGS": _BAND_TAGS,
-            "STATS": _BAND_STATS,
         }
         widths = {name: end - start for name, (start, end) in bands.items()}
         widest = max(widths, key=lambda n: widths[n])

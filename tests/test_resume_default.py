@@ -693,6 +693,7 @@ def test_double_click_resumes_partially_watched_movie(qapp):
     host = _make_streaming_host(resume_mode="resume")
     # Bind the real play_channel_by_id (resume-aware default play path).
     host.play_channel_by_id = _FavoritesMixin.play_channel_by_id.__get__(host)
+    host._play_by_id = _FavoritesMixin._play_by_id.__get__(host)
 
     dto = _make_channel_dto("movie", watch_progress=300, watch_completed=False)
     # The play path asks the data layer for the channel (streamselect/data).

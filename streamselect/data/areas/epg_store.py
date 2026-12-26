@@ -74,6 +74,12 @@ class EpgStoreArea:
             return rows, hidden
         return self._read(read)
 
+    def hidden_channel_ids(self) -> frozenset[str]:
+        """Channels the user hid: the matcher leaves them out."""
+        from streamselect.data.conditions.user_state import hidden
+        return self._read(lambda s: frozenset(
+            cid for (cid,) in s.query(ChannelDB.id).filter(hidden(ChannelDB))))
+
     def source(self, provider_id: str) -> PlainRow | None:
         def read(session):
             row = session.query(ProviderDB).filter_by(id=provider_id).first()

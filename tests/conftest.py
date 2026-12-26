@@ -2571,6 +2571,7 @@ def make_channel_state_bus_host(db_obj):
     host.load_favorites = lambda: None
     host.load_history = lambda: None
     host.load_channels = lambda: None
+    host._drop_hidden_rows = lambda ids: None
     host._refresh_watch_alerts = lambda: None
     host._refresh_queue_section = lambda: None
     host._remove_sidebar_row = lambda section_key, key: None

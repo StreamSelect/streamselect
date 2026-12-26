@@ -7,7 +7,6 @@ from .channel import ChannelRepository
 from .episode import EpisodeRepository
 from .season import SeasonRepository
 from .filter import FilterRepository
-from .alert import AlertRepository
 from .rating import RatingRepository
 from .queue import WatchQueueRepository
 from .epg import EpgRepository
@@ -28,7 +27,6 @@ class RepositoryFactory:
         self._episodes = None
         self._seasons = None
         self._filters = None
-        self._alerts = None
         self._ratings = None
         self._queue = None
         self._epg = None
@@ -73,13 +71,6 @@ class RepositoryFactory:
             self._filters = FilterRepository(self.session)
         return self._filters
     
-    @property
-    def alerts(self) -> AlertRepository:
-        """Get alert repository"""
-        if self._alerts is None:
-            self._alerts = AlertRepository(self.session)
-        return self._alerts
-
     @property
     def ratings(self) -> RatingRepository:
         """Get rating repository"""
@@ -145,7 +136,6 @@ __all__ = [
     'EpisodeRepository',
     'SeasonRepository',
     'FilterRepository',
-    'AlertRepository',
     'RatingRepository',
     'WatchQueueRepository',
     'EpgRepository',

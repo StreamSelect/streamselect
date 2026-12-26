@@ -53,7 +53,6 @@ def _main_window_stub():
 def _thread(provider_id):
     t = MagicMock()
     t.provider_id = provider_id
-    t.prefix_stats = None
     return t
 
 

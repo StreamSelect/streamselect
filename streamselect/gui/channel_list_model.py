@@ -620,6 +620,8 @@ class ChannelListModel(ChannelListGroupingMixin, QAbstractListModel):
         idx = self._id_to_index.get(channel_id)
         if idx is None:
             return
+        # The query has one row fewer above the next page, so that page starts one earlier.
+        self._current_offset = max(0, self._current_offset - 1)
         if not self._grouped:
             self.beginRemoveRows(QModelIndex(), idx, idx)
             del self._channels[idx]
@@ -656,6 +658,18 @@ class ChannelListModel(ChannelListGroupingMixin, QAbstractListModel):
             self._emit_header_changed(section)
 
     # ── Internal helpers ─────────────────────────────────────────────────────
+
+    def can_drop_hidden(self, channel_ids: list[str]) -> bool:
+        """True when hiding these channels only takes their rows away. False in a list that
+        shows hidden channels, and for a row standing in for other copies of the same title:
+        the next copy takes its place, which only the query can name."""
+        params = self._query_params
+        if (params.get("hidden_only") or params.get("id_filter_show_all")
+                or params.get("downloaded_only")):
+            return False
+        rows = [self._channels[i] for c in channel_ids
+                if (i := self._id_to_index.get(c)) is not None]
+        return all(row.variant_count <= 1 for row in rows)
 
     def _emit_row_changed(self, idx: int, roles: list) -> None:
         """Emit ``dataChanged`` for a ``_channels`` index, mapped to its display row.

@@ -95,6 +95,7 @@ class EpgManager(_EpgFetchMixin, QObject):
         # Plain Python attribute on purpose: still readable after Qt has
         # deleted this object's C++ side, which is the worker's exact case.
         self._shutting_down = False
+        self._relink_mark: tuple | None = None   # what the last full re-match saw
         self._unmatched_refresh_attempted: set[str] = set()  # per-session unmatched-relink guard
         #: Guide-fetch holder ids the accountant has evicted (EPG-2b), so the
         #: in-flight parse can notice and stop. Set from ANY thread by
@@ -492,7 +493,7 @@ class EpgManager(_EpgFetchMixin, QObject):
             )
         return deleted
 
-    def _relink_worker(self) -> None:
+    def _relink_worker(self, only_if_changed: bool = False) -> None:
         """Background worker: re-link EPG rows for all active, EPG-enabled providers.
 
         Each source re-links in its own gated write (``data.epg_store.relink``),
@@ -501,7 +502,12 @@ class EpgManager(_EpgFetchMixin, QObject):
             # Hidden sources are left out here too: an expired subscription
             # stays active until removed (the fetch loop, this one and the
             # watchlist check share the one active_sources answer).
-            providers, _hidden = self._data.epg_store.active_sources()
+            providers, hidden = self._data.epg_store.active_sources()
+            mark = self._relink_inputs(providers, hidden)
+            if only_if_changed and mark == self._relink_mark:
+                logger.debug("EPG relink: nothing changed since the last one")
+                return
+            complete = True
             grand_total = 0
             changed_provider_ids: list[str] = []
             for provider in providers:
@@ -511,6 +517,7 @@ class EpgManager(_EpgFetchMixin, QObject):
                     logger.debug(
                         f"EPG relink: skipping {provider.name!r} — fetch in progress"
                     )
+                    complete = False
                     continue
                 self._active_refreshes.add(provider.id)
                 try:
@@ -522,10 +529,12 @@ class EpgManager(_EpgFetchMixin, QObject):
                             f"EPG relink: {relinked} rows updated for {provider.name!r}"
                         )
                 except Exception as exc:
+                    complete = False
                     logger.warning(f"EPG relink failed for {provider.id}: {exc}")
                 finally:
                     self._active_refreshes.discard(provider.id)
 
+            self._relink_mark = mark if complete else None
             if grand_total:
                 logger.info(
                     f"EPG relink complete: {grand_total} rows updated across "
@@ -551,6 +560,24 @@ class EpgManager(_EpgFetchMixin, QObject):
         provider so the EPG view / sidebar Watch Alerts reload automatically.
         """
         self._executor.submit(self._relink_worker)
+
+    def relink_if_changed(self) -> None:
+        """``relink_all``, unless nothing it reads changed since the last one: for the
+        guide view, which asks each time it opens."""
+        self._executor.submit(self._relink_worker, True)
+
+    def _relink_inputs(self, providers, hidden) -> tuple:
+        """Everything the match depends on, as a comparable value: each source's guide and
+        channel list (by when they were last fetched), the sources left out, the channels
+        the user hid, and the two block lists."""
+        return (
+            tuple(sorted((p.id, str(p.epg_last_fetched), str(p.last_refresh), bool(p.epg_enabled))
+                         for p in providers)),
+            frozenset(hidden),
+            self._data.epg_store.hidden_channel_ids(),
+            frozenset(self.config.epg_link_blocklist or []),
+            frozenset(self.config.epg_fuzzy_prefix_blocklist or []),
+        )
 
     # ------------------------------------------------------------------
     # Clear EPG link (persistent block) — inverse of relink

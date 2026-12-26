@@ -419,6 +419,7 @@ class TestPlayQueueItemIdBranching:
         host.play_queue_item_id = types.MethodType(
             _FavoritesMixin.play_queue_item_id, host
         )
+        host._play_by_id = types.MethodType(_FavoritesMixin._play_by_id, host)
         return host
 
     def test_movie_channel_plays_with_real_provider_id(self, tmp_path, qapp):

@@ -16,7 +16,7 @@ from streamselect.gui.chip_row import (
 )
 from streamselect.gui.sidebar import background_refresh as _bg_loads
 from streamselect.gui.sidebar.base import SectionAction, CollapsibleSection, make_seamless
-from streamselect.gui import deferred_config_save as _cfgsave
+from streamselect.gui.shown_separately import set_shown_separately
 from streamselect.gui import icon_utils as _icon_utils
 
 # Re-exported for callers/tests that import the title label from this module; the
@@ -292,9 +292,5 @@ class RecommendedSection(CollapsibleSection):
         this section's own row menu — a right-click on the Preferences
         dashboard's copy of the same title ends up here too.
         """
-        overrides: list = list(getattr(self.config, 'rec_dedupe_overrides', []))
-        if channel_id not in overrides:
-            overrides.append(channel_id)
-            self.config.rec_dedupe_overrides = overrides
-            _cfgsave.save_soon(self)
+        set_shown_separately(self, channel_id, True)
         self.refresh()

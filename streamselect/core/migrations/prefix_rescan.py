@@ -84,6 +84,7 @@ class PrefixRescanTask:
 
     def __init__(self, db: "Database") -> None:
         self._db = db
+        self._config: "Config | None" = None      # set by needs_run, read by run
 
     def needs_run(self, config: "Config") -> bool:
         """Return True when either version field is behind the current detector.
@@ -94,6 +95,7 @@ class PrefixRescanTask:
           main_window_nav._PREFIX_PARSE_VERSION (now removed).
         Either being behind is sufficient to trigger a full re-scan.
         """
+        self._config = config
         stored_detector = getattr(config, "prefix_detector_version", 0)
         stored_parse    = getattr(config, "prefix_parse_version", 0)
         return (
@@ -130,6 +132,7 @@ class PrefixRescanTask:
             repos.channels.update_detected_prefixes(
                 progress_cb=progress_cb,
                 is_cancelled=is_cancelled,
+                config=self._config,
             )
 
         logger.info("PrefixRescanTask: completed successfully")

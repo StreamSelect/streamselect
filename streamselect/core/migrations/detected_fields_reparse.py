@@ -69,8 +69,7 @@ class DetectedFieldsReparseBase(VersionGatedTask):
         Args:
             progress_cb: ``(done, total)`` called after each batch commit.
             is_cancelled: Returns True when the manager has been asked to stop.
-            config: Unused; accepted for forward-compat with MigrationManager
-                callers that pass config as a keyword arg.
+            config: The user's settings; those ``needs_run`` saw when omitted.
         """
         name = type(self).__name__
         logger.info("{}: starting full backfill (version={})", name, self.CURRENT_VERSION)
@@ -83,6 +82,7 @@ class DetectedFieldsReparseBase(VersionGatedTask):
                 provider_id=None,
                 progress_cb=progress_cb,
                 is_cancelled=is_cancelled,
+                config=config or self._config,
             )
 
         logger.info("{}: completed", name)

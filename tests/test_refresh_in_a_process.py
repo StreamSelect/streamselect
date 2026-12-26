@@ -61,7 +61,7 @@ def test_the_worker_refreshes_and_reports_progress_then_one_result(db, tmp_path,
         pass
     assert [m[0] for m in messages][-1] == "finished" and [m[0] for m in messages].count("finished") == 1
     assert any(m[0] == "progress" for m in messages)
-    _tag, ok, text, _stats = messages[-1]
+    _tag, ok, text = messages[-1]
     assert ok, text
     with db.session_scope() as s:
         assert s.query(ChannelDB).filter_by(provider_id=PID).count() == 1
@@ -74,7 +74,7 @@ def test_a_missing_source_is_reported_not_raised(db, tmp_path, monkeypatch):
     request = refresh_worker.build_request("nobody", str(db.engine.url), "full", {})
     receive, send = multiprocessing.Pipe(duplex=False)
     refresh_worker.run_refresh(request, send)
-    assert receive.recv() == ("finished", False, "Provider not found", None)
+    assert receive.recv() == ("finished", False, "Provider not found")
 
 
 def test_a_real_child_process_reports_back_to_the_window(qtbot, db, tmp_path):

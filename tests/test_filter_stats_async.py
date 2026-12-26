@@ -8,14 +8,12 @@ Pins these invariants on the REAL ``MainWindow`` methods (bound via ``__new__``
 2. initialize_filter_stats passes a token_ref so stale results are dropped.
 3. initialize_filter_stats passes on_error so failures are logged rather than
    swallowed silently.
-4. _on_filter_stats_loaded always resets _filter_unmapped_prefixes to [] (the
    tag model has no unmapped-prefix concept).
-5. _on_filter_stats_loaded calls filter_panel.update_data with the tag_counts
+4. _on_filter_stats_loaded calls filter_panel.update_data with the tag_counts
    dict ({facet_type: {value: count}}) when filter_panel is present.
 
 Slice B (tag-filter): initialize_filter_stats now calls
-TagRepository.get_facet_value_counts() instead of
-ChannelRepository.get_prefix_stats().
+TagRepository.get_facet_value_counts().
 
 Note: The "filter_panel absent" branch (``hasattr(self, 'filter_panel')`` returning
 False) cannot be tested via ``__new__`` on an uninit'd Qt object — PyQt6 raises
@@ -70,8 +68,6 @@ def _make_host() -> MainWindow:
     # Token list (normally created in __init__ at line ~289)
     host._filter_stats_token = [0]
 
-    # _filter_unmapped_prefixes is initialized in setup_ui (line ~776); seed it here
-    host._filter_unmapped_prefixes = []
 
     # filter_panel must be set — see module docstring for why
     host.filter_panel = _FakeFilterPanel()
@@ -204,21 +200,6 @@ _SAMPLE_TAG_COUNTS = {
 }
 
 
-def test_on_filter_stats_loaded_sets_unmapped_prefixes_empty():
-    """_on_filter_stats_loaded must set _filter_unmapped_prefixes to [] (tag model has none)."""
-    host = _make_host()
-    host._on_filter_stats_loaded((_SAMPLE_TAG_COUNTS, {'language': 3}))
-    # Tag model never produces unmapped prefixes; the field is always reset to []
-    assert host._filter_unmapped_prefixes == []
-
-
-def test_on_filter_stats_loaded_unmapped_prefixes_empty_for_empty_dict():
-    """Empty tag_counts dict → _filter_unmapped_prefixes is []."""
-    host = _make_host()
-    host._on_filter_stats_loaded(({}, {}))
-    assert host._filter_unmapped_prefixes == []
-
-
 def test_on_filter_stats_loaded_calls_filter_panel_update_data():
     """_on_filter_stats_loaded must call filter_panel.update_data with the tag_counts dict."""
     host = _make_host()
@@ -234,5 +215,4 @@ def test_on_filter_stats_loaded_calls_update_data_even_for_empty_counts():
     """
     host = _make_host()
     host._on_filter_stats_loaded(({}, {}))
-    assert host._filter_unmapped_prefixes == []
     assert host.filter_panel.update_data_calls == [{}]

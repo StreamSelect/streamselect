@@ -71,7 +71,7 @@ class _FavoritesMixin:
         def _on_result(_result):
             self._refresh_watch_alerts()
             self.load_history()
-            self.load_channels()
+            self._drop_hidden_rows([channel_id])
             self.channel_state_bus.publish(channel_id, is_hidden=True)
         self._run_data(lambda data: data.user_state.set_hidden(channel_id, True), _on_result,
                        on_error=lambda e: self._write_failed("hiding this channel"))
@@ -429,17 +429,6 @@ class _FavoritesMixin:
         if count:
             self.status(f"Removed {count} watched item(s) from queue", ms=0)
 
-    def play_queue_item_id(self, channel_id: str) -> None:
-        """Play a queue item — series opens the season view, others play directly."""
-        from streamselect.core.models import MediaType
-        channel = self.data.channels.playable(channel_id)
-        if not channel:
-            return
-        if channel.media_type == MediaType.SERIES:
-            self.drill_into_series(channel)
-        else:
-            self.play_media(channel)
-
     def _on_details_queue_toggle(self, channel_id: str) -> None:
         """Handle queue toggle from the details pane button."""
         removed = not self.data.queue.toggle(channel_id)
@@ -515,10 +504,30 @@ class _FavoritesMixin:
             self.sidebar_sections["favorites"].refresh()
 
     def _hide_channel_from_history(self, channel_id: str) -> None:
-        self.data.user_state.set_hidden(channel_id, True)
-        self.load_history()
-        self.load_channels()
-        self.channel_state_bus.publish(channel_id, is_hidden=True)
+        def _on_result(_result):
+            self.load_history()
+            self._drop_hidden_rows([channel_id])
+            self.channel_state_bus.publish(channel_id, is_hidden=True)
+        self._run_data(lambda data: data.user_state.set_hidden(channel_id, True), _on_result,
+                       on_error=lambda e: self._write_failed("hiding this channel"))
+
+    def _drop_hidden_rows(self, channel_ids: list[str]) -> None:
+        """Take channels just hidden out of the channel list, keeping your place in it.
+
+        Reloads (old rows staying up meanwhile) only where taking the row away would
+        be wrong: see ``ChannelListModel.can_drop_hidden``.
+        """
+        model = self.channel_model
+        if not model.can_drop_hidden(channel_ids):
+            self.load_channels(keep_rows=True)
+            return
+        before = model.loaded_count()
+        for cid in channel_ids:
+            model.remove_channel(cid)
+        gone = before - model.loaded_count()
+        if gone:
+            self._stats_total_channels = max(0, self.__dict__.get("_stats_total_channels", 0) - gone)
+            self._refresh_channel_stats_label()
 
     def play_from_history_id(self, channel_id: str, episode_id: str = ""):
         """Play what a History row is about.
@@ -670,17 +679,6 @@ class _FavoritesMixin:
         """Thin wrapper → unified channel menu (multi-select on channel surface)."""
         self._show_channel_menu(channel_ids, "channel", gp.x(), gp.y())
 
-    def play_favorite_id(self, channel_id: str):
-        """Play a favorite channel by ID"""
-        from streamselect.core.models import MediaType
-        channel = self.data.channels.playable(channel_id)
-        if not channel:
-            return
-        if channel.media_type == MediaType.SERIES:
-            self.drill_into_series(channel)
-        else:
-            self.play_media(channel)
-
     def _apply_favorite_toggle(self, channel_id: str) -> None:
         """Toggle favorite in DB, show status bar message, refresh sidebar.
 
@@ -727,8 +725,10 @@ class _FavoritesMixin:
 
         self._apply_favorite_toggle(channel_id)
 
-    def play_channel_by_id(self, channel_id: str):
-        """Play channel by ID (for details pane Play button)"""
+    def _play_by_id(self, channel_id: str, *, resume: bool = False, **how) -> None:
+        """Play a channel or movie; a series opens its seasons instead, having no
+        single stream. *resume* starts at the saved position whatever the setting
+        says; *how* goes to ``play_media`` unchanged."""
         from streamselect.core.models import MediaType
         channel = self.data.channels.playable(channel_id)
         if not channel:
@@ -736,7 +736,16 @@ class _FavoritesMixin:
         if channel.media_type == MediaType.SERIES:
             self.drill_into_series(channel)
         else:
-            self.play_media(channel)
+            if resume:
+                how["start_override"] = int(getattr(channel, "watch_progress", 0) or 0)
+            self.play_media(channel, **how)
+
+    def play_channel_by_id(self, channel_id: str) -> None:
+        """Play by ID, from any list (details pane, queue, favorites, alerts)."""
+        self._play_by_id(channel_id)
+
+    #: The queue's and the favorites' names for the same thing.
+    play_queue_item_id = play_favorite_id = play_channel_by_id
 
     def play_channel_new_window_by_id(self, channel_id: str) -> None:
         """Play channel by ID, forcing a separate per-source player window.
@@ -749,14 +758,7 @@ class _FavoritesMixin:
         Args:
             channel_id: The channel's unique ID string.
         """
-        from streamselect.core.models import MediaType
-        channel = self.data.channels.playable(channel_id)
-        if not channel:
-            return
-        if channel.media_type == MediaType.SERIES:
-            self.drill_into_series(channel)
-        else:
-            self.play_media(channel, force_new_window=True)
+        self._play_by_id(channel_id, force_new_window=True)
 
     def play_channel_open_ended_buffer_by_id(self, channel_id: str) -> None:
         """Play channel by ID with open-ended disk-backed buffering.
@@ -770,14 +772,7 @@ class _FavoritesMixin:
         Args:
             channel_id: The channel's unique ID string.
         """
-        from streamselect.core.models import MediaType
-        channel = self.data.channels.playable(channel_id)
-        if not channel:
-            return
-        if channel.media_type == MediaType.SERIES:
-            self.drill_into_series(channel)
-        else:
-            self.play_media(channel, open_ended_buffer=True)
+        self._play_by_id(channel_id, open_ended_buffer=True)
 
     def play_channel_deep_cache_by_id(self, channel_id: str) -> None:
         """Play channel by ID with deep-cache ("Buffer without limit") mode.
@@ -793,14 +788,7 @@ class _FavoritesMixin:
         Args:
             channel_id: The channel's unique ID string.
         """
-        from streamselect.core.models import MediaType
-        channel = self.data.channels.playable(channel_id)
-        if not channel:
-            return
-        if channel.media_type == MediaType.SERIES:
-            self.drill_into_series(channel)
-        else:
-            self.play_media(channel, deep_buffer=True)
+        self._play_by_id(channel_id, deep_buffer=True)
 
     def play_channel_from_beginning_by_id(self, channel_id: str) -> None:
         """Play channel by ID, forcing playback to start at position 0.
@@ -812,14 +800,7 @@ class _FavoritesMixin:
         Args:
             channel_id: The channel's unique ID string.
         """
-        from streamselect.core.models import MediaType
-        channel = self.data.channels.playable(channel_id)
-        if not channel:
-            return
-        if channel.media_type == MediaType.SERIES:
-            self.drill_into_series(channel)
-        else:
-            self.play_media(channel, start_override=0)
+        self._play_by_id(channel_id, start_override=0)
 
     def play_channel_resume_by_id(self, channel_id: str) -> None:
         """Play channel by ID, forcing resume from the saved watch_progress position.
@@ -831,15 +812,7 @@ class _FavoritesMixin:
         Args:
             channel_id: The channel's unique ID string.
         """
-        from streamselect.core.models import MediaType
-        channel = self.data.channels.playable(channel_id)
-        if not channel:
-            return
-        if channel.media_type == MediaType.SERIES:
-            self.drill_into_series(channel)
-        else:
-            watch_progress = int(getattr(channel, "watch_progress", 0) or 0)
-            self.play_media(channel, start_override=watch_progress)
+        self._play_by_id(channel_id, resume=True)
 
     def diagnose_channel_by_id(self, channel_id: str) -> None:
         """Open the stream-diagnostics dialog for a channel (bottom-nav Diagnose button).

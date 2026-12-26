@@ -400,14 +400,14 @@ class _RescanThread(QThread):
     """Background thread that re-runs prefix detection on all channels."""
     done = pyqtSignal(int)
 
-    def __init__(self, db: Database, separators: list[str], parent=None) -> None:
+    def __init__(self, db: Database, separators: list[str], config, parent=None) -> None:
         super().__init__(parent)
         self._db = db
-        self._separators = separators
+        self._separators, self._config = separators, config
 
     def run(self) -> None:
         try:
-            updated = Data(self._db).exclusions.rescan_prefixes(self._separators)
+            updated = Data(self._db).exclusions.rescan_prefixes(self._separators, self._config)
         except Exception as exc:
             logger.error(f"Prefix re-scan failed: {exc}")
             updated = 0
@@ -919,7 +919,7 @@ class GlobalFilterDialog(QDialog):
         ``conditions.exclusions.keyword_exclusion_criterion`` — there is no ingestion
         step and no stored field, so editing this list takes effect the very
         next load. Deliberately distinct from the "Restricted Content" keyword
-        list in Settings (``Config.restricted_keywords`` /
+        list (``Config.restricted_keywords``, which no screen edits, /
         ``channel_name_utils.is_restricted``), which is resolved ONCE at
         ingestion into ``ChannelDB.detected_restricted`` and only gates the
         Adult-content filter — the two lists are never merged or cross-read.
@@ -1132,7 +1132,7 @@ class GlobalFilterDialog(QDialog):
         self._rescan_btn.setEnabled(False)
         self._rescan_btn.setText("Scanning…")
         self._rescan_thread = _RescanThread(
-            self._db, self._config.prefix_separators, parent=self
+            self._db, self._config.prefix_separators, self._config, parent=self
         )
         self._rescan_thread.done.connect(self._on_rescan_done)
         self._rescan_thread.start()

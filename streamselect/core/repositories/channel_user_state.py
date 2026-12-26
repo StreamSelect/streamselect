@@ -23,7 +23,7 @@ wearing a user-state name.
 """
 
 from __future__ import annotations
-from streamselect.data.conditions.user_state import has_user_category, hidden, in_user_categories, in_user_category, rec_suppressed, state_of
+from streamselect.data.conditions.user_state import favorite, has_user_category, hidden, in_user_categories, in_user_category, not_hidden, rec_suppressed, state_of
 
 from datetime import datetime
 from typing import List, Optional
@@ -44,7 +44,7 @@ class ChannelUserStateMixin:
     def get_favorites(self, adult_mode: str = "all",
                       force_adult_provider_ids: Optional[List[str]] = None) -> List[ChannelDB]:
         """Get all favorite channels."""
-        q = self.session.query(ChannelDB).filter_by(is_favorite=True, is_hidden=False)
+        q = self.session.query(ChannelDB).filter(favorite(), not_hidden())
         q = self._apply_adult_filter(q, adult_mode, force_adult_provider_ids)
         return q.order_by(ChannelDB.name).all()
 
@@ -103,7 +103,7 @@ class ChannelUserStateMixin:
         """
         from datetime import datetime as _dt
         from streamselect.data.conditions.availability import unavailable_ids
-        favorites = self.session.query(ChannelDB).filter_by(is_favorite=True, is_hidden=False).all()
+        favorites = self.session.query(ChannelDB).filter(favorite(), not_hidden()).all()
         gone = unavailable_ids(self.session, favorites, set(hidden_provider_ids))
         channels = [ch for ch in favorites if ch.id in gone]
         for ch in channels:

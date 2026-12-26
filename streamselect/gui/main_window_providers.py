@@ -64,10 +64,8 @@ def _advance_steps(
         STORE done; PARSE active.
     * pct 38-59, messages "Detecting prefixes (N / M channels)…":
         STORE done; PARSE active (per-batch sub-emits from _update_prefixes_in_thread).
-    * pct 60-96, messages "Tagging N / M channels…" / "Computing content tags…":
+    * pct 60-99, messages "Tagging N / M channels…" / "Computing content tags…":
         STORE done; PARSE active (per-batch sub-emits from _update_tags_in_thread).
-    * pct 97, message "Updating filter statistics…":
-        all channel steps done.
     * pct 100, message "Loaded N channels":
         all channel steps done.
 
@@ -86,9 +84,8 @@ def _advance_steps(
     in_storing = "Storing channels" in message or (pct == 22 and "Stored" in message)
     in_parse   = ("Categorizing" in message or "Detecting" in message
                   or "Computing content tags" in message
-                  or "Tagging" in message
-                  or "Updating filter" in message)
-    all_done   = pct >= 97 or (pct >= 100 and "Loaded" in message)
+                  or "Tagging" in message)
+    all_done   = pct >= 100
 
     def _compute(lbl: str) -> StepStatus:
         if lbl == _STEP_FETCH:
@@ -619,21 +616,6 @@ class _ProviderMixin:
         if success:
             kind = getattr(thread, "kind", "full")
             self._mark_catalog_refreshed(provider_id, kind)  # live-only: not a full refresh
-            # Prefix stats were computed in the worker thread — keep the unmapped
-            # list for the "Uncategorized" workflow.  NOTE: we no longer feed these
-            # prefix stats to FilterPanel.update_data() — that expected the legacy
-            # {language_groups: …} shape while update_data() now takes the tag-facet
-            # shape ({facet_type: {value: count}}), so the call silently EMPTIED
-            # every facet section.  The filter panel now refreshes through the
-            # canonical _refresh_provider_dependent_views() → initialize_filter_stats()
-            # path (tag model), which also applies the opt-out / new-values logic.
-            stats = getattr(thread, "prefix_stats", None) if thread is not None else None
-            if stats:
-                self._filter_unmapped_prefixes = stats.get("unmapped_prefixes", [])
-                logger.info(
-                    f"Filter stats: {stats['channels_with_prefix']:,} channels have prefixes"
-                )
-
             # Refresh every view derived from provider/channel data (canonical).
             # This re-runs initialize_filter_stats() → FilterPanel.update_data().
             self._refresh_provider_dependent_views()

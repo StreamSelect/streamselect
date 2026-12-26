@@ -298,7 +298,7 @@ class _MetadataMixin:
         self.data.user_state.set_hidden(channel_id, True)
         self.preferences_view.refresh()
         self._refresh_recommended_section()
-        self.load_channels()
+        self._drop_hidden_rows([channel_id])
         self.channel_state_bus.publish(channel_id, is_hidden=True)
 
     def _bulk_hide_channels(self, channel_ids: list[str]) -> None:
@@ -318,7 +318,7 @@ class _MetadataMixin:
         def _on_result(ids):
             self.preferences_view.refresh()
             self._refresh_recommended_section()
-            self.load_channels()
+            self._drop_hidden_rows(ids)
             for cid in ids:
                 self.channel_state_bus.publish(cid, is_hidden=True)
         self._run_data(

@@ -68,13 +68,13 @@ from streamselect.gui import icons as _icons
 from streamselect.gui import theme as _theme
 from streamselect.gui.channel_menu import ChannelMenuContext, build_channel_menu
 from streamselect.gui.details_versions import resolve_category_name
+from streamselect.gui.epg_channel_handlers import guide_channel_handlers
 from streamselect.gui.epg_browse_scrubber import _EpgBrowseScrubberMixin
 from streamselect.gui.epg_widgets import (
     _EpgTreeItem,
     _PROG_START_ROLE,
     _PROG_STOP_ROLE,
     _SORT_ROLE,
-    add_record_programme_handler,
     apply_rec_cell,
     apply_watchlist_highlight as _apply_watchlist_highlight,
     rec_cell_click,
@@ -691,58 +691,11 @@ class _EpgBrowseMixin(_EpgChannelMaps, _EpgBrowseScrubberMixin):
         handlers: dict = {}
 
         if cid and ctx.channel_found:
-            is_fav = ctx.is_favorite
-
-            def _play_h(c=cid):
-                if hasattr(host, "play_channel_by_id"):
-                    host.play_channel_by_id(c)
-                else:
-                    self._play_channel(c)
-
-            def _play_new_h(c=cid):
-                if hasattr(host, "play_channel_new_window_by_id"):
-                    host.play_channel_new_window_by_id(c)
-
-            def _fav_h(c=cid, f=is_fav):
-                if hasattr(host, "_toggle_favorite_by_id"):
-                    host._toggle_favorite_by_id(c, not f)
-
-            def _queue_h(c=cid, iq=ctx.in_queue):
-                if hasattr(host, "_add_to_queue") and hasattr(host, "_remove_from_queue"):
-                    if iq:
-                        host._remove_from_queue(c)
-                    else:
-                        host._add_to_queue(c)
-
-            handlers["play"] = _play_h
-            handlers["play_new_window"] = _play_new_h
-            handlers["favorite"] = _fav_h
-            handlers["queue"] = _queue_h
-
-            add_record_programme_handler(handlers, ctx, host, cid)
-
-            if ctx.media_type in ("movie", "series"):
-                def _like_h(c=cid):
-                    if hasattr(host, "_toggle_rating"):
-                        host._toggle_rating(c, 1)
-
-                def _dislike_h(c=cid):
-                    if hasattr(host, "_toggle_rating"):
-                        host._toggle_rating(c, -1)
-
-                handlers["like"] = _like_h
-                handlers["dislike"] = _dislike_h
+            handlers.update(guide_channel_handlers(self, host, ctx, cid))
 
             # epg_watch: only when not already watched
             if cid not in self.config.epg_watchlist_channels:
                 handlers["epg_watch"] = lambda c=cid: self._watch_channel(c)
-
-            if ctx.media_type == "live":
-                handlers["clear_epg_link"] = (
-                    (lambda c=cid: self.epg_manager.relink_channel_epg(c))
-                    if ctx.epg_link_blocked
-                    else (lambda c=cid: self.epg_manager.clear_channel_epg_link(c))
-                )
 
         # epg_track_show is always offered when there's a title
         if title:

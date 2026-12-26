@@ -123,8 +123,12 @@ class VersionGatedTask:
         """
         self._db = db
 
+    #: The settings ``needs_run`` was asked about, for a ``run`` that reads them.
+    _config: "Config | None" = None
+
     def needs_run(self, config: "Config") -> bool:
         """Return True when ``VERSION_FIELD`` on *config* is behind ``CURRENT_VERSION``."""
+        self._config = config
         stored = getattr(config, self.VERSION_FIELD, 0)
         return stored < self.CURRENT_VERSION
 

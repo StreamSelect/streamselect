@@ -39,5 +39,10 @@ def test_user_state_is_compared_only_in_its_conditions_module():
             elif (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
                   and node.func.attr in _CALLS and _is_field(node.func.value)):
                 offenders.append(f"{rel}:{node.lineno} {ast.unparse(node)}")
+            elif (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+                  and node.func.attr == "filter_by" and {k.arg for k in node.keywords} & _FIELDS):
+                # A carried field in filter_by is a subquery per catalog row: favorites
+                # took 0.7 s that way, under 3 ms through favorite().
+                offenders.append(f"{rel}:{node.lineno} {ast.unparse(node)}")
     assert offenders == [], ("Use a helper from streamselect/data/conditions/user_state.py "
                              "(add one there if none fits):\n  " + "\n  ".join(offenders))

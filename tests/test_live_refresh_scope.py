@@ -82,7 +82,7 @@ def _finished_host():
 @pytest.mark.parametrize("kind, due", [("live_only", False), ("full", True)])
 def test_the_finished_refresh_stamps_its_own_kind(kind, due):
     host = _finished_host()
-    thread = SimpleNamespace(kind=kind, fetch_epg=due, prefix_stats=None)
+    thread = SimpleNamespace(kind=kind, fetch_epg=due)
     host._on_queue_refresh_finished(PID, True, "", thread)
     host._mark_catalog_refreshed.assert_called_once_with(PID, kind)
     host._maybe_refresh_provider_epg.assert_called_once_with(PID, due)
@@ -94,8 +94,7 @@ def test_only_a_refresh_that_loaded_vod_checks_series_and_vod_alerts(kind, check
     monitored series cost one request each to the source per tick."""
     host = _finished_host()
     host.series_monitor, host.vod_watch_alert_manager = MagicMock(), MagicMock()
-    host._on_queue_refresh_finished(PID, True, "", SimpleNamespace(kind=kind, fetch_epg=False,
-                                                                   prefix_stats=None))
+    host._on_queue_refresh_finished(PID, True, "", SimpleNamespace(kind=kind, fetch_epg=False))
     assert host.series_monitor.check_provider.call_count == checks
     assert host.vod_watch_alert_manager.check_provider.call_count == checks
 

@@ -556,7 +556,6 @@ class Config(_WatchStateMixin, _ConfigMigrationsMixin, BaseModel):
     database_url: str = Field(default="")
     
     # UI Settings
-    notification_position: str = "bottom-right"
     max_stacked_notifications: int = 3
     
     # UI Icons/Indicators
@@ -591,13 +590,9 @@ class Config(_WatchStateMixin, _ConfigMigrationsMixin, BaseModel):
     global_filter_excluded_prefixes: list = Field(default_factory=list, json_schema_extra=PROFILE)
 
     # Prefix detection settings
-    prefix_bracket_enabled: bool = True  # extract [XX] bracket format
     # Bump CURRENT_PREFIX_SCAN_VERSION in streamselect/core/migrations/prefix_rescan.py
     # to trigger a one-time background re-scan for all users on next launch.
     prefix_detector_version: int = 0
-    # Whether to show content whose prefix code didn't match any named language group.
-    # True = include "Other" content; False = hide it. Controlled by the filter dialog.
-    global_filter_include_other_prefixes: bool = Field(default=True, json_schema_extra=PROFILE)
     # When True, all global filter settings are preserved but not applied anywhere.
     # Lets the user temporarily see unfiltered content without losing their configuration.
     global_filter_paused: bool = Field(default=False, json_schema_extra=PROFILE)
@@ -669,9 +664,6 @@ class Config(_WatchStateMixin, _ConfigMigrationsMixin, BaseModel):
     # Theme & Appearance (for future theming system)
     theme: str = "auto"  # "light", "dark", "auto" (follows system)
     accent_color: str = "#4488ff"  # Primary accent color
-    use_system_colors: bool = True  # Follow system color scheme
-    font_family: str = ""  # Empty = system default
-    font_size: int = 0  # 0 = system default
     
     # Sidebar Configuration
     # "sources" retired from this list (Wave 6, #<pending>) — Sources moved out of
@@ -707,7 +699,6 @@ class Config(_WatchStateMixin, _ConfigMigrationsMixin, BaseModel):
 
     # Performance
     chunk_size: int = 1000  # Channels to process at once
-    concurrent_requests: int = 5
     
     # External players
     player_mode: str = "single-instance"  # "single-instance" or "multiple-instances"
@@ -844,7 +835,6 @@ class Config(_WatchStateMixin, _ConfigMigrationsMixin, BaseModel):
     diagnostics_sample_seconds: int = 8  # How long to sample provider throughput
     
     # Filtering settings
-    filters_enabled: bool = True
     filter_section_visible: bool = True  # Whether filter section is expanded/collapsed
     filter_default_mode: str = "include_all"  # "include_all" or "exclude_all"
     filter_media_types: list = Field(default_factory=lambda: ["live", "movies", "series"])  # Which media types to show
@@ -930,8 +920,6 @@ class Config(_WatchStateMixin, _ConfigMigrationsMixin, BaseModel):
     filter_facets_hiding_untagged: list = Field(default_factory=list)
     filter_adult_mode: str = "hide"        # "all", "hide", or "only"
     filter_hide_watched: bool = False      # When True, exclude watch_completed channels
-    show_excluded_count: bool = True
-    search_includes_filtered: bool = True
     # Channel-list "Group by type" view toggle (opt-in; flat list is the default).
     group_by_type: bool = False
     # media_types whose grouped section is collapsed (header only). Persisted so
@@ -1022,7 +1010,6 @@ class Config(_WatchStateMixin, _ConfigMigrationsMixin, BaseModel):
     metadata_omdb_api_key: str = ""  # OMDb API key
     
     # Image caching settings
-    image_cache_enabled: bool = True  # Enable image caching
     image_cache_dir: str = Field(default_factory=lambda: str(app_paths.image_cache_dir()))
     #: A series whose latest episode aired this year: "running" (shows "2016–" and
     #: counts through this year) or "ended" (its last year is that episode's year).
@@ -1126,7 +1113,6 @@ class Config(_WatchStateMixin, _ConfigMigrationsMixin, BaseModel):
     # {channel_db_id: iso_timestamp_dismissed_until}
     epg_notification_minutes_before: int = 15
     epg_auto_refresh: bool = True
-    epg_refresh_interval_hours: int = 24
     # Refresh this long before the guide's last programme START (owner, 2026-11-18:
     # "it knows when it runs out"), on Auto and on a fixed interval alike, so a guide
     # never runs dry before the next fetch. Settings ▸ Metadata & API Keys ▸ EPG.

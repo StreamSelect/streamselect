@@ -39,9 +39,9 @@ class ExclusionsArea:
         from streamselect.data.tag_exclusions import next_refresh_times
         return self._read(lambda s: next_refresh_times(s, now))
 
-    def rescan_prefixes(self, separators) -> int:
-        """Re-derive every channel's stored name fields with these separators;
+    def rescan_prefixes(self, separators, config) -> int:
+        """Re-derive every channel's stored name fields with these separators and settings;
         how many changed (``update_detected_prefixes``)."""
         with self._db.session_scope() as session:
             return RepositoryFactory(session).channels.update_detected_prefixes(
-                separators=separators)
+                separators=separators, config=config)

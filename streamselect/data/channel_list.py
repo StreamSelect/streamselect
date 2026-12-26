@@ -271,7 +271,8 @@ def query_channels(repos, params: dict) -> tuple[list, dict]:
     # the surviving count — otherwise an active exclusion makes page 1 look
     # short (has_more=False → list dead-ends early) and would overlap rows.
     params['raw_fetched'] = len(channels)
-    total = repos.channels.count(provider_id=params['provider_id'])
+    total = repos.channels.count(provider_id=params['provider_id'],
+                                 excluded_provider_ids=providers_to_exclude)
     has_adult = bool(force_adult_ids) or repos.channels.has_restricted()
     # ── Filter layer 1 — Global Exclusions (Python-side) ───────────────────────
     # Capture a before/after count so the gold bar can report exactly how many
@@ -433,9 +434,18 @@ def query_channels(repos, params: dict) -> tuple[list, dict]:
     id_filter_active = bool(id_filter)
     if id_filter_active:
         total = len(id_filter)
-        filtered_out_count = max(0, total - len(channels))
-        if id_filter_show_all and params['raw_fetched'] >= _page_size:
-            filtered_out_count = 0       # the rest are further down the list, not filtered out
+        surviving = len(channels)
+        if params['raw_fetched'] >= _page_size:
+            # A full page: the rest may only be further down the list, so it is not
+            # "filtered out" until the whole set has been counted.
+            surviving = total
+            if not id_filter_show_all:
+                matched = repos.channels.get_all(**{**_axes, 'limit': total})
+                if exclusions_applied:
+                    matched = _apply_python_exclusions(
+                        matched, excluded_prefixes, excluded_user_cats, excluded_ct_ids, heard_keep)
+                surviving = len(matched)
+        filtered_out_count = max(0, total - surviving)
 
     # get_all() now returns results sorted and limited — no extra sort needed
     params['total_channels']    = total

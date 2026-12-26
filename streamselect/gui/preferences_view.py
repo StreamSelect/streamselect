@@ -24,6 +24,7 @@ from streamselect.core.preference_engine import AttributeWeights, ScoredChannel
 from streamselect.gui import theme as _theme
 from streamselect.gui import icon_utils as _icon_utils
 from streamselect.gui import deferred_config_save as _cfgsave
+from streamselect.gui.shown_separately import set_shown_separately
 
 if TYPE_CHECKING:
     from streamselect.core.database import Database
@@ -891,19 +892,11 @@ class PreferencesView(QWidget):
         this view's own row menu — a right-click on the sidebar rail's copy of
         the same title ends up here too.
         """
-        overrides: list = list(getattr(self.config, 'rec_dedupe_overrides', []))
-        if channel_id not in overrides:
-            overrides.append(channel_id)
-            self.config.rec_dedupe_overrides = overrides
-            _cfgsave.save_soon(self)
+        set_shown_separately(self, channel_id, True)
         self.refresh()
 
     def _on_restore_dedup(self, channel_id: str) -> None:
-        overrides: list = list(getattr(self.config, 'rec_dedupe_overrides', []))
-        if channel_id in overrides:
-            overrides.remove(channel_id)
-            self.config.rec_dedupe_overrides = overrides
-            _cfgsave.save_soon(self)
+        set_shown_separately(self, channel_id, False)
         self.refresh()
 
     def _on_rec_context_menu(self, pos) -> None:

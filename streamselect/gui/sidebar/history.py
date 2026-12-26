@@ -20,6 +20,7 @@ from streamselect.gui.sidebar.base import (
     GroupHeading, SectionAction, CollapsibleSection, make_seamless,
 )
 from streamselect.gui import cursor_affordance
+from streamselect.gui.sidebar.group_heading_buttons import forget_group_button
 from streamselect.gui import deferred_config_save as _cfgsave
 from streamselect.gui import icon_utils as _icon_utils
 from streamselect.gui import theme as _theme
@@ -258,28 +259,8 @@ class HistorySection(BackgroundRefreshMixin, CollapsibleSection):
         # UserRole back as a channel id.
         item.setFlags(Qt.ItemFlag.NoItemFlags)
 
-        forget = QPushButton()
-        forget.setFixedSize(20, 20)
-        forget.setToolTip(f"Forget everything under {bucket.label}")
-        forget.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-
-        # A VECTOR glyph, not the delete_icon emoji: an emoji set as a button's
-        # TEXT is drawn at the font size and clips inside a 20x20 button (ledger
-        # F13). Repainted through style_fn so it recolours on a palette switch —
-        # an already-rasterised pixmap cannot.
-        def _paint_glyph() -> str:
-            # Matches the role's resting colour — a glyph painted from a
-            # different token than the sheet declares is exactly what the
-            # contrast guard cannot see.
-            _icon_utils.set_button_icon(forget, "delete", color=_theme.COLOR_TEXT)
-            forget.setIconSize(QSize(13, 13))
-            return _theme.HISTORY_GROUP_FORGET_BUTTON
-
-        _theme.style_fn(forget, _paint_glyph)
-        forget.clicked.connect(
-            lambda _checked=False, key=bucket.key:
-            self.clearHistoryGroupClicked.emit(key)
-        )
+        forget = forget_group_button(
+            bucket.label, lambda key=bucket.key: self.clearHistoryGroupClicked.emit(key))
 
         heading = GroupHeading(
             bucket.label, count,

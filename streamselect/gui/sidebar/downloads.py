@@ -30,12 +30,13 @@ from datetime import datetime
 
 from loguru import logger
 from PyQt6.QtCore import QSize, Qt, pyqtSignal
-from PyQt6.QtWidgets import QListWidget, QListWidgetItem, QPushButton, QSizePolicy
+from PyQt6.QtWidgets import QListWidget, QListWidgetItem, QSizePolicy
 
 from streamselect.core.download_manager import TERMINAL_STATES
 from streamselect.core.epg_utils import to_local_naive
 from streamselect.core.history_buckets import BUCKETS, bucket_for
 from streamselect.core.repositories.channel_downloads import _file_exists
+from streamselect.gui.sidebar.group_heading_buttons import forget_group_button
 from streamselect.gui import deferred_config_save as _cfgsave
 from streamselect.gui import icon_utils as _icon_utils
 from streamselect.gui import theme as _theme
@@ -274,21 +275,8 @@ class DownloadsSection(CollapsibleSection):
         item.setData(_ROLE_BUCKET, bucket.key)
         item.setFlags(Qt.ItemFlag.NoItemFlags)
 
-        forget = QPushButton()
-        forget.setFixedSize(20, 20)
-        forget.setToolTip(f"Forget everything under {bucket.label}")
-        forget.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-
-        def _paint_glyph() -> str:
-            _icon_utils.set_button_icon(forget, "delete", color=_theme.COLOR_TEXT)
-            forget.setIconSize(QSize(13, 13))
-            return _theme.HISTORY_GROUP_FORGET_BUTTON
-
-        _theme.style_fn(forget, _paint_glyph)
-        forget.clicked.connect(
-            lambda _checked=False, key=bucket.key:
-            self.clearHistoryGroupClicked.emit(key)
-        )
+        forget = forget_group_button(
+            bucket.label, lambda key=bucket.key: self.clearHistoryGroupClicked.emit(key))
 
         heading = GroupHeading(
             bucket.label, count,

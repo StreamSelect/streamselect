@@ -189,6 +189,7 @@ def force_recompute_for_changed_ids(
     provider_id: str,
     separators: list[str] | None,
     changed_ids: Collection[str],
+    config: Any = None,
 ) -> None:
     """Force ``detected_*`` recomputation for exactly *changed_ids* — and discard
     stream measurements whose channel now names a different title — always logs.
@@ -199,10 +200,12 @@ def force_recompute_for_changed_ids(
         provider_id: The provider this refresh belongs to.
         separators: Prefix separators, forwarded unchanged.
         changed_ids: Ids to force-recompute. No query runs when empty.
+        config: The user's settings, forwarded unchanged.
     """
     if changed_ids:
         channels_repo.update_detected_prefixes(
             provider_id=provider_id, separators=separators, channel_ids=changed_ids,
+            config=config,
         )
         # Same rows, same moment: a recycled id now naming a different title
         # must not keep the old title's stream measurement (or its tags).

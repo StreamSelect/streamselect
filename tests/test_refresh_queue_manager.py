@@ -51,7 +51,6 @@ class _FakeThread(QThread):
     def __init__(self, provider, db, **kwargs):  # noqa: D107
         super().__init__()
         self.provider_id = provider.id
-        self.prefix_stats: dict | None = None
 
     def run(self) -> None:  # noqa: D102
         # Do nothing — test drives via fire helpers

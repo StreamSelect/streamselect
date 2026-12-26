@@ -166,7 +166,7 @@ def decompose(
         elif feeder == "genre":
             tags = _decompose_genre(raw)
         elif feeder == "epg":
-            tags = _decompose_epg(raw)
+            tags = _decompose_genre(raw)     # a guide category is genre-like
         else:
             logger.warning(
                 "tag_decomposer.decompose: unknown feeder {!r} — treating as genre",
@@ -724,28 +724,6 @@ def _decompose_genre(raw: str) -> list[tuple[str, str, float]]:
         "SomeFutureGenre"→ [(genre,SomeFutureGenre,0.9)]
         "N/A"            → []
         "Unknown"        → []
-    """
-    tags: list[tuple[str, str, float]] = []
-    for leaf in re.split(r"[,/]", raw):
-        leaf = leaf.strip()
-        if not leaf or _is_genre_placeholder(leaf):
-            continue
-        tags.extend(("genre", g, CONF_DENOTED) for g in resolve_genres(leaf))
-        if platform := platform_named_as_genre(leaf):     # "GAİN" is a service
-            tags.append(("platform", platform, CONF_DENOTED))
-    return tags
-
-
-def _decompose_epg(raw: str) -> list[tuple[str, str, float]]:
-    """Decompose an EPG programme category/genre string.
-
-    EPG categories can be genre-like (``"Drama"``, ``"Sport"``) or
-    content-type-like (``"News"``, ``"Movies"``).  Each leaf is normalized via
-    :func:`~streamselect.core.filter_utils.normalize_genre` (canonicalizes known genres,
-    passes a genuine unknown through — capture generously); only placeholder junk
-    (``"N/A"``, ``"Unknown"``) is dropped via :func:`_is_genre_placeholder`.
-
-    This is intentionally minimal / best-effort as the spec requires.
     """
     tags: list[tuple[str, str, float]] = []
     for leaf in re.split(r"[,/]", raw):
