@@ -760,6 +760,12 @@ VECTOR_KEYS: dict[str, str] = {
     "provider": "mdi6.server-network",
     "info": "mdi6.information-outline",
     "tips": "mdi6.lightbulb-on-outline",
+    # Settings' sections, where no role above says the same thing.
+    "mouse": "mdi6.mouse",
+    "palette": "mdi6.palette-outline",
+    "side_panel": "mdi6.dock-left",
+    "tray": "mdi6.dock-bottom",
+    "collapse_right": "mdi6.arrow-collapse-right",
     "missing_data": "mdi6.database-off-outline",
     # Tools ▸ Library breakdown: how the library is sorted into groups.
     "library_breakdown": "mdi6.file-tree-outline",

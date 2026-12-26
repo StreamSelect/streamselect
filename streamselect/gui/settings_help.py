@@ -1,11 +1,12 @@
-"""Settings' right-hand column: every setting on the page explained, and the row you are on.
+"""Settings' right-hand column: the section you are at explained, and the row you are on.
 
-The column used to hold one paragraph per section. It now keeps that paragraph and
-lists every setting under it, grouped like the page (owner, 2026-11-22, Q3-Q10 of the
-Settings redesign). Clicking a setting's label, or moving into its value, jumps the
-column to that setting and tints its row; clicking a name in the column scrolls the page
-to its row. Settings can also open at one row (:meth:`SettingsHelp.select_setting`), and
-the find box keeps only the sections and rows whose name or explanation matches.
+A paragraph for the section, then every setting in it, grouped like the page (owner,
+2026-11-22, Q3-Q10 of the Settings redesign). Clicking a setting's label, or moving into
+its value, jumps the column to that setting and tints its row; clicking a name in the
+column scrolls the page to its row. Settings can also open at one row
+(:meth:`SettingsHelp.select_setting`). The find box narrows the menu to the groups with a
+match and tints the matching rows; the page stays whole (owner, 2026-12-26). While the
+column is collapsed, hovering a setting's name shows its explanation.
 
 **The explanation IS the control's tooltip.** Nothing here holds help text of its own,
 so the hover text and the column cannot disagree, and a setting is explained in exactly
@@ -24,8 +25,7 @@ from dataclasses import dataclass, field
 from PyQt6.QtCore import QEvent, QObject, QRect, Qt, QTimer, QUrl
 from PyQt6.QtWidgets import (
     QAbstractButton, QAbstractSpinBox, QApplication, QCheckBox, QComboBox, QFormLayout, QFrame,
-    QGroupBox, QLabel, QLayout, QLineEdit, QListWidget, QPushButton, QRadioButton, QScrollArea,
-    QWidget,
+    QGroupBox, QLabel, QLayout, QLineEdit, QListWidget, QPushButton, QRadioButton, QToolTip, QWidget,
 )
 
 from streamselect.gui import theme as _theme
@@ -215,13 +215,16 @@ class SettingsHelp(QObject):
         self._nav = nav
         self._section_help = section_help
         self._entries: dict[int, list[SettingEntry]] = {}
-        self._active: dict[int, int] = {}              # section index -> entry index
+        self._at: dict[int, tuple[int, int]] = {}      # id(label) -> (section, entry)
+        self._active: tuple[int, int] | None = None    # the one (section, entry) you are on
+        self._shown = -1                               # the section the column explains
         self._tints: dict[int, list[_RowTint]] = {}
         self._query = ""
         self._settle = QTimer(self)
         self._settle.setSingleShot(True)
         self._settle.timeout.connect(self._settle_tints)
         nav.pageShown.connect(self._render)
+        nav.groupShown.connect(self._on_group)
         nav.findTextChanged.connect(self.find)
         nav.help_panel.anchorClicked.connect(self._on_anchor)
         QApplication.instance().focusChanged.connect(self._on_focus)
@@ -232,8 +235,9 @@ class SettingsHelp(QObject):
         if index not in self._entries:
             page = self._nav.page(index)
             found = page_entries(page)
-            for entry in found:
+            for i, entry in enumerate(found):
                 if entry.label is not entry.control:
+                    self._at[id(entry.label)] = (index, i)
                     entry.label.installEventFilter(self)
             page.installEventFilter(self)
             self._entries[index] = found
@@ -247,20 +251,22 @@ class SettingsHelp(QObject):
     def _render(self, index: int) -> None:
         if not 0 <= index < self._nav.count():
             return
+        self._shown = index
         page = self._nav.page(index)
         entries = self.entries(index)
-        active = self._active.get(index)
+        active = self._active[1] if self._active is not None and self._active[0] == index else None
         if self._query:
             for entry in entries:
                 if self._matches(entry) and not entry.control.isVisibleTo(page):
-                    self._reveal(page, entry)
+                    self._nav.reveal(index, entry.control)
         parts = [f"<p>{html.escape(self._section_help.get(self._nav.section_id(index), ''))}</p>"]
         group = None
         for i, entry in enumerate(entries):
             if not entry.control.isVisibleTo(page):
                 continue
             if entry.group and entry.group != group:
-                parts.append(f"<p style='color:{_theme.COLOR_TEXT}; font-size:{_theme.FONT_SM};"
+                parts.append(f"<a name='{self._group_anchor(entry.group)}'></a>"
+                             f"<p style='color:{_theme.COLOR_TEXT}; font-size:{_theme.FONT_SM};"
                              f" margin-top:12px'>{html.escape(entry.group.upper())}</p>")
             group = entry.group
             lit = i == active or self._matches(entry)
@@ -277,11 +283,27 @@ class SettingsHelp(QObject):
         keep = bar.value()
         self._nav.help_panel.setHtml("".join(parts))
         bar.setValue(keep)
-        self._tint(index, [e for i, e in enumerate(entries) if i == active or self._matches(e)])
+        self._retint()
+
+    @staticmethod
+    def _group_anchor(group: str) -> str:
+        return "g-" + "".join(c if c.isalnum() else "-" for c in group)
+
+    def _on_group(self, index: int, group: str) -> None:
+        """The page moved to another group: the column goes to its explanations."""
+        if index == self._shown:
+            if group:
+                self._nav.help_panel.scrollToAnchor(self._group_anchor(group))
+            else:
+                self._nav.help_panel.verticalScrollBar().setValue(0)
+
+    def refresh(self) -> None:
+        self._render(self._shown)
 
     def show_entry(self, index: int, entry_index: int, *, strong: bool = False) -> None:
         """Make one setting the column's subject: its text at the top, its row tinted."""
-        self._active[index] = entry_index
+        self._active = (index, entry_index)
+        self._nav.mark(index, self.entries(index)[entry_index].group)
         self._render(index)
         self._nav.help_panel.scrollToAnchor(f"s{entry_index}")
         if strong:
@@ -295,22 +317,33 @@ class SettingsHelp(QObject):
             for tint in tints:
                 tint.set_strong(False)
 
-    def _tint(self, index: int, entries: list[SettingEntry]) -> None:
-        for tint in self._tints.pop(index, []):
+    def _retint(self) -> None:
+        """Tint the row you are on, and while finding every match in every section."""
+        for tint in (t for tints in self._tints.values() for t in tints):
             tint.hide()
             tint.deleteLater()
-        page = self._nav.page(index)
-        self._tints[index] = [_RowTint(page, e, False) for e in entries if e.control.isVisibleTo(page)]
+        self._tints = {}
+        for index in range(self._nav.count()) if self._query else (self._active or ())[:1]:
+            page = self._nav.page(index)
+            self._tints[index] = [
+                _RowTint(page, e, False) for i, e in enumerate(self.entries(index))
+                if (self._active == (index, i) or self._matches(e)) and e.control.isVisibleTo(page)]
+
+    def know_every_setting(self) -> None:
+        """Find every section's settings, so any label on the page answers a click."""
+        for index in range(self._nav.count()):
+            self.entries(index)
 
     # ── ways in ───────────────────────────────────────────────────────────
     def eventFilter(self, obj, event) -> bool:
         kind = event.type()
         if kind == QEvent.Type.MouseButtonPress:
-            index = self._nav.current_row()
-            for i, entry in enumerate(self.entries(index) if index >= 0 else []):
-                if entry.label is obj:
-                    self.show_entry(index, i)
-                    break
+            if id(obj) in self._at:
+                self.show_entry(*self._at[id(obj)])
+        elif kind == QEvent.Type.ToolTip and self._nav.help_collapsed and id(obj) in self._at:
+            index, i = self._at[id(obj)]
+            QToolTip.showText(event.globalPos(), self.entries(index)[i].explanation, obj)
+            return True
         elif kind in (QEvent.Type.Resize, QEvent.Type.LayoutRequest):
             for tints in self._tints.values():
                 for tint in tints:
@@ -319,21 +352,21 @@ class SettingsHelp(QObject):
         return False
 
     def _on_focus(self, _old, new) -> None:
-        index = self._nav.current_row()
-        if new is None or index < 0 or not self._nav.page(index).isAncestorOf(new):
+        index = self._nav.section_holding(new) if new is not None else -1
+        if index < 0:
             return
         for i, entry in enumerate(self.entries(index)):
-            if entry.owns(new) and self._active.get(index) != i:
+            if entry.owns(new) and self._active != (index, i):
                 self.show_entry(index, i)
                 return
 
     def _on_anchor(self, url: QUrl) -> None:
         text = url.toString()
-        index = self._nav.current_row()
+        index = self._shown
         if not text.startswith("setting:") or index < 0:
             return
         i = int(text.split(":", 1)[1])
-        self._scroll_to(index, self.entries(index)[i])
+        self._nav.scroll_to_widget(self.entries(index)[i].control)
         self.show_entry(index, i)
 
     def select_setting(self, index: int, name: str) -> bool:
@@ -348,49 +381,37 @@ class SettingsHelp(QObject):
             i = next((i for i, e in enumerate(entries) if want and want in e.title.lower()), None)
         if i is None:
             return False
-        self._nav.set_current_row(index)
-        page = self._nav.page(index)
-        self._reveal(page, entries[i])
-        self._scroll_to(index, entries[i])
+        self._nav.reveal(index, entries[i].control)
+        self._nav.go_to(index)                  # its section's heading too, when both fit
+        self._nav.scroll_to_widget(entries[i].control)
         self.show_entry(index, i, strong=True)
         return True
 
     def find(self, text: str) -> None:
-        """Keep only the sections, rows and explanations that mention *text*."""
+        """Narrow the menu to the groups that mention *text*, tint every matching row,
+        and go to the first one. The page itself stays whole."""
         self._query = text.strip().lower()
         if not self._query:
-            self._nav.set_match_counts(None)
-        else:
-            counts = {i: sum(1 for e in self.entries(i) if self._matches(e))
-                      for i in range(self._nav.count())}
-            counts = {i: n for i, n in counts.items() if n}
-            self._nav.set_match_counts(counts)
-            self._active.clear()               # the column follows the matches now
-            if counts and self._nav.current_row() not in counts:
-                self._nav.set_current_row(min(counts))
-            else:
-                self._render(self._nav.current_row())
-            self._show_first_match()
+            self._nav.set_matches(None)
+            self._render(self._shown)
             return
-        self._render(self._nav.current_row())
-
-    def _show_first_match(self) -> None:
-        index = self._nav.current_row()
-        page = self._nav.page(index) if index >= 0 else None
-        for i, entry in enumerate(self.entries(index) if page is not None else []):
-            if self._matches(entry) and entry.control.isVisibleTo(page):
-                self._scroll_to(index, entry)
-                self._nav.help_panel.scrollToAnchor(f"s{i}")
-                return
-
-    def _reveal(self, page: QWidget, entry: SettingEntry) -> None:
-        """A row inside a closed box: ask the page to open it (only some pages can)."""
-        reveal = getattr(page, "reveal_setting", None)
-        if reveal is not None:
-            reveal(entry.control)
-
-    def _scroll_to(self, index: int, entry: SettingEntry) -> None:
-        area = self._nav.stack.widget(index)
-        if isinstance(area, QScrollArea):
-            QApplication.sendPostedEvents(None, QEvent.Type.LayoutRequest.value)
-            area.ensureWidgetVisible(entry.control, 50, 80)
+        self._active = None                    # the column follows the matches now
+        first = None
+        matches: dict[tuple[int, str], int] = {}
+        for index in range(self._nav.count()):
+            for i, entry in enumerate(self.entries(index)):
+                if self._matches(entry):
+                    first = first or (index, i)
+                    key = (index, entry.group)
+                    matches[key] = matches.get(key, 0) + 1
+        self._nav.set_matches(matches)
+        if first is None:
+            self._render(self._shown)
+            return
+        index, i = first
+        entry = self.entries(index)[i]
+        self._nav.reveal(index, entry.control)
+        self._nav.go_to(index, entry.group)
+        self._render(index)
+        self._nav.scroll_to_widget(entry.control)
+        self._nav.help_panel.scrollToAnchor(f"s{i}")

@@ -126,18 +126,18 @@ def build(t: Mapping[str, object]) -> dict[str, str]:
         ),
         # The Sports side list's row; the one for what is on screen gets a tint AND an
         # accent edge, so it is not told by colour alone.
-        "SPORTS_PICKER_ROW": (
-            "QFrame#sportsPickerRow { border: 1px solid transparent; border-left: 2px solid transparent;"
+        "SIDE_LIST_ROW": (
+            "QFrame#sideListRow { border: 1px solid transparent; border-left: 2px solid transparent;"
             f" border-radius: {_('RADIUS_SM')}; background: transparent; }}"
-            f"QFrame#sportsPickerRow[current=\"true\"] {{ background: {_('OVERLAY_BLUE_15')};"
+            f"QFrame#sideListRow[current=\"true\"] {{ background: {_('OVERLAY_BLUE_15')};"
             f" border-left: 2px solid {_('COLOR_ACCENT')}; }}"
             # A game under it with an alert set is on now: outlined all round.
-            f"QFrame#sportsPickerRow[alertOn=\"true\"] {{ border: 1px solid {_('COLOR_OK')}; }}"
-            f"QFrame#sportsPickerRow[alertOn=\"true\"][current=\"true\"] {{ border-left: 2px solid {_('COLOR_ACCENT')}; }}"
+            f"QFrame#sideListRow[alertOn=\"true\"] {{ border: 1px solid {_('COLOR_OK')}; }}"
+            f"QFrame#sideListRow[alertOn=\"true\"][current=\"true\"] {{ border-left: 2px solid {_('COLOR_ACCENT')}; }}"
         ),
         # The collapsed side list's sport buttons: SEGMENTED_*'s look, plus a thicker
         # green outline while a game with an alert set is on now.
-        "SPORTS_STRIP_ITEM": (
+        "SIDE_LIST_STRIP_ITEM": (
             f"QPushButton {{ border: 1px solid {_('COLOR_BORDER')}; border-radius: {_('RADIUS_SM')};"
             " background: transparent; }"
             f"QPushButton[current=\"true\"] {{ border-color: {_('COLOR_ACCENT')}; background: {_('OVERLAY_BLUE_15')}; }}"

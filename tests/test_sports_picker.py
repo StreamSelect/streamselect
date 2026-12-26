@@ -18,7 +18,7 @@ from streamselect.core import sports_catalog
 from streamselect.core.games.store import refresh_games
 from streamselect.gui.icon_utils import label_role
 from streamselect.gui.sports_view import RESTORE_SCROLL_MS
-from streamselect.gui.sports_picker import ALL_TICKED, LIST_WIDTH, NONE, SOME, STRIP_WIDTH
+from streamselect.gui.side_list import ALL_TICKED, LIST_WIDTH, NONE, SOME, STRIP_WIDTH
 from tests.conftest import inline_run_data
 from tests.test_game_finder import NOW, START, _seed_db
 

@@ -75,6 +75,7 @@ class _FakeConfig(ConfigDefaultsFallback):
         self.metadata_omdb_api_key = ""
         self.sidebar_sections: list[str] = []
         self.sidebar_visible_sections: list[str] = []
+        self.settings_menu_state: dict = {}
         self.save_calls: int = 0
 
     def save(self) -> None:
@@ -148,12 +149,12 @@ def _full_dialog(qapp) -> SettingsDialog:
 # --------------------------------------------------------------------------- #
 
 def test_settings_dialog_nav_and_stack_agree(qapp):
-    """The left nav and the page stack must carry one entry per declared section.
+    """The side menu must carry one entry per declared section.
 
     Counted against ``_SECTIONS`` rather than a literal, which is what this
     assertion is actually for: ``_setup_ui`` pairs sections with builders using
     ``zip``, so a section declared without a builder is dropped **silently** and
-    the nav and stack simply come up short. A hardcoded "== 5" cannot tell that
+    the nav simply comes up short. A hardcoded "== 5" cannot tell that
     apart from someone legitimately adding a sixth section — it just goes red
     and gets bumped to 6, which is how the check stops meaning anything.
 
@@ -166,9 +167,6 @@ def test_settings_dialog_nav_and_stack_agree(qapp):
     assert expected >= 6
     assert dlg._nav.count() == expected, (
         "a declared section is missing from the nav — zip dropped it"
-    )
-    assert dlg._nav.stack.count() == expected, (
-        "a declared section is missing from the page stack — zip dropped it"
     )
 
     dlg.close()

@@ -82,9 +82,10 @@ def _left_edges(root, kind) -> dict[str, int]:
 
 
 def _section(dialog, qapp, label: str):
+    """Go to the section called *label*; returns its page (all pages are on screen at once)."""
     dialog.select_section_by_label(label)
     qapp.processEvents()
-    return dialog
+    return dialog._nav.page(dialog._nav.current_row())
 
 
 # ---------------------------------------------------------------------------
@@ -94,8 +95,7 @@ def _section(dialog, qapp, label: str):
 @pytest.mark.parametrize("section", ["Interface", "Playback", "Recommendations"])
 def test_every_combo_on_a_page_shares_one_left_edge(dialog, qapp, section):
     """FAILS pre-fix on Interface: Theme at 246, Row density at 297."""
-    _section(dialog, qapp, section)
-    edges = _left_edges(dialog, QComboBox)
+    edges = _left_edges(_section(dialog, qapp, section), QComboBox)
     if len(edges) < 2:
         pytest.skip(f"{section} has fewer than two combos to align")
     assert len(set(edges.values())) == 1, (
@@ -107,8 +107,7 @@ def test_every_combo_on_a_page_shares_one_left_edge(dialog, qapp, section):
 @pytest.mark.parametrize("section", ["Interface", "Playback"])
 def test_every_checkbox_on_a_page_shares_one_left_edge(dialog, qapp, section):
     """FAILS pre-fix on Interface: checkboxes at 195, 203 and 297."""
-    _section(dialog, qapp, section)
-    edges = _left_edges(dialog, QCheckBox)
+    edges = _left_edges(_section(dialog, qapp, section), QCheckBox)
     if len(edges) < 2:
         pytest.skip(f"{section} has fewer than two checkboxes")
     assert len(set(edges.values())) == 1, (
@@ -127,10 +126,10 @@ def test_a_checkbox_is_not_indented_past_the_labels(dialog, qapp):
     *consistently* — equal-but-wrong. It pins the relationship to the labels,
     not just agreement between the checkboxes.
     """
-    _section(dialog, qapp, "Interface")
-    checkboxes = _left_edges(dialog, QCheckBox)
+    page = _section(dialog, qapp, "Interface")
+    checkboxes = _left_edges(page, QCheckBox)
     labels = {
-        t: x for t, x in _left_edges(dialog, QLabel).items() if t.endswith(":")
+        t: x for t, x in _left_edges(page, QLabel).items() if t.endswith(":")
     }
     assert checkboxes and labels
     assert min(checkboxes.values()) <= min(labels.values()), (

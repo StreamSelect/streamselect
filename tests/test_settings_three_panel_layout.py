@@ -1,16 +1,12 @@
 """Behavioral tests for the Settings dialog's three-panel rework.
 
-Wave 6 replaced the flat ``QTabWidget`` with a
-``ThreePanelSectionNav`` (``streamselect/gui/three_panel_section_nav.py``): a
-left-nav ``QListWidget`` (``_nav.section_list``), a center ``QStackedWidget``
-(``_nav.stack``) holding the same five unchanged ``_build_*_tab()`` widgets
-(now living in ``SettingsTabsMixin``, ``streamselect/gui/settings_dialog_tabs.py``),
-and a right-hand contextual-help ``QTextBrowser`` (``_nav.help_panel``) whose
-text follows the selected section. These tests pin the new container's
-behavior:
+The dialog is a ``ThreePanelSectionNav`` (``streamselect/gui/three_panel_section_nav.py``):
+a side menu, every ``_build_*_tab()`` page under its heading in one scroll area, and an
+explanations column that follows the section you are at. These tests pin the container's
+behavior (the side menu itself: ``test_settings_side_menu.py``):
 
-1. Five sections, in order, no "Sidebar" section.
-2. Selecting a left-nav row switches the center stack to the matching page.
+1. Every declared section, in order.
+2. Clicking a section in the menu scrolls the page to it.
 3. The tripwire: the ``settings:<tab>`` deep link must keep resolving by label
    substring against the new left-nav — both shipped spellings
    ("settings:Interface" in entries/0111_qa_checklist_navigation.py and
@@ -71,7 +67,7 @@ def test_every_declared_section_renders_in_order(qapp, tmp_path):
     guarded — a section zipped against a shorter ``builders`` tuple, truncating
     SILENTLY — cannot happen any more. The check is still worth keeping: it is
     what proves a declared section actually renders, and that the nav and the
-    stack agree on how many there are.
+    page agree on how many there are.
 
     A literal list of labels is deliberately NOT used: it cannot tell a missing
     page from someone legitimately adding one, so it goes red and gets bumped,
@@ -82,21 +78,22 @@ def test_every_declared_section_renders_in_order(qapp, tmp_path):
     labels = [dlg._nav.label(i) for i in range(dlg._nav.count())]
     assert labels == [label for _sid, label, _builder in _SECTIONS]
     assert len(labels) >= 6
-    assert dlg._nav.stack.count() == len(_SECTIONS)
+    pages = [dlg._nav.page(i) for i in range(dlg._nav.count())]
+    assert all(dlg._nav.scroll.widget().isAncestorOf(p) for p in pages), "all on the one page"
 
     dlg.reject()
 
 
 # --------------------------------------------------------------------------- #
-# 2. Selecting a left-nav row switches the center stack
+# 2. Clicking a section in the menu scrolls to it
 # --------------------------------------------------------------------------- #
 
-def test_selecting_section_switches_stack(qapp, tmp_path):
+def test_clicking_a_section_goes_to_it(qapp, tmp_path):
     dlg = SettingsDialog(_make_config(tmp_path), parent=None)
 
     for index in range(len(_SECTIONS)):
-        dlg._nav.section_list.setCurrentRow(dlg._nav._section_rows[index])  # a click on the row
-        assert dlg._nav.stack.currentIndex() == index
+        dlg._nav.menu.nameClicked.emit(("section", index))
+        assert dlg._nav.current_row() == index
 
     dlg.reject()
 
@@ -110,13 +107,11 @@ def test_select_section_by_label_tripwire_both_spellings(qapp, tmp_path):
     dlg_lower = SettingsDialog(_make_config(tmp_path), parent=None)
     assert dlg_lower.select_section_by_label("interface") is True
     assert dlg_lower._nav.current_row() == _INTERFACE_ROW
-    assert dlg_lower._nav.stack.currentIndex() == _INTERFACE_ROW
     dlg_lower.reject()
 
     dlg_exact = SettingsDialog(_make_config(tmp_path), parent=None)
     assert dlg_exact.select_section_by_label("Interface") is True
     assert dlg_exact._nav.current_row() == _INTERFACE_ROW
-    assert dlg_exact._nav.stack.currentIndex() == _INTERFACE_ROW
     dlg_exact.reject()
 
 
@@ -166,7 +161,6 @@ def test_open_settings_tab_selects_interface_section(qapp, tmp_path, monkeypatch
 
     dlg = captured["dlg"]
     assert dlg._nav.current_row() == _INTERFACE_ROW
-    assert dlg._nav.stack.currentIndex() == _INTERFACE_ROW
     dlg.reject()
 
 
@@ -210,7 +204,6 @@ def test_dialog_size_and_section_persist_across_instances(qapp, tmp_path):
     assert dlg2.width() == wide
     assert dlg2.height() == 640
     assert dlg2._nav.current_row() == 3
-    assert dlg2._nav.stack.currentIndex() == 3
 
     dlg2.reject()
 

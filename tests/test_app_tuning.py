@@ -96,7 +96,7 @@ def test_each_page_draws_its_rows_whole_and_in_order(dialog, qapp):
         dialog._nav.set_current_row(row)
         for _ in range(5):
             qapp.processEvents()
-        page = dialog._nav.stack.currentWidget().widget()
+        page = dialog._nav.page(row)
         mine = [r for r in rows.rows.values() if page.isAncestorOf(r.box)]
         boxes = [b for b in page.findChildren(QGroupBox) if b.title() == "Timings and limits"]
         assert len(boxes) == bool(mine)

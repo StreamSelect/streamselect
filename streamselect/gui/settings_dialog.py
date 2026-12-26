@@ -76,12 +76,8 @@ def _align_label_columns(page) -> None:
     x=297 — the control column wandered as you read down, with no rule behind
     where it landed.
 
-    Per PAGE, not per dialog. Aligning across all thirteen forms works, but the
-    widest label in the whole dialog is Playback\'s "Mark as partially-watched
-    after:", which would impose a 178px column on Interface for the sake of
-    matching a page you cannot see at the same time — correct alignment, real
-    wasted space. Sections are separate views; alignment is a within-view
-    property.
+    Per PAGE (section), not per dialog: the widest label in the whole dialog
+    would set the column for every section, which is real wasted space in most.
 
     The width is MEASURED, not a constant, so the column stays right when a
     label is reworded or translated and there is no magic number to drift.
@@ -213,9 +209,9 @@ def _save_theme_combo(combo: QComboBox, config) -> None:
 #: The floor; the dialog widens its minimum to whatever its widest page needs.
 SETTINGS_MIN_WIDTH = 900
 
-#: The dialog's sections under their list headings, in order: (id, label, builder
-#: method name, help). Grouped by task, alphabetical within a group (owner,
-#: 2026-11-22: Q1 of the Settings redesign). ``SECTIONS`` is the flat view.
+#: The dialog's sections, in order: (id, label, icon role, builder method name, help).
+#: By task (watching, finding things, alerts, the app), alphabetical within each
+#: (owner, 2026-11-22); the menu no longer names the four (owner, 2026-12-26).
 #:
 #: ONE tuple, because this used to be three parallel structures — a
 #: ``_SECTIONS`` list of (id, label), a ``_SECTION_HELP`` dict keyed by id, and
@@ -227,81 +223,71 @@ SETTINGS_MIN_WIDTH = 900
 #:
 #: Help text: one short, plainly-written paragraph — what the section controls,
 #: plus the one thing worth knowing. Trivially editable.
-SECTION_GROUPS: tuple[tuple[str, tuple[tuple[str, str, str, str], ...]], ...] = (
-    ("Watching", (
-        ("downloads", "Downloads", "_build_downloads_tab",
-         "Where saved VOD downloads land, and how they are organized: a "
-         "Movies/Series tree Plex, Jellyfin and Kodi read without configuration, "
-         "or one flat folder. Also the free-space floor — downloads stop before "
-         "they fill the disk, either right away or after finishing whatever is "
-         "already in flight."),
-        ("interaction", "Interaction", "_build_interaction_tab",
-         "What a double-click and a middle-click do on a channel row. These are "
-         "shortcuts, not required setup — right-click any movie for a one-time "
-         "override without changing either default."),
-        ("playback", "Playback", "_build_playback_tab",
-         "Which player StreamSelect uses, how aggressively it buffers, and when a movie "
-         "or episode counts as \"watched\". If streams stutter or drop, the "
-         "Buffering profile here is the first thing to try. Auto-reconnect is always on."),
-        ("recording", "Recording", "_build_recording_tab",
-         "The default start/end padding a scheduled recording gets when you "
-         "record a programme from the guide — signed, so trimming a pregame hour "
-         "off the start is as valid as running over at the end. Stored per "
-         "recording; this is only the default a new one starts from."),
-    )),
-    ("Finding things", (
-        ("content", "Content", "_build_content_tab",
-         "What the library is allowed to show you. Adult content is hidden by "
-         "default; this is where that is changed. While it is hidden, a category "
-         "made up entirely of flagged channels will look empty — the channel list "
-         "says when that is why."),
-        ("recommendations", "Recommendations", "_build_recommendations_tab",
-         "Steering dials for the Recommendations engine: the movie/series mix and "
-         "how much weight genre, director, cast, and keywords carry. Every dial "
-         "ships at a sane default, so an untouched tab is fine."),
-        ("recipes", "Recipes", "_build_recipes_tab",
-         "Which years the Decade tile offers one by one besides whole decades, and "
-         "how a series' first and last year are decided: from its episodes' air "
-         "dates or the years in its name, and whether a show with an episode this "
-         "year is still running."),
-        ("signal", "Signal checking", "_build_signal_tab",
-         "How StreamSelect decides an event stream is dead air rather than a picture, "
-         "and what it does with the ones that are. A check spends a provider "
-         "connection, so it never runs while you are watching something."),
-        ("sports", "Sports", "_build_sports_tab", SPORTS_HELP),
-    )),
-    ("Alerts", (
-        ("tray", "System Tray", "_build_tray_tab",
-         "Whether closing the window leaves StreamSelect running in the system tray "
-         "(the menu bar on macOS), and which alerts it then shows as system "
-         "notifications. While it idles there it only reads what is already stored, "
-         "so it never uses a connection to your sources."),
-        ("alerts", "Watch Alerts", "_build_alerts_tab",
-         "What the Watch Alerts section shows, and how often StreamSelect re-checks "
-         "your watch list for new episodes. That check costs one connection to "
-         "the source while it runs, so on an account limited to a single "
-         "connection it competes with playback — which is why it defaults to "
-         "once a day rather than hourly."),
-    )),
-    ("App & data", (
-        ("interface", "Interface", "_build_interface_tab",
-         "Search memory, how the channel list looks, source-refresh behavior "
-         "and update checks. Which sidebar sections show, and Watch Alerts, "
-         "have pages of their own."),
-        ("metadata", "Metadata & API Keys", "_build_metadata_tab",
-         "TMDb/OMDb API keys, how long fetched metadata is cached, and EPG guide "
-         "refresh/notification timing. A TMDb key unlocks posters, cast, and plot "
-         "details across your whole library."),
-        ("sidebar", "Sidebar", "_build_sidebar_tab",
-         "Which sections appear down the left, in what order, and how long something "
-         "must play before History lists it. Changes take "
-         "effect as soon as you click OK or Apply. Hiding a section does not "
-         "lose anything — it stops being built, and comes back exactly as it "
-         "was when you show it again."),
-    )),
+SECTIONS: tuple[tuple[str, str, str, str, str], ...] = (
+    ("downloads", "Downloads", "download", "_build_downloads_tab",
+     "Where saved VOD downloads land, and how they are organized: a "
+     "Movies/Series tree Plex, Jellyfin and Kodi read without configuration, "
+     "or one flat folder. Also the free-space floor — downloads stop before "
+     "they fill the disk, either right away or after finishing whatever is "
+     "already in flight."),
+    ("interaction", "Interaction", "mouse", "_build_interaction_tab",
+     "What a double-click and a middle-click do on a channel row. These are "
+     "shortcuts, not required setup — right-click any movie for a one-time "
+     "override without changing either default."),
+    ("playback", "Playback", "play", "_build_playback_tab",
+     "Which player StreamSelect uses, how aggressively it buffers, and when a movie "
+     "or episode counts as \"watched\". If streams stutter or drop, the "
+     "Buffering profile here is the first thing to try. Auto-reconnect is always on."),
+    ("recording", "Recording", "record", "_build_recording_tab",
+     "The default start/end padding a scheduled recording gets when you "
+     "record a programme from the guide — signed, so trimming a pregame hour "
+     "off the start is as valid as running over at the end. Stored per "
+     "recording; this is only the default a new one starts from."),
+    ("content", "Content", "category", "_build_content_tab",
+     "What the library is allowed to show you. Adult content is hidden by "
+     "default; this is where that is changed. While it is hidden, a category "
+     "made up entirely of flagged channels will look empty — the channel list "
+     "says when that is why."),
+    ("recommendations", "Recommendations", "recommended", "_build_recommendations_tab",
+     "Steering dials for the Recommendations engine: the movie/series mix and "
+     "how much weight genre, director, cast, and keywords carry. Every dial "
+     "ships at a sane default, so an untouched tab is fine."),
+    ("recipes", "Recipes", "recipe", "_build_recipes_tab",
+     "Which years the Decade tile offers one by one besides whole decades, and "
+     "how a series' first and last year are decided: from its episodes' air "
+     "dates or the years in its name, and whether a show with an episode this "
+     "year is still running."),
+    ("signal", "Signal checking", "stream_retry_online", "_build_signal_tab",
+     "How StreamSelect decides an event stream is dead air rather than a picture, "
+     "and what it does with the ones that are. A check spends a provider "
+     "connection, so it never runs while you are watching something."),
+    ("sports", "Sports", "sports", "_build_sports_tab", SPORTS_HELP),
+    ("tray", "System Tray", "tray", "_build_tray_tab",
+     "Whether closing the window leaves StreamSelect running in the system tray "
+     "(the menu bar on macOS), and which alerts it then shows as system "
+     "notifications. While it idles there it only reads what is already stored, "
+     "so it never uses a connection to your sources."),
+    ("alerts", "Watch Alerts", "watchlist_on", "_build_alerts_tab",
+     "What the Watch Alerts section shows, and how often StreamSelect re-checks "
+     "your watch list for new episodes. That check costs one connection to "
+     "the source while it runs, so on an account limited to a single "
+     "connection it competes with playback — which is why it defaults to "
+     "once a day rather than hourly."),
+    ("interface", "Interface", "palette", "_build_interface_tab",
+     "Search memory, how the channel list looks, source-refresh behavior "
+     "and update checks. Which sidebar sections show, and Watch Alerts, "
+     "have pages of their own."),
+    ("metadata", "Metadata & API Keys", "info", "_build_metadata_tab",
+     "TMDb/OMDb API keys, how long fetched metadata is cached, and EPG guide "
+     "refresh/notification timing. A TMDb key unlocks posters, cast, and plot "
+     "details across your whole library."),
+    ("sidebar", "Sidebar", "side_panel", "_build_sidebar_tab",
+     "Which sections appear down the left, in what order, and how long something "
+     "must play before History lists it. Changes take "
+     "effect as soon as you click OK or Apply. Hiding a section does not "
+     "lose anything — it stops being built, and comes back exactly as it "
+     "was when you show it again."),
 )
-SECTIONS: tuple[tuple[str, str, str, str], ...] = tuple(
-    section for _heading, sections in SECTION_GROUPS for section in sections)
 
 #: Kept as the ``(id, label, builder)`` triples and the help mapping the rest of
 #: the file — and the tests — already read. Derived, so they cannot drift from
@@ -311,9 +297,9 @@ SECTIONS: tuple[tuple[str, str, str, str], ...] = tuple(
 #: split, which added tests that unpack the builder name from here. Deriving a
 #: pair silently changed a published shape and broke three of them.
 _SECTIONS: tuple[tuple[str, str, str], ...] = tuple(
-    (sid, label, builder) for sid, label, builder, _help in SECTIONS)
+    (sid, label, builder) for sid, label, _icon, builder, _help in SECTIONS)
 _SECTION_HELP: dict[str, str] = {
-    sid: help_text for sid, _label, _builder, help_text in SECTIONS}
+    sid: help_text for sid, _label, _icon, _builder, help_text in SECTIONS}
 
 
 def _dial_or_none(value: float, default: float):
@@ -328,14 +314,11 @@ def _dial_or_none(value: float, default: float):
 
 class SettingsDialog(SettingsTabsMixin, SettingsMetadataTabMixin, SettingsDownloadsTabMixin, SettingsRecordingTabMixin,
                      SettingsTrayTabMixin, QDialog):
-    """Modal settings dialog: left-nav sections, center controls, right contextual help.
+    """Modal settings dialog: side menu, every section on one long page, explanations.
 
-    Five sections — Playback, Interaction, Recommendations, Metadata & API Keys,
-    Interface — same labels/order as the old tab bar; each section's widgets are
-    built by the same ``_build_*_tab()`` methods as before (unchanged, now living
-    in :class:`~streamselect.gui.settings_dialog_tabs.SettingsTabsMixin`), hosted as
-    pages of a :class:`~streamselect.gui.three_panel_section_nav.ThreePanelSectionNav`
-    instead of ``QTabWidget`` tabs.
+    Each section's widgets are built by its ``_build_*_tab()`` method (in
+    :class:`~streamselect.gui.settings_dialog_tabs.SettingsTabsMixin` and its siblings)
+    and hosted by :class:`~streamselect.gui.three_panel_section_nav.ThreePanelSectionNav`.
     """
 
     # Emitted by BOTH Apply and OK. It used to be Apply-only, on the theory
@@ -380,26 +363,26 @@ class SettingsDialog(SettingsTabsMixin, SettingsMetadataTabMixin, SettingsDownlo
         layout = QVBoxLayout(self)
         layout.setSpacing(12)
 
-        self._nav = ThreePanelSectionNav()
+        state = self.config.settings_menu_state
+        self._nav = ThreePanelSectionNav(menu_collapsed=bool(state.get("collapsed")),
+                                         menu_opened=state.get("opened"),
+                                         help_collapsed=bool(state.get("help_collapsed")))
         self._help = SettingsHelp(self._nav, _SECTION_HELP, self)
         # A page that is not offered is still built: its controls are loaded and
         # saved like every other, so its settings survive untouched.
         self._unlisted_pages = []
         self._app_tuning_rows = AppTuningRows(self)
-        for heading, sections in SECTION_GROUPS:
-            listed = [(sid, label, getattr(self, builder)()) for sid, label, builder, _help in sections]
-            for sid, _label, page in listed:
-                self._app_tuning_rows.attach(page, sid)
-                _align_label_columns(page)
-                _fit_value_boxes(page)
-            offered = []
-            for entry in listed:
-                hidden = entry[0] in _gates.CAPTURE_SETTINGS_PAGES and not _gates.offered(entry[0])
-                (self._unlisted_pages if hidden else offered).append(entry[2] if hidden else entry)
-            if offered:
-                self._nav.add_heading(heading)
-            for section_id, label, page in offered:
-                self._nav.add_section(section_id, label, page)
+        for section_id, label, icon, builder, _help in SECTIONS:
+            page = getattr(self, builder)()
+            self._app_tuning_rows.attach(page, section_id)
+            _align_label_columns(page)
+            _fit_value_boxes(page)
+            if section_id in _gates.CAPTURE_SETTINGS_PAGES and not _gates.offered(section_id):
+                self._unlisted_pages.append(page)
+            else:
+                self._nav.add_section(section_id, label, page, icon)
+        self._nav.refresh_menu()
+        self._help.know_every_setting()
         layout.addWidget(self._nav, 1)
 
         # Restore the last-selected section with signals blocked so it doesn't
@@ -409,22 +392,25 @@ class SettingsDialog(SettingsTabsMixin, SettingsMetadataTabMixin, SettingsDownlo
         initial_row = saved_row if 0 <= saved_row < self._nav.count() else 0
         self._nav.set_current_row(initial_row, block_signal=True)
         self._nav.sectionChanged.connect(self._on_section_changed)
+        self._nav.layoutChanged.connect(self._on_columns_changed)
 
         layout.addWidget(dialog_buttons(self, on_ok=self._accept, apply=self._apply))
-        self._fit_widest_page(layout)
+        self._fit_widest_page()
 
-    def _fit_widest_page(self, layout) -> None:
-        """Minimum width = nav + the widest page + help, MEASURED: with the theme's
-        fonts a fixed 900 left Playback 18 px short and Sports far shorter, and a page
-        laid out below its minimum draws labels under their values (owner, 2026-11-22)."""
-        nav = self._nav
-        pages = [nav.stack.widget(i).widget() for i in range(nav.stack.count())]
-        widest = max((p.minimumSizeHint().width() for p in pages), default=0)
-        scrollbar = self.style().pixelMetric(self.style().PixelMetric.PM_ScrollBarExtent)
-        m = layout.contentsMargins()
-        need = (nav.nav_column.sizeHint().width() + widest + scrollbar + nav.help_panel.width()
-                + m.left() + m.right() + 4)
-        self.setMinimumWidth(max(SETTINGS_MIN_WIDTH, need))
+    def _fit_widest_page(self) -> None:
+        """Minimum width = menu + the widest page + explanations, MEASURED: with the theme's
+        fonts a fixed 900 left Playback 18 px short, and a page laid out below its minimum
+        draws labels under their values (owner, 2026-11-22)."""
+        m = self.layout().contentsMargins()
+        self.setMinimumWidth(max(SETTINGS_MIN_WIDTH, self._nav.needed_width() + m.left() + m.right() + 4))
+
+    def _on_columns_changed(self) -> None:
+        """The menu or the explanations were collapsed or expanded: remember it (``done()``
+        writes it) and refit the narrowest width."""
+        self.config.settings_menu_state = {
+            "collapsed": self._nav.menu.collapsed, "opened": sorted(self._nav.menu.opened),
+            "help_collapsed": self._nav.help_collapsed}
+        self._fit_widest_page()
 
     def _on_section_changed(self, row: int) -> None:
         """Remember the section. Does NOT write config — ``done()`` does that.
@@ -981,6 +967,7 @@ class SettingsDialog(SettingsTabsMixin, SettingsMetadataTabMixin, SettingsDownlo
     def _apply(self):
         self._save_values()
         self.settings_applied.emit()
+        self._help.refresh()              # its colours are written into the text: a theme may have changed
 
     def _accept(self):
         """OK = Apply + close. Anything less makes OK the weaker button."""

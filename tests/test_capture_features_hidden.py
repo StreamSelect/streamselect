@@ -70,7 +70,7 @@ def test_settings_leaves_out_the_downloads_page_but_still_saves_its_values(qapp,
 
     cfg = _FakeConfig()
     dlg = SettingsDialog(cfg, parent=None)
-    listed = list(dlg._nav._section_ids)
+    listed = [dlg._nav.section_id(i) for i in range(dlg._nav.count())]
     assert "downloads" not in listed and "recording" in listed
     assert "playback" in listed
     assert dlg._download_dir_input.text() is not None  # still built, loaded and saved

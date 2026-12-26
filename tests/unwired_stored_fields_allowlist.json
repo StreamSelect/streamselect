@@ -97,6 +97,7 @@
     "Config.settings_dialog_height",
     "Config.settings_dialog_section",
     "Config.settings_dialog_width",
+    "Config.settings_menu_state",
     "Config.show_excluded_count",
     "Config.sports_reclassify_version",
     "Config.tag_backfill_version",

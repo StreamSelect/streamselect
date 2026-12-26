@@ -1,9 +1,9 @@
 """Settings, reorganized (owner, 2026-11-22: Q1-Q10 and Q12 of the Settings redesign).
 
-Sections sit under task headings; the right column explains every setting on the page;
+The right column explains every setting on the page;
 clicking a label, or moving into a value, jumps the column to that setting and tints
 its row; Settings can open at one setting; value boxes fit their values; a find box
-keeps only the matching sections and rows. These assert what is painted: which block
+narrows the menu to what matches. These assert what is painted: which block
 of the column is at its top, where the tint sits, how wide a box is drawn.
 """
 
@@ -60,28 +60,6 @@ def _rect_in(widget, ancestor) -> QRect:
 
 def _tints(dialog, index):
     return [t for t in dialog._help._tints.get(index, []) if t.isVisible()]
-
-
-# ── Q1: grouped list ──────────────────────────────────────────────────────
-
-def test_sections_sit_under_headings_that_cannot_be_selected(dialog, qapp):
-    from streamselect.gui.settings_dialog import SECTION_GROUPS
-
-    lst = dialog._nav.section_list
-    headings = [lst.item(r) for r in range(lst.count())
-                if lst.item(r).flags() == Qt.ItemFlag.NoItemFlags]
-    assert [h.text() for h in headings] == [g.upper() for g, _ in SECTION_GROUPS]
-    # Each heading is drawn above the sections of its group.
-    first_of_group2 = SECTION_GROUPS[1][1][0][1]
-    row2 = next(r for r in range(lst.count()) if lst.item(r).text() == first_of_group2)
-    assert lst.visualItemRect(lst.item(row2 - 1)).bottom() <= lst.visualItemRect(lst.item(row2)).top()
-    assert lst.item(row2 - 1) is headings[1]
-    # The arrow keys step over a heading.
-    last_of_group1 = SECTION_GROUPS[0][1][-1][1]
-    dialog._nav.set_current_row(_index(dialog, last_of_group1))
-    lst.setFocus()
-    QTest.keyClick(lst, Qt.Key.Key_Down)
-    assert dialog._nav.label(dialog._nav.current_row()) == first_of_group2
 
 
 # ── Q3/Q4: every setting explained ───────────────────────────────────────
@@ -141,7 +119,7 @@ def test_clicking_a_name_in_the_column_scrolls_the_page_to_it(dialog, qapp):
     last = len(entries) - 1
     dialog._nav.help_panel.anchorClicked.emit(QUrl(f"setting:{last}"))
     _settle(qapp)
-    area = dialog._nav.stack.widget(index)
+    area = dialog._nav.scroll
     shown = _rect_in(entries[last].control, area.viewport())
     assert area.viewport().rect().contains(shown)
 
@@ -152,7 +130,7 @@ def _assert_opened_at_still_here(dialog, qapp):
     index = _index(dialog, "Sidebar")
     assert dialog._nav.current_row() == index
     check = dialog._prompt_after_autoplay_check
-    area = dialog._nav.stack.widget(index)
+    area = dialog._nav.scroll
     assert area.viewport().rect().contains(_rect_in(check, area.viewport()))
     # In view in the help column (the History group closes the Sidebar page, so the
     # column cannot scroll its entry all the way to the top).
@@ -221,7 +199,7 @@ def test_number_boxes_fit_their_values_and_text_fields_stretch(dialog, qapp):
     index = _index(dialog, "Signal checking")
     dialog._nav.set_current_row(index)
     _settle(qapp)
-    column = dialog._nav.stack.widget(index).viewport().width()
+    column = dialog._nav.scroll.viewport().width()
     spins = [s for s in dialog._nav.page(index).findChildren(QAbstractSpinBox) if s.isVisible()]
     assert len(spins) >= 4
     for spin in spins:
@@ -233,27 +211,6 @@ def test_number_boxes_fit_their_values_and_text_fields_stretch(dialog, qapp):
 
 
 # ── Q9/Q10: find ─────────────────────────────────────────────────────────
-
-def test_find_keeps_only_matching_sections_with_their_counts(dialog, qapp):
-    from streamselect.gui.settings_dialog import SECTION_GROUPS
-
-    nav = dialog._nav
-    dialog._help.find("buffer")
-    _settle(qapp)
-    lst = nav.section_list
-    shown = [lst.item(r).text() for r in range(lst.count()) if not lst.item(r).isHidden()]
-    assert shown[0] == SECTION_GROUPS[0][0].upper()
-    assert any(t.startswith("Playback") and t.split()[-1].isdigit() for t in shown)
-    assert "Sidebar" not in shown and "FINDING THINGS" not in shown and "ALERTS" not in shown
-    current = lst.item(nav._section_rows[nav.current_row()]).text()
-    assert current in shown, "the page shown is one with a match"
-    assert _tints(dialog, nav.current_row()), "matching rows are tinted"
-    dialog._help.find("")
-    _settle(qapp)
-    assert all(not lst.item(r).isHidden() for r in range(lst.count()))
-    assert [lst.item(r).text() for r in range(lst.count())
-            if lst.item(r).flags() != Qt.ItemFlag.NoItemFlags] == [nav.label(i) for i in range(nav.count())]
-
 
 def test_find_opens_the_closed_box_a_match_is_in(dialog, qapp):
     page = dialog._sports_page

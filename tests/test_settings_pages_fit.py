@@ -3,7 +3,7 @@
 The Sports page was squeezed: each page sat bare in the dialog's stack, so a page wider
 than the centre column was laid out BELOW its minimum width. Labels were drawn under
 their value boxes, values were cut off ("36 h ahe"), and the tallest page's height became
-the whole dialog's minimum (824 px). Pages now scroll in their own area, the Sports rows
+the whole dialog's minimum (824 px). Pages now scroll, the Sports rows
 stack their note and Reset under the value, and long labels wrap at a capped column.
 
 These assert the painted geometry, not the widget tree.
@@ -12,7 +12,7 @@ These assert the painted geometry, not the widget tree.
 from __future__ import annotations
 
 import pytest
-from PyQt6.QtWidgets import QAbstractSpinBox, QApplication, QFormLayout, QLabel, QScrollArea
+from PyQt6.QtWidgets import QAbstractSpinBox, QApplication, QFormLayout, QLabel
 
 
 @pytest.fixture(scope="module")
@@ -40,15 +40,20 @@ def _settle(qapp):
 
 
 def test_no_page_scrolls_sideways_at_the_minimum_width(dialog, qapp):
-    for row in range(dialog._nav.count()):
-        dialog._nav.set_current_row(row)
+    """With both side columns open, and with both collapsed (a narrower minimum)."""
+    nav = dialog._nav
+    for _ in range(2):
+        dialog.resize(dialog.minimumWidth(), 600)
         _settle(qapp)
-        area = dialog._nav.stack.currentWidget()
-        assert isinstance(area, QScrollArea)
-        name = dialog._nav.label(row)
-        assert area.widget().minimumSizeHint().width() <= area.viewport().width(), (
-            f"{name}: page needs {area.widget().minimumSizeHint().width()} px, "
-            f"column gives {area.viewport().width()}")
+        for row in range(nav.count()):
+            page = nav.page(row)
+            assert page.minimumSizeHint().width() <= page.width(), nav.label(row)
+        assert nav.scroll.horizontalScrollBar().maximum() == 0
+        wide = dialog.minimumWidth()
+        nav.menu.collapse_button.click()
+        nav.help_collapse.click()
+        _settle(qapp)
+    assert dialog.minimumWidth() <= wide
 
 
 def test_sports_labels_end_before_their_values_and_values_are_not_cut(dialog, qapp):
@@ -83,12 +88,13 @@ def test_the_tallest_page_does_not_set_the_dialogs_minimum_height(dialog):
         f"dialog cannot be shorter than {dialog.minimumSizeHint().height()} px")
 
 
-def test_the_section_list_shows_every_label_whole(dialog):
-    nav = dialog._nav.section_list
-    for i in range(nav.count()):
-        assert nav.visualItemRect(nav.item(i)).width() <= nav.viewport().width()
-        assert nav.sizeHintForColumn(0) <= nav.viewport().width(), nav.item(i).text()
-    # Room for a find match count too ("Metadata & API Keys   4").
-    widest = max(nav.fontMetrics().horizontalAdvance(dialog._nav.label(i) + "   00")
-                 for i in range(dialog._nav.count()))
-    assert widest <= nav.viewport().width()
+def test_the_menu_shows_every_name_whole(dialog, qapp):
+    menu = dialog._nav.menu
+    for sid in range(dialog._nav.count()):
+        dialog._nav.menu.opened.add(dialog._nav.section_id(sid))
+    dialog._nav.refresh_menu()
+    _settle(qapp)
+    assert len(menu.rows) > 40
+    for row in menu.rows.values():
+        # Room for a find match count too.
+        assert row.name.fontMetrics().horizontalAdvance(row.spec.text) <= row.name.width() - 24, row.spec.text

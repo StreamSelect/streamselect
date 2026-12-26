@@ -30,7 +30,8 @@ from streamselect.data.games_alerts import alerts_for
 from streamselect.data.games_read import ENDING, ON_NOW, UPCOMING, game_state
 from streamselect.gui import theme as _theme
 from streamselect.gui.broadcast_card import BroadcastCard
-from streamselect.gui.sports_picker import ALL_TICKED, NONE, SOME, PickerRow, SportsPicker, StripItem
+from streamselect.gui.side_list import ALL_TICKED, NONE, SOME, PickerRow
+from streamselect.gui.sports_picker import SportsPicker, StripItem
 
 #: ``Config.sports_view_state`` keys.
 HIDDEN_LEAGUES = "hidden_leagues"         # unticked, "sport/league"

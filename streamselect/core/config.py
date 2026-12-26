@@ -686,10 +686,9 @@ class Config(_WatchStateMixin, _ConfigMigrationsMixin, BaseModel):
     window_geometry: str = ""  # Base64-encoded QByteArray from saveGeometry()
     sidebar_section_sizes: list = Field(default_factory=list)  # Heights of sidebar sections in pixels
 
-    # Settings dialog — three-panel layout (left-nav section list, right help
-    # panel).  settings_dialog_section is the index of the last-selected
-    # left-nav row; width/height are the dialog's last size.  All three are UI
-    # state (persist on close regardless of OK/Cancel), never a setting value.
+    # Settings dialog: UI state, saved on close whether OK or Cancel. The section you
+    # were at (its index), the size, and the side menu ("collapsed", "opened", "help_collapsed").
+    settings_menu_state: dict = Field(default_factory=dict)
     settings_dialog_section: int = 0
     settings_dialog_width: int = 900
     settings_dialog_height: int = 600
