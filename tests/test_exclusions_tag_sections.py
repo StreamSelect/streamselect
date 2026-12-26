@@ -282,3 +282,22 @@ def test_finished_slots_id_twin_agrees(slots):
     with db.session_scope() as s:
         hidden = excluded_channel_ids(s, slugs)
     assert hidden == {ids["ended_no_stop"], ids["ended_by_stop"]}
+
+
+def test_each_exclusion_is_worked_out_once_not_per_channel(seeded):
+    """Asked again for every channel, the axes were a third of every library-wide
+    query (820 ms against 523 ms on 500k channels, 2026-12-26)."""
+    from sqlalchemy import text
+
+    from streamselect.data.tag_exclusions import collection_slug
+    ids, db = seeded
+    slugs = excluded_tag_content_types(_cfg(global_filter_excluded_channel_categories=["Kids"],
+                                            global_filter_excluded_tag_content_types=["ai_generated"],
+                                            hide_upcoming_events=True, upcoming_events_unit="hours"))
+    slugs |= {collection_slug("p1", "PPV")}
+    with db.session_scope() as s:
+        q = s.query(ChannelDB.id).filter(tag_content_type_exclusion_criterion(slugs, ChannelDB.channel_key))
+        assert ids["kids_live"] not in {i for (i,) in q} and q.count() == 9
+        sql = str(q.statement.compile(s.get_bind(), compile_kwargs={"literal_binds": True}))
+        plan = [row[3] for row in s.execute(text("EXPLAIN QUERY PLAN " + sql.replace(":", "\\:")))]
+    assert not [step for step in plan if "CORRELATED" in step], plan

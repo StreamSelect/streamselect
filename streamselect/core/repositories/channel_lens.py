@@ -26,7 +26,8 @@ from loguru import logger
 
 from streamselect.data.conditions import channel_visibility
 from streamselect.core.visibility_resolver import resolve_scope
-from sqlalchemy import or_
+from sqlalchemy import func, or_, select, union
+from sqlalchemy.orm import aliased
 
 from streamselect.core.database import ChannelDB, MetadataDB
 from streamselect.data.conditions.text import like_ci
@@ -43,56 +44,55 @@ LENS_CANDIDATE_SCAN = 200
 GENRE_MEDIA_TYPES = ["movie", "series"]
 
 
-def tag_value_exists(tag_types, pattern: str):
-    """Correlated EXISTS: the channel carries a tag of one of *tag_types* whose
-    value matches *pattern* (``ILIKE``). The indexed path for credits and
-    alternate titles (``cast``/``director``/``title`` tags) — one vocabulary row
-    per name, the link found by channel_key."""
-    from sqlalchemy import exists as _exists, select as _sa_select
+def _tagged_keys(tag_types, pattern: str):
+    """SELECT: the ``channel_key`` of every channel :func:`tag_value_exists` matches."""
+    from sqlalchemy import select as _sa_select
     from streamselect.core.database import ContentTagDB, TagDB
     from streamselect.core.tag_source import tag_storage
     # cast/director are roles of ONE person tag; "is this person in it" asks
     # for the person in any role (or named in the title), so match the stored type.
-    tag_types = {tag_storage(t)[0] for t in tag_types}
-    return _exists(
-        _sa_select(ContentTagDB.tag_id)
-        .join(TagDB, TagDB.id == ContentTagDB.tag_id)
-        .where(ContentTagDB.channel_key == ChannelDB.channel_key,
-               TagDB.type.in_(list(tag_types)),
-               like_ci(TagDB.value, pattern, escaped=False))
-        .correlate(ChannelDB)
-    )
+    names = _sa_select(TagDB.id).where(TagDB.type.in_(sorted({tag_storage(t)[0] for t in tag_types})),
+                                       like_ci(TagDB.value, pattern, escaped=False))
+    return _sa_select(ContentTagDB.channel_key).where(ContentTagDB.tag_id.in_(names))
+
+
+def tag_value_exists(tag_types, pattern: str):
+    """The channel carries a tag of one of *tag_types* whose value matches
+    *pattern* (``ILIKE``). The indexed path for credits and alternate titles
+    (``cast``/``director``/``title`` tags): the names are matched once and their
+    channels probed, never asked per channel (a search 675 ms against 370 ms on a
+    500k-channel library, same rows)."""
+    return ChannelDB.channel_key.in_(_tagged_keys(tag_types, pattern))
 
 
 def person_predicate(name: str):
     """Single definition of "this channel is associated with this person".
 
-    Four sources, OR-ed, in order of trustworthiness:
+    Three sources, OR-ed:
 
-    - the enriched ``MetadataDB`` cast/director (what the UI displays);
+    - the credit tags, where every source's and TMDb's cast and director are
+      stored when a title's details are looked up;
     - the channel NAME itself, **live included** — providers ship whole curated
       actor categories ("24/7 TOM HANKS", "BS| NICOLAS CAGE COLLECTION") and the
       parser folds a trailing performer into ``detected_title``, so the person
       is visibly on the row; hiding those is censorial (mirror-not-cage);
-    - the raw provider ``cast`` / ``director`` blobs, for the ~99.8% of rows
-      that were never enriched.
+    - the source's raw ``cast`` / ``director`` text, only for a title not looked up
+      yet (a source added minutes ago). Once it is, the tags hold it (all but 2 of
+      429k titles, 2026-12-26), and parsing it for every row was most of this
+      query's time.
 
     Args:
         name: Raw person name; wildcards are added here.
     """
-    from sqlalchemy import text as _text
-
     pattern = f"%{name}%"
-    return or_(
-        tag_value_exists(("cast", "director"), pattern),
-        like_ci(ChannelDB.name, pattern, escaped=False),
-        _text(
-            "json_extract(raw_data, '$.cast') LIKE :_person_cast"
-        ).bindparams(_person_cast=pattern),
-        _text(
-            "json_extract(raw_data, '$.director') LIKE :_person_dir"
-        ).bindparams(_person_dir=pattern),
-    )
+    # One set, so the query starts from the person's few titles instead of testing
+    # every channel (650 ms against 250 ms).
+    row = aliased(ChannelDB, flat=True)
+    named = select(row.channel_key).where(like_ci(row.name, pattern, escaped=False))
+    waiting = select(row.channel_key).where(
+        row.metadata_id.is_(None), row.media_type.in_(GENRE_MEDIA_TYPES),
+        or_(*(func.json_extract(row.raw_data, f"$.{field}").like(pattern) for field in ("cast", "director"))))
+    return ChannelDB.channel_key.in_(union(_tagged_keys(("cast", "director"), pattern), named, waiting))
 
 
 def genre_predicate(genre: str):
