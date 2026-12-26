@@ -88,7 +88,7 @@ def test_each_exclusion_is_counted_alone_and_adds_up_to_what_the_lists_hide(libr
         shown = apply(s.query(ChannelDB.id), resolve_scope(s, cfg, excluded_provider_ids=["off"])).count()
     assert data.total - data.hidden == shown == 2
     parts = _read(library, lx.rule_parts, config=cfg, key="codes")
-    assert ([(value, n) for _, value, n in parts.parts], parts.chosen) == ([("FR", 5)], 2)
+    assert ([(value, n) for _, value, n in parts.parts], parts.chosen) == ([("FR", 5)], 3), "FR also covers FRA"
     assert sorted(_read(library, lx.exclusion_ids, config=cfg, which="shown")) == ["m1", "m4"]
 
 

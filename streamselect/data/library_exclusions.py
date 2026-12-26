@@ -48,7 +48,7 @@ class RuleParts:
 
     key: str
     parts: tuple[tuple[str, str, int], ...]
-    chosen: int              # parts the user chose, matching something or not
+    chosen: int              # parts in force (a code brings its other spellings), matching or not
 
 
 def _slugs(slugs, *prefixes) -> set[str]:

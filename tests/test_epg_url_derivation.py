@@ -281,8 +281,9 @@ def test_cycling_expired_guide_does_not_advance(db, monkeypatch):
     expired_progs = [
         XmltvProgramme(
             channel_id="c1", title="Old Show", description="",
-            start_time=now - timedelta(days=10),
-            stop_time=now - timedelta(days=10) + timedelta(hours=1),
+            # over, but newer than the guide_keep clean-up that follows a fetch
+            start_time=now - timedelta(hours=3),
+            stop_time=now - timedelta(hours=2),
         ),
     ]
     calls: list[str] = []
