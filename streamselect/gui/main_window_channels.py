@@ -33,6 +33,7 @@ from streamselect.gui import deferred_config_save as _cfgsave
 from streamselect.gui import icon_utils as _icon_utils
 from streamselect.gui import downloaded_scope as _dl_scope
 from streamselect.gui import ui_phase as _phase
+from streamselect.gui import channel_transparency as _transparency
 from streamselect.gui.channel_transparency import AT_LEAST as _transparency_at_least
 
 
@@ -427,9 +428,11 @@ class _ChannelListMixin:
         """Main thread: populate the virtualized channel model from query results.
 
         ``result`` is the ``(dtos, params)`` tuple returned by ``_query_channels``.
-        Stale results are already dropped by the seam's ``token_ref``.
+        Stale results are already dropped by the seam's ``token_ref``. When the
+        filters' counts are still to come, :meth:`_count_what_filters_hide` adds them.
         """
         channels, params = result
+        plan = params.pop('counts_plan', None)
 
         # Lazy TMDb enrichment: feed the loaded page (covers text search too — it
         # renders through this same slot) so idless variants the user is viewing get
@@ -453,13 +456,6 @@ class _ChannelListMixin:
         self._currently_bypassing_exclusions = params.get('bypass_global_exclusions', False)
         self._currently_bypassing_dead = params.get('bypass_dead_gate', False)
         self._currently_bypassing_keywords = params.get('bypass_keyword_exclusions', False)
-
-        # Per-layer transparency counts (0 for a layer that is bypassed/revealed).
-        hidden_excl   = params.get('hidden_by_exclusions', 0)
-        hidden_search = params.get('hidden_by_search', 0)
-        hidden_dead   = params.get('hidden_by_dead', 0)
-        hidden_kw     = params.get('hidden_by_keywords', 0)
-        hidden_adult  = params.get('hidden_by_adult', 0)
 
         logger.info(f"=== Loading {len(channels):,} channels (filtered from {total_channels:,} total) ===")
 
@@ -495,19 +491,10 @@ class _ChannelListMixin:
                 else:
                     self.status("No channels match — try a different search or check filter settings", ms=0)
                     self.stats_label.setText(f"Showing 0 of {total_channels:,}")
-            elif hidden_excl or hidden_search or hidden_dead or hidden_kw or hidden_adult:
+            elif total_hidden := _transparency.total(params):
                 # Results exist but are hidden by one or more filter layers — show the
                 # per-layer breakdown so the user can reveal each independently.
-                self._show_channel_filter_breakdown(
-                    hidden_excl, hidden_search, hidden_dead, hidden_kw, hidden_adult,
-                    hidden_by_exclusions_is_floor=params.get(
-                        'hidden_by_exclusions_is_floor', False),
-                    hidden_by_search_is_floor=params.get('hidden_by_search_is_floor', False),
-                    hidden_by_dead_is_floor=params.get('hidden_by_dead_is_floor', False),
-                    hidden_by_keywords_is_floor=params.get('hidden_by_keywords_is_floor', False),
-                    hidden_by_adult_is_floor=params.get('hidden_by_adult_is_floor', False),
-                )
-                total_hidden = hidden_excl + hidden_search + hidden_dead + hidden_kw + hidden_adult
+                _transparency.show_counts(self, params)
                 list_state = {"state": EmptyState.FILTERED, "hidden": total_hidden}
                 self.status(
                     f"No results — {total_hidden:,} match{'es' if total_hidden == 1 else ''} hidden by filters (click to reveal)", ms=0
@@ -572,13 +559,8 @@ class _ChannelListMixin:
         self._stats_total_channels = total_channels
         self._stats_hidden_only = bool(params.get('hidden_only'))
         self._stats_downloaded_only = bool(params.get('downloaded_only'))
-        # What the filters removed, as the load counted it (the gold bar's number).
-        self._stats_filtered_out = (params.get('filtered_out_count', 0),
-                                    bool(params.get('hidden_by_search_is_floor')))
-        # Watched-filter context: count hidden because watched (0 when filter is OFF).
-        self._stats_watched_hidden = int(params.get('watched_hidden_count', 0))
         self._stats_hide_watched   = bool(params.get('hide_watched', False))
-        self._refresh_channel_stats_label()
+        self._set_filter_counts(params)
 
         if params.get('hidden_only'):
             self.status(f"{shown:,} hidden channel{'s' if shown != 1 else ''} — right-click to unhide", ms=0)
@@ -610,27 +592,47 @@ class _ChannelListMixin:
         # hidden the bar, so re-render it here as the last step.  The counts already
         # read 0 for any layer the user revealed, so only still-hidden layers show —
         # and the exclusions segment can appear alongside the Tier-1 suspend banner.
-        if params.get('id_filter_active'):
-            # Dormant alert id-filter: single segment, unless it was revealed.
-            if not getattr(self, '_currently_bypassing', False):
-                id_hidden = params.get('filtered_out_count', 0)
-                if id_hidden > 0:
-                    self._show_channel_filter_breakdown(0, id_hidden)
-        elif hidden_excl or hidden_search or hidden_dead or hidden_kw:
-            # The floor flags must come through HERE too, not only on the
-            # zero-results branch above. This call omitted them, so every count
-            # rendered as an exact number on the normal path while the same
-            # count rendered "≥ N" when the view happened to be empty — the
-            # saturated case, which is precisely when the number is a floor, is
-            # far more likely to have rows than not.
-            self._show_channel_filter_breakdown(
-                hidden_excl, hidden_search, hidden_dead, hidden_kw,
-                hidden_by_exclusions_is_floor=params.get(
-                    'hidden_by_exclusions_is_floor', False),
-                hidden_by_search_is_floor=params.get('hidden_by_search_is_floor', False),
-                hidden_by_dead_is_floor=params.get('hidden_by_dead_is_floor', False),
-                hidden_by_keywords_is_floor=params.get('hidden_by_keywords_is_floor', False),
-            )
+        self._show_filter_counts(params)
+        if plan is not None:
+            self._count_what_filters_hide(plan, params)
+
+    def _set_filter_counts(self, params: dict) -> None:
+        """What the filters removed (the gold bar's number) and what "Hide watched"
+        did, into the stats label."""
+        self._stats_filtered_out = (params.get('filtered_out_count', 0),
+                                    bool(params.get('hidden_by_search_is_floor')))
+        self._stats_watched_hidden = int(params.get('watched_hidden_count', 0))
+        self._refresh_channel_stats_label()
+
+    def _show_filter_counts(self, params: dict) -> None:
+        """The transparency bar above a list that has rows."""
+        if not params.get('id_filter_active'):
+            _transparency.show_counts(self, params)
+        elif params.get('filtered_out_count', 0) and not self.__dict__.get('_currently_bypassing'):
+            # A clicked set: one segment, unless it was revealed.
+            self._show_channel_filter_breakdown(0, params['filtered_out_count'])
+
+    def _count_what_filters_hide(self, plan, params: dict) -> None:
+        """Count what each filter layer hides, now that the rows are on screen.
+
+        Not on the list's own lane: the next search must not wait behind the counts of
+        the last one, and the counts stop once another load has started.
+        """
+        token = self._load_channels_token[0]
+
+        def still_wanted() -> bool:
+            return self._load_channels_token[0] == token
+
+        def counted(counts: dict | None) -> None:
+            # The label and the bar belong to whichever view is up now.
+            if counts is not None and still_wanted() and not self.channels_list.isHidden():
+                both = {**params, **counts}
+                self._set_filter_counts(both)
+                self._show_filter_counts(both)
+
+        self._run_data(
+            lambda data: data.channel_list.hidden_counts(plan, still_wanted), counted,
+            on_error=lambda _exc: self.status("Couldn't count what your filters hide", level="error"))
 
     def _refresh_channel_stats_label(self) -> None:
         """Set the stats label from the current loaded row count.
@@ -769,8 +771,6 @@ class _ChannelListMixin:
             hidden_by_exclusions_is_floor: True when the page cap means more were
                 dropped beyond what was fetched. Siblings likewise.
         """
-        from streamselect.gui import channel_transparency as _transparency
-
         _transparency.render(
             self,
             counts={

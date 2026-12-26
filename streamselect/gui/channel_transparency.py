@@ -221,3 +221,14 @@ def render(host, counts: dict, floors: dict) -> None:
         button.setVisible(shown)
 
     host._channel_filter_bar.setVisible(any_shown)
+
+
+def show_counts(host, params: dict) -> None:
+    """:func:`render` from a load's ``params``, each axis under its own key."""
+    render(host, {axis.key: params.get(f"hidden_by_{axis.key}", 0) for axis in AXES},
+           {axis.key: params.get(f"hidden_by_{axis.key}_is_floor", False) for axis in AXES})
+
+
+def total(params: dict) -> int:
+    """How many results a load's filter layers hide between them."""
+    return sum(params.get(f"hidden_by_{axis.key}", 0) for axis in AXES)

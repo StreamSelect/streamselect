@@ -18,9 +18,15 @@ class ChannelListArea:
             return fn(RepositoryFactory(session))
 
     def load(self, params: dict, *, excluded_ids: set, default_icon: str) -> tuple:
-        """Page 1: ``(dtos, params)``, the sources' keys filled into *params* first."""
+        """Page 1: ``(dtos, params)``, the sources' keys filled into *params* first. When
+        counting what the filters hide needs more queries, ``params['counts_plan']`` is
+        what :meth:`hidden_counts` takes to do it after the rows are on screen."""
         return self._read(lambda r: cl.query_channels(r, with_provider_scope(
-            r, params, excluded_ids=excluded_ids, default_icon=default_icon)))
+            r, params, excluded_ids=excluded_ids, default_icon=default_icon), counts_later=True))
+
+    def hidden_counts(self, plan, still_wanted) -> dict | None:
+        """What each filter layer hides from a loaded list; None once not wanted."""
+        return self._read(lambda r: cl.hidden_counts(r, plan, still_wanted))
 
     def page(self, params: dict, offset: int, page_size: int) -> tuple:
         """A later page: ``(dtos, has_more, raw_count)``."""
