@@ -312,8 +312,8 @@ _MIN_GATED_SITES = {
 #: (a legacy get_session()/try/finally block, or MigrationManager's dispatch
 #: chokepoint) rather than session_scope(background=True).
 _MIN_DIRECT_WRAPS = {
-    "streamselect/data/areas/epg_store.py": 3,  # store_guide: each programme batch, the stamp
-    "streamselect/core/repositories/epg.py": 1,  # delete_programmes_chunked: each chunk
+    "streamselect/data/areas/epg_store.py": 1,  # store_guide: the stamp
+    "streamselect/core/repositories/epg.py": 2,  # each deleted chunk, each swapped batch
     "streamselect/core/migration_manager.py": 1,  # every migration task, incl. orphan sweep
 }
 
@@ -348,7 +348,7 @@ def test_background_writer_census_is_not_empty():
         total_direct_wraps += count
 
     assert total_kwarg_sites >= 30
-    assert total_direct_wraps >= 5
+    assert total_direct_wraps >= 4      # store_guide's two batch writes are one helper now
 
 
 

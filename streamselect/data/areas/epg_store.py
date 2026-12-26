@@ -18,12 +18,13 @@ from collections.abc import Callable
 from datetime import datetime
 from typing import NamedTuple
 
-from sqlalchemy import insert, or_
+from sqlalchemy import or_
 
 from streamselect.core import write_gate
 from streamselect.core.database import ChannelDB, EpgProgramDB, ProviderDB
 from streamselect.core.repositories import RepositoryFactory
-from streamselect.core.repositories.epg import EpgRepository, delete_programmes_chunked
+from streamselect.core.repositories.epg import (
+    EpgRepository, delete_programmes_chunked, swap_programmes)
 from streamselect.core.repositories.guide_generation import guide_changed
 from streamselect.data.plain import PlainRow, plain_row
 
@@ -42,7 +43,8 @@ def _changes_guide(fn):
             guide_changed()
     return wrapper
 
-#: Programmes per INSERT batch; each batch commits, releasing the write lock.
+#: Programmes per batch, reached at a channel's end; each batch commits, releasing the
+#: write lock.
 STORE_BATCH = 2000
 
 
@@ -225,12 +227,32 @@ class EpgStoreArea:
 
     # ── the store run ──────────────────────────────────────────────────────
 
+    @staticmethod
+    def _stored_ids(session, provider_id: str, new) -> tuple[dict, dict]:
+        """``(programme ids by guide channel, guide channels by stream)`` for a source's
+        stored guide. The second holds only channels missing from *new*: when a guide
+        renames a channel, its old programmes go as the stream's new ones arrive."""
+        ids: dict[str, list[int]] = {}
+        renamed: dict[str, set[str]] = {}
+        for row_id, epg_id, stream in session.query(
+                EpgProgramDB.id, EpgProgramDB.channel_epg_id, EpgProgramDB.channel_db_id
+                ).filter(EpgProgramDB.provider_id == provider_id):
+            ids.setdefault(epg_id, []).append(row_id)
+            if stream and epg_id not in new:
+                renamed.setdefault(stream, set()).add(epg_id)
+        return ids, renamed
+
     @_changes_guide
     def store_guide(self, provider_id: str, channels, programmes, *, partial: bool,
                     config, now: datetime, honest_end: datetime | None,
                     progress: Callable[[int, int, str], None],
                     on_matched: Callable[[int], None] = lambda _n: None) -> StoredGuide:
         """Replace a source's stored guide with *programmes* and stamp it.
+
+        A few channels at a time, each batch taking the old programmes out and putting
+        the new ones in with one write: a channel has its old schedule or its new one
+        at every moment, and still does if the run stops part-way. The stamps come last,
+        so a run that stopped is fetched again.
 
         A *partial* (evicted) fetch only replaces a stored guide it beats;
         otherwise nothing changes (``kept``). ``progress(current, total, message)``
@@ -253,47 +275,44 @@ class EpgStoreArea:
             # relink can fuzzy-match without downloading the guide again.
             names = {ch.epg_id: ch.display_name for ch in channels}
 
-            progress(0, -1, "Clearing old guide…")
-            delete_programmes_chunked(session, EpgProgramDB.provider_id == provider_id)
-
             progress(0, total, f"Saving {total:,} programmes…")
-            # Plain rows through a Core INSERT, not ORM objects: 5.4 s instead of
-            # 8.8 s for a 288,213-programme guide (measured 2026-11-17).
-            batch: list[dict] = []
-            min_start: datetime | None = None
-            max_start: datetime | None = None    # when the guide runs out
+            new: dict[str, list] = {}
+            for prog in programmes:
+                new.setdefault(prog.channel_id, []).append(prog)
+            old, replaced_by = self._stored_ids(session, provider_id, new)
+            rows: list[dict] = []
+            old_ids: list[int] = []
             saved = 0
             report_every = max(1, total // 100)   # ~1% steps
-            for prog in programmes:
-                batch.append({
+            for epg_id, progs in new.items():
+                stream = match_map.get(epg_id)
+                rows += [{
                     "provider_id": provider_id,
-                    "channel_epg_id": prog.channel_id,
-                    "channel_db_id": match_map.get(prog.channel_id),
-                    "channel_name": names.get(prog.channel_id, ""),
+                    "channel_epg_id": epg_id,
+                    "channel_db_id": stream,
+                    "channel_name": names.get(epg_id, ""),
                     "title": prog.title,
                     "description": prog.description,
                     "start_time": prog.start_time,
                     "stop_time": prog.stop_time,
                     "is_live": prog.is_live,
                     "is_new": prog.is_new,
-                })
-                if min_start is None or prog.start_time < min_start:
-                    min_start = prog.start_time
-                if max_start is None or prog.start_time > max_start:
-                    max_start = prog.start_time
-                if len(batch) >= STORE_BATCH:
-                    with write_gate.background_write_gate():
-                        session.execute(insert(EpgProgramDB), batch)
-                        session.commit()          # release the lock between batches
-                    saved += len(batch)
-                    batch.clear()
-                    if saved % report_every < STORE_BATCH:
+                } for prog in progs]
+                for replaced in (epg_id, *replaced_by.pop(stream, ())):
+                    old_ids += old.pop(replaced, ())
+                if len(rows) >= STORE_BATCH or len(old_ids) >= STORE_BATCH:
+                    swap_programmes(session, old_ids, rows)
+                    before, saved = saved, saved + len(rows)
+                    rows, old_ids = [], []
+                    if saved // report_every > before // report_every:
                         progress(saved, total,
                                  f"Saving… {saved:,}/{total:,} ({int(saved / total * 100)}%)")
-            if batch:
-                with write_gate.background_write_gate():
-                    session.execute(insert(EpgProgramDB), batch)
-                    session.commit()
+            swap_programmes(session, old_ids, rows)
+            # What is left is on channels the new guide no longer lists.
+            swap_programmes(session, [i for ids in old.values() for i in ids], [])
+            starts = [prog.start_time for prog in programmes]
+            min_start = min(starts, default=None)
+            max_start = max(starts, default=None)    # when the guide runs out
 
             source = session.query(ProviderDB).filter_by(id=provider_id).first()
             if source is not None:
