@@ -1,10 +1,10 @@
 """What the system-tray icon says and lists — pure, so it is tested without Qt.
 
 Settled in the "Tray Mode" design (TQ1-TQ14, owner 2026-11-16): the menu lists
-what is playing, then the user's alerted items for the next 12 hours (live first,
-at most five), and notifications can be paused for an hour, until tomorrow, or
-until turned back on. Everything time-based takes ``now`` (UTC-naive, like every
-stored time) and never reads the clock underneath.
+what is playing, then the user's alerted items for the hours ahead (live first,
+both limits set in Settings ▸ System Tray), and notifications can be paused for
+an hour, until tomorrow, or until turned back on. Everything time-based takes
+``now`` (UTC-naive, like every stored time) and never reads the clock underneath.
 """
 
 from __future__ import annotations
@@ -164,13 +164,19 @@ def pause_text(value: str, now: datetime) -> str:
     return f"Notifications paused until {clock_text(to_local(until))}"
 
 
+def ahead_text() -> str:
+    """How far ahead the menu looks, in words: "next 12 hours"."""
+    hours = app_tuning.value("tray_ahead")
+    return "next hour" if hours == 1 else f"next {hours} hours"
+
+
 def tooltip(alert_count: int, playing: list[str], pause: str) -> str:
     """The icon's tooltip (TQ8): name, what plays, how many alerts, and any pause."""
     parts = ["StreamSelect"]
     if playing:
         parts.append(f"Playing {playing[0]}" + (f" (+{len(playing) - 1})" if len(playing) > 1 else ""))
     if alert_count:
-        parts.append(f"{alert_count} alert{'' if alert_count == 1 else 's'} in the next 12 hours")
+        parts.append(f"{alert_count} alert{'' if alert_count == 1 else 's'} in the {ahead_text()}")
     if pause:
         parts.append(pause)
     return " · ".join(parts)

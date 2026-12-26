@@ -19,7 +19,7 @@ from PyQt6.QtCore import QObject, QPointF, QRect, QRectF, Qt, QTimer
 from PyQt6.QtGui import QColor, QIcon, QPainter, QPainterPath, QPen, QPixmap
 from PyQt6.QtWidgets import QApplication, QMenu, QSystemTrayIcon
 
-from streamselect.core import runtime_env, tray_state, watchlist
+from streamselect.core import app_tuning, runtime_env, tray_state, watchlist
 from streamselect.core.epg_utils import now_utc
 from streamselect.gui import theme
 from streamselect.gui.icon_utils import role_icon, role_pixmap
@@ -242,7 +242,7 @@ class TrayController(QObject):
             self._watch_items = []
             self.rebuild()
             return
-        hours = int(tray_state.HORIZON.total_seconds() // 3600)
+        hours = app_tuning.value("tray_ahead")
 
         def query(data):
             return [tray_state.TrayItem(start, title, channel, "view:epg",
@@ -283,7 +283,7 @@ class TrayController(QObject):
                 m.addAction(role_icon(_item_icon(item)), item.label(), lambda i=item: self.open_item(i))
         if not sections:
             m.addSection("Your alerts")
-            m.addAction("Nothing alerted in the next 12 hours").setEnabled(False)
+            m.addAction(f"Nothing alerted in the {tray_state.ahead_text()}").setEnabled(False)
         m.addSeparator()
         sub = m.addMenu(role_icon("monitor_off"), "Pause notifications")
         if pause:

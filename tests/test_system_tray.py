@@ -251,6 +251,29 @@ def test_menu_says_when_nothing_is_alerted(qapp, config):
     destroy_widget(ctl._menu, host)
 
 
+def test_with_watch_alerts_the_icon_reads_the_guide_as_far_ahead_as_the_setting(
+        qapp, config, monkeypatch):
+    """Showing the icon at startup with a Watch Alert set crashed the whole launch."""
+    monkeypatch.setattr(tray_mod.watchlist, "rules", lambda _c: ("a rule",))
+    monkeypatch.setattr(app_tuning, "_chosen", {"tray_ahead": [30, 12]})
+    asked = []
+
+    def watch_matches(rules, hours):
+        asked.append((rules, hours))
+        return [(False, "News at Six", NOW + timedelta(hours=29), "ch-news", "One")]
+
+    data = SimpleNamespace(guide=SimpleNamespace(watch_matches=watch_matches))
+    host = _Host(config)
+    host._run_data = lambda query, done, on_error=None: done(query(data))
+    ctl = tray_mod.TrayController(host, clock=lambda: NOW)
+    ctl.set_visible(True)
+    assert asked == [(("a rule",), 30)]
+    assert any("News at Six" in t for t in _texts(ctl._menu))
+    assert "1 alert in the next 30 hours" in ctl._icon.toolTip()
+    ctl.shutdown()
+    destroy_widget(ctl._menu, host)
+
+
 def test_notifications_go_out_only_hidden_switched_on_and_unpaused(qapp, config):
     host = _Host(config)
     ctl = tray_mod.TrayController(host, clock=lambda: NOW)
