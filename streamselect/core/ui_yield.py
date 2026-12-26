@@ -10,8 +10,20 @@ the main thread it does nothing.
 """
 from __future__ import annotations
 
+import sys
 import threading
 import time
+
+#: How long a busy background thread may keep the interpreter once the UI thread wants it.
+#: Python's 5 ms is charged on EVERY step of drawing or scrolling, dozens per frame:
+#: one Settings scroll step took 224 ms beside the games sort, 1 ms without it. At 0.2 ms
+#: background work loses a few percent (measured 2026-12-26).
+SWITCH_INTERVAL_S = 0.0002
+
+
+def favour_ui_thread() -> None:
+    """Called once at launch, before any background work starts."""
+    sys.setswitchinterval(SWITCH_INTERVAL_S)
 
 
 def yield_to_ui(index: int, every: int = 1000) -> None:

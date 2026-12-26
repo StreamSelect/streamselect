@@ -123,9 +123,36 @@ def test_scrolling_lights_every_section_in_turn(dialog, qapp):
         for _ in range(3):
             bar.triggerAction(QAbstractSlider.SliderAction.SliderSingleStepAdd)
         _settle(qapp, 2)
+        dialog._nav._follow.timeout.emit()               # its turn, without waiting for the clock
         if dialog._nav.current_row() != seen[-1]:
             seen.append(dialog._nav.current_row())
     assert seen == list(range(dialog._nav.count()))
+
+
+def test_scrolling_asks_qt_where_things_are_once_not_every_step(dialog, qapp, monkeypatch):
+    """Each question can wait on a busy background thread: a step cost 200 ms (2026-12-26)."""
+    nav, asked = dialog._nav, []
+    real = nav._y
+    monkeypatch.setattr(nav, "_y", lambda w: asked.append(w) or real(w))
+    bar = nav.scroll.verticalScrollBar()
+    for _ in range(5):
+        bar.triggerAction(QAbstractSlider.SliderAction.SliderPageStepAdd)
+        nav._follow_page()
+    once = len(asked)
+    for _ in range(5):
+        bar.triggerAction(QAbstractSlider.SliderAction.SliderPageStepAdd)
+        nav._follow_page()
+    assert 0 < once == len(asked)
+    dialog._sports_page.advanced_toggle.click()           # the page grew: what is below moved
+    _settle(qapp)
+    nav._follow_page()
+    assert len(asked) > once
+
+
+def test_the_highlight_follows_a_real_scroll_by_itself(dialog, qapp):
+    dialog._nav.scroll.verticalScrollBar().triggerAction(QAbstractSlider.SliderAction.SliderToMaximum)
+    QTest.qWait(150)
+    assert dialog._nav.section_id(dialog._nav.current_row()) == "sidebar"
 
 
 def test_the_wheel_over_a_value_scrolls_the_page_and_keeps_the_value(dialog, qapp):

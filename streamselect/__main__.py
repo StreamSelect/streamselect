@@ -6,7 +6,7 @@ from PyQt6.QtGui import QIcon
 from PyQt6.QtWidgets import QApplication
 from loguru import logger
 
-from streamselect.core import app_tuning
+from streamselect.core import app_tuning, ui_yield
 from streamselect.core.runtime_env import bundle_resource_path, flatpak_app_id, is_windows
 from streamselect.core.app_logging import configure_logging
 
@@ -49,6 +49,7 @@ def main():
     # multiprocessing; freeze_support() runs it and exits before any UI is built.
     import multiprocessing
     multiprocessing.freeze_support()
+    ui_yield.favour_ui_thread()
     setup_logging()
 
     # A fresh start (Tools menu) recorded by the previous run: wipe BEFORE the

@@ -15,7 +15,7 @@ from __future__ import annotations
 
 from typing import Optional
 
-from PyQt6.QtCore import QEvent, QObject, QPoint, QTimer, Qt, pyqtSignal
+from PyQt6.QtCore import QEvent, QObject, QPoint, QSize, QTimer, Qt, pyqtSignal
 from PyQt6.QtWidgets import (
     QAbstractSlider, QAbstractSpinBox, QApplication, QComboBox, QFrame, QGroupBox, QHBoxLayout, QLabel, QScrollArea,
     QScrollBar, QSizePolicy, QTextBrowser, QVBoxLayout, QWidget,
@@ -31,6 +31,8 @@ from streamselect.gui.side_list import CollapsingSideList, hand_over_focus
 HELP_WIDTH = 280
 #: What it takes while collapsed: one button.
 HELP_STRIP_WIDTH = 52
+#: While scrolling, the highlight catches up this often; the scrolling itself never waits.
+FOLLOW_EVERY_MS = 60
 #: How far under the top edge a heading still counts as the one you are at.
 _READING_LINE = 24
 
@@ -112,10 +114,12 @@ class ThreePanelSectionNav(QWidget):
         self._follow = QTimer(self)
         self._follow.setSingleShot(True)
         self._follow.timeout.connect(self._follow_page)
+        self._places: list[tuple[int, int, str]] = []     # (y, section, group), down the page
+        self._places_for: Optional[QSize] = None          # the page size they were read at
         self._place = QTimer(self)               # the first scroll, once there are positions
         self._place.setSingleShot(True)
         self._place.timeout.connect(self._scroll_to_mark)
-        self.scroll.verticalScrollBar().actionTriggered.connect(lambda _a: self._follow.start(0))
+        self.scroll.verticalScrollBar().actionTriggered.connect(self._on_user_scroll)
 
         layout.addWidget(self.nav_column)
         layout.addWidget(self.scroll, 1)
@@ -312,6 +316,23 @@ class ThreePanelSectionNav(QWidget):
     def _y(self, widget: QWidget) -> int:
         return widget.mapTo(self._body, QPoint(0, 0)).y()
 
+    def _on_user_scroll(self, _action: int) -> None:
+        if not self._follow.isActive():
+            self._follow.start(FOLLOW_EVERY_MS)
+
+    def _read_places(self) -> list[tuple[int, int, str]]:
+        """Where every section and group starts, read once per page size: this runs while
+        scrolling, and each question to Qt can wait on a busy background thread."""
+        size = self._body.size()
+        if size != self._places_for:
+            self._places_for = size
+            self._places = []
+            for i, holder in enumerate(self._holders):
+                self._places.append((self._y(holder), i, ""))
+                self._places += [(self._y(b), i, b.title()) for b in self._groups(i)]
+            self._places.sort(key=lambda place: place[0])
+        return self._places
+
     def _follow_page(self) -> None:
         """The user scrolled: highlight the section and group at the top of the view.
 
@@ -319,12 +340,9 @@ class ThreePanelSectionNav(QWidget):
         final sections, which cannot reach the top, still get their turn.
         """
         bar = self.scroll.verticalScrollBar()
-        line = bar.value() + _READING_LINE + max(0, bar.value() - (bar.maximum() - bar.pageStep()))
-        index = max((i for i, h in enumerate(self._holders) if self._y(h) <= line), default=0)
-        group = ""
-        for box in self._groups(index):
-            if self._y(box) <= line:
-                group = box.title()
+        value = bar.value()
+        line = value + _READING_LINE + max(0, value - (bar.maximum() - bar.pageStep()))
+        index, group = next(((i, g) for y, i, g in reversed(self._read_places()) if y <= line), (0, ""))
         if self._at != (index, group):
             self.mark(index, group)
 

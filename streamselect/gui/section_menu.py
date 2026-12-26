@@ -48,6 +48,7 @@ class SectionMenu(CollapsingSideList):
         self._sections: list[MenuSection] = []
         self._matches: Optional[dict[tuple[int, str], int]] = None
         self._shut: set[int] = set()                   # results the user closed during this search
+        self._strip_lit: Optional[str] = None          # the strip button highlighted now
         super().__init__(collapsed)
         self._strip_layout.setContentsMargins(0, 6, 0, 0)      # apart from the two tools above
         self.arrowClicked.connect(self._on_arrow)
@@ -101,7 +102,10 @@ class SectionMenu(CollapsingSideList):
         if not rows and self._sections:
             rows.append(PickerRow(("more",), "No setting matches", dim=True))
         self._show_list(rows)
+        before = self.strip_buttons
         self._show_strip({s.sid: s for s in self._sections})
+        if self.strip_buttons is not before:
+            self._strip_lit = None                     # drawn anew, none highlighted
         self.set_current(self._current)
 
     def _found(self, s: MenuSection) -> Optional[dict[str, int]]:
@@ -116,10 +120,14 @@ class SectionMenu(CollapsingSideList):
         if key is not None:
             at = key if key in self.rows else ("section", key[1])
         for k, row in self.rows.items():
-            row.set_current(k == at)
-        for s in self._sections:
-            if s.sid in self.strip_buttons:
-                set_flag(self.strip_buttons[s.sid], "current", key is not None and s.index == key[1])
+            if row.current != (k == at):               # untouched rows cost nothing while scrolling
+                row.set_current(k == at)
+        sid = self._sections[key[1]].sid if key is not None and key[1] < len(self._sections) else None
+        if sid != self._strip_lit:
+            for one in (self._strip_lit, sid):
+                if one in self.strip_buttons:
+                    set_flag(self.strip_buttons[one], "current", one == sid)
+            self._strip_lit = sid
         if at in self.rows:
             self._scroll.ensureWidgetVisible(self.rows[at], 0, 4)
 
