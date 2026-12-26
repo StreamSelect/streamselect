@@ -6,6 +6,7 @@ from PyQt6.QtGui import QIcon
 from PyQt6.QtWidgets import QApplication
 from loguru import logger
 
+from streamselect.core import app_tuning
 from streamselect.core.runtime_env import bundle_resource_path, flatpak_app_id, is_windows
 from streamselect.core.app_logging import configure_logging
 
@@ -71,6 +72,7 @@ def main():
     # decorative: everything falls back to defaults and editing config.yaml does
     # nothing.
     set_url_ranking_policy(UrlRankingPolicy.from_config(config))
+    app_tuning.use(config.app_tuning_overrides)   # the user's own timings and limits
 
     # Create Qt application
     app = QApplication(sys.argv)

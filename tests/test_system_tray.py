@@ -11,7 +11,7 @@ from PyQt6.QtCore import QObject, pyqtSignal
 from PyQt6.QtGui import QColor, QIcon, QPixmap
 from PyQt6.QtWidgets import QApplication, QWidget
 
-from streamselect.core import tray_state
+from streamselect.core import app_tuning, tray_state
 from streamselect.core.notifications import NotificationManager
 from streamselect.core.tray_state import TrayItem
 from streamselect.gui import main_window_tray, tray as tray_mod
@@ -58,7 +58,7 @@ def test_games_get_their_own_section_first_and_live_shows_cannot_push_them_out()
     sections = tray_state.menu_sections(shows + [_game("Kraken vs Jets", 35)], NOW)
     assert [h for h, _ in sections] == ["Sports alerts", "Watch Alerts"]
     assert [i.title for i in sections[0][1]] == ["Kraken vs Jets"]
-    assert len(sections[1][1]) == tray_state.MENU_LIMIT
+    assert len(sections[1][1]) == app_tuning.value("tray_items")
 
 
 def test_a_show_rerun_all_evening_is_listed_once_at_its_live_airing():

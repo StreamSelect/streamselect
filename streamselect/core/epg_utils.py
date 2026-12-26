@@ -9,6 +9,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 
+from streamselect.core import app_tuning
 from streamselect.core.time_display import (
     clock_text, date_text, hour_text, weekday_date_text,
 )
@@ -39,9 +40,6 @@ def now_utc() -> datetime:
     return datetime.now(timezone.utc).replace(tzinfo=None)
 
 
-# A provider whose guide ends within this window is "ending soon" (about to run out).
-EPG_ENDING_SOON_HOURS = 24
-
 # A programme longer than this is treated as a multi-day placeholder ("filler")
 # rather than a real broadcast, so it never inflates guide-depth / coverage
 # calculations. 12 h covers all realistic broadcasts. Single source of truth —
@@ -56,7 +54,7 @@ def epg_status(epg_url: str | None, epg_data_end: datetime | None,
 
     - ``"none"``    — no EPG configured, or nothing fetched yet
     - ``"stale"``   — guide data already ended (feed is out of date)
-    - ``"soon"``    — guide ends within ``EPG_ENDING_SOON_HOURS`` (about to run out)
+    - ``"soon"``    — guide ends within ``app_tuning`` ``guide_ending_soon`` (about to run out)
     - ``"current"`` — guide extends comfortably into the future
 
     Canonical classifier for the sidebar EPG indicator, the EPG view, and the editor.
@@ -67,7 +65,7 @@ def epg_status(epg_url: str | None, epg_data_end: datetime | None,
     now = _now or now_utc()
     if epg_data_end < now:
         return "stale"
-    if epg_data_end < now + timedelta(hours=EPG_ENDING_SOON_HOURS):
+    if epg_data_end < now + timedelta(hours=app_tuning.value("guide_ending_soon")):
         return "soon"
     return "current"
 

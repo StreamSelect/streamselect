@@ -3565,6 +3565,9 @@ def wire_settings_sports_widgets(dlg) -> None:
     from streamselect.gui.settings_sports_tab import SportsSettingsPage
 
     dlg._sports_page = SportsSettingsPage()
+    # Every page's "Timings and limits" rows load and save beside it.
+    from streamselect.gui.settings_app_tuning import AppTuningRows
+    dlg._app_tuning_rows = AppTuningRows()
 
 
 def wire_settings_widgets(dlg) -> None:

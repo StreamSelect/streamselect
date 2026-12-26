@@ -38,14 +38,13 @@ UNKNOWN_REGION = "??"
 #: details pane's width without the grid becoming the wall it replaced.
 DEFAULT_VISIBLE_REGIONS = 12
 
-#: Below this many versions, DO NOT GROUP — show them flat, as before.
-#:
-#: Grouping trades detail for scale, and that trade is only worth making at
-#: scale. A title with three versions rendered as three region chips costs a
-#: click to reach any of them and hides the source icon and quality tier that
-#: made the flat chip useful. Twelve flat chips are still readable; sixty-five
-#: are not, which is the case this whole module exists for.
-GROUPING_THRESHOLD = 12
+# Up to ``app_tuning`` ``versions_grouped`` versions, DO NOT GROUP — show them flat.
+#
+# Grouping trades detail for scale, and that trade is only worth making at
+# scale. A title with three versions rendered as three region chips costs a
+# click to reach any of them and hides the source icon and quality tier that
+# made the flat chip useful. Twelve flat chips are still readable; sixty-five
+# are not, which is the case this whole module exists for.
 
 
 @dataclass(frozen=True)

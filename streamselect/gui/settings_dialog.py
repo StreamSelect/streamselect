@@ -23,6 +23,7 @@ from streamselect.gui.settings_metadata_tab import SettingsMetadataTabMixin
 from streamselect.gui.settings_downloads_tab import SettingsDownloadsTabMixin
 from streamselect.gui.settings_tray_tab import SettingsTrayTabMixin
 from streamselect.gui.settings_recording_tab import SettingsRecordingTabMixin
+from streamselect.gui.settings_app_tuning import AppTuningRows
 from streamselect.gui.settings_sports_tab import SPORTS_HELP, SportsSettingsPage
 from streamselect.gui.settings_help import SettingsHelp
 from streamselect.gui.three_panel_section_nav import ThreePanelSectionNav
@@ -384,9 +385,11 @@ class SettingsDialog(SettingsTabsMixin, SettingsMetadataTabMixin, SettingsDownlo
         # A page that is not offered is still built: its controls are loaded and
         # saved like every other, so its settings survive untouched.
         self._unlisted_pages = []
+        self._app_tuning_rows = AppTuningRows(self)
         for heading, sections in SECTION_GROUPS:
             listed = [(sid, label, getattr(self, builder)()) for sid, label, builder, _help in sections]
-            for page in (page for _sid, _label, page in listed):
+            for sid, _label, page in listed:
+                self._app_tuning_rows.attach(page, sid)
                 _align_label_columns(page)
                 _fit_value_boxes(page)
             offered = []
@@ -531,6 +534,7 @@ class SettingsDialog(SettingsTabsMixin, SettingsMetadataTabMixin, SettingsDownlo
         )
         self._event_alert_lead_spin.setValue(self.config.event_alert_lead_minutes)
         self._sports_page.load(c)
+        self._app_tuning_rows.load(c)
 
         # PLAT-1 — Content ▸ Discover shelves. getattr with the model default,
         # so a config written before this field existed loads rather than raises.
@@ -829,6 +833,7 @@ class SettingsDialog(SettingsTabsMixin, SettingsMetadataTabMixin, SettingsDownlo
         c.live_refresh_mode = self._live_refresh_mode_combo.currentData() or "manual"
         c.event_alert_lead_minutes = self._event_alert_lead_spin.value()
         self._sports_page.save(c)
+        self._app_tuning_rows.save(c)
         c.discover_platform_shelf_min_titles = self._platform_shelf_min_spin.value()
 
         # Downloads — read live by download_manager.py on every scheduler

@@ -15,6 +15,7 @@ from PyQt6.QtWidgets import (
     QVBoxLayout, QWidget,
 )
 
+from streamselect.core import app_tuning
 from streamselect.core.games import tuning
 from streamselect.gui import icon_utils as _icon_utils
 from streamselect.gui import theme as _theme
@@ -25,10 +26,11 @@ class ImprovedDefaultsDialog(QDialog):
     """Keep yours or take the new default, per setting.
 
     Args:
-        items: the stored choices whose default moved (``tuning.improved``).
+        items: the stored choices whose default moved (``tuning.improved`` for Sports,
+            ``app_tuning.improved`` for the rest of the app).
     """
 
-    def __init__(self, items: list[tuning.Improved], parent: QWidget | None = None) -> None:
+    def __init__(self, items: list[tuning.Improved | app_tuning.Improved], parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.items = list(items)
         self.setWindowTitle("Improved Defaults")
@@ -55,8 +57,8 @@ class ImprovedDefaultsDialog(QDialog):
             grid.addWidget(lb, 0, col)
         self.take: list[QRadioButton] = []
         for r, item in enumerate(self.items, start=1):
-            spec = tuning.BY_KEY[item.key]
-            grid.addWidget(QLabel(f"<b>{tuning.sport_label(item.sport)}</b> · {spec.label.rstrip(':')}"), r, 0)
+            spec = item.spec
+            grid.addWidget(QLabel(f"<b>{item.heading}</b> · {spec.label.rstrip(':')}"), r, 0)
             keep = QRadioButton(spec.text(item.yours))
             keep.setToolTip("Keep your value")
             new = QRadioButton(spec.text(item.new))
@@ -83,11 +85,11 @@ class ImprovedDefaultsDialog(QDialog):
         mine.setToolTip("Keep every value you set")
         vl.addWidget(buttons)
 
-    def apply_to(self, overrides: dict, accepted: bool) -> None:
-        """Record the answer in *overrides*: taken rows follow the defaults again; the
+    def apply_to(self, overrides: dict, accepted: bool, app: dict | None = None) -> None:
+        """Record the answer in *overrides* (Sports) and *app* (the rest of the app): taken rows follow the defaults again; the
         rest keep the user's value and note the new default, so none is asked again."""
         for item, new in zip(self.items, self.take):
-            if accepted and new.isChecked() and not self.never.isChecked():
-                tuning.take_new(overrides, item)
-            else:
-                tuning.keep_mine(overrides, item)
+            home, stored = ((app_tuning, app) if isinstance(item, app_tuning.Improved)
+                            else (tuning, overrides))
+            take = accepted and new.isChecked() and not self.never.isChecked()
+            (home.take_new if take else home.keep_mine)(stored, item)

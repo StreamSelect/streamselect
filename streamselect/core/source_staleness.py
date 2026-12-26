@@ -33,10 +33,7 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta
 
-#: A source not refreshed within this many hours is "probably stale" — the
-#: a user's heuristic: stream URLs carry provider-side tokens
-#: that "sometimes go stale in a day or two."
-STALE_AFTER_H = 24
+from streamselect.core import app_tuning
 
 
 def is_probably_stale(last_refresh: datetime | None, now: datetime) -> bool:
@@ -50,12 +47,12 @@ def is_probably_stale(last_refresh: datetime | None, now: datetime) -> bool:
             real clock here.
 
     Returns:
-        ``True`` when never refreshed, or refreshed >= ``STALE_AFTER_H``
+        ``True`` when never refreshed, or refreshed >= ``app_tuning`` ``source_stale``
         hours ago.
     """
     if last_refresh is None:
         return True
-    return (now - last_refresh) >= timedelta(hours=STALE_AFTER_H)
+    return (now - last_refresh) >= timedelta(hours=app_tuning.value("source_stale"))
 
 
 def stale_hint(provider_name: str, last_refresh: datetime | None, now: datetime) -> str | None:
@@ -74,7 +71,7 @@ def stale_hint(provider_name: str, last_refresh: datetime | None, now: datetime)
     Returns:
         A sentence like ``"Last refreshed 3 days ago — its stream links may
         have expired"``, or ``None`` when the source was refreshed within
-        ``STALE_AFTER_H`` hours.
+        ``app_tuning`` ``source_stale`` hours.
     """
     if not is_probably_stale(last_refresh, now):
         return None

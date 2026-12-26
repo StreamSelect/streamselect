@@ -304,7 +304,8 @@ def test_a_handful_of_versions_are_not_grouped_at_all(section, qapp):
 
 def test_the_grid_groups_the_moment_the_flat_list_would_be_a_wall(section, qapp):
     """One past the threshold is where the trade starts paying."""
-    from streamselect.gui.details_version_groups import GROUPING_THRESHOLD
+    from streamselect.core import app_tuning
+    most = app_tuning.value("versions_grouped")
     from streamselect.gui.details_versions import ChannelVersion
 
     def _n(count):
@@ -315,10 +316,10 @@ def test_the_grid_groups_the_moment_the_flat_list_would_be_a_wall(section, qapp)
                                detected_region=f"R{i % 4}", detected_prefix=f"P{i}")
                 for i in range(count)]
 
-    section.load(_n(GROUPING_THRESHOLD))
+    section.load(_n(most))
     qapp.processEvents()
-    assert len(_chip_texts(section)) == GROUPING_THRESHOLD, "grouped too early"
+    assert len(_chip_texts(section)) == most, "grouped too early"
 
-    section.load(_n(GROUPING_THRESHOLD + 1))
+    section.load(_n(most + 1))
     qapp.processEvents()
     assert len(_chip_texts(section)) == 4, "did not group once the list got long"

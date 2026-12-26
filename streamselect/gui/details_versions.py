@@ -11,6 +11,7 @@ from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtGui import QCursor
 
 
+from streamselect.core import app_tuning
 from streamselect.core.quality_vocab import quality_display
 from streamselect.core.region_codes import normalize_region_code, REGION_FULL_NAMES, AUDIO_LANG_WORD_MAP
 from streamselect.core.stream_info import (
@@ -26,7 +27,6 @@ from streamselect.gui.detail_chips import (
 )
 from streamselect.gui.details_version_groups import (
     DEFAULT_VISIBLE_REGIONS as VISIBLE_REGIONS,
-    GROUPING_THRESHOLD,
     group_by_region,
     summarise,
 )
@@ -152,7 +152,7 @@ class _VersionSection(QWidget):
     a source the user has turned off never reaches this widget at all, the
     absolute gate enforced at the loader (``main_window_metadata.py``).
 
-    Over :data:`GROUPING_THRESHOLD` the active copies still group by region
+    Over ``app_tuning`` ``versions_grouped`` the active copies still group by region
     (``details_version_groups.py``) exactly as before. Below it, and inside
     every opened "Filtered"/"Offline" bucket, copies whose labels are
     otherwise identical collapse into one "label ×N" chip — left-click opens
@@ -336,7 +336,7 @@ class _VersionSection(QWidget):
     def _render(self) -> None:
         self._clear_body()
 
-        grouped = len(self._active_versions) > GROUPING_THRESHOLD
+        grouped = len(self._active_versions) > app_tuning.value("versions_grouped")
         active_chips = self._build_region_chips() if grouped else self._build_flat_chips(
             self._active_versions, dashed=False, colour_token="COLOR_TEXT",
             tooltip_fn=self._chip_tooltip, menu="version",
@@ -382,7 +382,7 @@ class _VersionSection(QWidget):
         return chip
 
     # ------------------------------------------------------------------ #
-    # Region grid (active copies, over GROUPING_THRESHOLD)                 #
+    # Region grid (active copies, over versions_grouped)                 #
     # ------------------------------------------------------------------ #
 
     def _build_region_chips(self) -> list:

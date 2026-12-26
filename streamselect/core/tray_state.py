@@ -12,13 +12,9 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
+from streamselect.core import app_tuning
 from streamselect.core.epg_utils import to_local
 from streamselect.core.time_display import clock_text
-
-#: How far ahead the menu looks (TQ3).
-HORIZON = timedelta(hours=12)
-#: The most alerted items the menu lists (TQ3).
-MENU_LIMIT = 5
 
 #: Stored pause value meaning "until I turn them back on".
 PAUSE_INDEFINITE = "indefinite"
@@ -65,7 +61,7 @@ class TrayItem:
 def menu_sections(items: list[TrayItem], now: datetime) -> list[tuple[str, list[TrayItem]]]:
     """``(heading, items)`` per kind in :data:`SECTIONS` order, empty ones left out.
 
-    Each section has its own :data:`MENU_LIMIT`, so live guide matches can never
+    Each section has its own limit (Settings ▸ System Tray), so live guide matches can never
     push an alerted game off the menu.
     """
     out = []
@@ -77,14 +73,16 @@ def menu_sections(items: list[TrayItem], now: datetime) -> list[tuple[str, list[
 
 
 def menu_items(items: list[TrayItem], now: datetime) -> list[TrayItem]:
-    """Live items first, then upcoming within :data:`HORIZON`, at most :data:`MENU_LIMIT`.
+    """Live items first, then upcoming within the menu's hours, at most its limit (TQ3;
+    ``app_tuning`` ``tray_ahead`` / ``tray_items``).
 
     The same programme can reach the list twice (two rules, two sources of the
     same game); a repeated title at the same start is shown once. A guide match
     is listed once per title, at its live or soonest airing: a show rerun all
     evening would otherwise fill the menu with one title.
     """
-    keep = [i for i in items if i.live or now <= i.start_utc <= now + HORIZON]
+    limit, horizon = app_tuning.value("tray_items"), timedelta(hours=app_tuning.value("tray_ahead"))
+    keep = [i for i in items if i.live or now <= i.start_utc <= now + horizon]
     keep.sort(key=lambda i: (not i.live, i.start_utc))
     seen: set[tuple[str, datetime | None]] = set()
     out: list[TrayItem] = []
@@ -94,7 +92,7 @@ def menu_items(items: list[TrayItem], now: datetime) -> list[TrayItem]:
             continue
         seen.add(key)
         out.append(item)
-        if len(out) == MENU_LIMIT:
+        if len(out) == limit:
             break
     return out
 

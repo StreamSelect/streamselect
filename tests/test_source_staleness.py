@@ -3,7 +3,8 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta
 
-from streamselect.core.source_staleness import STALE_AFTER_H, is_probably_stale, stale_hint
+from streamselect.core import app_tuning
+from streamselect.core.source_staleness import is_probably_stale, stale_hint
 
 NOW = datetime(2026, 9, 7, 12, 0, 0)
 
@@ -14,7 +15,7 @@ def test_never_refreshed_is_stale():
 
 
 def test_fresh_within_the_window_is_not_stale():
-    recent = NOW - timedelta(hours=STALE_AFTER_H - 1)
+    recent = NOW - timedelta(hours=app_tuning.value("source_stale") - 1)
     assert not is_probably_stale(recent, NOW)
     assert stale_hint("Cedar", recent, NOW) is None
 
@@ -28,7 +29,7 @@ def test_older_than_the_window_is_stale_and_says_how_long():
 
 
 def test_one_day_is_singular():
-    assert "1 day ago" in stale_hint("Cedar", NOW - timedelta(hours=STALE_AFTER_H), NOW)
+    assert "1 day ago" in stale_hint("Cedar", NOW - timedelta(hours=app_tuning.value("source_stale")), NOW)
 
 
 def test_the_clock_is_injected_not_read():

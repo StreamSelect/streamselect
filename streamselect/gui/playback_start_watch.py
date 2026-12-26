@@ -55,7 +55,7 @@ exited — with ``--idle=once`` — 157s into a feature-length file. The app rea
 that exactly like the film ending: no report, window gone. :func:`on_loaded_tick`
 tracks the last known ``time-pos`` and ``duration`` for the whole play, even
 after it has progressed, and :func:`dropped_mid_stream` compares them: a play
-that ends more than :data:`DROP_END_MARGIN_S` short of its own duration did
+that ends more than ``app_tuning`` ``play_end_margin`` short of its own duration did
 not finish — it dropped. User report, after the automatic-resume version
 of this shipped: *"these new playback features are fucking dumb. if a channel
 fails to play, it shouldn't be automatically started again, you're just
@@ -81,7 +81,7 @@ from typing import Any, NamedTuple, Optional
 from loguru import logger
 from PyQt6.QtCore import QTimer
 
-from streamselect.core import epg_utils
+from streamselect.core import app_tuning, epg_utils
 from streamselect.core.stream_access import RECONNECT_DELAY_MAX_S
 from streamselect.core.players.mpv_log_tap import STREAM_EXIT_REASONS, last_http_error
 from streamselect.core.stream_diagnostics import CONNECTION_LIMIT_STATUSES, connection_limit_detail
@@ -155,14 +155,6 @@ OPENING_AFTER_TICKS = (
 #: Minimum time-pos increase (seconds) that counts as real progress — guards
 #: against float jitter between two probes of a genuinely frozen position.
 _PROGRESS_EPSILON = 0.25
-
-#: How far short of the file's own ``duration`` a play can end and still count
-#: as the film genuinely finishing rather than the source dropping it. See
-#: :func:`dropped_mid_stream`. A live stream has no duration and never trips
-#: this; a resume past the real end ends the file at once and also never
-#: trips it (duration - last_pos is then <= 0).
-DROP_END_MARGIN_S = 60
-
 
 class PlayAttempt(NamedTuple):
     """What a failure report needs to name the thing that did not play."""
@@ -395,7 +387,7 @@ def on_loaded_tick(host: Any, time_pos: Any, paused: bool, cache_duration: Any =
         _report_never_started(host, stalled=True)
 
 
-def dropped_mid_stream(last_pos: Any, duration: Any, margin: int = DROP_END_MARGIN_S) -> bool:
+def dropped_mid_stream(last_pos: Any, duration: Any, margin: "int | None" = None) -> bool:
     """True when a play ended more than *margin* seconds short of its own
     duration — evidence the SOURCE dropped it, not that the file finished.
 
@@ -408,12 +400,12 @@ def dropped_mid_stream(last_pos: Any, duration: Any, margin: int = DROP_END_MARG
         last_pos: The play's last known ``time-pos``, or None/absent.
         duration: The file's total length, or None/absent for live.
         margin: How many seconds short of *duration* still counts as
-            "finished" rather than "dropped". Defaults to
-            :data:`DROP_END_MARGIN_S`.
+            "finished" rather than "dropped". None: the ``app_tuning``
+            ``play_end_margin`` (Settings ▸ Playback).
     """
     if not isinstance(last_pos, (int, float)) or not isinstance(duration, (int, float)):
         return False
-    return duration - last_pos > margin
+    return duration - last_pos > (app_tuning.value("play_end_margin") if margin is None else margin)
 
 
 def on_player_gone(host: Any, exit_reason: "str | None" = None) -> bool:

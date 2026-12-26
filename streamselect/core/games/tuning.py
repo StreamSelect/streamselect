@@ -228,6 +228,14 @@ class Improved:
     new: int
     was: int
 
+    @property
+    def spec(self) -> Spec:
+        return BY_KEY[self.key]
+
+    @property
+    def heading(self) -> str:
+        return sport_label(self.sport)
+
 
 def improved(overrides: Optional[Mapping]) -> list[Improved]:
     """Every stored choice whose default changed since it was chosen."""
