@@ -44,33 +44,24 @@ class RecommendationsArea:
             return [(ch.name, ch.id)
                     for ch in RepositoryFactory(session).channels.get_rec_suppressed()]
 
-    def picks(self, config, settings, *, limit: int = 20):
+    def picks(self, config, *, limit: int = 20, again: bool = False):
         """The sidebar's recommendations: ``(scored, {channel_id: year label})``, or
-        None while there is no taste signal. Scoped by ``recommendation_scope`` (the
-        one exclusion assembly), with version preference and people diversified;
-        what was shown is recorded as an impression."""
+        None while there is no taste signal. The answer is the one Discover shows
+        (``recommended_shelf``), worked out only when something it depends on changed
+        or when asked for *again*; what was shown is recorded as an impression."""
         from streamselect.core.database import ChannelDB
         from streamselect.core.title_years import year_label
+        from streamselect.data.recommended_shelf import recommendations
 
-        with self._db.session_scope() as session:
-            weights = preference_scoring.compute_weights(session, settings=settings)
-            if weights.is_empty():
-                return None
-            recs = preference_scoring.score_candidates(
-                session, weights, limit=limit,
-                **preference_scoring.recommendation_scope(session, config),
-                version_scorer=lambda ch: preference_engine.version_score(ch, config),
-                diversify_people=True, settings=settings)
-            years: dict[str, str] = {}
-            if recs:
-                ids = [sc.channel_id for sc in recs]
-                preference_scoring.record_impressions(session, ids)
-                # Each title's one year, by CHANNEL id.
-                for cid, first, last, running in (
-                        session.query(ChannelDB.id, ChannelDB.detected_release_year,
-                                      ChannelDB.detected_last_year,
-                                      ChannelDB.detected_still_running)
-                        .filter(ChannelDB.id.in_(ids), ChannelDB.detected_release_year.isnot(None))
-                        .all()):
-                    years[cid] = year_label(first, last, running)
-            return recs, years
+        with self._db.session_scope(commit=False) as session:
+            recs = recommendations(session, config, limit, again=again)
+            if not recs:
+                return None if recs is None else ([], {})
+            ids = [sc.channel_id for sc in recs]
+            # Each title's one year, by CHANNEL id.
+            years = {cid: year_label(first, last, running) for cid, first, last, running in (
+                session.query(ChannelDB.id, ChannelDB.detected_release_year,
+                              ChannelDB.detected_last_year, ChannelDB.detected_still_running)
+                .filter(ChannelDB.id.in_(ids), ChannelDB.detected_release_year.isnot(None)))}
+        self.record_impressions(ids)
+        return recs, years

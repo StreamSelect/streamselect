@@ -16,6 +16,7 @@ from streamselect.gui.chip_row import (
 )
 from streamselect.gui.sidebar import background_refresh as _bg_loads
 from streamselect.gui.sidebar.base import SectionAction, CollapsibleSection, make_seamless
+from streamselect.gui import deferred_config_save as _cfgsave
 from streamselect.gui.shown_separately import set_shown_separately
 from streamselect.gui import icon_utils as _icon_utils
 
@@ -117,7 +118,7 @@ class RecommendedSection(CollapsibleSection):
             SectionAction(
                 "Refresh recommendations",
                 "Recompute recommendations from your ratings and history",
-                self.refresh, icon="refresh",
+                self.refresh_now, icon="refresh",
             ),
         ]
 
@@ -147,24 +148,31 @@ class RecommendedSection(CollapsibleSection):
         # the list to the top, including the one "show N versions separately"
         # fires: you acted on row 18 and were returned to row 1.
         self._capture_scroll(self._list)
-        self._list.clear()
-        # Show a loading row so the section never displays its stale empty/"rate to
-        # get recommendations" state during the load window. _on_rec_data_ready clears
-        # the list first, which replaces this placeholder.
-        self.show_loading(self._list, "Loading recommendations…")
-        _bg_loads.submit_load(self)
+        if not self.count_content_rows(self._list):
+            # Nothing to keep showing: a loading row, never the stale empty/"rate to
+            # get recommendations" state. Rows that are there stay up until the new
+            # ones replace them; working those out can take seconds.
+            self._list.clear()
+            self.show_loading(self._list, "Loading recommendations…")
+        # A load still waiting its turn will read what just changed, so several quick
+        # likes ask once, not once each.
+        if not self.__dict__.get("_load_waiting"):
+            self._load_waiting = True
+            _bg_loads.submit_load(self)
+
+    def refresh_now(self) -> None:
+        """The menu's Refresh: work the recommendations out even if nothing changed."""
+        self._work_out_again = True
+        self.refresh()
 
     def _bg_refresh(self) -> None:
-        from streamselect.core.preference_engine import RecScoringSettings
         from streamselect.data.layer import Data
 
-        # Same steering the Recommendations dashboard uses — one config, one engine.
-        # The exclusion scope (adult, prefixes, categories, content types) is
-        # resolved inside, by recommendation_scope: the one assembly every
-        # recommendation surface shares.
+        # Cleared before reading, so a change from here on asks for another load.
+        self._load_waiting = False
+        again, self._work_out_again = self.__dict__.get("_work_out_again", False), False
         try:
-            picked = Data(self.db).recommendations.picks(
-                self.config, RecScoringSettings.from_config(self.config))
+            picked = Data(self.db).recommendations.picks(self.config, again=again)
         except Exception:
             logger.exception("RecommendedSection bg refresh error")
             # Emit an error sentinel (mirrors the no-weights path, which emits None)
@@ -175,6 +183,8 @@ class RecommendedSection(CollapsibleSection):
         self._rec_data_ready.emit(picked)
 
     def _on_rec_data_ready(self, data) -> None:
+        if data is not _REC_LOAD_ERROR:
+            _cfgsave.save_soon(self)        # keeps the answer for the next launch
         self._list.clear()
         # A transient background failure must be visible, not look like an empty
         # result — render a distinct error row (keeps the section expanded).

@@ -380,6 +380,7 @@ def test_a_pinned_shelf_collapses_in_place_and_stays_pinned(page):
 def test_kept_recommendations_show_without_working_them_out_again(tmp_path, monkeypatch):
     from streamselect.data import recommended_shelf as rs
     from streamselect.core.config import Config
+    from streamselect.core.preference_engine import ScoredChannel
     from streamselect.core.database import ChannelDB, Database, ProviderDB
 
     db = Database(f"sqlite:///{tmp_path / 'r.db'}")
@@ -394,7 +395,9 @@ def test_kept_recommendations_show_without_working_them_out_again(tmp_path, monk
 
     def scorer(*a, **k):
         runs.append(1)
-        return [type("S", (), {"channel_id": "c2"})(), type("S", (), {"channel_id": "c0"})()]
+        return [ScoredChannel(channel_id=cid, channel_name=cid, media_type="movie", score=1.0,
+                              matching_genres=[], matching_keywords=[], director=None,
+                              poster_url=None, reason="") for cid in ("c2", "c0")]
     monkeypatch.setattr("streamselect.data.preference_scoring.score_candidates", scorer)
     monkeypatch.setattr("streamselect.data.preference_scoring.compute_weights",
                         lambda *a, **k: type("W", (), {"is_empty": lambda self: False})())
