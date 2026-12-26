@@ -33,11 +33,20 @@ StreamSelect reads every name once and splits it into title, year, language, reg
 - A list of what you plan to watch next, favorites, history, and resume positions for movies and episodes.
 - A TV guide from your provider's program listings, including very large ones: what's on now, the full schedule with columns you can sort, and upcoming live events.
 
+- **Alerts while the window is closed.** StreamSelect can stay in the system tray (the menu bar on macOS) and send its alerts as system notifications.
+
+### Sports
+
+- **Games, not channel names.** StreamSelect works out which games are on from your sources' listings and guide, and shows each one once, with every channel that carries it. It covers hockey, basketball, American football and more, by league. Some leagues, such as the NFL, are new and still being checked against real schedules.
+- **Alerts for games.** Set one for a single game, a team, or whenever two teams meet.
+- **Record games.** Record one game, or every game of a team, a matchup or a league.
+
 ### Playing things
 
 - **Everything plays in mpv** on every platform, so mpv's features work on your streams. The window is plain, so you can leave it in a corner while you work or make it full screen (F11 in the app).
 - **Watch more than one thing at once.** Each source gets its own player window, so a game from one source and a show from another can play side by side. Starting the second doesn't cut off the first, which matters when each source only allows one connection.
 - **Even out the volume.** Normalize volume brings quiet dialogue up without making explosions louder, so you stop riding the volume. You can also mix 5.1 surround down to stereo or mono, which helps on laptop speakers and headphones where voices in the center channel get lost.
+- **Record live channels** now or on a schedule, with extra time before and after. A recording uses one of your source's connections.
 - **Change things while it plays.** Click the buffer and speed figures at the top of the window to switch audio language or subtitles, change the sound settings above, or skip to another item in what's playing next.
 
 ### Staying connected
@@ -54,6 +63,8 @@ Each source has an Analytics tab that helps you decide whether it's worth keepin
 - Movie, series and live counts, guide coverage, titles by region, and days left on the account
 - How often plays start, what time of day they fail, and which server addresses work
 - What you actually watch there, and how much of its connection limit you use
+
+**Library Breakdown** in the Tools menu shows how the app sorted everything across your sources: sports, genres, languages, kinds and copies, what decided each one, and what each of your exclusions hides.
 
 ### Details
 
@@ -87,7 +98,7 @@ Double-click anything to play it. Right-click for everything else. Press `?` for
 
 ## Current limits
 
-- Recording and downloading are built but hidden while they're tested.
+- Downloading movies and episodes is built but hidden while it's tested.
 - Xtream accounts only. An Xtream M3U link works, but a plain M3U playlist file or a non-Xtream M3U URL doesn't.
 - The app checks for new versions and takes you to the download, but it doesn't install them itself.
 
