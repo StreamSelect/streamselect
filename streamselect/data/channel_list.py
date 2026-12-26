@@ -434,6 +434,8 @@ def query_channels(repos, params: dict) -> tuple[list, dict]:
     if id_filter_active:
         total = len(id_filter)
         filtered_out_count = max(0, total - len(channels))
+        if id_filter_show_all and params['raw_fetched'] >= _page_size:
+            filtered_out_count = 0       # the rest are further down the list, not filtered out
 
     # get_all() now returns results sorted and limited — no extra sort needed
     params['total_channels']    = total

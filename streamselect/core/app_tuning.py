@@ -123,6 +123,8 @@ SPECS: tuple[AppSpec, ...] = (
        "How many titles by the same person or in the same genre the preview lists"),
     _s("explore_similar", "Similar titles in Explore:", "interface", "n", 6, 60, 18, " titles",
        "How many similar titles each Explore column lists"),
+    _s("breakdown_titles", "Most copied titles listed:", "interface", "n", 10, 1000, 60, " titles",
+       "How many of the most copied movies, series and channels Library Breakdown's Copies tab lists", True),
     _s("filter_capped_past", "Shorten a filter section past:", "interface", "n", 10, 500, 40, " values",
        "A longer section shows its most common values and a \"Show all\""),
     _s("filter_capped_to", "A shortened section shows:", "interface", "n", 5, 500, 30, " values",

@@ -174,10 +174,10 @@ class _ProviderMixin:
             from streamselect.gui.library_breakdown_view import LibraryBreakdownView
             view = self.library_breakdown_view = LibraryBreakdownView(self)
             view.done.connect(self.exit_library_breakdown_mode)
-            # A clicked count opens its channels as a strict context filter, the
-            # same chokepoint the Analytics tab's "Browse them" uses.
-            view.browse_requested.connect(
-                lambda label, ids: self._activate_context_filter(label, _details_id_filter=set(ids)))
+            # A clicked count opens every channel it counted, excluded ones too
+            # (owner, 2026-12-26: "it's analytics").
+            view.browse_requested.connect(lambda label, ids: self._activate_context_filter(
+                label, _details_id_filter=set(ids), _id_filter_show_all=True))
             view.channel_chosen.connect(self.show_channel_details_by_id)
             view.setVisible(False)
             self._list_layout.addWidget(view)

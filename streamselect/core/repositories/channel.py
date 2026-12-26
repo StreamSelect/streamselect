@@ -1001,10 +1001,10 @@ class ChannelRepository(ChannelIngestionMixin, ChannelEnrichmentMixin,
 
         # ── Strict id-set filter (alert "show matches"): only these exact channels.
         # The stored ``alerted_ids`` for a watch-for rule — the normal visibility /
-        # provider-scoping predicates above still apply, so an id on a hidden source
-        # falls out and reads as "hidden by filters" downstream.
+        # provider-scoping predicates above still apply ("hidden by filters" downstream).
         if channel_ids is not None:
-            query = query.filter(ChannelDB.id.in_(list(channel_ids)))
+            from streamselect.data.conditions.identity import id_among
+            query = query.filter(id_among(ChannelDB.id, channel_ids))
 
         # ── Watched filter: exclude channels the user has marked complete ──────
         # OFF by default (show everything). When ON, hides watch_completed=True rows.

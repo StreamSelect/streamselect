@@ -119,6 +119,11 @@ def _labels(widget, text):
     return [w for w in widget.findChildren(QLabel) if w.text() == text and w.isVisible()]
 
 
+def _open(view, title, qapp):
+    view.tabs.setCurrentIndex(next(i for i in range(view.tabs.count()) if view.tabs.tabText(i) == title))
+    qapp.processEvents()
+
+
 def _click(widget):
     widget.mouseReleaseEvent(QMouseEvent(QMouseEvent.Type.MouseButtonRelease, QPointF(widget.rect().center()),
                                          Qt.MouseButton.LeftButton, Qt.MouseButton.LeftButton,
@@ -157,8 +162,7 @@ def test_clicking_a_sport_shows_its_leagues_and_a_count_opens_its_channels(view,
 def test_an_unidentified_listing_is_a_link_that_shows_its_channel_in_the_details_pane(view, qapp):
     from streamselect.gui.analytics_parts import LinkLabel
 
-    view.tabs.setCurrentIndex(1)
-    qapp.processEvents()
+    _open(view, "Nothing identified", qapp)
     chosen = []
     view.channel_chosen.connect(chosen.append)
     for text, cid in (("US (Peacock 004) | Free Dance (2026-11-27 22:00:00)", "u4"),   # not a game

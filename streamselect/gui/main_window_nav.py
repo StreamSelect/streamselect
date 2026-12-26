@@ -777,6 +777,7 @@ class _NavMixin:
         self._details_tag_filter = None
         self._details_category_filter = None
         self._details_id_filter = None
+        self._id_filter_show_all = False
 
     def _activate_context_filter(self, label: str, **state) -> None:
         """THE way a context filter is applied. Every entry point routes here.
@@ -790,7 +791,9 @@ class _NavMixin:
 
         Args:
             label: Chip text, e.g. ``"Genre: Drama"``.
-            **state: Exactly one ``_details_*_filter`` attribute to set.
+            **state: Exactly one ``_details_*_filter`` attribute to set; an id
+                filter may add ``_id_filter_show_all=True`` to list every id,
+                excluded or not (Library Breakdown: it's analytics).
                 Mutual exclusion is enforced by the reset below, so passing more
                 than one is a caller bug rather than a supported combination.
         """

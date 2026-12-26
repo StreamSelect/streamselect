@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from streamselect.data import library_breakdown as lb
+from streamselect.data import library_copies, library_exclusions, library_facets
 from streamselect.core.repositories import RepositoryFactory
 
 
@@ -21,6 +22,41 @@ class LibraryArea:
     def channel_ids(self, **where) -> list:
         with self._db.session_scope(commit=False) as session:
             return lb.channel_ids(session, **where)
+
+    def _read(self, fn, *args, **kwargs):
+        with self._db.session_scope(commit=False) as session:
+            return fn(session, *args, **kwargs)
+
+    def facet(self, kind: str, media=None):
+        """One tag type: every value, its channels, and what decided them."""
+        return self._read(library_facets.facet, kind, media)
+
+    def facet_collections(self, kind: str, value=None, media=None) -> tuple:
+        """The collections one value sits in; value None: what has no such tag."""
+        return self._read(library_facets.collections, kind, value, media)
+
+    def facet_ids(self, **where) -> list:
+        return self._read(library_facets.facet_ids, **where)
+
+    def media_counts(self) -> dict:
+        return self._read(library_facets.media_counts)
+
+    def copies(self, shown: int):
+        return self._read(library_copies.copies, shown)
+
+    def copy_ids(self, **where) -> list:
+        return self._read(library_copies.copy_ids, **where)
+
+    def exclusions(self, config):
+        """What each exclusion rule that is on hides."""
+        return self._read(library_exclusions.exclusions, config)
+
+    def exclusion_parts(self, config, key: str):
+        """What one exclusion rule is made of."""
+        return self._read(library_exclusions.rule_parts, config, key)
+
+    def exclusion_ids(self, *, config, **where) -> list:
+        return self._read(library_exclusions.exclusion_ids, config, **where)
 
     def adopt_sibling_tmdb_ids(self) -> int:
         """Let an idless movie or series take the TMDb id a same-title sibling has

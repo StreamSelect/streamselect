@@ -14,9 +14,13 @@ Analytics tab's parts (``gui/analytics_parts.py``, BV-Q3):
   listings that aren't games (BV-Q9). Every listing shown is a link that puts
   its channel in the details pane, to help identify it (owner, 2026-11-27).
 
+Between them sit the tabs of ``gui/library_breakdown_tabs.py``: genres, languages and
+regions, kinds and formats, copies, exclusions (LB-Q1).
+
 A name selects; a count (or a tile) opens those channels in Search through the
-host's strict context filter (BV-Q4). Both reads run off the UI thread through
-the host's ``_run_data`` seam; the data is ``data/library_breakdown.py``'s.
+host's strict context filter (BV-Q4), every one it counted. A tab is read when it is
+opened (LB-Q10), off the UI thread through the host's ``_run_data`` seam; the data for
+these two is ``data/library_breakdown.py``'s.
 """
 
 from __future__ import annotations
@@ -27,7 +31,8 @@ from PyQt6.QtWidgets import QHBoxLayout, QScrollArea, QTabWidget, QVBoxLayout, Q
 from streamselect.data import library_breakdown as lb
 from streamselect.core import sports_catalog as sc
 from streamselect.gui import cursor_affordance
-from streamselect.gui.analytics_parts import AnalyticsCard, FigureTile, LinkLabel, short_bar, text_label
+from streamselect.gui.analytics_parts import AnalyticsCard, FigureTile, LinkLabel, decided_row, text_label
+from streamselect.gui.library_breakdown_tabs import TABS
 from streamselect.gui.tool_view import ToolView, clear_layout, show_loading, show_panel_error
 
 #: What the game finder does with a league (BV-Q8).
@@ -64,7 +69,7 @@ def _scrolled(body: QWidget) -> QScrollArea:
 
 
 class LibraryBreakdownView(ToolView):
-    """The view. ``on_activate`` (re)loads both tabs."""
+    """The view. ``on_activate`` (re)reads the open tab, and each other one as it is opened."""
 
     #: (label, channel ids): the host opens them in Search as a strict filter.
     browse_requested = pyqtSignal(str, object)
@@ -87,44 +92,70 @@ class LibraryBreakdownView(ToolView):
         self.tabs = QTabWidget()
         self._sports_body = QVBoxLayout()
         self._catch_body = QVBoxLayout()
-        for body, title, tip in ((self._sports_body, "Sports", "Every sport and how it was decided"),
-                                 (self._catch_body, "Nothing identified",
-                                  "Sports listings no rule identified, grouped by what would fix them")):
+        self._more = [tab(self, QVBoxLayout()) for tab in TABS]
+        self._loaders = []
+        for body, title, tip, load in (
+                (self._sports_body, "Sports", "Every sport and how it was decided", self._load_sports),
+                *((tab.body, tab.title, tab.tip, tab.load) for tab in self._more),
+                (self._catch_body, "Nothing identified",
+                 "Sports listings no rule identified, grouped by what would fix them", self._load_catch)):
+            self._loaders.append(load)
             page = QWidget()
             page.setLayout(body)
             body.setContentsMargins(0, 8, 0, 0)
             body.setSpacing(10)
             self.tabs.addTab(_scrolled(page), title)
             self.tabs.setTabToolTip(self.tabs.count() - 1, tip)
+        self._unread = set(range(self.tabs.count()))
+        self.tabs.currentChanged.connect(self._open_tab)
         layout.addWidget(self.tabs, 1)
 
     # ── loading ──────────────────────────────────────────────────────────
 
     def on_activate(self) -> None:
-        run = self.main_window._run_data
+        self._unread = set(range(self.tabs.count()))
+        self._open_tab(self.tabs.currentIndex())
+
+    def _open_tab(self, index: int) -> None:
+        """Read the tab at *index*, once per visit."""
+        if index in self._unread:
+            self._unread.discard(index)
+            self._loaders[index]()
+
+    def _load_sports(self) -> None:
         show_loading(self._sports_body)
+        self.main_window._run_data(
+            lambda data: data.library.sports_breakdown(), self._on_sports, token_ref=self._tokens["sports"],
+            on_error=lambda e: show_panel_error(self._sports_body, e))
+
+    def _load_catch(self) -> None:
         show_loading(self._catch_body)
-        run(lambda data: data.library.sports_breakdown(), self._on_sports,
-            token_ref=self._tokens["sports"], on_error=lambda e: show_panel_error(self._sports_body, e))
-        run(lambda data: data.library.catch_all(), self._on_catch,
-            token_ref=self._tokens["catch"], on_error=lambda e: show_panel_error(self._catch_body, e))
+        self.main_window._run_data(
+            lambda data: data.library.catch_all(), self._on_catch, token_ref=self._tokens["catch"],
+            on_error=lambda e: show_panel_error(self._catch_body, e))
 
     def on_deactivate(self) -> None:
         for token in self._tokens.values():   # a result arriving after we left is dropped
             token[0] += 1
+        for tab in self._more:
+            tab.cancel()
 
-    def _browse(self, label: str, **where) -> None:
-        self.main_window._run_data(lambda data: data.library.channel_ids(**where),
+    def _browse(self, label: str, read: str, **where) -> None:
+        self.main_window._run_data(lambda data: getattr(data.library, read)(**where),
                                    lambda ids: self.browse_requested.emit(label, ids),
                                    token_ref=self._tokens["browse"],
                                    on_error=lambda e: self.main_window.status(
                                        f"Couldn't list those channels: {e}", level="error"))
 
     def _tile(self, row: QHBoxLayout, figure: int, caption: str, label: str, *, warn: bool = False,
-              **where) -> None:
-        tile = _Tile(f"Show these {figure:,} channels in Search")
+              read: str = "channel_ids", **where) -> None:
+        """A figure that opens its channels; one with nothing to open (no *read*, or 0) is plain."""
+        if read and figure:
+            tile = _Tile(f"Show these {figure:,} channels in Search")
+            tile.clicked.connect(lambda: self._browse(label, read, **where))
+        else:
+            tile = FigureTile()
         tile.set(f"{figure:,}", caption, warn=warn)
-        tile.clicked.connect(lambda: self._browse(label, **where))
         row.addWidget(tile, 1)
 
     def _listing(self, listing: lb.Listing) -> LinkLabel:
@@ -133,9 +164,11 @@ class LibraryBreakdownView(ToolView):
         link.clicked.connect(lambda cid=listing.channel_id: self.channel_chosen.emit(cid))
         return link
 
-    def _count(self, n: int, label: str, **where) -> LinkLabel:
-        link = LinkLabel(f"{n:,}", f"Show these {n:,} channels in Search")
-        link.clicked.connect(lambda: self._browse(label, **where))
+    def _count(self, n: int, label: str, *, read: str = "channel_ids", noun: str = "channels", **where) -> QWidget:
+        if not n:
+            return text_label("0", "META_HINT")
+        link = LinkLabel(f"{n:,}", f"Show these {n:,} {noun} in Search")
+        link.clicked.connect(lambda: self._browse(label, read, **where))
         return link
 
     # ── Sports tab ───────────────────────────────────────────────────────
@@ -202,13 +235,9 @@ class LibraryBreakdownView(ToolView):
             else:
                 name = LinkLabel(s.name, f"Show {s.name}'s leagues and teams")
                 name.clicked.connect(lambda key=s.key: self._select(sport=key))
-            name.setMinimumWidth(name.sizeHint().width())   # a sport's name is never cut short
-            parts = (f"{sc.FROM_WORDS.get(f, f or 'not recorded')} {n / s.channels:.0%}" for f, n in s.decided_by)
-            how = text_label(" · ".join(p.replace(" ", "\u00a0") for p in parts), "META_HINT")
-            how.setWordWrap(True)          # a second line rather than cut names; breaks only between parts
-            cells = (name, self._count(s.channels, s.name, sport=s.key), short_bar(s.channels / named), how)
-            for col, widget in enumerate(cells):
-                grid.addWidget(widget, row, col, Qt.AlignmentFlag.AlignTop)
+            cells = decided_row(
+                grid, row, name, self._count(s.channels, s.name, sport=s.key), s.channels / named,
+                [f"{sc.FROM_WORDS.get(f, f or 'not recorded')} {n / s.channels:.0%}" for f, n in s.decided_by])
             if row > SPORT_ROWS:
                 hidden.extend(cells)
         card.show_all(hidden, len(data.sports))

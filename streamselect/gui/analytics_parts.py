@@ -158,3 +158,25 @@ class LinkLabel(MiddleElideLabel):
 
 def short_bar(fraction: float | None, width: int = BAR_PX) -> ProgressBar:
     return ProgressBar((fraction or 0.0) * 100.0, width=width, height=6, warn_at=None)
+
+
+def line_bar(fraction: float | None, beside: QWidget) -> QWidget:
+    """A short bar in the middle of *beside*'s first line of text, however tall the row gets."""
+    holder = QWidget()
+    box = QHBoxLayout(holder)
+    box.setContentsMargins(0, 0, 0, 0)
+    box.addWidget(short_bar(fraction), 0, Qt.AlignmentFlag.AlignVCenter)
+    holder.setFixedHeight(beside.sizeHint().height())
+    return holder
+
+
+def decided_row(grid: QGridLayout, row: int, name: QWidget, count: QWidget, fraction: float,
+                parts: list[str]) -> tuple[QWidget, ...]:
+    """One "Decided by" row: a name, its count, a bar, and what decided it. Returns its cells."""
+    name.setMinimumWidth(name.sizeHint().width())      # a name is never cut short
+    how = text_label(" · ".join(p.replace(" ", "\u00a0") for p in parts), "META_HINT")
+    how.setWordWrap(True)          # a second line rather than cut names; breaks only between parts
+    cells = (name, count, line_bar(fraction, name), how)
+    for col, widget in enumerate(cells):
+        grid.addWidget(widget, row, col, Qt.AlignmentFlag.AlignTop)
+    return cells
