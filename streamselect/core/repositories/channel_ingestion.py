@@ -178,6 +178,7 @@ class ChannelIngestionMixin:
         config=None,
         channel_ids: Optional[Collection[str]] = None,
         media_types: Optional[Collection[str]] = None,
+        between_copies: Optional[bool] = None,
     ):
         """Update detected_prefix, detected_quality, and detected_region for all channels.
 
@@ -214,10 +215,9 @@ class ChannelIngestionMixin:
                 complete). ``None`` (default) skips cancellation.
             config: Optional live ``Config`` — supplies the filter groups the
                 category→region extraction consults. Defaults to ``Config()``.
-            channel_ids: DERIVE-1 — when given, forces recompute for exactly
-                these ids (skips provider_id gathering and the library-wide
-                sibling-propagation phase — out of scope for a targeted call).
+            channel_ids: DERIVE-1 — recompute exactly these ids, not the provider's.
             media_types: Only these media types (a live-only refresh: ``("live",)``).
+            between_copies: Then run the library-wide sibling phases (default: only without ids).
         """
         _BATCH = 2000
 
@@ -268,11 +268,11 @@ class ChannelIngestionMixin:
                 progress_cb(min(batch_start + _BATCH, total), total)
 
         # Step 3: cross-source sibling propagation — fill any still-empty
-        # detected_region from a sibling sharing content_key. Skipped after a
-        # cancellation, and for a channel_ids-targeted call (see docstring).
-        sib_filled = 0
-        tmdb_adopted = 0
-        if channel_ids is None and not (is_cancelled is not None and is_cancelled()):
+        # detected_region from a sibling sharing content_key. Skipped after a cancellation.
+        sib_filled = tmdb_adopted = 0
+        if between_copies is None:
+            between_copies = channel_ids is None
+        if between_copies and not (is_cancelled is not None and is_cancelled()):
             # Both phases are bulk writers with the batch loop's lock hazard, so
             # both retry via the shared `_retry_on_lock` (covering their other
             # caller, the tmdb_sibling_propagation migration, too).

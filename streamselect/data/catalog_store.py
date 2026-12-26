@@ -16,12 +16,12 @@ from loguru import logger
 from streamselect.core.database import ChannelDB
 from streamselect.core.db_lock import retry_on_lock
 from streamselect.core.hash_headers import _parse_hash_header
-from streamselect.core.repositories.channel_change_detection import (
-    diff_batch_for_upsert, force_recompute_for_changed_ids)
+from streamselect.core.repositories.channel_change_detection import diff_batch_for_upsert
 from streamselect.core.repositories.channel_identity import repoint_queue_entries
 from streamselect.core.repositories.channel_upsert import flush_channel_batch
 from streamselect.core.repositories.queue import is_rename
 from streamselect.core.sql_batching import fetch_in_chunks
+from streamselect.data import title_reading
 from streamselect.data.conditions.user_state import engaged_channel
 from streamselect.data.title_years import span_text_column
 from streamselect.data.user_state_settle import settle_after_refresh
@@ -90,6 +90,11 @@ _BAND_TAGS       = (60, 100)   # content-tag decomposer (largest wall-clock phas
 class CatalogStoreMixin:
     """The database phases of a refresh; mixed into ``ProviderLoadThread``."""
 
+    #: Set by ``_store_channels`` for ``_update_prefixes_in_thread``: what the source's
+    #: titles were last read with (None reads them all), and the rows now new or changed.
+    _titles_mark: "title_reading.ReadingMark | None" = None
+    _stored_ids: "frozenset[str] | set[str]" = frozenset()
+
     def _store_channels(self, session, channels: list, total: int) -> set[str]:
         """Bulk-upsert *channels* into the DB using SQLite's INSERT OR REPLACE semantics.
 
@@ -119,6 +124,10 @@ class CatalogStoreMixin:
         current_source_category: str | None = None
         header_group: str | None = None   # the provider group the ##…## row sits in
         changed_ids: set[str] = set()
+        # Taken before the first write: a refresh that stops half-way leaves no mark,
+        # so the next one reads every title instead of missing what this one stored.
+        self._titles_mark = title_reading.take_mark(session, self.provider.id)
+        self._stored_ids = set()
 
         # Snapshot BEFORE any upsert runs in this refresh. _flush_batch below
         # overwrites `name` (and every other catalog column) in place via
@@ -139,6 +148,7 @@ class CatalogStoreMixin:
             nonlocal changed_ids
             ch, un, rn = diff_batch_for_upsert(session, b, _CATALOG_UPDATE_COLS)
             changed_ids |= ch
+            self._stored_ids |= {row["id"] for row in b} - un - rn
             self._flush_batch(session, b, seen_at=self._seen_at, unchanged_ids=un, renumbered_ids=rn)
 
         # Disable autoflush so writes only happen at each explicit commit().
@@ -384,13 +394,14 @@ class CatalogStoreMixin:
         return self._loaded_config
 
     def _update_prefixes_in_thread(self) -> None:
-        """Run update_detected_prefixes in the worker thread (never the main thread).
+        """Read the titles this refresh stored: the new and changed ones, or every one
+        when what they are read with has changed (``data/title_reading.py``).
 
         Emits per-batch progress in the 87–93 band so the active notification bar
         advances continuously through the prefix-detection phase instead of sitting
-        frozen at 87%. Also force-recomputes detected_* for the ids _store_channels
-        flagged as changed this refresh (DERIVE-1).
+        frozen at 87%.
         """
+        from streamselect.core.config import Config
         from streamselect.core.repositories import RepositoryFactory
 
         _BAND_START, _BAND_END = _BAND_PREFIX
@@ -407,18 +418,30 @@ class CatalogStoreMixin:
         session = self.db.get_session()
         try:
             repos = RepositoryFactory(session)
+            pid, kept = self.provider.id, self._titles_mark
+            mark = title_reading.ReadingMark(title_reading.reading_inputs(
+                session, pid, self._separators, config or Config()), datetime.now())
+            ids = None
+            if kept is not None and kept.inputs == mark.inputs:
+                ids = title_reading.titles_to_read(session, pid, self._stored_ids, kept.at)
+                logger.info(f"Title reading: {len(ids):,} new or changed titles")
             updated = repos.channels.update_detected_prefixes(
                 provider_id=self.provider.id,
                 separators=self._separators,
                 progress_cb=_progress_cb,
                 media_types=self._media_scope,
                 config=config,
+                channel_ids=ids,
+                between_copies=True,
             )
             logger.info(f"Prefix detection: updated {updated:,} channels")
-
-            force_recompute_for_changed_ids(
-                repos.channels, self.provider.id, self._separators, self._changed_detected_ids,
-                config=config)
+            # A recycled id now naming a different title must not keep the old title's
+            # stream measurement (or its tags).
+            if self._changed_detected_ids:
+                repos.stream_info.invalidate_changed(self._changed_detected_ids)
+            # A live-only refresh that read only live rows has not read the rest.
+            if ids is not None or not self._media_scope:
+                title_reading.put_mark(session, pid, mark)
 
             # Content refreshed → clear the provider-native tmdb enrichment marker
             # for this source so the next background pass re-attempts its idless

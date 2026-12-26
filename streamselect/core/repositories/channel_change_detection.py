@@ -4,8 +4,7 @@ The catalog upsert (``provider_loader.py``'s ``_store_channels``/``_flush_batch`
 deliberately preserves name-derived ``detected_*`` fields across a refresh (see
 ``_CATALOG_UPDATE_COLS``) — correct for a row whose ``name``/``category``/
 ``raw_data`` didn't change, but it leaves a row that DID change carrying its
-OLD derivation until some later sweep happens to re-touch it. Two functions
-close that gap:
+OLD derivation until some later sweep happens to re-touch it. This names those rows:
 
 * :func:`diff_batch_for_upsert` — ONE query per ``_store_channels`` batch
   (scoped to that batch's ids, never a full-table scan) answering TWO
@@ -30,13 +29,8 @@ close that gap:
   (``channel_pruning.py``) still diffs on it, and this module does not touch
   that file. See ``_flush_batch`` for the two write paths this feeds.
 
-* :func:`force_recompute_for_changed_ids` — runs ``update_detected_prefixes``'s
-  ``channel_ids`` filter over exactly ``changed_ids``, right after the
-  refresh's existing whole-provider pass, and logs the count either way.
-
-A brand-new row (no existing match) is in neither set — new rows always take
-the full insert path, and the existing missing-field recompute already
-covers their ``detected_*`` derivation.
+A brand-new row (no existing match) is in neither set. The refresh reads the titles
+of every row that is neither unchanged nor renumbered (``data/title_reading.py``).
 """
 
 from __future__ import annotations
@@ -44,7 +38,6 @@ from __future__ import annotations
 import json as _json
 from typing import Any, Collection
 
-from loguru import logger
 from sqlalchemy import bindparam, func, update
 
 from streamselect.core.database import ChannelDB
@@ -181,37 +174,4 @@ def touch_last_seen_at(session, ids: Collection[str], seen_at) -> None:
         return
     session.query(ChannelDB).filter(ChannelDB.id.in_(ids)).update(
         {"last_seen_at": seen_at}, synchronize_session=False,
-    )
-
-
-def force_recompute_for_changed_ids(
-    channels_repo: Any,
-    provider_id: str,
-    separators: list[str] | None,
-    changed_ids: Collection[str],
-    config: Any = None,
-) -> None:
-    """Force ``detected_*`` recomputation for exactly *changed_ids* — and discard
-    stream measurements whose channel now names a different title — always logs.
-
-    Args:
-        channels_repo: A ``ChannelRepository`` (or duck-typed equivalent)
-            exposing ``update_detected_prefixes(..., channel_ids=...)``.
-        provider_id: The provider this refresh belongs to.
-        separators: Prefix separators, forwarded unchanged.
-        changed_ids: Ids to force-recompute. No query runs when empty.
-        config: The user's settings, forwarded unchanged.
-    """
-    if changed_ids:
-        channels_repo.update_detected_prefixes(
-            provider_id=provider_id, separators=separators, channel_ids=changed_ids,
-            config=config,
-        )
-        # Same rows, same moment: a recycled id now naming a different title
-        # must not keep the old title's stream measurement (or its tags).
-        from streamselect.core.repositories.stream_info import StreamInfoRepository
-        StreamInfoRepository(channels_repo.session).invalidate_changed(changed_ids)
-    logger.info(
-        "detected_* recomputed for {:,} rows whose name/category/raw_data changed",
-        len(changed_ids),
     )
