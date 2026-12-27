@@ -15,6 +15,7 @@ Matching reads stored games only, never channel names.
 from __future__ import annotations
 
 import uuid
+from collections import defaultdict
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Iterable, Mapping, Optional
@@ -22,6 +23,7 @@ from typing import Iterable, Mapping, Optional
 from sqlalchemy import select
 
 from streamselect.core.database import AlertPatternDB
+from streamselect.core.epg_utils import to_local
 from streamselect.core.games.finder import SportSettings
 from streamselect.data.games_read import OVER, GameDTO, game_key, game_state
 from streamselect.core.playback_models import PlaybackEventDB
@@ -49,6 +51,8 @@ class EventAlert:
 
     @property
     def label(self) -> str:
+        if self.mode == LEAGUE:
+            return self.sides[0].partition("/")[2]
         if self.mode == ANY_WORD and not self.event:
             return team_name(self.sides[0])
         return " vs ".join(map(team_name, self.sides))
@@ -58,7 +62,7 @@ class EventAlert:
         """The "Watching for" line's tail: what the rule covers."""
         if self.event:
             return "this event"
-        return "every event" if self.mode == ANY_WORD else "whenever they meet"
+        return "every event" if self.mode in (ANY_WORD, LEAGUE) else "whenever they meet"
 
     def matches(self, game: GameDTO) -> bool:
         if self.event:
@@ -78,8 +82,20 @@ def rule_for(kind: str, game: GameDTO, side: str = "") -> EventAlert:
     if kind == EITHER_SIDE:
         return EventAlert("", (side,), ANY_WORD, "")
     if kind == WHOLE_LEAGUE:
-        return EventAlert("", (game.league_key,), LEAGUE, "")
+        return league_rule(game.league_key)
     return EventAlert("", (game.team_a, game.team_b), ALL_WORDS, "")
+
+
+def league_rule(league_key: str) -> EventAlert:
+    """Every game of one league ("hockey/NHL")."""
+    return EventAlert("", (league_key,), LEAGUE, "")
+
+
+def by_scope(alerts: Iterable[EventAlert]) -> tuple[list[EventAlert], set[str]]:
+    """``(the rules on games and teams, the leagues with an alert)``. A league counts once
+    and is told about once per start time, so its rule never marks a single game."""
+    alerts = list(alerts)
+    return [a for a in alerts if a.mode != LEAGUE], {a.sides[0] for a in alerts if a.mode == LEAGUE}
 
 
 def load_alerts(session, action: Optional[str] = NOTIFY) -> list[EventAlert]:
@@ -125,9 +141,11 @@ def due_notices(games: Iterable[GameDTO], alerts: list[EventAlert], now, lead_mi
 
     One ``lead_minutes`` before an alerted event starts ("Starting in 15 minutes"),
     then again at its start ("Starting now"). ``sent`` holds the keys already
-    sent; a lead of 0 sends only the start notice.
+    sent; a lead of 0 sends only the start notice. A league's games have their own
+    notices (:func:`due_league_notices`).
     """
     out = []
+    alerts, _leagues = by_scope(alerts)
     for g in games:
         if not alerts_for(g, alerts):
             continue
@@ -142,6 +160,77 @@ def due_notices(games: Iterable[GameDTO], alerts: list[EventAlert], now, lead_mi
             mins = max(1, round((g.start_utc - now).total_seconds() / 60))
             out.append((f"lead|{key}", g, f"Starting in {mins} minute{'' if mins == 1 else 's'}"))
     return out
+
+
+@dataclass(frozen=True)
+class LeagueNotice:
+    """A league's games that start together."""
+
+    key: str
+    league_key: str
+    title: str                    # "Starting in 15 minutes" / "Starting now"
+    start_utc: datetime
+    games: tuple[GameDTO, ...]
+
+
+def due_league_notices(games: Iterable[GameDTO], alerts: list[EventAlert], now: datetime, lead_minutes: int,
+                       sent: set[str], settings: Optional[Mapping[str, SportSettings]] = None) -> list[LeagueNotice]:
+    """The notices to send now for leagues with an alert: one per start time, not one per
+    game (SX-Q5), at the lead time, or at the start when that was missed or is 0. Only
+    games more than one collection lists; one with an alert of its own is left to that."""
+    own, leagues = by_scope(alerts)
+    together: dict[tuple, list[GameDTO]] = defaultdict(list)
+    for g in games:
+        if g.league_key in leagues and g.level == 1 and not alerts_for(g, own):
+            together[g.league_key, g.start_utc].append(g)
+    out = []
+    for (league, start), mine in sorted(together.items(), key=lambda kv: (kv[0][1], kv[0][0])):
+        key = f"league|{league}|{start.isoformat()}"
+        since = now - start
+        grace = (settings or {}).get(mine[0].sport, _BASE).start_grace
+        if key in sent or since > grace or since < -timedelta(minutes=lead_minutes):
+            continue
+        mins = max(1, round(-since.total_seconds() / 60))
+        title = "Starting now" if since >= timedelta(0) else f"Starting in {mins} minute{'' if mins == 1 else 's'}"
+        out.append(LeagueNotice(key, league, title, start, tuple(sorted(mine, key=lambda g: g.title))))
+    return out
+
+
+@dataclass(frozen=True)
+class LeagueWaiting:
+    """A league with an alert, as Watch Alerts and the tray list it: one line, however many games."""
+
+    league_key: str
+    today: int                    # games on now or still to come today, local time
+    on_now: int
+    next_start: Optional[datetime]        # UTC; None when every one listed has started
+
+    @property
+    def text(self) -> str:
+        name = self.league_key.partition("/")[2]
+        if self.today and self.today == self.on_now:
+            return f"{name} · {self.on_now} game{'' if self.on_now == 1 else 's'} on now"
+        return f"{name} · {self.today} game{'' if self.today == 1 else 's'} today" if self.today else name
+
+
+def waiting_leagues(games: Iterable[GameDTO], alerts: Iterable[EventAlert], now: datetime,
+                    settings: Mapping[str, SportSettings]) -> list[LeagueWaiting]:
+    """The leagues with an alert that have a game on now or to come, the soonest first."""
+    _own, leagues = by_scope(alerts)
+    if not leagues:
+        return []
+    listed: dict[str, list[GameDTO]] = defaultdict(list)
+    for g in games:
+        if (g.league_key in leagues and g.level == 1 and g.sport in settings
+                and game_state(g, now, settings[g.sport]) != OVER):
+            listed[g.league_key].append(g)
+    today = to_local(now).date()
+    out = []
+    for key, mine in listed.items():
+        started = sum(g.start_utc <= now for g in mine)
+        out.append(LeagueWaiting(key, sum(g.start_utc <= now or to_local(g.start_utc).date() == today for g in mine),
+                                 started, min((g.start_utc for g in mine if g.start_utc > now), default=None)))
+    return sorted(out, key=lambda w: (not w.on_now, w.next_start or now, w.league_key))
 
 
 def watched_game_ids(session, games: list[GameDTO],
@@ -172,8 +261,10 @@ def waiting_events(games: Iterable[GameDTO], alerts: list[EventAlert], now: date
 
     Each event is its own item (two games between the same teams on back-to-back
     days are two items). One goes by itself when it is over, marked finished, or
-    watched; the rule that matched it stays.
+    watched; the rule that matched it stays. A league with an alert is one line of its
+    own (:func:`waiting_leagues`).
     """
+    alerts, _leagues = by_scope(alerts)
     return [g for g in games
             if g.id not in watched and g.sport in settings and alerts_for(g, alerts)
             and game_state(g, now, settings[g.sport]) != OVER]

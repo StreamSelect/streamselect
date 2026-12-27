@@ -12,13 +12,16 @@ from __future__ import annotations
 from PyQt6.QtCore import QObject, QTimer, pyqtSignal
 from loguru import logger
 
-from streamselect.core.epg_utils import now_utc
-from streamselect.data.games_alerts import due_notices, expired_event_rules
+from streamselect.core.epg_utils import fmt_time, now_utc
+from streamselect.data.games_alerts import by_scope, due_league_notices, due_notices, expired_event_rules, waiting_leagues
 from streamselect.core.games.auto_record import games_to_record
 from streamselect.data.games_read import (ON_NOW, ENDING, arrange_feeds, best_feed, game_key, game_state)
 from streamselect.core.games.store import sport_settings
 from streamselect.core.tray_state import KIND_GAME, TrayItem
 from streamselect.gui.tuned_timer import TunedTimer
+
+#: Games a league's notice names; the rest are counted.
+_NAMED = 5
 
 
 class EventAlertNotifier(QObject):
@@ -92,6 +95,18 @@ class EventAlertNotifier(QObject):
                 title=title, message=f"{game.title} · {game.league}{where}",
                 type="info", auto_dismiss_ms=60_000, actions=actions,
                 alert="game", open_target="view:sports")
+        for notice in due_league_notices(games, alerts, now, int(config.event_alert_lead_minutes), self._sent, settings):
+            self._sent.add(notice.key)
+            sport, _, league = notice.league_key.partition("/")
+            n = len(notice.games)
+            text = f"{n} {league} game{'' if n == 1 else 's'} at {fmt_time(notice.start_utc)}"
+            logger.info("League alert: {} — {}", notice.title, text)
+            self._host.notification_manager.show(
+                title=notice.title, message=text + "".join(f"\n{g.matchup}" for g in notice.games[:_NAMED])
+                + (f"\nand {n - _NAMED} more" if n > _NAMED else ""),
+                type="info", auto_dismiss_ms=60_000,
+                actions=[("Show games", lambda s=sport, lg=league: self._host.show_sports_league(s, lg))],
+                alert="game", open_target="view:sports")
 
     def _record(self, due, arranged, settings) -> None:
         """Schedule each game a record rule covers (``games_to_record``), on the channel
@@ -115,13 +130,17 @@ class EventAlertNotifier(QObject):
 
 
 def alerted_items(games, alerts, now, arranged=lambda g: g, settings=None) -> list[TrayItem]:
-    """The games an alert matches, as tray menu items; live ones marked LIVE.
+    """The games an alert matches, as tray menu items; live ones marked LIVE. A league
+    with an alert is one item.
 
     A live game carries the feed a click plays: the first of *arranged* (the
     user's preferred collection first, as on its card).
     """
     settings = settings if settings is not None else sport_settings()
-    out = []
+    alerts = list(alerts)
+    out = [TrayItem(w.next_start or now, w.text, "", "view:sports", live=bool(w.on_now), kind=KIND_GAME)
+           for w in waiting_leagues(games, alerts, now, settings)]
+    alerts, _leagues = by_scope(alerts)
     for game in games:
         if not any(a.matches(game) for a in alerts):
             continue

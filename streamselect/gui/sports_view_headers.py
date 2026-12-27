@@ -8,11 +8,11 @@ from __future__ import annotations
 from datetime import datetime
 
 from PyQt6.QtCore import Qt
-from PyQt6.QtWidgets import QHBoxLayout, QLabel, QWidget
+from PyQt6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QWidget
 
 from streamselect.core import sports_catalog
 from streamselect.core.epg_utils import fmt_time
-from streamselect.data.games_alerts import alerts_for
+from streamselect.data.games_alerts import alerts_for, league_rule
 from streamselect.gui import cursor_affordance
 from streamselect.gui import icon_utils as _icon_utils
 from streamselect.gui import theme as _theme
@@ -100,12 +100,27 @@ class SportsHeadersMixin:
             band.alert_label = add_alert_mark(chip, alerted)
             chip.setToolTip(chip.toolTip() + f", {alerted} with an alert set")
         h.addWidget(chip)
+        band.bell = self._league_bell(f"{key.partition(':')[0]}/{league}", league)
+        h.addWidget(band.bell)
         h.addWidget(rule(), 1, Qt.AlignmentFlag.AlignVCenter)
         band.title, band.chip = title, chip
         if key in self._folded():
             self._mark_alert_on(band, games)
         self.headers[key] = band
         return band
+
+    def _league_bell(self, league_key: str, league: str) -> QPushButton:
+        """An alert for every game of the league. The games' own bells stay as they are:
+        lit, they mean that game or its teams."""
+        on = league_key in self._league_alerts
+        bell = QPushButton()
+        bell.setFlat(True)
+        bell.setFixedWidth(26)
+        _icon_utils.set_button_icon(bell, "alert" if on else "monitor_off", **({"color": _theme.COLOR_ACCENT} if on else {}))
+        bell.setToolTip(f"Alert set for every {league} game: click to stop" if on
+                        else f"Alert me for every {league} game")
+        bell.clicked.connect(lambda: self._write_alert(league_rule(league_key), not on))
+        return bell
 
     def _sport_header(self, sport: str, games: list) -> QWidget:
         """The sport's own header: its name and how many games. A click anywhere

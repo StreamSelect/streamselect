@@ -11,6 +11,8 @@ from PyQt6.QtCore import QObject, pyqtSignal
 from PyQt6.QtGui import QColor, QIcon, QPixmap
 from PyQt6.QtWidgets import QApplication, QWidget
 
+from streamselect.core.watchlist_matching import ANY_WORD
+from streamselect.data.games_alerts import EventAlert
 from streamselect.core import app_tuning, tray_state
 from streamselect.core.notifications import NotificationManager
 from streamselect.core.tray_state import TrayItem
@@ -107,7 +109,7 @@ def test_alerted_items_keep_only_matching_games_that_are_not_over():
     def game(a, b, minutes):
         return SimpleNamespace(team_a=a, team_b=b, sport="unlisted-sport", league="NHL",
                                start_utc=NOW + timedelta(minutes=minutes), matchup=f"{a} vs {b}")
-    alert = SimpleNamespace(matches=lambda g: "Kraken" in (g.team_a, g.team_b))
+    alert = EventAlert("k", ("Kraken",), ANY_WORD, "")
     got = alerted_items([game("Kraken", "Jets", 60), game("Oilers", "Jets", 60),
                          game("Kraken", "Stars", -600)], [alert], NOW)
     assert [(i.title, i.target, i.kind) for i in got] == [
@@ -122,7 +124,7 @@ def test_a_live_alerted_game_carries_its_preferred_feed_and_an_upcoming_one_none
 
     def game(gid, a, minutes):
         return GameDTO(gid, "hockey", "NHL", a, "Jets", NOW + timedelta(minutes=minutes), 1, False, 2, feeds)
-    alert = SimpleNamespace(matches=lambda g: True)
+    alert = EventAlert("j", ("Jets",), ANY_WORD, "")
     preferred_first = lambda g: replace(g, feeds=tuple(reversed(g.feeds)))  # noqa: E731
     got = alerted_items([game(1, "Kraken", -20), game(2, "Oilers", 90)], [alert], NOW, preferred_first)
     by = {i.title.split()[0]: i for i in got}

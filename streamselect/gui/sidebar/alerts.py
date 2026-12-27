@@ -73,6 +73,7 @@ class WatchAlertsSection(
     MIN_ROWS: int = 7   # three nested sub-groups need room to be legible
 
     alertClicked    = pyqtSignal(str)        # channel_db_id — play (double-click or play button)
+    leagueClicked = pyqtSignal(str, str)    # sport, league — open Sports there
     channel_selected = pyqtSignal(str)      # channel_db_id — single click → load details pane
     channelContextMenuRequested = pyqtSignal(str, int, int) # channel_db_id, global_x, global_y
     # REC-3: emitted INSTEAD of channelContextMenuRequested when the row under

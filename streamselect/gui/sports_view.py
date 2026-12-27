@@ -37,7 +37,7 @@ from streamselect.data.games_read import (
     CHANNEL_REPORTS, ENDING, ON_NOW, UPCOMING, WRONG_CONTENT, GameDTO, arrange_feeds, best_feed, game_key, game_state,
     can_mark_not_finished, watched_game,
 )
-from streamselect.data.games_alerts import alerts_for, rule_for
+from streamselect.data.games_alerts import alerts_for, by_scope, rule_for
 from streamselect.core.watchlist_matching import NOTIFY
 from streamselect.core.games.store import sport_settings
 from streamselect.gui import cursor_affordance
@@ -130,7 +130,8 @@ class SportsView(SportsGuideMixin, SportsPickingMixin, SportsRecordingsMixin, Sp
         self._unlisted: list = []           # games to come that nothing names (sports_view_days)
         self._broadcasts: list = []         # other broadcasts on now (sports_view_broadcasts)
         self._history: dict = {}
-        self._alerts: list = []
+        self._alerts: list = []                 # on games and teams
+        self._league_alerts: set[str] = set()   # leagues with an alert: "hockey/NHL"
         #: league key -> (local days watched, seconds), for the "Most watched" order.
         self._watch: dict = {}
         self._open: Optional[tuple] = None
@@ -332,10 +333,12 @@ class SportsView(SportsGuideMixin, SportsPickingMixin, SportsRecordingsMixin, Sp
         self._teams = dict(teams or {})
         self._record_rules = list(records or [])
         self._broadcasts = list(broadcasts or [])
-        self._raw, self._history, self._alerts = list(games or []), dict(history or {}), list(alerts or [])
+        self._raw, self._history = list(games or []), dict(history or {})
+        self._alerts, self._league_alerts = by_scope(alerts or [])
         self._watch = dict(watch or {})
         self._loaded = True
         self._render()
+        self._go_after_load()
 
     def _write_failed(self, what: str, exc: Exception) -> None:
         """A write raised: log it, and re-read so the view shows what is really stored."""
@@ -896,8 +899,9 @@ class SportsView(SportsGuideMixin, SportsPickingMixin, SportsRecordingsMixin, Sp
 
     def _set_alert(self, game: GameDTO, kind: str, side: str, on: bool, action: str = NOTIFY) -> None:
         """Add or remove one event rule (SV-Q26; ``action=RECORD``: a record rule), off-thread."""
-        rule = rule_for(kind, game, side)
+        self._write_alert(rule_for(kind, game, side), on, action)
 
+    def _write_alert(self, rule, on: bool, action: str = NOTIFY) -> None:
         def write(data):
             data.sports.set_alert(rule, on, action)
         def done(_r) -> None:

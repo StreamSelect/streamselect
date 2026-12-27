@@ -159,6 +159,13 @@ class _SportsViewMixin:
         if not view.listings_state.get("refreshing"):
             self._show_sports_listings_time()
 
+    def show_sports_league(self, sport: str, league: str) -> None:
+        """Open Sports at one league (its line in Watch Alerts, or its notice)."""
+        self._deactivate_view_chips(self.sports_chip)
+        self.sports_chip.set_enabled(True)
+        self.switch_to_sports_view()
+        self.sports_view.go_to_league(sport, league)
+
     def on_sports_view_toggle(self) -> None:
         if self.sports_chip.is_enabled():
             self._deactivate_view_chips(self.sports_chip)

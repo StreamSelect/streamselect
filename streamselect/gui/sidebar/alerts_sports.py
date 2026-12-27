@@ -48,6 +48,7 @@ class SportsGroupMixin:
         ``create_content`` right after the EPG group)."""
         self._sports_collapsed = False
         self._sports_games: list[GameDTO] = []
+        self._sports_leagues: list = []           # data.games_alerts.LeagueWaiting
         self._sports_rows: list[tuple[_AlertRow, GameDTO]] = []
         row = QHBoxLayout()
         row.setContentsMargins(0, 2, 0, 1)
@@ -100,7 +101,7 @@ class SportsGroupMixin:
     def _on_sports_ready(self, result) -> None:
         if result is None:
             return
-        games, history = result
+        games, history, self._sports_leagues = result
         now = now_utc()
         prefs = getattr(self.config, "game_channel_prefs", {}) or {}
         settings = sport_settings(getattr(self.config, "sport_settings_overrides", None))
@@ -110,18 +111,20 @@ class SportsGroupMixin:
 
     # ── drawing ──────────────────────────────────────────────────────────
     def _render_sports(self) -> None:
-        games = self._sports_games
+        games, n = self._sports_games, self.sports_waiting()
         self._sports_list.clear()
-        self._sports_rows = []
-        self._sports_toggle.set_count(len(games) or None)
-        self._sports_toggle.set_news(len(games) if self._sports_collapsed else 0)
-        self._sports_hdr_container.setVisible(bool(games))
-        self._sports_list.setVisible(bool(games) and not self._sports_collapsed)
-        if games and not self._sports_collapsed:
+        self._sports_rows, self._league_rows = [], []
+        self._sports_toggle.set_count(n or None)
+        self._sports_toggle.set_news(n if self._sports_collapsed else 0)
+        self._sports_hdr_container.setVisible(bool(n))
+        self._sports_list.setVisible(bool(n) and not self._sports_collapsed)
+        if n and not self._sports_collapsed:
             settings = sport_settings(getattr(self.config, "sport_settings_overrides", None))
             now = now_utc()
             for g in games:
                 self._add_sports_row(g, settings[g.sport], now)
+            for league in self._sports_leagues:
+                self._add_league_row(league, now)
             QTimer.singleShot(0, self.reapply_row_budget)
         self._recompute_empty()
         self.refresh_header_status()
@@ -150,6 +153,23 @@ class SportsGroupMixin:
         item.setSizeHint(row.sizeHint())
         self._sports_list.setItemWidget(item, row)
         self._sports_rows.append((row, game))
+
+    def _add_league_row(self, league, now) -> None:
+        """A league with an alert: one line, after the games, opening Sports there (SX-Q6)."""
+        start = league.next_start
+        row = _AlertRow(league.text, humanize_until(start, now, to_local=to_local, is_local_today=is_local_today),
+                        self.config, when=start, live=False, marker_column=False)
+        row.time_lbl.setVisible(start is not None)
+        sport, _, name = league.league_key.partition("/")
+        row.row_clicked.connect(lambda: self.leagueClicked.emit(sport, name))
+        item = QListWidgetItem()
+        item.setData(Qt.ItemDataRole.UserRole, "")
+        item.setToolTip(f"Every {name} game" + (", and when the next one starts" if start else "")
+                        + "\nClick to open Sports there")
+        self._sports_list.addItem(item)
+        item.setSizeHint(row.sizeHint())
+        self._sports_list.setItemWidget(item, row)
+        self._league_rows.append(row)
 
     def _toggle_sports_group(self) -> None:
         self._sports_collapsed = not self._sports_collapsed
@@ -181,6 +201,8 @@ class SportsGroupMixin:
         """The EPG tick's hook: Sports rows on the same instant as the EPG rows."""
         for row, _game in self.__dict__.get("_sports_rows", ()):
             row.refresh_time(now)
+        for row in self.__dict__.get("_league_rows", ()):
+            row.refresh_time(now)
 
     def set_playing(self, channel_id: str | None) -> None:
         super().set_playing(channel_id)
@@ -188,6 +210,7 @@ class SportsGroupMixin:
             row.set_playing(bool(channel_id) and any(f.channel_id == channel_id for f in game.playable))
 
     def sports_waiting(self) -> int:
-        """How many alerted events are waiting — the header's sports badge."""
-        return len(self.__dict__.get("_sports_games", ()))
+        """How many alerted events are waiting, a league counting as one — the header's
+        sports badge."""
+        return len(self.__dict__.get("_sports_games", ())) + len(self.__dict__.get("_sports_leagues", ()))
 

@@ -908,10 +908,10 @@ class MainWindow(_HistoryMixin, _ProviderMixin, _SourceAddMixin, _EmptyStateMixi
         if section_id == "alerts":
             section = WatchAlertsSection(self.config, self.db, self)
             section.alertClicked.connect(self._on_alert_clicked)
+            section.leagueClicked.connect(self.show_sports_league)
             section.channel_selected.connect(self._on_alert_channel_details)
             section.channelContextMenuRequested.connect(self._on_alert_channel_context_menu)
-            section.programmeContextMenuRequested.connect(
-                self._on_alert_programme_context_menu)
+            section.programmeContextMenuRequested.connect(self._on_alert_programme_context_menu)
             section.programmeRecordRequested.connect(self.schedule_recording_from_programme)
             section.retryPlayRequested.connect(self._on_retry_play_requested)
             section.retryContextMenuRequested.connect(self._on_retry_context_menu_requested)

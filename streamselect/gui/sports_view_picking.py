@@ -68,6 +68,7 @@ class SportsPickingMixin:
         self._restore_timer = QTimer(self)
         self._restore_timer.setSingleShot(True)
         self._restore_timer.timeout.connect(self._end_restore_scroll)
+        self._go_to: Optional[tuple] = None         # a league to show once the games are read
         self._jumped: Optional[tuple] = None                  # the row last jumped to, until the user scrolls
         self._quiet_open: set[str] = set()          # sports whose leagues with nothing listed show
         self._teams: dict[str, list[str]] = {}      # league key -> its known teams
@@ -175,6 +176,19 @@ class SportsPickingMixin:
             self._save()
         self._jump = self._jumped = key
         QTimer.singleShot(0, self._render)         # its last step scrolls to the row (_follow_jump)
+
+    def go_to_league(self, sport: str, league: str) -> None:
+        """Show *league* at the top, once the games are read; an unticked one shows until
+        the next search is cleared."""
+        self._go_to = (sport, league)
+        if self._loaded:
+            self._go_after_load()
+
+    def _go_after_load(self) -> None:
+        if self._go_to is not None:
+            (sport, league), self._go_to = self._go_to, None
+            self._revealed.add(league_key(sport, league))
+            self._jump_to(("league", sport, league))
 
     def _folds_over(self, key: tuple) -> set[str]:
         """Every section key that could be hiding *key*."""
