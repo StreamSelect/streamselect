@@ -2,7 +2,7 @@ from streamselect.whats_new import WhatsNewEntry
 
 ENTRY = WhatsNewEntry(
     id=216,
-    version="1.10.4",
+    version="1.11.0",
     date="2026-12-26",
     title="Recommended no longer starts over at every click",
     items=(
