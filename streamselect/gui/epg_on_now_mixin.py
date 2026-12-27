@@ -22,7 +22,7 @@ from streamselect.core import watchlist
 from streamselect.core.epg_channel_classify import classify_channel_content_type
 from streamselect.core.filter_utils import global_exclusion_set, is_channel_excluded
 from streamselect.core.guide_hidden import CHANNEL, SHOW, GuideHidden
-from streamselect.core.guide_shows import OTHER, by_country, says_live
+from streamselect.core.guide_shows import OTHER, by_country
 from streamselect.core.quality_vocab import quality_display
 from streamselect.core.region_codes import REGION_FULL_NAMES, one_code_per_place
 from streamselect.core.watchlist_matching import matches_any
@@ -43,8 +43,6 @@ from streamselect.gui.scoped_filter_box import ScopedFilterBox
 _OTHER_CONTENT_TYPE = "Other"
 #: The dropdowns' group for a channel nothing says the picture, or the language, of.
 _NO_QUALITY = _NO_LANGUAGE = "Not stated"
-#: Where ``epg_filter_state`` keeps whether only live shows are listed.
-_LIVE_ONLY = "on_now_live_only"
 
 #: Where ``epg_filter_state`` keeps the order of a region's shows, and the orders there are.
 _SORT = "on_now_sort"
@@ -58,7 +56,7 @@ class _EpgOnNowMixin(_EpgRegionsMixin):
     # ── building ───────────────────────────────────────────────────────────
 
     def _build_on_now_tab(self) -> None:
-        from streamselect.gui.chips import FilterDropdown, ToggleChip
+        from streamselect.gui.chips import FilterDropdown
 
         page = QWidget()
         across = QHBoxLayout(page)
@@ -94,10 +92,6 @@ class _EpgOnNowMixin(_EpgRegionsMixin):
         self.on_now_language_dropdown.filter_changed.connect(
             lambda: self._on_now_narrowed(self.on_now_language_dropdown, "on_now_language_filter"))
         filter_row.addWidget(self.on_now_language_dropdown)
-        self.on_now_live_chip = ToggleChip("Live only", enabled=bool(self.config.epg_filter_state.get(_LIVE_ONLY)))
-        self.on_now_live_chip.setToolTip("List only the shows the guide marks as live")
-        self.on_now_live_chip.toggled_changed.connect(self._on_now_live_only)
-        filter_row.addWidget(self.on_now_live_chip)
         self.on_now_sort_combo = QComboBox()
         self.on_now_sort_combo.setToolTip("The order of the shows in each region.\n"
                                           "The ones you watch for always come first.")
@@ -242,11 +236,6 @@ class _EpgOnNowMixin(_EpgRegionsMixin):
         self._apply_on_now_filters()
         self.on_now_list.scrollToTop()
 
-    def _on_now_live_only(self, on: bool) -> None:
-        self.config.epg_filter_state[_LIVE_ONLY] = bool(on)
-        _cfgsave.save_soon(self)
-        self._on_now_searched()
-
     def _on_now_speaks(self, channel_id: str) -> set[str]:
         """The languages a channel's tags give it."""
         return self._on_now_languages.get(channel_id) or {_NO_LANGUAGE}
@@ -260,7 +249,7 @@ class _EpgOnNowMixin(_EpgRegionsMixin):
         and without what you hid unless "Show hidden" is ticked."""
         q = self.on_now_search.text().strip().casefold()
         types, qualities = _narrowed(self.on_now_type_dropdown), _narrowed(self.on_now_quality_dropdown)
-        languages, live_only = _narrowed(self.on_now_language_dropdown), self.on_now_live_chip.is_enabled()
+        languages = _narrowed(self.on_now_language_dropdown)
         self._on_now_rules = hiding = GuideHidden.of(self.config)
 
         def region(p: PlainRow) -> str:
@@ -273,8 +262,6 @@ class _EpgOnNowMixin(_EpgRegionsMixin):
             if qualities is not None and self._on_now_quality(cid) not in qualities:
                 return False
             if languages is not None and not languages & self._on_now_speaks(cid):
-                return False
-            if live_only and not (p.is_live or says_live(p.title)):
                 return False
             return not q or any(q in text.casefold() for text in (
                 p.title or "", self._channel_title_map.get(cid, ""), self._country_name(region(p))))
@@ -309,7 +296,7 @@ class _EpgOnNowMixin(_EpgRegionsMixin):
                 f"{len(titles):,} placeholder{'' if len(titles) == 1 else 's'} like “{usual}” left out")
 
     def _nothing_on_now(self, searching: str, some_hidden: bool) -> str:
-        if searching or self.on_now_live_chip.is_enabled() or any(
+        if searching or any(
                 _narrowed(d) is not None for d in (self.on_now_type_dropdown, self.on_now_quality_dropdown,
                                                    self.on_now_language_dropdown)):
             return "Nothing on now matches"

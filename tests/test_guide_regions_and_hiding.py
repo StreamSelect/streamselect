@@ -173,7 +173,7 @@ def test_most_watched_channels_first_and_the_regions_order_can_be_changed(host):
     assert headings(host)[0] == "United States"
 
 
-def test_the_language_filter_and_live_only_narrow_on_now(host):
+def test_the_language_filter_narrows_on_now(host):
     host._on_now_languages = {"us1": {"English", "Spanish"}, "co": {"Spanish"}}
     host._render_on_now([prog("us1", "Live: Match"), prog("us2", "Quiz"), prog("co", "Novela")])
     drop = host.on_now_language_dropdown
@@ -182,15 +182,13 @@ def test_the_language_filter_and_live_only_narrow_on_now(host):
     drop.on_checkbox_changed("Not stated", 0)
     assert sorted(titles(host)) == ["Live: Match", "Novela"]
     assert host.config.epg_filter_state["on_now_language_filter"] == ["Spanish"]
-    host.on_now_live_chip.click()
-    assert titles(host) == ["Live: Match"] and host.config.epg_filter_state["on_now_live_only"] is True
-    host._render_on_now([prog("co", "Novela")])
+    host.on_now_search.setText("nowhere")
     assert host.on_now_stats.text() == "Nothing on now matches"
 
 
 def test_the_filters_wrap_instead_of_being_cut_off_when_the_page_is_narrow(host, qtbot):
     controls = [host.on_now_search, host.on_now_type_dropdown, host.on_now_quality_dropdown,
-                host.on_now_language_dropdown, host.on_now_live_chip, host.on_now_sort_combo]
+                host.on_now_language_dropdown, host.on_now_sort_combo]
     host.stack.resize(800, 600)
     qtbot.waitUntil(lambda: len({c.y() for c in controls}) > 1)
     assert all(c.geometry().right() <= c.parent().width() for c in controls)

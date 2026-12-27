@@ -38,11 +38,6 @@ def show_key(title: str) -> str:
     return " ".join(text.split()).casefold()
 
 
-def says_live(title: str) -> bool:
-    """Whether the guide marks *title* as live: "Live:" in front, or its small mark behind."""
-    return bool(_LIVE_HEAD.match(title or "")) or "ᴸᶦᵛᵉ" in (title or "")
-
-
 def says_nothing(title: str) -> bool:
     """Whether a guide title is a stand-in ("To Be Announced") rather than a show."""
     key = show_key(title).rstrip(".")
