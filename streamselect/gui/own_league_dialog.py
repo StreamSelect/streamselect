@@ -28,6 +28,7 @@ from streamselect.core.epg_utils import fmt_time, to_local
 from streamselect.gui import icon_utils as _icon_utils
 from streamselect.gui import theme as _theme
 from streamselect.gui.dialog_chrome import action_button, dialog_buttons
+from streamselect.gui.row_activation import connect_row_activation
 
 #: Wait for typing to pause: each look runs the finder.
 LOOK_DEBOUNCE_MS = 600
@@ -111,11 +112,13 @@ class OwnLeagueDialog(QDialog):
         form = QFormLayout()
         form.setSpacing(8)
         self.name = QLineEdit(self.entry["name"])
+        self.name.setClearButtonEnabled(True)
         self.sport = QComboBox()
         for sp in sorted(sports_catalog.sports(), key=lambda s: s.name.lower()):
             self.sport.addItem(_icon_utils.role_icon(f"sport_{sp.key}"), sp.name, sp.key)
         self.sport.setCurrentIndex(max(0, self.sport.findData(self.entry["sport"])))
         self.words = QLineEdit(", ".join(self.entry["words"]))
+        self.words.setClearButtonEnabled(True)
         for box in (self.name, self.sport):
             box.setEnabled(not self.changing)
             if self.changing:
@@ -140,7 +143,7 @@ class OwnLeagueDialog(QDialog):
         self.teams = QListWidget()
         self.teams.setMinimumHeight(130)
         self.teams.setAccessibleName("Teams")
-        self.teams.currentItemChanged.connect(self._on_team)
+        connect_row_activation(self.teams, self._on_team)
         col.addWidget(self.teams, 1)
         self.fix = QWidget()
         row = QHBoxLayout(self.fix)

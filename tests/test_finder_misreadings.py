@@ -15,7 +15,7 @@ from datetime import datetime
 from streamselect.core import sports_catalog as sc
 from streamselect.core.games import finder as F
 from streamselect.core.games.finder import GUIDE, ListingIn, SportSettings
-from streamselect.core.games.listing_text import acronyms_of, league_matcher, matchups, norm
+from streamselect.core.games.listing_text import league_matcher, matchups, norm
 from streamselect.core.games.teams import TeamBook
 
 NOW = datetime(2026, 11, 27, 19, 20)
@@ -41,8 +41,7 @@ def test_a_stated_zone_is_read_with_a_stated_date():
 
 def _seeded(names, settings):
     league = league_matcher(settings.words)
-    caps = acronyms_of(settings.words) if settings.capitals else frozenset()
-    seeded, _ = F._split([ListingIn(GUIDE, "Guide", n, None, NOW) for n in names], league, caps)
+    seeded, _ = F._split([ListingIn(GUIDE, "Guide", n, None, NOW) for n in names], settings, league)
     return [li.name for li in seeded]
 
 
