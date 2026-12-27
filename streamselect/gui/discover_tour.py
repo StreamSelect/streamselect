@@ -24,8 +24,8 @@ def _stops(view) -> list:
     lists = view._groups.get(LISTS)
     if on_screen(lists):
         out.append(TourStop(
-            "Discover", "Discover is in sections: your shelves (Watch Later, Recommended, your "
-            "Watch Queue), Discover's own, every genre, the years and decades, and the "
+            "Discover", "Discover is in sections: your shelves (your own lists, Recommended, "
+            "what's next), Discover's own, every genre, the years and decades, and the "
             "provider's categories. Click a section's heading to fold it away; it stays the "
             "way you leave it.", lambda _h, w=lists.heading: w))
     pinned = view._groups.get(PINNED)
@@ -38,8 +38,8 @@ def _stops(view) -> list:
         out.append(TourStop(
             "An open shelf", "Swipe sideways, hold Shift while turning the wheel, or drag its "
             "bar to see more; arrows show while you point at it. Point at a poster for a "
-            "Watch Later button; your like, dislike or not-interested mark shows in the "
-            "corner. Click the shelf's name to collapse it; right-click it for pin, hide, "
+            "bookmark that adds it to your Watch Queue; your like, dislike or not-interested mark shows in the "
+            "corner. Click the shelf's top line to collapse it; right-click it for pin, hide, "
             "see all, and delete for your own lists and recipes.", lambda _h, w=row: w))
     tile = next((s.tile for s in view._shelf_widgets.values()
                  if s._collapsed and on_screen(getattr(s, "tile", None))), None)

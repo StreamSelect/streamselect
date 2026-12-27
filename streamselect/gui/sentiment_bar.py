@@ -39,7 +39,7 @@ class SentimentBar(QWidget):
         self._not_interested_btn = self._mk(
             "not_interested", "Not Interested — suppress from recommendations", btn_size
         )
-        self._queue_btn = self._mk("queue", "Add to / remove from Watch Later", btn_size)
+        self._queue_btn = self._mk("queue", "Add to / remove from Watch Queue", btn_size)
 
         self._like_btn.clicked.connect(self._on_like)
         self._dislike_btn.clicked.connect(self._on_dislike)

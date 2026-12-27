@@ -449,7 +449,7 @@ class _LightboxCard(QFrame):
         self._queue_btn = QPushButton()
         _theme.style(self._queue_btn, "LIGHTBOX_ACTION_BTN")
         _icon_utils.set_button_icon(self._queue_btn, "watch_later")
-        self._queue_btn.setToolTip("Add to / remove from Watch Later")
+        self._queue_btn.setToolTip("Add to / remove from Watch Queue")
         self._queue_btn.clicked.connect(self.queue_clicked)
         act_row.addWidget(self._queue_btn)
         self._fav_btn = QPushButton()

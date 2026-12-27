@@ -42,6 +42,22 @@ if TYPE_CHECKING:
 _CARD_BATCH_SIZE = 8
 
 
+class _ShelfHeader(QWidget):
+    """A shelf's header strip: a click anywhere but on its buttons opens or closes the shelf."""
+
+    clicked = pyqtSignal()
+
+    def __init__(self) -> None:
+        super().__init__()
+        cursor_affordance.set_clickable(self)
+
+    def mousePressEvent(self, event) -> None:  # noqa: N802 - Qt naming
+        if event.button() == Qt.MouseButton.LeftButton:
+            self.clicked.emit()
+        else:
+            super().mousePressEvent(event)
+
+
 class _Shelf(QWidget):
     """Header + horizontal scrollable row of content cards.
 
@@ -115,7 +131,10 @@ class _Shelf(QWidget):
         vl.setSpacing(4)
 
         # --- Header row ---
-        header = QHBoxLayout()
+        self.header = _ShelfHeader()
+        self.header.clicked.connect(self._on_collapse_clicked)
+        header = QHBoxLayout(self.header)
+        header.setContentsMargins(0, 0, 0, 0)
         header.setSpacing(2)
 
         self._title_lbl = QLabel(f"<b>{title}</b>")
@@ -187,10 +206,7 @@ class _Shelf(QWidget):
         self._collapse_btn.clicked.connect(self._on_collapse_clicked)
         header.addWidget(self._collapse_btn)
 
-        vl.addLayout(header)
-
-        # Make the title label clickable (expands when collapsed)
-        self._title_lbl.mousePressEvent = self._on_title_click
+        vl.addWidget(self.header)
 
         # --- Horizontal scroll area ---
         # Height is derived from the zoomed card height so the scroll row scales
@@ -488,10 +504,6 @@ class _Shelf(QWidget):
         """Right-click on the header or the row's blank space (a card has its own menu)."""
         self.menuRequested.emit(self._shelf_key, event.globalPos())
         event.accept()
-
-    def _on_title_click(self, event) -> None:
-        """A title click toggles the shelf, like its arrow — on every shelf."""
-        self._on_collapse_clicked()
 
     def _load_visible(self) -> None:
         """Request images for cards currently visible in the scroll viewport."""

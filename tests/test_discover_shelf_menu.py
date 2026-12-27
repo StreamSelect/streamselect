@@ -135,3 +135,28 @@ def test_the_host_deletes_the_list_and_lifts_its_exclusion(tmp_path):
     assert h.config.global_filter_excluded_user_categories == ["Adult"]
     h.discover_view.reload.assert_called_once()
     assert "1 title kept" in h.status.call_args[0][0]
+
+
+def test_a_click_on_the_empty_part_of_the_top_line_toggles_and_the_buttons_keep_theirs(qapp, owned_widgets, tmp_path):
+    from PyQt6.QtCore import QPoint, Qt
+    from PyQt6.QtTest import QTest
+
+    from streamselect.core.config import Config
+    from streamselect.gui.discover_shelf import _Shelf
+    shelf = owned_widgets.own(_Shelf("Horror", "genre:Horror", [], MagicMock(), Config(config_dir=tmp_path)))
+    shelf.resize(900, 300)
+    shelf.show()
+    qapp.processEvents()
+    closed, pinned = [], []
+    shelf.collapseRequested.connect(closed.append)
+    shelf.pinRequested.connect(pinned.append)
+    header = shelf.header
+    gap = QPoint(header.width() // 2, header.height() // 2)
+    assert header.childAt(gap) is None and header.width() > 800, "the middle of the line is empty"
+    assert header.cursor().shape() == Qt.CursorShape.PointingHandCursor
+    QTest.mouseClick(header, Qt.MouseButton.LeftButton, pos=gap)
+    QTest.mouseClick(shelf._title_lbl, Qt.MouseButton.LeftButton)
+    assert closed == ["genre:Horror"] * 2
+    QTest.mouseClick(header, Qt.MouseButton.RightButton, pos=gap)
+    QTest.mouseClick(shelf._pin_btn, Qt.MouseButton.LeftButton)
+    assert closed == ["genre:Horror"] * 2 and pinned == ["genre:Horror"]

@@ -328,14 +328,12 @@ def test_a_loading_shelf_fills_and_an_empty_one_goes(page):
 
 
 def test_clicking_a_title_collapses_an_open_shelf_too(page):
-    from PyQt6.QtCore import QPointF, Qt
-    from PyQt6.QtGui import QMouseEvent
+    from PyQt6.QtCore import Qt
+    from PyQt6.QtTest import QTest
 
     shelf = page._shelf_widgets["recently_added"]          # pinned, so open
     page._start_expand_fetch = lambda key: None
-    shelf._title_lbl.mousePressEvent(QMouseEvent(
-        QMouseEvent.Type.MouseButtonPress, QPointF(2, 2), QPointF(2, 2),
-        Qt.MouseButton.LeftButton, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier))
+    QTest.mouseClick(shelf._title_lbl, Qt.MouseButton.LeftButton)
     QApplication.processEvents()
     assert shelf._collapsed and not shelf._scroll_area.isVisible()
     assert shelf._title_lbl.toolTip().startswith("Expand")
