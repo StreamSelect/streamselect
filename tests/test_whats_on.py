@@ -142,23 +142,87 @@ def test_a_search_from_the_guide_is_a_list_and_clearing_it_brings_the_guide_back
     assert view.guide_chip.isChecked() and view.on_now_chip.isChecked() and view.on_now_stats.text() == "2 channels"
 
 
-@pytest.mark.parametrize("chip, page", [("guide_chip", 1), ("on_now_chip", 0), ("later_chip", 0)])
-def test_one_click_leaves_a_search_for_what_was_clicked(view, qtbot, chip, page):
-    view.on_now_search.setText("hockey")
-    qtbot.waitUntil(lambda: view._reading is not None and view._reading.words == "hockey")
+def search(view, qtbot, words):
+    view.on_now_search.setText(words)
+    qtbot.waitUntil(lambda: words in view.on_now_stats.text() and view._reading.words == words)
     read_all(view, qtbot)
-    button = getattr(view, chip)
-    assert not button.isChecked() and button.toolTip().startswith("Clear the search. ")
-    qtbot.mouseClick(button, Qt.MouseButton.LeftButton)
-    assert view.on_now_search.text() == "" and button.isChecked() and view.whats_on_views.currentIndex() == page
+
+
+def test_one_click_on_guide_leaves_a_search(view, qtbot):
+    search(view, qtbot, "hockey")
+    assert view.guide_chip.toolTip().startswith("Clear the search. ")
+    qtbot.mouseClick(view.guide_chip, Qt.MouseButton.LeftButton)
+    assert view.on_now_search.text() == "" and view.guide_chip.isChecked() and view.whats_on_views.currentIndex() == 1
     qtbot.wait(400)                                       # nothing late brings the search back
-    assert view._words == "" and button.isChecked()
+    assert view._words == "" and view.guide_chip.isChecked()
     cross = view.on_now_search.findChild(QToolButton)
     assert cross.property("opacity") in (0, 0.0, None) or not cross.isVisible(), "no × on an empty box"
-    if chip == "on_now_chip":
-        assert titles(view) == ["Hockey", "ONE 0"]
-    if chip == "later_chip":
-        qtbot.waitUntil(lambda: len(titles(view)) > 2)
+
+
+def test_a_search_can_be_of_what_is_on_now_or_of_later_alone(view, qtbot):
+    def lit():
+        return view.on_now_chip.isChecked(), view.later_chip.isChecked()
+
+    def starts():
+        return [r.airing.start for r in view.on_now_list.rows if r.kind == SHOW]
+    search(view, qtbot, "hockey")
+    assert lit() == (False, False) and len(titles(view)) == 2
+    view.on_now_chip.click()
+    assert lit() == (True, False) and view._words == "hockey"
+    assert len(titles(view)) == 1 and starts()[0] <= now_utc()
+    assert view.on_now_stats.text() == "1 showing of “hockey” on now"
+    view.on_now_search.setText("curling")
+    qtbot.waitUntil(lambda: view._reading.words == "curling")
+    assert titles(view) == [] and lit() == (True, False), "new words are looked for in the same place"
+    assert view.on_now_list.rows[-1].label == "Nothing matches “curling” on now. See later matches"
+    view._on_now_toggled(view.on_now_list.rows[-1])
+    read_all(view, qtbot)
+    assert titles(view) == ["ONE 5"] and lit() == (False, True) and view.later_combo.isVisible()
+
+    search(view, qtbot, "hockey")
+    assert len(titles(view)) == 1 and starts()[0] > now_utc(), "without the one on now"
+    qtbot.waitUntil(lambda: view._reading.matching is not None)
+    view.later_combo.setCurrentIndex(view.later_combo.count() - 1)
+    read_all(view, qtbot)
+    assert all(s >= view._start for s in starts())
+    view.later_chip.click()
+    read_all(view, qtbot)
+    assert lit() == (False, False) and len(titles(view)) == 2, "a second click is any time again"
+    view.on_now_chip.click()
+    view.on_now_search.clear()
+    assert lit() == (True, False) and titles(view) == ["Hockey", "ONE 0"]
+    search(view, qtbot, "hockey")
+    assert lit() == (False, False), "the next search starts at any time"
+
+
+def test_the_letters_that_matched_are_marked_where_they_are(view, qtbot, monkeypatch):
+    """In the title, the channel or the quoted description, under the letters themselves."""
+    delegate = view.on_now_list.rows_delegate
+
+    def marks():
+        drawn, painter = [], MagicMock()
+        painter.fillRect.side_effect = lambda area, colour: drawn.append((area, colour.alpha()))
+        i = next(i for i, r in enumerate(view.on_now_list.rows) if r.kind == SHOW)
+        row, index = view.on_now_list.rows[i], view.on_now_list.model().index(i)
+        box = delegate.box(view.on_now_list.visualRect(index), index, view.on_now_list.font())
+        title, meta = delegate._title_font(view.on_now_list.font()), delegate._meta_font(view.on_now_list.font())
+        monkeypatch.setattr(delegate, "_draw_text", lambda *a: None)
+        delegate._elided(painter, box.title, row.title, "", title, row.words)
+        in_title = len(drawn)
+        delegate._elided(painter, box.meta, delegate._meta_text(row, index), "", meta, row.words, but=delegate._when(row))
+        monkeypatch.undo()
+        assert all(alpha > 0 and area.width() > 5 for area, alpha in drawn)
+        return in_title, len(drawn) - in_title, drawn, box
+
+    search(view, qtbot, "ock")
+    in_title, in_meta, drawn, box = marks()
+    assert (in_title, in_meta) == (1, 0)
+    assert box.title.left() < drawn[0][0].left() < drawn[0][0].right() < box.title.right(), "past the H"
+    search(view, qtbot, "curling")
+    assert marks()[:2] == (0, 1)
+    search(view, qtbot, "united sta")                     # neither the show nor the channel says it
+    assert marks()[:2] == (0, 1)
+    assert next(r for r in view.on_now_list.rows if r.kind == SHOW).region == "United States"
 
 
 def test_title_matches_lead_their_half_hour_and_the_rest_say_what_matched():

@@ -20,7 +20,7 @@ from PyQt6.QtGui import QFontMetrics
 from PyQt6.QtWidgets import QStyle, QStyleOptionViewItem
 
 from streamselect.core.epg_utils import fmt_time, now_utc, remaining_str
-from streamselect.core.guide_shows import Airing, Country, GuideChannel, said_where
+from streamselect.core.guide_shows import Airing, Country, GuideChannel, said_where, says
 from streamselect.gui import channel_row_layout as _layout
 from streamselect.gui import icon_utils as _icon_utils
 from streamselect.gui import icons as _icons
@@ -37,6 +37,7 @@ from streamselect.gui.channel_list_roles import (
 from streamselect.gui.channel_list_section_band import CARET_OPEN, CARET_SHUT
 from streamselect.gui.channel_row_cells import _Cell, _quality_cell
 from streamselect.gui.progress_paint import elapsed_pct, paint_progress
+from streamselect.gui.token_color import to_qcolor
 from streamselect.gui.recording_indicators import indicator_for, vector_key_for
 
 HEADER, SHOW, CHANNEL, NAMELESS, END = "header", "show", "feed", "nameless", "end"
@@ -68,7 +69,9 @@ class GuideRow:
     channel: Optional[GuideChannel] = None
     preferred: bool = False
     hidden: tuple[str, ...] = ()          # why, when you hid it (core/guide_hidden)
-    said: str = ""                        # what a search found in the description
+    words: str = ""                       # what was searched for
+    said: str = ""                        # where the description says it, when the title does not
+    region: str = ""                      # the region's name, when that is what was found
 
     @property
     def clickable(self) -> bool:
@@ -94,6 +97,7 @@ class GuideRow:
 
 def build_rows(countries: Iterable[Country], names: dict, *, shut: set, opened: set, preferred: dict,
                everything_open: bool = False, words: str = "",
+               region_of: Callable[[str], str] = lambda channel_id: "",
                why: Callable[[str, str], tuple[str, ...]] = lambda title, channel_id: ()) -> list[GuideRow]:
     """The lines to show.
 
@@ -101,7 +105,8 @@ def build_rows(countries: Iterable[Country], names: dict, *, shut: set, opened: 
     countries, *opened* the ``(code, show)`` keys whose channels are listed and
     ``(code,)`` for a country whose nameless listings are. *everything_open* (while
     searching) shows a match even in a collapsed country. *why* gives a hidden show's
-    reasons, from its title and channel id. *words* is what was searched for.
+    reasons, from its title and channel id. *words* is what was searched for, and
+    *region_of* names a channel's region.
     """
     rows: list[GuideRow] = []
 
@@ -111,12 +116,13 @@ def build_rows(countries: Iterable[Country], names: dict, *, shut: set, opened: 
         def reasons(channel: GuideChannel) -> tuple[str, ...]:
             return why(airing.title, channel.id) if hidden else ()
         is_open = key in opened and airing.others > 0
-        mine = preferred.get(airing.key, "")
+        mine, said = preferred.get(airing.key, ""), said_where(airing, words)
+        unsaid = bool(words) and not (said or says(airing.title, words) or says(airing.best.title, words))
         rows.append(GuideRow(SHOW, (SHOW, *key), count=airing.others, shut=not is_open, airing=airing,
                              channel=airing.best, preferred=airing.best.id == mine, hidden=reasons(airing.best),
-                             said=said_where(airing, words)))
+                             words=words, said=said, region=region_of(airing.best.id) if unsaid else ""))
         if is_open:
-            rows.extend(GuideRow(CHANNEL, (CHANNEL, *key, c.id), airing=airing, channel=c,
+            rows.extend(GuideRow(CHANNEL, (CHANNEL, *key, c.id), airing=airing, channel=c, words=words,
                                  preferred=c.id == mine, hidden=reasons(c)) for c in airing.channels)
 
     for country in countries:
@@ -283,13 +289,20 @@ class GuideRowDelegate(ChannelRowDelegate):
     def _meta_text(self, row: GuideRow, index) -> str:
         """The channel and the time, then what a search found where no line of its own shows it."""
         said = f"  ·  “{row.said}”" if row.said and self._line_count(index) < 3 else ""
+        if row.region:
+            said += f"  ·  {row.region}"
         return self._channel_and_time(row, index) + said
 
     def _channel_and_time(self, row: GuideRow, index) -> str:
         one_line = self._line_count(index) == 1
+        when = self._when(row)
+        return row.channel.title if one_line and row.start <= now_utc() else f"{row.channel.title}  ·  {when}"
+
+    @staticmethod
+    def _when(row: GuideRow) -> str:
         if row.start > now_utc():
-            return f"{row.channel.title}  ·  {fmt_time(row.start)} to {fmt_time(row.stop)}"
-        return row.channel.title if one_line else f"{row.channel.title}  ·  {remaining_str(row.stop)}"
+            return f"{fmt_time(row.start)} to {fmt_time(row.stop)}"
+        return remaining_str(row.stop)
 
     # ── painting ───────────────────────────────────────────────────────────
 
@@ -321,24 +334,43 @@ class GuideRowDelegate(ChannelRowDelegate):
             if row.start <= now_utc():
                 paint_progress(painter, box.bar, elapsed_pct(row.start, row.stop, now_utc()))
             self._elided(painter, box.title, row.title,
-                         dim or (_theme.COLOR_OK if row.airing.wanted else _theme.COLOR_ROW_TITLE), title_font)
-            self._elided(painter, box.meta, self._meta_text(row, index), dim or _theme.COLOR_ROW_META, meta_font)
+                         dim or (_theme.COLOR_OK if row.airing.wanted else _theme.COLOR_ROW_TITLE), title_font, row.words)
+            self._elided(painter, box.meta, self._meta_text(row, index), dim or _theme.COLOR_ROW_META, meta_font,
+                         row.words, but=self._when(row))
             if not box.more.isEmpty():
                 self._draw_text(painter, box.more, more_text(row), _theme.COLOR_ACCENT, meta_font)
             if not box.about.isEmpty():
-                self._elided(painter, box.about, row.said or row.airing.description, _theme.COLOR_MUTED, meta_font)
+                self._elided(painter, box.about, row.said or row.airing.description, _theme.COLOR_MUTED, meta_font,
+                             row.words)
         else:
             name = row.channel.title + ("  ·  PREFERRED" if row.preferred else "")
-            self._elided(painter, box.title, name, dim or _theme.COLOR_ROW_META, meta_font)
+            self._elided(painter, box.title, name, dim or _theme.COLOR_ROW_META, meta_font, row.words)
         self._paint_quality(painter, box, row.channel, meta_font)
         pointed = bool(opt.state & (QStyle.StateFlag.State_MouseOver | QStyle.StateFlag.State_Selected))
         self._paint_buttons(painter, box, row, index, pointed)
         painter.restore()
 
-    def _elided(self, painter, rect: QRect, text: str, colour, font) -> None:
+    def _elided(self, painter, rect: QRect, text: str, colour, font, words: str = "", but: str = "") -> None:
+        """*text*, cut to fit, with the *words* searched for marked wherever it says them
+        except in *but* (the time, which no search looks at)."""
         fitted = QFontMetrics(font).elidedText(" ".join(text.split()) if "\n" in text else text,
                                                Qt.TextElideMode.ElideRight, rect.width())
+        self._mark(painter, rect, fitted, font, words, but)
         self._draw_text(painter, rect, fitted, colour, font)
+
+    def _mark(self, painter, rect: QRect, text: str, font, words: str, but: str) -> None:
+        """A tint behind each place *text* says *words*."""
+        fm, low = QFontMetrics(font), text.casefold()
+        if not words or len(low) != len(text):    # a letter that folds to two: places would be off
+            return
+        skip = range(text.index(but), text.index(but) + len(but)) if but and but in text else range(0)
+        at = low.find(words.casefold())
+        while at >= 0:
+            if at not in skip:
+                left, right = fm.horizontalAdvance(text[:at]), fm.horizontalAdvance(text[:at + len(words)])
+                painter.fillRect(QRect(rect.left() + left, rect.center().y() - fm.height() // 2, right - left, fm.height()),
+                                 to_qcolor(_theme.OVERLAY_GOLD_28))
+            at = low.find(words.casefold(), at + len(words))
 
     def _paint_quality(self, painter, box: GuideBox, channel: GuideChannel, font) -> None:
         """The picture and the frame rate, each in its own column."""

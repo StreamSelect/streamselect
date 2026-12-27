@@ -34,7 +34,7 @@ from streamselect.gui.epg_regions_mixin import _COLLAPSED, BY_NAME, BY_PLAYS, NO
 from streamselect.gui.epg_widgets import ProgrammeRef
 from streamselect.gui.flow_layout import FlowLayout
 from streamselect.gui.guide_column_heads import GuideColumnHeads
-from streamselect.gui.guide_rows import END, GuideRow
+from streamselect.gui.guide_rows import END, GO_LATER, GuideRow
 from streamselect.gui.guide_timeline import CLOCK_H, GuideTimeline, TimelineGroup, TimelineRow, blocks_of
 from streamselect.gui.scoped_filter_box import ScopedFilterBox
 
@@ -50,6 +50,10 @@ _REGION_LABELS = ((BY_PLAYS, "Most watched first"), (BY_NAME, "A to Z"), (NOT_GR
 _PAGE_SIZE = 300
 
 
+#: ``_search_in``: only what is on now.
+ON_NOW_ONLY = "now"
+
+
 @dataclass(eq=False)
 class _Reading:
     """What Later or a search has read so far."""
@@ -59,6 +63,7 @@ class _Reading:
     asked: set                                    # every channel the filters left
     channels: set                                 # of those, the ones pages are read for
     next: datetime | None                         # where the next page starts; None = no more
+    only_now: bool = False                        # a search of what is on now alone
     programs: list = field(default_factory=list)
     loading: bool = False
     failed: bool = False
@@ -74,6 +79,8 @@ class _EpgWhatsOnMixin(_EpgOnNowMixin):
         self._init_filters()
         self._reading: _Reading | None = None
         self._later_from: datetime | None = None  # None = on now
+        #: What a search is narrowed to: "" (any time), ON_NOW_ONLY, or the time it starts from.
+        self._search_in: str | datetime = ""
         self._read_at = now_utc()                 # when what is on now was read
         self._last_start: datetime | None = None
         self._guide_end: datetime | None = None
@@ -191,6 +198,13 @@ class _EpgWhatsOnMixin(_EpgOnNowMixin):
         return self.on_now_search.current_filter()
 
     @property
+    def _start(self) -> datetime | None:
+        """The time picked beside Later, while it is lit."""
+        if self._words:
+            return self._search_in if isinstance(self._search_in, datetime) else None
+        return self._later_from
+
+    @property
     def _guide_shown(self) -> bool:
         """A search is always a list, which says when; clearing it brings the guide back."""
         return self.config.epg_filter_state.get(_VIEW) == GUIDE and not self._words
@@ -216,20 +230,23 @@ class _EpgWhatsOnMixin(_EpgOnNowMixin):
 
     def _say_controls(self) -> None:
         """Bring every control in line with what is shown."""
-        guide, later, searching = self._guide_shown, self._later_from is not None, bool(self._words)
+        guide, searching = self._guide_shown, bool(self._words)
+        now = self._search_in == ON_NOW_ONLY if searching else self._later_from is None
+        later = self._start is not None if searching else not now
         for chip, on in ((self.list_chip, not guide), (self.guide_chip, guide),
-                         (self.on_now_chip, not later and not searching), (self.later_chip, later and not searching)):
+                         (self.on_now_chip, now), (self.later_chip, later)):
             chip.setChecked(on)
-        self.later_combo.setVisible(later and not searching)
+        self.later_combo.setVisible(later)
         self.list_chip.setEnabled(not searching)  # what a search is already shown as
-        clears = "Clear the search. " if searching else ""
-        for control, tip in (
-                (self.list_chip, "A search is shown as a list" if searching
-                 else "Every show once, with the channels it is on"),
-                (self.guide_chip, "Every channel once, with its programmes along the hours"),
-                (self.on_now_chip, "Go to the current time" if guide else "Only what is on now"),
-                (self.later_chip, "What starts later, from a time you pick")):
-            control.setToolTip(tip if control is self.list_chip else clears + tip)
+        self.list_chip.setToolTip("A search is shown as a list" if searching
+                                  else "Every show once, with the channels it is on")
+        self.guide_chip.setToolTip(("Clear the search. " if searching else "")
+                                   + "Every channel once, with its programmes along the hours")
+        any_time = "Show matches at any time again"
+        self.on_now_chip.setToolTip((any_time if now else "Only matches on now") if searching else
+                                    "Go to the current time" if guide else "Only what is on now")
+        self.later_chip.setToolTip((any_time if later else "Only matches that start later, from a time you pick")
+                                   if searching else "What starts later, from a time you pick")
         self.whats_on_views.setCurrentIndex(int(guide))
         order = dict(_SORT_LABELS)[self._show_order]
         self.order_btn.setText("Order: Start time" if self._by_time and not guide else f"Order: {order}")
@@ -272,13 +289,14 @@ class _EpgWhatsOnMixin(_EpgOnNowMixin):
         self._to_chosen_time()
 
     def _show_later(self, later: bool) -> None:
-        """On now, or later: from the time last picked while it is still to come. From a
-        search, as the list it was shown as."""
+        """On now, or later: from the time last picked while it is still to come. A search is
+        narrowed to it, and to neither by a second click."""
         if self._words:
-            self.on_now_search.clear()
-            self.config.epg_filter_state[_VIEW] = LIST
-            _cfgsave.save_soon(self)
-        if later:
+            lit = self._start is not None if later else self._search_in == ON_NOW_ONLY
+            if later:
+                self._fill_times()
+            self._search_in = "" if lit else self.later_combo.currentData() if later else ON_NOW_ONLY
+        elif later:
             self._fill_times()
             self._later_from = self.later_combo.currentData()
         else:
@@ -288,7 +306,10 @@ class _EpgWhatsOnMixin(_EpgOnNowMixin):
         self._to_chosen_time()
 
     def _start_from(self, t: datetime) -> None:
-        self._later_from = t
+        if self._words:
+            self._search_in = t
+        else:
+            self._later_from = t
         self._draw_whats_on()
         self.on_now_list.scrollToTop()
         self._to_chosen_time()
@@ -308,6 +329,8 @@ class _EpgWhatsOnMixin(_EpgOnNowMixin):
             self.all_channels.show_from(self._later_from or now_utc() - TIMELINE_BACK)
 
     def _on_now_searched(self, *_args) -> None:
+        if not self._words:
+            self._search_in = ""                  # the next one starts at any time
         self._draw_whats_on()
         self.on_now_list.scrollToTop()
 
@@ -320,9 +343,12 @@ class _EpgWhatsOnMixin(_EpgOnNowMixin):
         self._guide_blocks, self._reading = {}, None
         ahead = (self._guide_end or self._read_at) - self._read_at
         self.all_channels.set_ahead(max(ahead, app_tuning.span("guide_ahead")))
-        if self._later_from is not None:
+        if self._start is not None:
             self._fill_times()                    # the one picked may have passed
-            self._later_from = self.later_combo.currentData()
+            if self._words:
+                self._search_in = self.later_combo.currentData()
+            else:
+                self._later_from = self.later_combo.currentData()
         self._render_on_now(payload["programs"], payload.get("plays"), payload["channels"])
 
     def _draw_whats_on(self) -> None:
@@ -364,17 +390,20 @@ class _EpgWhatsOnMixin(_EpgOnNowMixin):
         """The reading for these *channels*: the one there is when it covers them, so a
         filter or a hidden show does not start the list over, else a new one."""
         words = self._words
-        start = self._read_at if words or self._later_from is None else self._later_from
+        start = self._start or self._read_at
+        only_now = bool(words) and self._search_in == ON_NOW_ONLY
         held, listed = self._reading, self._narrowed(channels)
-        if (held is not None and (held.start, held.words) == (start, words)
+        if (held is not None and (held.start, held.words, held.only_now) == (start, words, only_now)
                 and channels <= held.asked and listed <= held.channels):
             held.asked, held.channels = channels, listed
         else:
-            more = self._last_start is not None and start <= self._last_start
-            held = self._reading = _Reading(start, words, channels, listed, start if more else None)
-            if words:
+            more = self._last_start is not None and start <= self._last_start and not only_now
+            held = self._reading = _Reading(start, words, channels, listed, start if more else None, only_now)
+            if only_now:
+                held.matching = {p.channel_db_id for p in self._found_on_now(channels, words)}
+            elif words:
                 self._submit_read(held, "matching", self._filtered_provider_ids(), channels, words,
-                                  self._named(channels, words))
+                                  self._named(channels, words), starting=self._start)
         return held
 
     def _submit_read(self, reading: _Reading, what: str, *args, **kwargs) -> None:
@@ -439,10 +468,11 @@ class _EpgWhatsOnMixin(_EpgOnNowMixin):
         hiding = GuideHidden.of(self.config)
         listed = reading.channels
         programmes = [p for p in (reading.programs if fresh is None else fresh) if p.channel_db_id in listed]
-        if fresh is None and reading.words:
+        with_now = bool(reading.words) and self._start is None
+        if fresh is None and with_now:
             programmes = self._found_on_now(listed, reading.words) + programmes
         shown, hid, _placeholders = self._sift(programmes, hiding)
-        groups = by_start(shown, self._read_at if reading.words else None, self._guide_channel,
+        groups = by_start(shown, self._read_at if with_now else None, self._guide_channel,
                           self.config.guide_channel_prefs, self._wanted(), lambda p: id(p) in hid, self._show_order, reading.words)
         self._on_now_groups = groups if fresh is None else self._on_now_groups + groups
         self._listed_regions = self._regions_of(
@@ -452,15 +482,18 @@ class _EpgWhatsOnMixin(_EpgOnNowMixin):
             end = "The rest could not be read. Open the guide again to retry."
         elif reading.next is not None:
             end = "Reading more…"
+        elif reading.only_now:
+            end = f"{'That\'s every match' if count else f'Nothing matches “{reading.words}”'} on now. See later matches"
         elif reading.words:
-            end = "That's every match" if count else f"Nothing matches “{reading.words}”, now or later"
+            end = "That's every match" if count else f"Nothing matches “{reading.words}”" + (
+                ", now or later" if with_now else " from then on")
         else:
             end = "That's the end of the guide" if count else "Nothing is listed from here on"
-        self._end_rows = [GuideRow(END, (END, "note"), end)]
+        self._end_rows = [GuideRow(END, GO_LATER if reading.only_now else (END, "note"), end)]
         self._draw_rows()
         self.on_now_hidden_check.setText("Show what I hid")
         said = f"{count:,}{'+' if reading.next is not None else ''} showing{'' if count == 1 else 's'}"
-        self.on_now_stats.setText(f"{said} of “{reading.words}”" if reading.words else said)
+        self.on_now_stats.setText(f"{said} of “{reading.words}”{' on now' if reading.only_now else ''}" if reading.words else said)
         self.status_message.emit(f"EPG: {said}")
 
     def _regions_of(self, channels: set[str], hiding: GuideHidden) -> dict[str, int]:

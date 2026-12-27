@@ -180,12 +180,15 @@ class EpgRepository(EpgWatchlistMixin):
 
     def channels_with_guide(self, provider_ids: list[str], channel_db_ids=None, words: str = "",
                             named=frozenset(), excluded_channel_provider_ids=None,
-                            _now: datetime | None = None) -> set[str]:
+                            starting: datetime | None = None, _now: datetime | None = None) -> set[str]:
         """The channels something is on, now or later. *channel_db_ids* narrows which are
-        asked about, *words* and *named* as in :meth:`get_starting_between`."""
+        asked about, *words* and *named* as in :meth:`get_starting_between`; *starting* counts
+        only what starts from then on."""
         base = self.session.query(EpgProgramDB.channel_db_id).filter(
             EpgProgramDB.provider_id.in_(provider_ids), EpgProgramDB.channel_db_id.isnot(None),
             EpgProgramDB.stop_time > (_now or _now_utc()))
+        if starting is not None:
+            base = base.filter(EpgProgramDB.start_time >= starting)
         if channel_db_ids is None:
             scoped = _scope_programmes(base, excluded_provider_ids=excluded_channel_provider_ids)
             return {cid for (cid,) in scoped.distinct()}
