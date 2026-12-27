@@ -3,6 +3,9 @@
 Painted, not built from widgets: a dozen channels by six hours is a hundred boxes, and
 the now line has to cross all of them. What the pointer is over is asked of the same
 rectangles the paint uses (:meth:`GuideTimeline.block_rect`).
+
+Half an hour is always wide enough to read a title in, so the hours can be wider than the
+room there is: ``GuideTimeline.bar`` scrolls them sideways, past names that stay put.
 """
 
 from __future__ import annotations
@@ -13,7 +16,7 @@ from typing import NamedTuple, Optional
 
 from PyQt6.QtCore import QEvent, QPoint, QRect, QSize, Qt, pyqtSignal
 from PyQt6.QtGui import QFontMetrics, QPainter, QPen
-from PyQt6.QtWidgets import QSizePolicy, QToolTip, QWidget
+from PyQt6.QtWidgets import QScrollBar, QSizePolicy, QToolTip, QWidget
 
 from streamselect.core.epg_utils import fmt_time, now_utc, remaining_str, to_local
 from streamselect.core.guide_shows import GuideChannel
@@ -28,7 +31,9 @@ CLOCK_H, HEADING_H, ROW_H = 26, 28, 40
 NAME_W = 290
 BUTTON_W, BUTTON_ICON = 22, 14
 CHIP_HEIGHT = 18
-_BLOCK_GAP, _TEXT_PAD, _RADIUS = 2, 8, 5
+_BLOCK_GAP, _TEXT_PAD, _RADIUS = 2, 6, 5
+#: Characters of a title that fit on one of its two lines in a half-hour box.
+_HALF_HOUR_CHARS = 16
 #: A programme narrower than this has no box: only the sliver at either edge gets here.
 _NARROWEST = 4
 
@@ -77,6 +82,19 @@ def blocks_of(programmes, wanted) -> tuple[Block, ...]:
     return tuple(out)
 
 
+def two_lines(text: str, fm: QFontMetrics, room: int) -> list[str]:
+    """*text* on one line if it fits *room*, else broken between words onto two, the
+    second cut short when even that is not enough."""
+    if fm.horizontalAdvance(text) <= room:
+        return [text]
+    words, first = text.split(), ""
+    while words and fm.horizontalAdvance(f"{first} {words[0]}".strip()) <= room:
+        first = f"{first} {words.pop(0)}".strip()
+    if not first or not words:                 # one long word: nowhere to break it
+        return [fm.elidedText(text, Qt.TextElideMode.ElideRight, room)]
+    return [first, fm.elidedText(" ".join(words), Qt.TextElideMode.ElideRight, room)]
+
+
 class GuideTimeline(QWidget):
     """See the module docstring. A row is a channel; a box is a programme on it."""
 
@@ -96,6 +114,12 @@ class GuideTimeline(QWidget):
         self.current: Optional[str] = None
         self._over: Optional[int] = None
         self._cells = ChannelRowDelegate(self)        # the search list's fonts and chips
+        #: Scrolls the hours; whoever hosts the timeline places it. Hidden when all fit.
+        self.bar = QScrollBar(Qt.Orientation.Horizontal, self)
+        self.bar.setToolTip("Scroll to later programmes")
+        self.bar.setAccessibleName("Scroll to later programmes")
+        self.bar.valueChanged.connect(self.update)
+        self._fit_bar()
         self.setMouseTracking(True)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
@@ -126,10 +150,29 @@ class GuideTimeline(QWidget):
     def x_of(self, t: datetime) -> int:
         first, last = self.span()
         share = (t - first).total_seconds() / (last - first).total_seconds()
-        return NAME_W + round(max(0.0, min(1.0, share)) * (self.width() - NAME_W))
+        return NAME_W + round(max(0.0, min(1.0, share)) * self._hours_width()) - self.bar.value()
+
+    def _hours_width(self) -> int:
+        """How wide every hour together is: the room there is, or more to keep titles readable."""
+        fm = QFontMetrics(self._cells._meta_font(self.font()))
+        half_hour = fm.averageCharWidth() * _HALF_HOUR_CHARS + 2 * _TEXT_PAD + _BLOCK_GAP
+        halves = (self._back + self._ahead) / timedelta(minutes=30)
+        return max(self.width() - NAME_W, round(half_hour * halves))
+
+    def _fit_bar(self) -> None:
+        room = max(1, self.width() - NAME_W)
+        self.bar.setRange(0, self._hours_width() - room if self.width() > NAME_W else 0)
+        self.bar.setPageStep(room)
+        self.bar.setSingleStep(max(1, room // 8))
+        self.bar.setVisible(self.bar.maximum() > 0)
+
+    def resizeEvent(self, event) -> None:  # noqa: N802 (Qt API)
+        super().resizeEvent(event)
+        self._fit_bar()
 
     def block_rect(self, top: int, block: Block) -> QRect:
-        left, right = self.x_of(block.start), self.x_of(block.stop)
+        # Cut at the names, so a title scrolled partly under them still starts in view.
+        left, right = max(NAME_W, self.x_of(block.start)), self.x_of(block.stop)
         return QRect(left + _BLOCK_GAP // 2, top, max(0, right - left - _BLOCK_GAP), ROW_H - 5)
 
     @staticmethod
@@ -172,8 +215,8 @@ class GuideTimeline(QWidget):
         for i, (top, row) in enumerate(self.placed):
             if event.rect().intersects(QRect(0, top, self.width(), ROW_H)):
                 self._paint_row(painter, i, top, row, now)
-        if self.placed:
-            x = self.x_of(now)
+        x = self.x_of(now)
+        if self.placed and x >= NAME_W:
             painter.setPen(QPen(to_qcolor(_theme.COLOR_OK), 2))
             painter.drawLine(x, CLOCK_H - 6, x, self.height())
         painter.end()
@@ -186,6 +229,9 @@ class GuideTimeline(QWidget):
         fm = QFontMetrics(self._small)
         while t < last:
             x, text = self.x_of(t), fmt_time(t)
+            t += timedelta(hours=1)
+            if x < NAME_W:
+                continue
             painter.setPen(to_qcolor(_theme.COLOR_LINE))
             painter.drawLine(x, 4, x, self.height())
             if x + 6 + fm.horizontalAdvance(text) <= self.width():
@@ -193,7 +239,6 @@ class GuideTimeline(QWidget):
                 painter.setPen(to_qcolor(_theme.COLOR_MUTED))
                 painter.drawText(QRect(x + 5, 0, 90, CLOCK_H - 4),
                                  Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft, text)
-            t += timedelta(hours=1)
 
     def _paint_row(self, painter, i: int, top: int, row: TimelineRow, now: datetime) -> None:
         pointed = i == self._over or (self.hasFocus() and row.channel.id == self.current)
@@ -216,11 +261,13 @@ class GuideTimeline(QWidget):
             painter.drawRoundedRect(box, _RADIUS, _RADIUS)
             room = box.width() - 2 * _TEXT_PAD
             if room > fm.horizontalAdvance("…"):
-                self._cells._draw_text(painter, box.adjusted(_TEXT_PAD, 0, -_TEXT_PAD, 0),
-                                       fm.elidedText(block.title, Qt.TextElideMode.ElideRight, room),
-                                       _theme.COLOR_TEXT_HI if on else _theme.COLOR_TEXT, self._small)
+                lines = two_lines(block.title, fm, room)
+                y = box.top() + (box.height() - fm.height() * len(lines)) // 2
+                for n, line in enumerate(lines):
+                    self._cells._draw_text(painter, QRect(box.left() + _TEXT_PAD, y + n * fm.height(), room, fm.height()),
+                                           line, _theme.COLOR_TEXT_HI if on else _theme.COLOR_TEXT, self._small)
         if not row.blocks:
-            left = self.x_of(now) + _TEXT_PAD          # past the now line, not under it
+            left = max(NAME_W, self.x_of(now)) + _TEXT_PAD          # past the now line, not under it
             self._cells._draw_text(painter, QRect(left, top, self.width() - left, height),
                                    NO_GUIDE[row.state][0],
                                    _theme.COLOR_MUTED if row.state == "ok" else _theme.COLOR_WARN, self._small)
@@ -287,6 +334,17 @@ class GuideTimeline(QWidget):
             self._over = i
             self.update()
 
+    def wheelEvent(self, event) -> None:  # noqa: N802 (Qt API)
+        """Sideways, or with Shift held, moves along the hours; else the page scrolls."""
+        delta = event.angleDelta()
+        shift = event.modifiers() & Qt.KeyboardModifier.ShiftModifier
+        along = delta.x() if abs(delta.x()) > abs(delta.y()) else delta.y() if shift else 0
+        if along and self.bar.maximum():
+            self.bar.setValue(self.bar.value() - round(along / 120 * self.bar.singleStep()))
+            event.accept()
+        else:
+            super().wheelEvent(event)
+
     def leaveEvent(self, event) -> None:  # noqa: N802 (Qt API)
         self._over = None
         self.update()
@@ -305,6 +363,9 @@ class GuideTimeline(QWidget):
             step = at + (1 if key == Qt.Key.Key_Down else -1)
             if 0 <= step < len(ids):
                 return self._pick(step)
+        elif key in (Qt.Key.Key_Left, Qt.Key.Key_Right) and self.bar.maximum():
+            step = self.bar.singleStep()
+            return self.bar.setValue(self.bar.value() + (step if key == Qt.Key.Key_Right else -step))
         elif key in (Qt.Key.Key_Return, Qt.Key.Key_Enter) and at >= 0:
             return self.played.emit(self.current)
         elif key == Qt.Key.Key_Delete and at >= 0:

@@ -38,7 +38,7 @@ TIMELINE_BACK = timedelta(minutes=30)
 DISMISSED_FOR = timedelta(days=7)
 #: ``data/guide_pages.your_channels`` groups, as headed here.
 GROUP_LABELS = {"pinned": "Pinned", "favourites": "Favorites", "often": "Watched most",
-                "suggested": "Often shows what you watch for"}
+                "suggested": "Suggested channels"}
 
 
 class _EpgWatchlistMixin(_EpgChannelMaps):
@@ -112,6 +112,7 @@ class _EpgWatchlistMixin(_EpgChannelMaps):
         column.addStretch(1)
         self.watchlist_scroll.setWidget(body)
         layout.addWidget(self.watchlist_scroll, 1)
+        layout.addWidget(self.timeline.bar)       # below the page, so it is always in reach
         self.stack.addWidget(page)
         self._show_note(self._shows_layout, "Loading your shows…")
 

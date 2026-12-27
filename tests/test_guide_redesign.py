@@ -8,7 +8,7 @@ from datetime import datetime, timedelta
 from types import SimpleNamespace
 
 import pytest
-from PyQt6.QtCore import QCoreApplication, QEvent, QPoint, Qt
+from PyQt6.QtCore import QCoreApplication, QEvent, QPoint, QRect, Qt
 from PyQt6.QtTest import QTest
 from PyQt6.QtWidgets import QStyleOptionViewItem
 
@@ -178,6 +178,34 @@ def test_the_part_under_the_pointer_is_the_part_drawn_there(timeline, qtbot):
     assert "Next" in timeline.tip(timeline.block_rect(top, row.blocks[1]).center())
 
 
+def test_a_half_hour_title_is_readable_and_later_hours_scroll_past_the_names(timeline, monkeypatch):
+    timeline.resize(880, timeline.height())
+    shows = blocks_of([prog("one", "Two and a Half Men", 5 + 30 * n, 30) for n in range(9)], lambda _p: False)
+    timeline.set_groups([TimelineGroup("Favorites", (TimelineRow(CHANNELS["one"], shows),))])
+    top = timeline.placed[0][0]
+    drawn: list = []
+    monkeypatch.setattr(timeline._cells, "_draw_text", lambda p, rect, text, *a, **k: drawn.append((text, QRect(rect))))
+    timeline.grab()
+    box = timeline.block_rect(top, shows[0])
+    words = [(text, rect) for text, rect in drawn if box.contains(rect)]
+    assert " ".join(text for text, _ in words) == "Two and a Half Men", words
+    assert timeline.bar.maximum() > 0 and timeline.block_rect(top, shows[-1]).left() > timeline.width()
+
+    timeline.setFocus()
+    before = timeline.x_of(now_utc())
+    QTest.keyClick(timeline, Qt.Key.Key_Right)
+    assert timeline.x_of(now_utc()) < before
+    timeline.bar.setValue(timeline.bar.maximum())
+    last = timeline.block_rect(top, shows[-1])
+    assert NAME_W <= last.left() < last.right() <= timeline.width()
+    assert "Two and a Half Men" in timeline.tip(last.center())
+    drawn.clear()
+    timeline.grab()
+    assert all(rect.left() >= NAME_W for text, rect in drawn if text not in ("US", "ONE")), drawn
+    timeline.resize(4000, timeline.height())
+    assert timeline.bar.maximum() == 0 and timeline.bar.isHidden()
+
+
 def test_a_long_description_never_makes_a_screen_wide_tooltip(on_now, timeline):
     long = "Evelyn accuses her son of stealing from a toy shop as a child. " * 6
     show = prog("one", "Two and a Half Men")
@@ -268,3 +296,8 @@ def test_quality_labels_are_judged_by_what_played(tmp_path):
         (source,) = ll.quality_labels(s)
         assert source.counts == {ll.BELOW: 1, ll.RIGHT: 1, ll.UNSAID: 1}
         assert ll.quality_label_ids(s, provider_id=source.provider_id, verdict=ll.BELOW) == [ids["FHD"]]
+
+
+def test_suggestions_are_headed_as_settings_names_them():
+    from streamselect.gui.epg_watchlist_mixin import GROUP_LABELS
+    assert GROUP_LABELS["suggested"] == "Suggested channels"
