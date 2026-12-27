@@ -38,6 +38,11 @@ def show_key(title: str) -> str:
     return " ".join(text.split()).casefold()
 
 
+def says_live(title: str) -> bool:
+    """Whether the guide marks *title* as live: "Live:" in front, or its small mark behind."""
+    return bool(_LIVE_HEAD.match(title or "")) or "ᴸᶦᵛᵉ" in (title or "")
+
+
 def says_nothing(title: str) -> bool:
     """Whether a guide title is a stand-in ("To Be Announced") rather than a show."""
     key = show_key(title).rstrip(".")
@@ -233,6 +238,7 @@ SORTS: dict[str, Callable[[Airing], tuple]] = {
     "name": lambda a: (a.key,),
     "ending": lambda a: (a.stop, a.key),
     "started": lambda a: (-a.start.timestamp(), a.key),
+    "watched": lambda a: (-max(c.play_count for c in a.channels), a.key),
 }
 
 
@@ -243,7 +249,7 @@ def by_country(programmes: Iterable, country_of: Callable[[object], str],
                is_hidden: Callable[[object], bool] = lambda p: False, sort: str = "name") -> list[Country]:
     """On Now: *programmes* as one row per show in each region.
 
-    The regions you watch most come first, then the rest A to Z, :data:`OTHER` last; what
+    The regions with the most *plays* come first, then the rest A to Z, :data:`OTHER` last; what
     you watch for leads its region, then the rest by *sort* (:data:`SORTS`). A show hidden on one channel and not on
     another is two rows, one among each.
     """

@@ -66,10 +66,13 @@ NOT_TEAM_WORDS = frozenset({"HERRAR", "DAMER", "HERREN", "DAMEN", "MATCHDAY", "P
                             "POSTGAME", "COUNTDOWN", "PRESS", "CONFERENCE", "BASKETBALL",
                             # Football (2026-12-25): "2026 Week 16 Green Bay Packers", "SNF 8:20pm
                             # Jaguars", "Live NFL Rams @ Seahawks", "49ers @ Chargers Highlights".
-                            "WEEK", "MATCHWEEK", "SNF", "MNF", "TNF", "LIVE", "HIGHLIGHT", "HIGHLIGHTS"})
+                            "TBA", "TBC", "TBD", "WEEK", "MATCHWEEK", "SNF", "MNF", "TNF", "LIVE", "HIGHLIGHT", "HIGHLIGHTS"})
 #: A matchup whose name says this is a recap of the game, not the game.
 #: One guide shortens it: "BBL Melbourne.R v Hobart.H Hlts".
 RECAP_RE = re.compile(r"(?<![A-Z])(?:HIGHLIGHTS?|HLTS)(?![A-Z])")
+#: A show whose title can look like a matchup: "NFL Podcast: Overtime - historien om"
+#: was a game of Overtime against Historien Om (2026-12-27).
+SHOW_RE = re.compile(r"(?<![A-Z])PODCASTS?(?![A-Z])")
 _STRIP_WORDS = set(MONTH_WORD) | set(WEEKDAY_WORD) | {"AM", "PM"} | set(ZONE_LABELS) | NOT_TEAM_WORDS
 #: A side holding one of these runs of words is a broadcaster or a credit, never a
 #: team: "… - MIT SKY SPORT" (German "with Sky Sport"), "M1 Group - Sports to the

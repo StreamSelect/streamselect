@@ -17,6 +17,7 @@ from streamselect.core.database import ChannelDB, EpgProgramDB
 from streamselect.core.epg_utils import to_local
 from streamselect.core.event_datetime import event_duration
 from streamselect.core.games.finder import GUIDE, ListingIn, PlayIn, SportSettings
+from streamselect.core.games.described import unlisted_title
 from streamselect.core.games.listing_text import (
     MATCHUP_LIKE_PATTERNS, NOT_PLAIN_GLOB, acronyms_of, broadcast_title, clean_side, league_matcher, norm,
 )
@@ -140,11 +141,12 @@ class Listings:
         # original of a rerun is then found even on a league's first run (finder).
         words = sorted({w for s in leagues for w in s.words})
         self._guide = [
-            (title.casefold(), ListingIn(GUIDE, cname or epg_id or "", title, cdb, start, guide_stop_utc=stop))
-            for pid, cdb, epg_id, cname, title, start, stop in session.execute(
+            (title.casefold(), ListingIn(GUIDE, cname or epg_id or "", title, cdb, start, guide_stop_utc=stop,
+                                         about=about or ""))
+            for pid, cdb, epg_id, cname, title, start, stop, about in session.execute(
                 select(EpgProgramDB.provider_id, EpgProgramDB.channel_db_id, EpgProgramDB.channel_epg_id,
                        EpgProgramDB.channel_name, EpgProgramDB.title, EpgProgramDB.start_time,
-                       EpgProgramDB.stop_time)
+                       EpgProgramDB.stop_time, EpgProgramDB.description)
                 .where(EpgProgramDB.start_time.between(now - max(map(_back, leagues)),
                                                        now + max(s.window_ahead for s in leagues)),
                        or_(*(like_ci(EpgProgramDB.title, f"%{w}%", escaped=False) for w in words))))
@@ -168,13 +170,15 @@ def _back(settings: SportSettings) -> timedelta:
 def _keep_broadcasts(session, settings: SportSettings, broadcasts: list, now: datetime) -> None:
     """Replace the league's stored broadcasts with this run's (design "Other
     Broadcasts On Now"): a guide programme keeps its own title, a channel name its
-    league part (``listing_text.broadcast_title``)."""
+    league part (``listing_text.broadcast_title``), and a game nobody names is the
+    league's "game not listed" (``described.unlisted_title``)."""
     session.execute(delete(GameBroadcastDB).where(GameBroadcastDB.sport == settings.sport,
                                                  GameBroadcastDB.league == settings.league))
     league = league_matcher(settings.words)
     caps = acronyms_of(settings.words) if settings.capitals else frozenset()
     for b in broadcasts:
-        title = b.name.strip() if b.from_guide else broadcast_title(b.name, league, caps)
+        title = unlisted_title(settings.sport, settings.league) if b.unlisted else (
+            b.name.strip()) if b.from_guide else broadcast_title(b.name, league, caps)
         session.add(GameBroadcastDB(sport=settings.sport, league=settings.league, channel_id=b.channel_id,
                                     title=title or b.name, start_utc=b.start_utc, stop_utc=b.stop_utc,
                                     from_guide=b.from_guide, word_len=b.word_len, found_at=now))

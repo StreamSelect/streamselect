@@ -14,6 +14,7 @@ from PyQt6.QtWidgets import QPushButton, QStackedWidget, QStyleOptionViewItem, Q
 from streamselect.core.config import Config
 from streamselect.core.database import Database, EpgProgramDB
 from streamselect.core.epg_utils import now_utc
+from streamselect.core.guide_shows import GuideChannel
 from streamselect.core.guide_hidden import CHANNEL, REGION, SHOW, GuideHidden
 from streamselect.data.layer import Data
 from streamselect.gui import theme
@@ -153,6 +154,51 @@ def test_the_quality_filter_keeps_the_channels_with_that_picture(host):
     assert host.config.epg_filter_state["on_now_quality_filter"] == ["FHD"]
 
 
+def test_most_watched_channels_first_and_the_regions_order_can_be_changed(host):
+    """The channels you play most lead their region; the regions go by plays or A–Z."""
+    for cid, plays in (("us1", 2), ("us2", 9)):
+        host._guide_channels[cid] = GuideChannel(cid, cid, play_count=plays)
+    host._render_on_now([prog("us1", "Alpha"), prog("us2", "Beta"), prog("co", "Novela"), prog("ta", "Film")],
+                        {"US": 11, "TA": 3})
+    assert headings(host) == ["United States", "Tamil", "Colombia"]
+    combo = host.on_now_sort_combo
+    combo.setCurrentIndex(combo.findData("watched"))
+    assert titles(host)[:2] == ["Beta", "Alpha"]
+    button = host.region_rank_btn
+    assert button.text() == "Regions: most watched"
+    button.click()
+    assert headings(host) == ["Colombia", "Tamil", "United States"] and button.text() == "Regions: A–Z"
+    assert host.config.epg_filter_state["on_now_regions_az"] is True
+    button.click()
+    assert headings(host)[0] == "United States"
+
+
+def test_the_language_filter_and_live_only_narrow_on_now(host):
+    host._on_now_languages = {"us1": {"English", "Spanish"}, "co": {"Spanish"}}
+    host._render_on_now([prog("us1", "Live: Match"), prog("us2", "Quiz"), prog("co", "Novela")])
+    drop = host.on_now_language_dropdown
+    assert drop.groups == {"English": 1, "Spanish": 2, "Not stated": 1}
+    drop.on_checkbox_changed("English", 0)
+    drop.on_checkbox_changed("Not stated", 0)
+    assert sorted(titles(host)) == ["Live: Match", "Novela"]
+    assert host.config.epg_filter_state["on_now_language_filter"] == ["Spanish"]
+    host.on_now_live_chip.click()
+    assert titles(host) == ["Live: Match"] and host.config.epg_filter_state["on_now_live_only"] is True
+    host._render_on_now([prog("co", "Novela")])
+    assert host.on_now_stats.text() == "Nothing on now matches"
+
+
+def test_the_filters_wrap_instead_of_being_cut_off_when_the_page_is_narrow(host, qtbot):
+    controls = [host.on_now_search, host.on_now_type_dropdown, host.on_now_quality_dropdown,
+                host.on_now_language_dropdown, host.on_now_live_chip, host.on_now_sort_combo]
+    host.stack.resize(800, 600)
+    qtbot.waitUntil(lambda: len({c.y() for c in controls}) > 1)
+    assert all(c.geometry().right() <= c.parent().width() for c in controls)
+    assert max(c.geometry().bottom() for c in controls) <= controls[0].parent().height()
+    assert host.on_now_list.mapTo(host, host.on_now_list.rect().topLeft()).y() >= controls[0].parent().mapTo(
+        host, controls[0].parent().rect().bottomLeft()).y()
+
+
 # ── hiding ──────────────────────────────────────────────────────────────────
 
 def test_every_kind_of_hiding_leaves_and_show_hidden_brings_all_of_it_back(host):
@@ -287,3 +333,12 @@ def test_a_removed_channel_is_brought_back_on_my_channels(qtbot, library):
     assert host.config.guide_channels_removed == [] and host.removed_btn.isHidden()
     host._executor.submit.assert_called()
     destroy_widget(host)
+
+
+def test_a_channels_languages_come_from_its_tags(library):
+    from streamselect.core.repositories import RepositoryFactory
+    db, ids = library
+    with db.session_scope() as s:
+        RepositoryFactory(s).tags.set_content_tags(ids["A"], [("language", "English", "name_parse"), ("genre", "News", "genre")])
+    page = Data(db).guide.on_now_page(["p"], excluded_content_types=set(), exclusion_set=set())
+    assert page["languages"] == {ids["A"]: {"English"}}

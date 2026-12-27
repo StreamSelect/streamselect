@@ -14,7 +14,7 @@ from datetime import datetime, timedelta
 
 from sqlalchemy import func, select
 
-from streamselect.core.database import ChannelDB, EpgProgramDB
+from streamselect.core.database import ChannelDB, ContentTagDB, EpgProgramDB, TagDB
 from streamselect.core.repositories import RepositoryFactory
 from streamselect.core.repositories.stream_info import StreamInfoRepository
 from streamselect.core.guide_hidden import GuideHidden
@@ -160,6 +160,20 @@ def _plays_by_country(session) -> dict:
     return dict(plays)
 
 
+def _languages(session, channel_ids) -> dict:
+    """``{channel id: its languages}``, by its tags. A source states no language: it is
+    read from the channel's name, or guessed from its region."""
+    out: dict[str, set] = {}
+    for cid, language in fetch_in_chunks(
+            lambda chunk: session.query(ChannelDB.id, TagDB.value)
+            .join(ContentTagDB, ContentTagDB.channel_key == ChannelDB.channel_key)
+            .join(TagDB, TagDB.id == ContentTagDB.tag_id)
+            .filter(TagDB.type == "language", ChannelDB.id.in_(chunk)).all(),
+            sorted({cid for cid in channel_ids if cid})):
+        out.setdefault(cid, set()).add(language)
+    return out
+
+
 def on_now_page(session, provider_ids, *, excluded_content_types, exclusion_set) -> dict:
     """On Now: everything airing now, what you hid included (``core/guide_hidden`` says
     which), and the two exclusion sets its render checks."""
@@ -178,6 +192,7 @@ def on_now_page(session, provider_ids, *, excluded_content_types, exclusion_set)
         "exempt_ids": repos.stream_info.prefix_exempt_ids(exclusion_set),
         "channel_fields": channel_fields(session, [p.channel_db_id for p in programs]),
         "country_plays": _plays_by_country(session),
+        "languages": _languages(session, [p.channel_db_id for p in programs]),
     }
 
 

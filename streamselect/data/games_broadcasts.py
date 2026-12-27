@@ -5,6 +5,8 @@ timed listing that names a league but no teams and joined no game
 (``game_broadcasts``, :class:`~streamselect.core.games.finder.Broadcast`); this
 reads the ones on air for the view, off the UI thread, as frozen DTOs:
 
+* a game nobody names ("NFL football, game not listed") also before it starts, so the
+  Sports view can list it under the games of its start time (:func:`load_unlisted`);
 * on air: from its start to the guide's stop time, or for a channel name (which
   states no end) to its start plus the sport's usual game length;
 * visible sources only (a disabled or expired source is never shown);
@@ -24,6 +26,7 @@ from typing import Mapping, Optional
 from sqlalchemy import select
 
 from streamselect.core.database import ChannelDB
+from streamselect.core.games.described import unlisted_title
 from streamselect.core.games.listing_text import norm
 from streamselect.core.games.models import GameBroadcastDB
 from streamselect.data.games_read import GameFeedDTO
@@ -63,7 +66,18 @@ def load_broadcasts(session, sports: Mapping, hidden_provider_ids: set[str],
     """
     rows = session.execute(select(GameBroadcastDB).where(GameBroadcastDB.sport.in_(list(sports)),
                                                          GameBroadcastDB.start_utc <= now)).scalars().all()
-    on = [r for r in rows if now < (r.stop_utc or r.start_utc + sports[r.sport].usual_length)]
+    return _cards(session, [r for r in rows if now < (r.stop_utc or r.start_utc + sports[r.sport].usual_length)],
+                  hidden_provider_ids)
+
+
+def load_unlisted(session, sports: Mapping, hidden_provider_ids: set[str], now: datetime) -> list[BroadcastDTO]:
+    """The games still to start that no listing names, one per league and start time."""
+    rows = session.execute(select(GameBroadcastDB).where(GameBroadcastDB.sport.in_(list(sports)),
+                                                         GameBroadcastDB.start_utc > now)).scalars().all()
+    return _cards(session, [r for r in rows if r.title == unlisted_title(r.sport, r.league)], hidden_provider_ids)
+
+
+def _cards(session, on: list, hidden_provider_ids: set[str]) -> list[BroadcastDTO]:
     # The more specific league claims a listing two leagues of one sport match.
     best: dict[tuple, int] = {}
     for r in on:

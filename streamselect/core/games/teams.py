@@ -117,6 +117,7 @@ class TeamBook:
         opens = {sd[0] for sd in side_count}
         stations = {head for head, ts in tails.items() if len(ts) >= STATION_TAILS and head not in opens}
         side_count.update({w: n for w, n in longer.items() if w[0] not in stations})
+        station_tails = {t for head in stations for t in tails[head]}
         # A two-word prefix in front of 3+ different sides is a label ("NHL TEAM"),
         # not part of a name. One-word prefixes are usually places ("NEW", "SAN").
         rest: dict[Side, set[Side]] = collections.defaultdict(set)
@@ -142,8 +143,32 @@ class TeamBook:
                 self._short[s] = gapped[0]
                 continue
             self.teams.append(s)
+        #: city -> the teams a local station's name puts there ("CBS STEELERS PITTSBURGH PA").
+        self.cities: dict[Side, set[Side]] = collections.defaultdict(set)
+        for tail in station_tails:
+            team = self._ending_in(tail[0])
+            place = tuple(w for w in tail if team and w not in team)
+            place = place[:-1] if place and len(place[-1]) == 2 else place
+            # "BILLS GIANTS JETS NEW YORK" shows three teams, and says where none of them is.
+            if place and all(self._ending_in(w) in (None, place) for w in place):
+                self.cities[place].add(team)
+        # A side that is only a city is that city's team, when it has one: "NFL:
+        # Pittsburgh – Carolina" is the Steelers' game, not another one.
+        for city, of in self.cities.items():
+            if len(of) == 1 and city in self.teams:
+                self.teams.remove(city)
+                self._short[city] = next(iter(of))
         #: What each side read so far means: the same names come round in every source.
         self._resolved: dict[tuple[Side, bool], tuple[list[Side], Resolution]] = {}
+
+    def _ending_in(self, word: str) -> Optional[Side]:
+        team = self.only_team_with(word)
+        return team if team and team[-1] == word else None
+
+    def only_team_with(self, word: str) -> Optional[Side]:
+        """The team *word* is part of, when it is part of one team's name alone."""
+        found = [t for t in self.teams if word in t]
+        return found[0] if len(found) == 1 else None
 
     def _unlabel(self, side: Side) -> Side:
         return side[2:] if len(side) > 2 and side[:2] in self._labels else side

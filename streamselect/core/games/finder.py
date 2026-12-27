@@ -25,10 +25,11 @@ from typing import Optional
 
 from streamselect.core.event_datetime import zone_label_to_utc
 from streamselect.core.games.listing_text import (
-    HOME_SECOND, RECAP_RE, StatedTime, candidate_days, find_date, find_time, acronyms_of, league_matcher, matchups,
+    HOME_SECOND, RECAP_RE, SHOW_RE, StatedTime, candidate_days, find_date, find_time, acronyms_of, league_matcher, matchups,
     matchups_with_separator, names_league, norm,
 )
 from streamselect.core.games import tuning
+from streamselect.core.games.described import Programme, join_described, names_no_game, undecided
 from streamselect.core.games.teams import Side, TeamBook, team_display
 
 #: The source value a guide (EPG) programme carries instead of a provider id.
@@ -113,6 +114,7 @@ class ListingIn:
     guide_utc: Optional[datetime] = None   # a guide programme's start, UTC
     seeded: bool = False        # names the league itself (set by find_games)
     guide_stop_utc: Optional[datetime] = None   # a guide programme's stop, UTC
+    about: str = ""             # a guide programme's description
 
 
 @dataclass
@@ -211,6 +213,8 @@ class Broadcast:
     #: Length of the longest league word it matched: the more specific league claims
     #: a listing two leagues match ("NBA G League" is G League, OB-Q12).
     word_len: int
+    #: A game nobody names ("Live: NFL Football"), not a show about the league.
+    unlisted: bool = False
 
 
 @dataclass(frozen=True)
@@ -253,16 +257,16 @@ def _title(pair: frozenset) -> str:
     return " vs ".join(sorted(team_display(t) for t in pair))
 
 
-def _home(g: dict) -> str:
-    """The home side's display name, when the game's listings that say "@" / "at"
-    all name the same one; "" when none says or two disagree."""
+def _home(g: dict) -> Optional[Side]:
+    """The home side, when the game's listings that say "@" / "at" all name the same
+    one; None when none says or two disagree."""
     homes = set()
     for L in [*g["timed"], *g["extra"]]:
         for p in L.pairs:
             if (p.get("home_second") and len(p["ra"]) == 1 and len(p["rb"]) == 1
                     and frozenset((p["ra"][0], p["rb"][0])) == g["pair"]):
                 homes.add(p["rb"][0])
-    return team_display(homes.pop()) if len(homes) == 1 else ""
+    return homes.pop() if len(homes) == 1 else None
 
 
 def _pair_key(L: _L) -> Optional[frozenset]:
@@ -300,7 +304,7 @@ def _read(listings: list[ListingIn], book: TeamBook, league, now: datetime) -> l
         if li.guide_utc is not None:
             L.utc, L.time_from = li.guide_utc, "guide"
         resolved = [p for p in pairs if p["ra"] and p["rb"]]
-        if pairs and RECAP_RE.search(u):
+        if pairs and (RECAP_RE.search(u) or SHOW_RE.search(u)):
             L.kind = "recap"
         elif len({frozenset((tuple(p["ra"]), tuple(p["rb"]))) for p in resolved}) >= 2:
             L.kind = "multi"
@@ -522,12 +526,13 @@ def _broadcasts(work: list[_L], groups: list[dict], league: re.Pattern[str]) -> 
                 or id(L) in taken):
             continue
         guide = L.src.source == GUIDE
-        if guide and not _LIVE_WORD.search(L.u):
+        if guide and not _LIVE_WORD.search(L.u) and not undecided(L.u, league):
             continue
         words = [m.group() for text in (L.u, "" if guide else norm(L.src.collection))
                  for m in league.finditer(text)]
         out.append(Broadcast(L.src.source, L.src.collection, L.src.name, L.src.channel_id, guide, L.utc,
-                             L.src.guide_stop_utc if guide else None, max(map(len, words), default=0)))
+                             L.src.guide_stop_utc if guide else None, max(map(len, words), default=0),
+                             guide and names_no_game(L.u, league)))
     return out
 
 
@@ -550,8 +555,9 @@ def learn_teams(listings: list[ListingIn], settings: SportSettings) -> TeamBook:
     """
     league = league_matcher(settings.words)
     seeded, _ = _split(listings, league, acronyms_of(settings.words) if settings.capitals else frozenset())
-    return TeamBook((norm(li.name) for li in seeded if li.source != GUIDE),
-                    (norm(li.name) for li in seeded if li.source == GUIDE), league, settings.renamed)
+    names = [(li.source == GUIDE, u) for li in seeded if not SHOW_RE.search(u := norm(li.name))]
+    return TeamBook((u for guide, u in names if not guide), (u for guide, u in names if guide),
+                    league, settings.renamed)
 
 
 def find_games(listings: list[ListingIn], settings: SportSettings, now: datetime,
@@ -704,7 +710,9 @@ def find_games(listings: list[ListingIn], settings: SportSettings, now: datetime
     if settings.rest:
         _mark_rested(G, settings.rest)
 
-    # Teamless guide programmes: a feed, never evidence, when exactly one game starts close by.
+    # Teamless guide programmes: a feed, never evidence. The game the description is
+    # about, else the only one starting close by.
+    teamless = []
     for L in work:
         if L.src.source != GUIDE or L.kind != "nomatchup" or L.utc is None or not L.src.channel_id:
             continue
@@ -713,9 +721,27 @@ def find_games(listings: list[ListingIn], settings: SportSettings, now: datetime
         stated = find_date(norm(L.src.name), L.utc)
         if stated is not None and abs(stated.date() - L.utc.date()) > timedelta(days=1):
             continue
-        near = [g for g in G if g["level"] in (1, 2) and abs(g["utc"] - L.utc) <= settings.teamless_guide_within]
-        if len(near) == 1:
-            near[0]["extra"].append(L)
+        teamless.append(L)
+    real = [g for g in G if g["level"] in (1, 2)]
+    about = join_described([Programme(L.u, L.src.about, L.utc) for L in teamless], real,
+                           {id(g): _home(g) for g in real}, book, league, settings.same_game)
+    # Before any start moves: a programme is matched to the time the listings gave.
+    near = [[g for g in real if abs(g["utc"] - L.utc) <= settings.teamless_guide_within] for L in teamless]
+    said: dict[int, collections.Counter] = collections.defaultdict(collections.Counter)
+    for L, told, close in zip(teamless, about, near):
+        if told:
+            told["extra"].append(L)
+            said[id(told)][L.utc] += 1
+        elif told is None and len(close) == 1:
+            close[0]["extra"].append(L)
+    # Packages pad their times (one lists every 21:25 kickoff between 21:57 and 22:25).
+    # The first listed start from the one the described programmes agree on is the
+    # kickoff (a programme starts at 21:00 for a 21:05 kickoff).
+    for g in real:
+        if starts := said.get(id(g)):
+            start = starts.most_common(1)[0][0]
+            g["utc"] = min((L.utc for L in g["timed"] if start <= L.utc <= start + settings.teamless_guide_within),
+                           default=g["utc"])
 
     if broadcasts is not None:
         broadcasts.extend(_broadcasts(work, G, league))
@@ -729,7 +755,7 @@ def find_games(listings: list[ListingIn], settings: SportSettings, now: datetime
             for L in [*g["timed"], *g["extra"]])
         a, b = sorted(team_display(t) for t in g["pair"])
         games.append(Game(settings.sport, settings.league, a, b, g["utc"], g["level"], g["replay"], g["colls"],
-                          feeds, home=_home(g)))
+                          feeds, home=team_display(home) if (home := _home(g)) else ""))
 
     confirmed = {k: {u for u in v if now - u <= settings.replay_within} for k, v in memory.confirmed.items()}
     for g in games:

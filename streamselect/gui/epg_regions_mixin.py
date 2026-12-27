@@ -15,6 +15,7 @@ from streamselect.core.guide_hidden import GuideHidden
 from streamselect.core.guide_shows import OTHER, show_key
 from streamselect.core.region_codes import one_code_per_place
 from streamselect.gui import deferred_config_save as _cfgsave
+from streamselect.gui import icon_utils as _icon_utils
 from streamselect.gui.details_versions import resolve_category_name
 from streamselect.gui.epg_hidden_mixin import _EpgHiddenMixin
 from streamselect.gui.region_picker import Region, RegionPicker
@@ -23,6 +24,8 @@ from streamselect.gui.region_picker import Region, RegionPicker
 #: the side list is.
 _COLLAPSED = "on_now_group_collapsed"
 _LIST_COLLAPSED = "on_now_regions_collapsed"
+#: Where it keeps that the regions are listed A to Z instead of most watched first.
+_REGIONS_AZ = "on_now_regions_az"
 #: Under this width the side list collapses to its strip by itself.
 NARROW_PX = 1000
 
@@ -40,6 +43,34 @@ class _EpgRegionsMixin(_EpgHiddenMixin):
         picker.editingChanged.connect(self._draw_regions)
         picker.collapsedChanged.connect(self._remember_region_list)
         return picker
+
+    # ── their order ────────────────────────────────────────────────────────
+
+    @property
+    def _regions_by_plays(self) -> bool:
+        return not self.config.epg_filter_state.get(_REGIONS_AZ, False)
+
+    def _make_region_rank_button(self) -> QPushButton:
+        """The Sports view's "Most watched | A–Z", for the regions."""
+        self.region_rank_btn = RegionPicker._link("", "")
+        _icon_utils.set_button_icon(self.region_rank_btn, "sort")
+        self.region_rank_btn.clicked.connect(self._toggle_region_rank)
+        self._say_region_rank()
+        return self.region_rank_btn
+
+    def _say_region_rank(self) -> None:
+        by_plays = self._regions_by_plays
+        self.region_rank_btn.setText("Regions: most watched" if by_plays else "Regions: A–Z")
+        self.region_rank_btn.setToolTip(
+            "The regions whose channels you play most come first, then the rest A–Z.\nClick to list them all A–Z"
+            if by_plays else "Click to put the regions whose channels you play most first")
+
+    def _toggle_region_rank(self) -> None:
+        self.config.epg_filter_state[_REGIONS_AZ] = self._regions_by_plays
+        _cfgsave.save_soon(self)
+        self._say_region_rank()
+        self._apply_on_now_filters()
+        self.on_now_list.scrollToTop()
 
     def _make_expand_buttons(self) -> tuple[QPushButton, QPushButton]:
         self.expand_all_btn = RegionPicker._link("Expand all", "Expand every region")

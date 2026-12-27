@@ -46,7 +46,7 @@ def test_the_finder_run_stores_the_team_less_listings_no_game_took(bdb):
     with bdb.session_scope(commit=False) as s:
         rows = {(r.channel_id, r.title, r.from_guide, r.start_utc) for r in s.query(GameBroadcastDB)}
     assert rows == {("m1", "NHL-MATCHDAY", False, MATCHDAY_AT),
-                    ("t1", "Live: NHL Hockey", True, START), ("t2", "Live: NHL Hockey", True, START)}, \
+                    ("t1", "NHL hockey, game not listed", True, START), ("t2", "NHL hockey, game not listed", True, START)}, \
         "a guide title without Live and a disabled source's listing are not stored"
 
 
@@ -57,8 +57,8 @@ def test_on_air_is_start_to_the_guides_stop_or_the_usual_length(bdb):
         later = load_broadcasts(s, sports, {"off"}, START + timedelta(hours=3, minutes=1))
     live = next(b for b in now if b.from_guide)
     assert [c.channel_id for c in live.channels] == ["t1", "t2"], "one programme on two channels is one card"
-    assert {b.title for b in now} == {"NHL-MATCHDAY", "Live: NHL Hockey"}
-    assert all(b.title != "Live: NHL Hockey" for b in later), "past the guide's stop"
+    assert {b.title for b in now} == {"NHL-MATCHDAY", "NHL hockey, game not listed"}
+    assert all(b.title != "NHL hockey, game not listed" for b in later), "past the guide's stop"
     usual = sports["hockey"].usual_length
     with bdb.session_scope(commit=False) as s:
         assert all(b.title != "NHL-MATCHDAY" for b in load_broadcasts(s, sports, set(), MATCHDAY_AT + usual))
@@ -109,7 +109,7 @@ def test_all_lays_the_broadcasts_out_below_the_games_as_half_height_cards(bdb, q
     assert "hockey:NHL:other_broadcasts" in view.headers
     cards = _visible_cards(view)
     assert sorted((c.title.toolTip(), c.source.text(), c.tag.text().split()[-1]) for c in cards) == [
-        ("Live: NHL Hockey", "GUIDE", "LIVE"), ("NHL-MATCHDAY", "NAME", "LIVE")]
+        ("NHL hockey, game not listed", "GUIDE", "LIVE"), ("NHL-MATCHDAY", "NAME", "LIVE")]
     games = [c for c in view.cards if c.isVisible()]
     y = lambda w: w.mapTo(view, QPoint(0, 0)).y()      # noqa: E731
     assert games and min(y(c) for c in cards) > max(y(g) + g.height() for g in games), "below every game card"

@@ -258,7 +258,7 @@ sports:
     words: [american football, flofootball]
     leagues:
       NFL:
-        words: [NFL, Super Bowl, Superbowl]
+        words: [NFL, National Football League, Super Bowl, Superbowl]
         gates: true
         # TRIAL (owner, 2026-12-25): one snapshot, a Friday with three games. Not yet
         # through the test above. The shortest rest is Sunday to Thursday, four days.

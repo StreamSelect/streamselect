@@ -32,7 +32,7 @@ from PyQt6.QtWidgets import (
 from loguru import logger
 
 from streamselect.core import sports_catalog
-from streamselect.core.epg_utils import browse_day_separator_label, fmt_time, now_utc, past_day_label, to_local
+from streamselect.core.epg_utils import fmt_time, now_utc, past_day_label, to_local
 from streamselect.data.games_read import (
     CHANNEL_REPORTS, ENDING, ON_NOW, UPCOMING, WRONG_CONTENT, GameDTO, arrange_feeds, best_feed, game_key, game_state,
     can_mark_not_finished, watched_game,
@@ -54,7 +54,8 @@ from streamselect.gui.game_card import (
 )
 from streamselect.gui.sidebar.base import GroupHeading, _ClickableHeader
 from streamselect.gui.similar_lightbox_card import _ClickableFrame
-from streamselect.gui.sports_view_headers import SportsHeadersMixin, alert_count_chip
+from streamselect.gui.sports_view_days import SportsDaysMixin
+from streamselect.gui.sports_view_headers import SportsHeadersMixin
 from streamselect.gui.sports_view_picking import SportsPickingMixin
 from streamselect.gui.sports_view_recordings import SportsRecordingsMixin
 from streamselect.gui.sports_view_broadcasts import SportsBroadcastsMixin
@@ -99,7 +100,7 @@ def _games_list_name(label: str) -> str:
     return f"{name}'s games list" if name in _RELATIVE_DAYS else f"the games list for {name}"
 
 class SportsView(SportsPickingMixin, SportsRecordingsMixin, SportsBroadcastsMixin, SportsEventsMixin,
-                 SportsHeadersMixin, ContentView):
+                 SportsDaysMixin, SportsHeadersMixin, ContentView):
     """Games on now as cards, later and finished games as rows; see the module docstring."""
 
     playRequested = pyqtSignal(str)           # channel id
@@ -124,6 +125,7 @@ class SportsView(SportsPickingMixin, SportsRecordingsMixin, SportsBroadcastsMixi
         self._run_data = run_data        # the host's _run_data: fn(data) off the UI thread
         self._token: list[int] = [0]
         self._raw: list[GameDTO] = []
+        self._unlisted: list = []           # games to come that nothing names (sports_view_days)
         self._broadcasts: list = []         # other broadcasts on now (sports_view_broadcasts)
         self._history: dict = {}
         self._alerts: list = []
@@ -319,8 +321,8 @@ class SportsView(SportsPickingMixin, SportsRecordingsMixin, SportsBroadcastsMixi
             self.reload()
 
     def _on_games(self, result) -> None:
-        games, history, alerts, watch, broadcasts, records, teams, self._events = (
-            tuple(result or ()) + ([], {}, [], {}, [], [], {}, [])[len(result or ()):])
+        games, history, alerts, watch, broadcasts, records, teams, self._events, self._unlisted = (
+            tuple(result or ()) + ([], {}, [], {}, [], [], {}, [], [])[len(result or ()):])
         self._teams = dict(teams or {})
         self._record_rules = list(records or [])
         self._broadcasts = list(broadcasts or [])
@@ -491,7 +493,7 @@ class SportsView(SportsPickingMixin, SportsRecordingsMixin, SportsBroadcastsMixi
         on_now, later, finished = self._split(games, now)
         self._on_now_and_broadcasts(f"{prefix}:on_now", on_now, now, self._broadcasts_of(prefix.replace(":", "/", 1)),
                                     meta=lambda g: "", sub=sub)
-        self._day_sections(prefix, later, now, folded, sub=sub)
+        self._day_sections(prefix, later, now, folded, sub=sub, unlisted=self._unlisted_of(prefix.replace(":", "/", 1)))
         self._finished_section(prefix, finished, now, folded, sub=sub)
 
     def _render_by_time(self, games: list, now: datetime, folded: set) -> None:
@@ -501,7 +503,7 @@ class SportsView(SportsPickingMixin, SportsRecordingsMixin, SportsBroadcastsMixi
             return f"{sports_catalog.sport_label(g.sport)} · {g.league}"
         self._on_now_and_broadcasts(f"{ALL}:on_now", on_now, now, self._broadcasts_of(), meta=label,
                                     card_meta=self._broadcast_label)
-        self._day_sections(ALL, later, now, folded, label_of=label)
+        self._day_sections(ALL, later, now, folded, label_of=label, unlisted=self._unlisted_of())
         self._finished_section(ALL, finished, now, folded, label_of=label)
 
     def _on_now_section(self, key: str, on_now: list, now: datetime, meta: Callable,
@@ -526,35 +528,6 @@ class SportsView(SportsPickingMixin, SportsRecordingsMixin, SportsBroadcastsMixi
             for g, state in rest:
                 grid.addWidget(self._card(g, state, now, meta=meta(g)))
             self._layout.addWidget(grid_host)
-
-    @staticmethod
-    def _day_label(start_utc: datetime, now: datetime) -> str:
-        return browse_day_separator_label(start_utc, now, today="Today")      # SV-Q44
-
-    def _day_sections(self, prefix: str, later: list, now: datetime, folded: set, *,
-                      sub: int = 0, label_of: Optional[Callable] = None) -> None:
-        days: dict = {}
-        for g in sorted(later, key=lambda g: g.start_utc):
-            days.setdefault(to_local(g.start_utc).date(), []).append(g)
-        for day, gs in days.items():
-            key = f"{prefix}:day:{day.isoformat()}"
-            band = self._header(key, self._day_label(gs[0].start_utc, now), len(gs), foldable=True, sub=sub)
-            self._layout.addWidget(band)
-            alerted = sum(1 for g in gs if alerts_for(g, self._alerts))
-            if key in folded and alerted:
-                self._alert_count(band, len(gs), alerted)
-            if key not in folded:
-                self._time_groups(gs, playable=False, label_of=label_of, sub=bool(sub))
-
-    def _alert_count(self, band: QWidget, total: int, alerted: int) -> None:
-        """A collapsed day with alerted games says so in its count: "12 (bell) 1", the
-        bell in a set alert's colour (owner, 2026-11-18). Open, the rows show it."""
-        heading = band.findChild(GroupHeading)
-        chip = alert_count_chip(total, alerted)
-        lay = heading.layout()
-        lay.insertWidget(lay.indexOf(heading.count_label) + 1, chip)
-        heading.count_label.hide()
-        band.alert_chip = chip
 
     def _finished_section(self, prefix: str, finished: list, now: datetime, folded: set, *,
                           label_of: Optional[Callable] = None, sub: int = 0) -> None:
@@ -593,45 +566,6 @@ class SportsView(SportsPickingMixin, SportsRecordingsMixin, SportsBroadcastsMixi
                                                 foldable=True, sub=sub + 1))
             if day_key not in folded:
                 self._time_groups(gs, playable=True, label_of=label_of, sub=True)
-
-    def _time_groups(self, games: list, *, playable: bool,
-                     label_of: Optional[Callable] = None, sub: bool = False) -> None:
-        """Rows grouped by start time, the time shown once per group, every other
-        group on a very faint tint (SV-Q45-Q47), starting with the first, so the
-        first rows stand apart from the heading above them (owner, 2026-11-18).
-        *games* arrive in display order.
-
-        ``sub``: the rows sit under a sub-heading (Finished's days, a league's days)
-        and line up under its TEXT (owner report 2026-11-14), measured off the
-        heading just built rather than summed from its margins."""
-        host = self._layout
-        times = sorted({fmt_time(g.start_utc) for g in games}) if sub else None
-        if sub:
-            box = QWidget()
-            host = QVBoxLayout(box)
-            host.setContentsMargins(self._sub_text_x, 0, 0, 0)
-            host.setSpacing(0)
-            self._layout.addWidget(box)
-        groups: dict = {}
-        for g in sorted(games, key=lambda g: (g.sport, g.league, g.title)):
-            groups.setdefault(g.start_utc, []).append(g)
-        for i, start in enumerate(dict.fromkeys(g.start_utc for g in games)):
-            group = QWidget()
-            group.setObjectName("gameTimeGroup")
-            if i % 2 == 0:
-                group.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
-                _theme.style(group, "GAME_TIME_GROUP")
-            col = QVBoxLayout(group)
-            col.setContentsMargins(0, 0, 0, 0)
-            col.setSpacing(0)
-            for j, g in enumerate(groups[start]):
-                # A finished game is never openable: its channels have moved on to
-                # whatever is on now (owner, 2026-11-13 for earlier days, 2026-11-17
-                # for today's). Right-click brings one back if it is still on.
-                openable = not playable
-                self._game_row(g, col, first=j == 0, playable=playable, openable=openable,
-                               label=label_of(g) if label_of else "", times=times)
-            host.addWidget(group)
 
     def _message(self, headline: str, body: str) -> None:
         h = QLabel(headline)
