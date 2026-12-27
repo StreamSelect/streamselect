@@ -112,6 +112,10 @@ class GuideArea:
         from streamselect.data.guide_pages import programmes_on
         return self._page(programmes_on, provider_ids, channel_ids, start, end, within)
 
+    def always_on_page(self, config) -> dict:
+        from streamselect.data.guide_pages import always_on_page
+        return self._page(always_on_page, config)
+
     def guide_sources(self) -> tuple[list, dict]:
         """``(guide-active source ids, readiness counts)``: the readiness says why
         the list is empty when it is (``get_epg_readiness``)."""

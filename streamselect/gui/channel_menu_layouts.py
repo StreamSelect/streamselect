@@ -226,6 +226,17 @@ SURFACE_LAYOUTS: dict[str, list[str]] = {
         "sep",
         "clear_epg_link",
     ],
+    # A channel of the guide's Always On tab: no programme, so nothing about one.
+    "always_on": [
+        "record", "record_window",
+        "watch_recording", "stop_recording", "extend_recording",
+        "sep",
+        "play", "play_new_window",
+        "sep",
+        "favorite", "queue",
+        "sep",
+        "like", "dislike",
+    ],
     # A channel on the guide's My Channels timeline, or a programme on it.
     "guide_channels": [
         "record", "record_window", "record_programme",

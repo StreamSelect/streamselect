@@ -502,6 +502,7 @@ VECTOR_KEYS: dict[str, str] = {
     # a "television" glyph beats "play-box" for series because the latter's play
     # triangle reads as a play BUTTON next to an actual one, and "access-point"
     # beats "satellite-variant" for live, which collapses into noise at 15px.
+    "always_on": "mdi6.repeat",
     "live": "mdi6.access-point",
     "movie": "mdi6.movie-open-outline",
     # A user's pick (P1). "television-classic" and the movie clapper

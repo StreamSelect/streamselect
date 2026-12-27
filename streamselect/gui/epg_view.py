@@ -34,6 +34,7 @@ from streamselect.core.epg_utils import (
 )
 from streamselect.gui import icon_utils as _icon_utils
 
+from streamselect.gui.epg_always_on_mixin import _EpgAlwaysOnMixin
 from streamselect.gui.epg_channels_mixin import _EpgChannelsMixin
 from streamselect.gui.epg_watchlist_mixin import _EpgWatchlistMixin
 from streamselect.gui.epg_whats_on_mixin import _EpgWhatsOnMixin
@@ -42,10 +43,11 @@ from streamselect.gui.epg_whats_on_mixin import _EpgWhatsOnMixin
 _LAST_TAB = "tab"
 
 #: The tabs, in order: each is its place in the tab bar and in the stack.
-MY_CHANNELS, WATCHLIST, WHATS_ON = range(3)
+MY_CHANNELS, WATCHLIST, WHATS_ON, ALWAYS_ON = range(4)
 TABS = (("series", "My Channels", "What is on the channels you pinned, like and play most"),
         ("watchlist", "Watchlist", "The shows you watch for, and when they are on"),
-        ("live", "What's On", "Every channel: what is on now, and what is on later"))
+        ("live", "What's On", "Every channel: what is on now, and what is on later"),
+        ("always_on", "Always On", "Channels that play one show, actor or theme all day"))
 #: The two tabs What's On replaced, as the last tab may still be remembered.
 _NOW_WHATS_ON = ("On Now", "Browse")
 
@@ -106,7 +108,7 @@ def epg_empty_state(readiness: dict, programme_count: int) -> tuple[str, str]:
     )
 
 
-class EpgView(_EpgChannelsMixin, _EpgWatchlistMixin, _EpgWhatsOnMixin, ContentView):
+class EpgView(_EpgChannelsMixin, _EpgWatchlistMixin, _EpgWhatsOnMixin, _EpgAlwaysOnMixin, ContentView):
     """See the module docstring."""
 
     play_channel_requested = pyqtSignal(object)  # ChannelDB
@@ -204,6 +206,7 @@ class EpgView(_EpgChannelsMixin, _EpgWatchlistMixin, _EpgWhatsOnMixin, ContentVi
         self._build_channels_tab()
         self._build_watchlist_tab()
         self._build_whats_on_tab()
+        self._build_always_on_tab()
 
     def _refresh_stale_epg_notice(self) -> None:
         """Show/hide the banner listing active sources whose EPG guide data is stale."""
@@ -229,6 +232,7 @@ class EpgView(_EpgChannelsMixin, _EpgWatchlistMixin, _EpgWhatsOnMixin, ContentVi
 
         # Rows follow the size chosen for the search list, which may have changed since.
         self.on_now_list.set_density(self.config.channel_list_density)
+        self.always_on_list.set_density(self.config.channel_list_density)
 
         self.tab_bar.blockSignals(True)
         self.tab_bar.setCurrentIndex(self._tab_to_open())
@@ -307,6 +311,7 @@ class EpgView(_EpgChannelsMixin, _EpgWatchlistMixin, _EpgWhatsOnMixin, ContentVi
         """
         self._live_refresh_timer.stop()
         self.region_picker.set_editing(False)
+        self.group_picker.set_editing(False)
         self._dispose_executor()
 
     # ------------------------------------------------------------------
@@ -319,7 +324,8 @@ class EpgView(_EpgChannelsMixin, _EpgWatchlistMixin, _EpgWhatsOnMixin, ContentVi
         self._provider_ids, self._epg_readiness = Data(self.db).guide.guide_sources()
 
     def _reload_all(self) -> None:
-        (self._reload_your_channels, self._reload_watchlist, self._reload_on_now)[self.tab_bar.currentIndex()]()
+        (self._reload_your_channels, self._reload_watchlist, self._reload_on_now,
+         self._reload_always_on)[self.tab_bar.currentIndex()]()
 
     def _on_data_loaded(self, payload: dict) -> None:
         """Main-thread slot: hand a read to the tab it is for."""
@@ -337,12 +343,15 @@ class EpgView(_EpgChannelsMixin, _EpgWatchlistMixin, _EpgWhatsOnMixin, ContentVi
             self._take_reading(payload)
         elif tab == "guide_channels":
             self._take_guide_channels(payload)
+        elif tab == "always_on":
+            self._take_always_on(payload)
 
     def _redraw_guide(self) -> None:
         """What you hid changed."""
         self._guide_blocks = {}                   # what they leave out may have changed
         if self._on_now_channels:
             self._draw_whats_on()
+        self._draw_always_on()
 
     def settings_changed(self) -> None:
         """Settings can change the words that hide a programme."""

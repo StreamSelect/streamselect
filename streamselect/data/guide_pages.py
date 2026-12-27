@@ -12,14 +12,17 @@ from __future__ import annotations
 from collections import Counter
 from datetime import datetime, timedelta
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 
+from streamselect.core.always_on import is_always_on
 from streamselect.core.database import ChannelDB, ContentTagDB, EpgProgramDB, TagDB
 from streamselect.core.repositories import RepositoryFactory
 from streamselect.core.repositories.stream_info import StreamInfoRepository
 from streamselect.core.guide_shows import HALF_HOUR, once
 from streamselect.core.sql_batching import fetch_in_chunks
 from streamselect.core.stream_info import measured_picture
+from streamselect.core.visibility_resolver import resolve_scope
+from streamselect.data.conditions.channel_visibility import apply
 from streamselect.data.conditions.user_state import favorite, most_played_first, not_hidden, played
 from streamselect.data.plain import plain_row
 
@@ -236,3 +239,14 @@ def programmes_on(session, provider_ids, channel_ids, start: datetime, end: date
     for p in once([plain_row(p) for p in read if p.provider_id in mine], within):
         listed[p.channel_db_id].append(p)
     return listed
+
+
+def always_on_page(session, config) -> dict:
+    """The Always On tab: every visible live channel a source labels 24/7, by its own name or
+    its collection's. ``collections`` is ``{channel id: collection}``."""
+    hidden = RepositoryFactory(session).providers.get_hidden_provider_ids()
+    said = [column.like(f"%24{mark}7%") for column in (ChannelDB.name, ChannelDB.category) for mark in "/-xX"]
+    query = apply(session.query(ChannelDB.id, ChannelDB.name, ChannelDB.category).filter(
+        ChannelDB.media_type == "live", or_(*said)), resolve_scope(session, config, excluded_provider_ids=hidden))
+    found = {cid: category or "" for cid, name, category in query if is_always_on(name, category)}
+    return {"collections": found, "channel_fields": channel_fields(session, found)}

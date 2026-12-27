@@ -220,7 +220,7 @@ class GuideShowList(QListView):
         if row is not None and key in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
             (self.toggled if row.channel is None else self.played).emit(row)
         elif (row is not None and key in (Qt.Key.Key_Left, Qt.Key.Key_Right)
-              and (row.channel is None or (row.kind == SHOW and row.count))
+              and (row.channel is None or row.count)
               and row.shut == (key == Qt.Key.Key_Right)):
             self.toggled.emit(row)
         else:

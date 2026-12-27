@@ -100,6 +100,14 @@
     {
       "entry": "streamselect/gui/epg_whats_on_mixin.py::_EpgWhatsOnMixin._order_menu",
       "reason": "What's On's order choices - the whole page, not a channel row."
+    },
+    {
+      "entry": "streamselect/gui/epg_always_on_mixin.py::_EpgAlwaysOnMixin._always_on_order_menu",
+      "reason": "Always On's order choices - the whole page, not a channel row."
+    },
+    {
+      "entry": "streamselect/gui/epg_always_on_mixin.py::_EpgAlwaysOnMixin._group_heading_menu",
+      "reason": "Always On's group heading (expand, collapse) - a group, not a channel row."
     }
   ]
 }
