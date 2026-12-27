@@ -24,6 +24,7 @@ from streamselect.gui import cursor_affordance, icons
 from streamselect.gui import icon_utils as _icon_utils
 from streamselect.gui import theme as _theme
 from streamselect.gui.channel_list_delegate import ChannelRowDelegate
+from streamselect.gui.channel_list_section_band import CARET_OPEN, CARET_SHUT
 from streamselect.gui.channel_row_cells import _quality_cell
 from streamselect.gui.token_color import to_qcolor
 
@@ -68,6 +69,8 @@ class TimelineGroup:
     label: str
     rows: tuple[TimelineRow, ...]
     tip: str = ""                         # the heading's tooltip
+    name: str = ""                        # what groupToggled calls it
+    shut: bool = False                    # collapsed: its heading alone
 
 
 def blocks_of(programmes, wanted) -> tuple[Block, ...]:
@@ -103,17 +106,19 @@ class GuideTimeline(QWidget):
     played = pyqtSignal(str)                          # channel id
     pinToggled = pyqtSignal(str, bool)                # channel id, pin it
     removeRequested = pyqtSignal(str)                 # channel id
+    groupToggled = pyqtSignal(str, bool)              # group name, collapse it
     menuRequested = pyqtSignal(object, object, QPoint)  # TimelineRow, Block or None, where
 
     def __init__(self, back: timedelta, ahead: timedelta, parent=None, *, clock=now_utc):
         super().__init__(parent)
         self._back, self._ahead, self._clock = back, ahead, clock
         self.groups: list[TimelineGroup] = []
-        #: (top, row) per channel and (top, label) per heading, filled by set_groups.
+        #: (top, row) per channel and (top, group) per heading, filled by set_groups.
         self.placed: list[tuple[int, TimelineRow]] = []
-        self.headings: list[tuple[int, str]] = []
+        self.headings: list[tuple[int, TimelineGroup]] = []
         self.current: Optional[str] = None
         self._over: Optional[int] = None
+        self._over_group = ""                         # the heading the pointer is on
         self._cells = ChannelRowDelegate(self)        # the search list's fonts and chips
         #: Scrolls the hours; whoever hosts the timeline places it. Hidden when all fit.
         self.bar = QScrollBar(Qt.Orientation.Horizontal, self)
@@ -130,9 +135,9 @@ class GuideTimeline(QWidget):
         self.groups = [g for g in groups if g.rows]
         self.placed, self.headings, y = [], [], CLOCK_H
         for group in self.groups:
-            self.headings.append((y, group.label))
+            self.headings.append((y, group))
             y += HEADING_H
-            for row in group.rows:
+            for row in () if group.shut else group.rows:
                 self.placed.append((y, row))
                 y += ROW_H
         self._over = None
@@ -183,6 +188,15 @@ class GuideTimeline(QWidget):
         remove = QRect(NAME_W - BUTTON_W - 6, y, BUTTON_W, BUTTON_W)
         return remove.translated(-BUTTON_W, 0), remove
 
+    @staticmethod
+    def heading_rect(top: int) -> QRect:
+        return QRect(6, top, NAME_W - 14, HEADING_H - 4)
+
+    def _group_at(self, pos: QPoint) -> Optional[TimelineGroup]:
+        """The group whose heading is under *pos*."""
+        return next((group for top, group in self.headings
+                     if top <= pos.y() < top + HEADING_H and pos.x() < NAME_W), None)
+
     def _at(self, pos: QPoint) -> tuple[Optional[int], str, Optional[Block]]:
         """(row number, part, programme) under *pos*; part is "pin", "remove", "name",
         "block" or ""."""
@@ -208,10 +222,8 @@ class GuideTimeline(QWidget):
         self._small, self._bold = self._cells._meta_font(self.font()), self._cells._title_font(self.font())
         self._paint_clock(painter)
         painter.setFont(self._small)
-        for top, label in self.headings:
-            painter.setPen(to_qcolor(_theme.COLOR_MUTED))
-            painter.drawText(QRect(6, top, NAME_W, HEADING_H - 4),
-                             Qt.AlignmentFlag.AlignBottom | Qt.AlignmentFlag.AlignLeft, label)
+        for top, group in self.headings:
+            self._paint_heading(painter, top, group)
         now = self._clock()
         for i, (top, row) in enumerate(self.placed):
             if event.rect().intersects(QRect(0, top, self.width(), ROW_H)):
@@ -221,6 +233,16 @@ class GuideTimeline(QWidget):
             painter.setPen(QPen(to_qcolor(_theme.COLOR_OK), 2))
             painter.drawLine(x, CLOCK_H - 6, x, self.height())
         painter.end()
+
+    def _paint_heading(self, painter, top: int, group: TimelineGroup) -> None:
+        """The group's name, and at the end of the names column how many it has and
+        which way it goes."""
+        area, bottom = self.heading_rect(top), Qt.AlignmentFlag.AlignBottom
+        lit = group.name and group.name == self._over_group
+        painter.setPen(to_qcolor(_theme.COLOR_TEXT_HI if lit else _theme.COLOR_MUTED))
+        painter.drawText(area, bottom | Qt.AlignmentFlag.AlignLeft, group.label)
+        painter.drawText(area, bottom | Qt.AlignmentFlag.AlignRight,
+                         f"{len(group.rows)}  {CARET_SHUT if group.shut else CARET_OPEN}")
 
     def _paint_clock(self, painter) -> None:
         """The hours along the top, each with a hairline down the page."""
@@ -312,7 +334,11 @@ class GuideTimeline(QWidget):
         self.picked.emit(self.current)
 
     def mousePressEvent(self, event) -> None:  # noqa: N802 (Qt API)
-        i, part, _block = self._at(event.position().toPoint())
+        pos = event.position().toPoint()
+        i, part, _block = self._at(pos)
+        group = self._group_at(pos)
+        if group is not None and event.button() == Qt.MouseButton.LeftButton:
+            return self.groupToggled.emit(group.name, not group.shut)
         if i is None or event.button() != Qt.MouseButton.LeftButton:
             return super().mousePressEvent(event)
         row = self.placed[i][1]
@@ -329,10 +355,13 @@ class GuideTimeline(QWidget):
             self.played.emit(self.placed[i][1].channel.id)
 
     def mouseMoveEvent(self, event) -> None:  # noqa: N802 (Qt API)
-        i, _part, _block = self._at(event.position().toPoint())
-        cursor_affordance.set_clickable(self, i is not None)
-        if i != self._over:
-            self._over = i
+        pos = event.position().toPoint()
+        i, _part, _block = self._at(pos)
+        group = self._group_at(pos)
+        over = group.name if group else ""
+        cursor_affordance.set_clickable(self, i is not None or group is not None)
+        if (i, over) != (self._over, self._over_group):
+            self._over, self._over_group = i, over
             self.update()
 
     def wheelEvent(self, event) -> None:  # noqa: N802 (Qt API)
@@ -347,7 +376,7 @@ class GuideTimeline(QWidget):
             super().wheelEvent(event)
 
     def leaveEvent(self, event) -> None:  # noqa: N802 (Qt API)
-        self._over = None
+        self._over, self._over_group = None, ""
         self.update()
         super().leaveEvent(event)
 
@@ -384,8 +413,11 @@ class GuideTimeline(QWidget):
         """What the pointer is over, in words."""
         i, part, block = self._at(pos)
         if i is None:
-            return next((group.tip for (top, _label), group in zip(self.headings, self.groups)
-                         if top <= pos.y() < top + HEADING_H and pos.x() < NAME_W), "")
+            group = self._group_at(pos)
+            if group is None:
+                return ""
+            does = f"{'Expand' if group.shut else 'Collapse'} {group.label}"
+            return f"{group.tip}\n{does}" if group.tip else does
         row = self.placed[i][1]
         if part == "pin":
             return "Unpin this channel" if row.pinned else "Pin this channel, so it always stays here"

@@ -178,6 +178,34 @@ def test_the_part_under_the_pointer_is_the_part_drawn_there(timeline, qtbot):
     assert "Next" in timeline.tip(timeline.block_rect(top, row.blocks[1]).center())
 
 
+def test_a_heading_collapses_its_channels_and_says_how_many(timeline, qtbot, monkeypatch):
+    rows = timeline.groups[0].rows
+    drawn = []
+
+    def draw(shut):
+        timeline.set_groups([TimelineGroup("Favorites", rows, name="favourites", shut=shut),
+                             TimelineGroup("Suggested channels", rows, "Why", name="suggested")])
+        return timeline.heading_rect(timeline.headings[0][0]).center()
+
+    spot = draw(False)
+    full = timeline.height()
+    with qtbot.waitSignal(timeline.groupToggled) as toggled:
+        QTest.mouseClick(timeline, Qt.MouseButton.LeftButton, pos=spot)
+    assert toggled.args == ["favourites", True]
+    spot = draw(True)
+    assert timeline.height() < full and len(timeline.placed) == len(rows)
+    assert timeline.tip(spot) == "Expand Favorites"
+    assert timeline.tip(timeline.heading_rect(timeline.headings[1][0]).center()) == "Why\nCollapse Suggested channels"
+
+    class Spy:
+        def setPen(self, *_a): ...
+        def drawText(self, rect, _flags, text): drawn.append((QRect(rect), text))
+    timeline._over_group = ""
+    timeline._paint_heading(Spy(), *timeline.headings[0])
+    (area, label), (_same, count) = drawn
+    assert label == "Favorites" and count.startswith(str(len(rows))) and 0 < area.right() < NAME_W
+
+
 def test_a_half_hour_title_is_readable_and_later_hours_scroll_past_the_names(timeline, monkeypatch):
     timeline.resize(880, timeline.height())
     shows = blocks_of([prog("one", "Two and a Half Men", 5 + 30 * n, 30) for n in range(9)], lambda _p: False)
@@ -305,5 +333,5 @@ def test_suggestions_are_headed_as_settings_names_them_and_say_why_they_are_ther
     timeline.set_groups([TimelineGroup("Favorites", rows),
                          TimelineGroup(GROUP_LABELS["suggested"], rows, GROUP_TIPS["suggested"])])
     favorites, suggested = (QPoint(20, top + 10) for top, _label in timeline.headings)
-    assert timeline.tip(suggested) == "These often show content you watch for"
-    assert timeline.tip(favorites) == ""
+    assert timeline.tip(suggested) == "These often show content you watch for\nCollapse Suggested channels"
+    assert timeline.tip(favorites) == "Collapse Favorites"

@@ -228,26 +228,34 @@ class Country:
         return len(self.shows) + len(self.nameless) + len(self.hidden)
 
 
+#: How On Now can order the shows of a region: name -> what a show is ordered by.
+SORTS: dict[str, Callable[[Airing], tuple]] = {
+    "name": lambda a: (a.key,),
+    "ending": lambda a: (a.stop, a.key),
+    "started": lambda a: (-a.start.timestamp(), a.key),
+}
+
+
 def by_country(programmes: Iterable, country_of: Callable[[object], str],
                channel_of: Callable[[str], GuideChannel], preferred: Mapping[str, str],
                wanted: Callable[[object], bool], plays: Mapping[str, int],
                name_of: Callable[[str], str],
-               is_hidden: Callable[[object], bool] = lambda p: False) -> list[Country]:
+               is_hidden: Callable[[object], bool] = lambda p: False, sort: str = "name") -> list[Country]:
     """On Now: *programmes* as one row per show in each region.
 
     The regions you watch most come first, then the rest A to Z, :data:`OTHER` last; what
-    you watch for leads its region, then A to Z. A show hidden on one channel and not on
+    you watch for leads its region, then the rest by *sort* (:data:`SORTS`). A show hidden on one channel and not on
     another is two rows, one among each.
     """
     found: dict[str, dict[tuple[str, bool], list]] = {}
     for p in programmes:
         if p.channel_db_id:
             found.setdefault(country_of(p), {}).setdefault((show_key(p.title), is_hidden(p)), []).append(p)
-    out = []
+    out, order = [], SORTS.get(sort, SORTS["name"])
     for code, shows in found.items():
         rows = {gone: sorted((airing_of(progs, channel_of, preferred.get(key, ""), wanted=any(wanted(p) for p in progs))
                               for (key, hid), progs in shows.items() if hid is gone),
-                             key=lambda a: (not a.wanted, a.key)) for gone in (False, True)}
+                             key=lambda a: (not a.wanted, *order(a))) for gone in (False, True)}
         out.append(Country(code, tuple(a for a in rows[False] if not says_nothing(a.title)),
                            tuple(a for a in rows[False] if says_nothing(a.title)), tuple(rows[True])))
     out.sort(key=lambda c: (c.code == OTHER, -plays.get(c.code, 0), (name_of(c.code) or c.code).casefold()))

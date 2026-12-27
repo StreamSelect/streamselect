@@ -20,7 +20,6 @@ from PyQt6.QtGui import QFontMetrics
 from PyQt6.QtWidgets import QStyle, QStyleOptionViewItem
 
 from streamselect.core.epg_utils import now_utc, remaining_str
-from streamselect.core.guide_hidden import PHRASE
 from streamselect.core.guide_shows import Airing, Country, GuideChannel
 from streamselect.gui import channel_row_layout as _layout
 from streamselect.gui import icon_utils as _icon_utils
@@ -67,11 +66,6 @@ class GuideRow:
     channel: Optional[GuideChannel] = None
     preferred: bool = False
     hidden: tuple[str, ...] = ()          # why, when you hid it (core/guide_hidden)
-
-    @property
-    def can_unhide(self) -> bool:
-        """Hidden by a choice this row can take back; a phrase is changed in Settings."""
-        return bool(set(self.hidden) - {PHRASE})
 
     @property
     def channel_id(self) -> str:
@@ -222,7 +216,7 @@ class GuideRowDelegate(ChannelRowDelegate):
         right = inner.right() - EDGE
         fps = slot(right, FPS_W, _layout.CHIP_H)
         quality = slot(fps.left(), QUALITY_W, _layout.CHIP_H)
-        hide = slot(quality.left() - GAP, 0 if row.hidden and not row.can_unhide else BUTTON_W, BUTTON_W)
+        hide = slot(quality.left() - GAP, BUTTON_W, BUTTON_W)
         record = slot(hide.left(), BUTTON_W if self.can_record else 0, BUTTON_W)
         text_right = record.left() - GAP
         left = inner.left() + EDGE
@@ -332,9 +326,9 @@ class GuideRowDelegate(ChannelRowDelegate):
             if state or pointed:
                 self._icon(painter, box.record, vector_key_for(state),
                            _theme.COLOR_ERR if state == "recording" else _theme.COLOR_ROW_META)
-        if row.can_unhide:
+        if row.hidden:
             self._icon(painter, box.hide, "unhide", _theme.COLOR_ACCENT)
-        elif pointed and not row.hidden:
+        elif pointed:
             self._icon(painter, box.hide, "hide", _theme.COLOR_ROW_META)
 
     @staticmethod

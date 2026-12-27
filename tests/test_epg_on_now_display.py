@@ -196,7 +196,7 @@ def test_the_type_choice_is_saved(make_host):
     host = make_host()
     _two_types(host)
     host.on_now_type_dropdown.selected_groups = {"News"}
-    host._on_now_type_filter_changed()
+    host.on_now_type_dropdown.filter_changed.emit()
     assert host.config.epg_filter_state["on_now_type_filter"] == ["News"]
 
 

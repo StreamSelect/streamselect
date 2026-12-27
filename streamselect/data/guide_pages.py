@@ -11,7 +11,6 @@ from __future__ import annotations
 
 from collections import Counter
 from datetime import datetime, timedelta
-from typing import Optional
 
 from sqlalchemy import func, select
 
@@ -182,12 +181,12 @@ def on_now_page(session, provider_ids, *, excluded_content_types, exclusion_set)
     }
 
 
-def browse_page(session, provider_ids, *, anchor, search, hidden_by_you: Optional[GuideHidden],
+def browse_page(session, provider_ids, *, anchor, search, hidden_by_you: GuideHidden,
                 after, limit: int, max_age, first_page: bool) -> dict:
     """One Browse page, chronological and keyset-paged; the first page also gives
     the guide's honest coverage and the scrubber's bounds.
 
-    *hidden_by_you* is left out, so one page can take several reads: it reads on, in
+    *hidden_by_you* and the placeholders are left out, so one page can take several reads: it reads on, in
     growing steps, until it has a fair page or the guide ends. ``cursor`` is where the
     next page starts, ``exhausted`` whether there is none."""
     repos = RepositoryFactory(session)
@@ -204,7 +203,7 @@ def browse_page(session, provider_ids, *, anchor, search, hidden_by_you: Optiona
             excluded_channel_provider_ids=hidden, after=cursor,
             limit=size, max_age=max_age, floor_to_now=(max_age is None))]
         fields.update(channel_fields(session, {p.channel_db_id for p in read} - fields.keys()))
-        programs += [p for p in read if hidden_by_you is None or not _why(hidden_by_you, p, fields)]
+        programs += [p for p in read if not _left_out(hidden_by_you, p, fields)]
         exhausted = len(read) < size
         if read:
             cursor = (read[-1].start_time, read[-1].id)
@@ -226,7 +225,8 @@ def browse_page(session, provider_ids, *, anchor, search, hidden_by_you: Optiona
     return page
 
 
-def _why(hidden: GuideHidden, programme, fields: dict) -> tuple[str, ...]:
+def _left_out(hidden: GuideHidden, programme, fields: dict) -> bool:
     channel = fields.get(programme.channel_db_id) or {}
-    return hidden.why(programme.title, programme.channel_db_id, channel.get("detected_region") or "",
-                      channel.get("detected_prefix") or "")
+    return hidden.placeholder(programme.title) or bool(hidden.why(
+        programme.title, programme.channel_db_id, channel.get("detected_region") or "",
+        channel.get("detected_prefix") or ""))

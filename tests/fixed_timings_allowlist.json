@@ -88,6 +88,7 @@
  "streamselect/gui/refresh_coalescer.py:QUIET_MS",
  "streamselect/gui/settings_apply.py:SLOW_HANDLER_MS",
  "streamselect/gui/settings_help.py:LINK_TINT_MS",
+ "streamselect/gui/side_list.py:SEARCH_DEBOUNCE_MS",
  "streamselect/gui/sidebar/alerts.py:MIN_ROWS",
  "streamselect/gui/sidebar/alerts_common.py:_ROW_FALLBACK_H",
  "streamselect/gui/sidebar/alerts_folds.py:MAX_ROWS",

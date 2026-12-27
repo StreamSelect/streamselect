@@ -14,7 +14,7 @@ from PyQt6.QtWidgets import QAbstractItemView, QFrame, QListView, QToolTip
 
 from streamselect.core.epg_utils import fmt_time, now_utc, remaining_str
 from streamselect.core.guide_hidden import CHANNEL as HID_CHANNEL
-from streamselect.core.guide_hidden import PHRASE, REGION
+from streamselect.core.guide_hidden import REGION
 from streamselect.core.guide_hidden import SHOW as HID_SHOW
 from streamselect.gui import cursor_affordance
 from streamselect.gui.guide_rows import CHANNEL, HEADER, NAMELESS, ROW_ROLE, SHOW, GuideRow, GuideRowDelegate, GuideRowsModel
@@ -28,10 +28,7 @@ _WHY = {HID_SHOW: "this show", HID_CHANNEL: "this channel", REGION: "this region
 
 
 def _hidden_words(row: GuideRow) -> str:
-    hid = [_WHY[r] for r in row.hidden if r in _WHY]
-    if hid:
-        return "You hid " + " and ".join(hid)
-    return "Hidden for the words in its title; change them in Settings, under EPG" if PHRASE in row.hidden else ""
+    return "You hid " + " and ".join(_WHY[r] for r in row.hidden)
 
 
 class GuideShowList(QListView):

@@ -349,9 +349,10 @@ class _EpgBrowseMixin(_EpgHiddenMixin, _EpgBrowseScrubberMixin):
             self._fetch_browse, provider_ids, anchor, search, self._browse_hiding(), None, False, gen
         )
 
-    def _browse_hiding(self) -> "GuideHidden | None":
-        """What a page leaves out: everything you hid, or nothing with "Show hidden" on."""
-        return None if self._showing_hidden else GuideHidden.of(self.config)
+    def _browse_hiding(self) -> GuideHidden:
+        """What a page leaves out: the placeholders, and what you hid unless "Show hidden" is on."""
+        hidden = GuideHidden.of(self.config)
+        return hidden.placeholders_only() if self._showing_hidden else hidden
 
     def _load_more_browse(self) -> None:
         """Fetch + append the next chronological page using the keyset cursor."""
@@ -441,7 +442,7 @@ class _EpgBrowseMixin(_EpgHiddenMixin, _EpgBrowseScrubberMixin):
         return item
 
     def _fetch_browse(self, provider_ids: list[str], anchor, search: str,
-                      hiding: "GuideHidden | None", after, append: bool, gen: int) -> None:
+                      hiding: GuideHidden, after, append: bool, gen: int) -> None:
         from streamselect.data.layer import Data
 
         try:

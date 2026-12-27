@@ -30,6 +30,7 @@ import pytest
 from streamselect.core.database import ChannelDB, Database, EpgProgramDB, ProviderDB
 from streamselect.core.epg_utils import now_utc, to_local
 from streamselect.core.repositories.epg import EpgRepository
+from streamselect.core.guide_hidden import GuideHidden
 from streamselect.gui.epg_browse_mixin import _EpgBrowseMixin
 from streamselect.gui.epg_view import EpgView
 
@@ -274,7 +275,7 @@ def test_fetch_browse_applies_hidden_provider_scoping(scoped_db):
     # Forward signature: (provider_ids, anchor, search, hiding, after, append, gen)
     _EpgBrowseMixin._fetch_browse(
         host, provider_ids=["p1"], anchor=None, search="Arsenal",
-        hiding=None, after=None, append=False, gen=1,
+        hiding=GuideHidden(), after=None, append=False, gen=1,
     )
     assert len(host.emitted) == 1
     payload = host.emitted[0]

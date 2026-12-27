@@ -32,6 +32,8 @@ DISMISSED_FOR = timedelta(days=7)
 #: ``data/guide_pages.your_channels`` groups, as headed here.
 GROUP_LABELS = {"pinned": "Pinned", "favourites": "Favorites", "often": "Watched most",
                 "suggested": "Suggested channels"}
+#: Where ``epg_filter_state`` keeps which groups are collapsed: {group: bool}.
+_SHUT = "my_channels_collapsed"
 GROUP_TIPS = {"suggested": "These often show content you watch for"}
 
 
@@ -76,6 +78,7 @@ class _EpgChannelsMixin(_EpgChannelMaps):
             lambda cid, on: self._watch_channel(cid) if on else self._unwatch_channel(cid))
         self.timeline.removeRequested.connect(lambda cid: self._remove_your_channels([cid]))
         self.timeline.menuRequested.connect(self._timeline_menu)
+        self.timeline.groupToggled.connect(self._collapse_group)
         column.addWidget(self.timeline)
         column.addStretch(1)
         self.channels_scroll.setWidget(body)
@@ -129,13 +132,19 @@ class _EpgChannelsMixin(_EpgChannelMaps):
                 page["states"][cid], cid in pinned,
                 f"{n} show{'' if n == 1 else 's'} you watch for in the next week" if n else "")
 
+        shut = self.config.epg_filter_state.get(_SHUT, {})
         self.timeline.set_groups([TimelineGroup(GROUP_LABELS[name], tuple(row(cid) for cid in ids),
-                                               GROUP_TIPS.get(name, ""))
+                                               GROUP_TIPS.get(name, ""), name, bool(shut.get(name)))
                                   for name, ids in page["groups"]])
         if not page["groups"]:
             self.channels_note.setText("Channels you pin, mark as favorites or play often are listed here.")
             self.channels_note.show()
         self._show_removed()
+
+    def _collapse_group(self, name: str, collapse: bool) -> None:
+        self.config.epg_filter_state[_SHUT] = {**self.config.epg_filter_state.get(_SHUT, {}), name: collapse}
+        _cfgsave.save_soon(self)
+        self._render_your_channels()
 
     def _timeline_menu(self, row: TimelineRow, block, global_pos) -> None:
         items = [ProgrammeRef(row.channel.id, block.title, block.start, block.stop)] if block else None

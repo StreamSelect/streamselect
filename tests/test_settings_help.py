@@ -159,6 +159,10 @@ def test_settings_opens_at_the_setting_the_watched_prompt_links_to(dialog, qapp)
     _assert_opened_at_still_here(dialog, qapp)
 
 
+def test_the_guides_placeholder_line_links_to_a_setting_that_exists(dialog):
+    assert dialog.select_setting("Metadata", "Hide titles containing") is True
+
+
 def test_a_link_given_before_the_dialog_shows_lands_once_it_does(qapp):
     from streamselect.core.config import Config
     from streamselect.gui.settings_dialog import SettingsDialog

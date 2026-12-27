@@ -2,7 +2,7 @@
 
 What is hidden is decided in :mod:`streamselect.core.guide_hidden`, the same for On Now and
 Browse. "Show hidden", on both pages, lists it dimmed; a hidden row carries the button that
-brings it back. The phrases that mean nothing is on ("Off Air") are in Settings.
+brings it back. Placeholders ("Off Air") are never listed; their words are in Settings.
 """
 
 from __future__ import annotations
@@ -41,10 +41,12 @@ class _EpgHiddenMixin(_EpgChannelMaps):
     # ── the tick box ───────────────────────────────────────────────────────
 
     def _make_show_hidden_check(self) -> QCheckBox:
-        """"Show hidden", one choice for the guide: On Now's and Browse's move together."""
+        """"Show hidden", one choice for the guide: On Now's and Browse's move together.
+        Only there while you have something hidden."""
         check = QCheckBox("Show hidden")
-        check.setToolTip("List what you hid too, dimmed, each with a way to bring it back,\n"
-                         "and the placeholders for channels with nothing on")
+        check.setToolTip("List what you hid too, dimmed, each with a way to bring it back")
+        if not GuideHidden.of(self.config).chosen:
+            check.hide()
         check.setChecked(self._showing_hidden)
         check.toggled.connect(self._on_show_hidden)
         self.__dict__.setdefault("_show_hidden_checks", []).append(check)
@@ -61,6 +63,9 @@ class _EpgHiddenMixin(_EpgChannelMaps):
     def _hidden_changed(self) -> None:
         """Remember it, and redraw what shows it."""
         _cfgsave.save_soon(self)
+        chosen = GuideHidden.of(self.config).chosen
+        for check in self.__dict__.get("_show_hidden_checks", ()):
+            check.setVisible(chosen)
         self._redraw_guide()
 
     # ── hiding ─────────────────────────────────────────────────────────────

@@ -32,6 +32,7 @@ from PyQt6.QtCore import Qt
 from streamselect.core.database import ChannelDB, Database, EpgProgramDB, ProviderDB
 from streamselect.core.epg_utils import now_utc
 from streamselect.gui import deferred_config_save as _cfgsave
+from streamselect.core.guide_hidden import GuideHidden
 from streamselect.gui.epg_browse_mixin import (
     _EpgBrowseMixin,
     _SEPARATOR_ROLE,
@@ -169,7 +170,7 @@ def test_fetch_browse_populates_prefix_and_quality_maps(tmp_path):
 
     _EpgBrowseMixin._fetch_browse(
         host, provider_ids=["p1"], anchor=None, search="",
-        hiding=None, after=None, append=False, gen=1,
+        hiding=GuideHidden(), after=None, append=False, gen=1,
     )
     assert host._channel_prefix_map["c1"] == "US"
     assert host._channel_quality_map["c1"] == "HD"
@@ -482,7 +483,7 @@ def test_fetch_browse_glyph_flag_true_with_two_enabled_providers(tmp_path):
 
     _EpgBrowseMixin._fetch_browse(
         host, provider_ids=["p1"], anchor=None, search="",
-        hiding=None, after=None, append=False, gen=1,
+        hiding=GuideHidden(), after=None, append=False, gen=1,
     )
     assert host._browse_show_provider_glyph is True
     assert host._browse_provider_icon_map["p1"]
@@ -518,7 +519,7 @@ def test_fetch_browse_glyph_flag_false_with_one_enabled_provider(tmp_path):
 
     _EpgBrowseMixin._fetch_browse(
         host, provider_ids=["p1"], anchor=None, search="",
-        hiding=None, after=None, append=False, gen=1,
+        hiding=GuideHidden(), after=None, append=False, gen=1,
     )
     assert host._browse_show_provider_glyph is False
 
@@ -557,7 +558,7 @@ def test_fetch_browse_glyph_flag_false_when_second_provider_hidden(tmp_path):
 
     _EpgBrowseMixin._fetch_browse(
         host, provider_ids=["p1"], anchor=None, search="",
-        hiding=None, after=None, append=False, gen=1,
+        hiding=GuideHidden(), after=None, append=False, gen=1,
     )
     assert host._browse_show_provider_glyph is False, (
         "An inactive (hidden) second provider must not trigger the glyph"

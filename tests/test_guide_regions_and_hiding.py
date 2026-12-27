@@ -14,7 +14,7 @@ from PyQt6.QtWidgets import QPushButton, QStackedWidget, QStyleOptionViewItem, Q
 from streamselect.core.config import Config
 from streamselect.core.database import Database, EpgProgramDB
 from streamselect.core.epg_utils import now_utc
-from streamselect.core.guide_hidden import CHANNEL, PHRASE, REGION, SHOW, GuideHidden
+from streamselect.core.guide_hidden import CHANNEL, REGION, SHOW, GuideHidden
 from streamselect.data.layer import Data
 from streamselect.gui import theme
 from streamselect.gui.guide_rows import HEADER
@@ -100,6 +100,15 @@ def test_editing_unticks_a_region_and_lists_it_still(host, qtbot):
     assert all(row.box is None for row in picker.rows.values())
 
 
+def test_the_page_can_get_narrow_enough_for_the_side_list_to_collapse_itself(host):
+    from streamselect.gui.epg_regions_mixin import NARROW_PX
+    host.config.epg_hidden_titles = ["news"]
+    host._hidden_changed()
+    host.stack.layout().activate()
+    assert not host.on_now_hidden_check.isHidden()
+    assert host.stack.widget(0).minimumSizeHint().width() < NARROW_PX
+
+
 def test_strip_codes_fit_their_buttons(host):
     host.region_picker._set_collapsed(True)
     assert host.config.epg_filter_state["on_now_regions_collapsed"] is True
@@ -115,6 +124,35 @@ def test_a_country_with_two_codes_is_one_region(host):
     assert [k[1] for k in host.region_picker.rows] == ["FI", "PT", "SE"]
 
 
+# ── order and quality ───────────────────────────────────────────────────────
+
+def test_a_regions_shows_are_ordered_as_asked_with_what_you_watch_for_first(host):
+    def at(cid, title, began, left):
+        p, now = prog(cid, title), now_utc()
+        p.start_time, p.stop_time = now - timedelta(minutes=began), now + timedelta(minutes=left)
+        return p
+    host._render_on_now([at("us1", "Alpha", 50, 30), at("us2", "Beta", 5, 60), at("us1", "Gamma", 20, 10)])
+    combo = host.on_now_sort_combo
+    seen = {}
+    for name in ("ending", "started", "name"):
+        combo.setCurrentIndex(combo.findData(name))
+        seen[name] = titles(host)
+        assert host.config.epg_filter_state["on_now_sort"] == name
+    assert seen == {"ending": ["Gamma", "Alpha", "Beta"], "started": ["Beta", "Gamma", "Alpha"],
+                    "name": ["Alpha", "Beta", "Gamma"]}
+
+
+def test_the_quality_filter_keeps_the_channels_with_that_picture(host):
+    add_guide_channel(host, "us1", "ONE", prefix="US", quality="FHD")
+    host._render_on_now([prog("us1", "News"), prog("us2", "News"), prog("us2", "Quiz")])
+    drop = host.on_now_quality_dropdown
+    assert drop.groups == {"FHD": 1, "Not stated": 2}
+    drop.on_checkbox_changed("Not stated", 0)
+    assert titles(host) == ["News"]
+    assert host.on_now_list.rows[1].airing.others == 0, "only its FHD channel"
+    assert host.config.epg_filter_state["on_now_quality_filter"] == ["FHD"]
+
+
 # ── hiding ──────────────────────────────────────────────────────────────────
 
 def test_every_kind_of_hiding_leaves_and_show_hidden_brings_all_of_it_back(host):
@@ -123,16 +161,32 @@ def test_every_kind_of_hiding_leaves_and_show_hidden_brings_all_of_it_back(host)
     host.config.epg_hidden_prefixes = ["TA"]
     host._hidden_changed()
     assert titles(host) == ["Novela", "Quiz"]
-    assert host.on_now_hidden_check.text() == "Show hidden (4)"
+    assert host.on_now_hidden_check.text() == "Show hidden (3)"
 
     host.on_now_hidden_check.setChecked(True)
     rows = {r.title: r for r in host.on_now_list.rows if r.kind == SHOW_ROW}
     assert {t: r.hidden for t, r in rows.items()} == {
-        "Novela": (), "Quiz": (), "News": (SHOW,), "Match": (CHANNEL,), "Film": (REGION,), "Off Air": (PHRASE,)}
+        "Novela": (), "Quiz": (), "News": (SHOW,), "Match": (CHANNEL,), "Film": (REGION,)}
     for title in ("News", "Match", "Film"):
         host._on_now_hide(rows[title])
     assert not (host.config.epg_hidden_titles or host.config.epg_hidden_channels or host.config.epg_hidden_prefixes)
-    assert not rows["Off Air"].can_unhide
+    assert host.on_now_hidden_check.isHidden(), "nothing is hidden now, so there is nothing to show"
+
+
+def test_placeholders_are_never_listed_and_the_line_that_says_so_opens_their_setting(host):
+    assert host.on_now_hidden_check.isHidden(), "you hid nothing: no tick box"
+    assert host.placeholders_btn.text() == "1 placeholder like “Off Air” left out"
+    host.config.epg_hidden_titles = ["news"]
+    host._hidden_changed()
+    host.on_now_hidden_check.setChecked(True)
+    assert not host.on_now_hidden_check.isHidden() and "Off Air" not in titles(host)
+    window = MagicMock()
+    host._host = lambda: window
+    host.placeholders_btn.click()
+    window.open_settings.assert_called_once_with("Metadata", "Hide titles containing")
+    host.config.epg_filler_patterns = []
+    host._redraw_guide()
+    assert "Off Air" in titles(host) and host.placeholders_btn.isHidden()
 
 
 def test_a_hidden_row_is_dim_and_shows_its_way_back_without_pointing(host, monkeypatch):
@@ -145,7 +199,7 @@ def test_a_hidden_row_is_dim_and_shows_its_way_back_without_pointing(host, monke
     surface = QPixmap(view.size())
     painter = QPainter(surface)
     for i, row in enumerate(view.rows):
-        if row.title in ("News", "Quiz", "Off Air"):
+        if row.title in ("News", "Quiz"):
             option = QStyleOptionViewItem()
             option.initFrom(view)
             option.state &= ~option.state.State_MouseOver
@@ -163,9 +217,9 @@ def test_a_phrase_hides_whole_words_only():
     """"TBA" once hid every football show."""
     rules = GuideHidden.of(Config())
     for title in ("Live: NFL Football", "NBA Basketball", "Outback Adventures"):
-        assert rules.why(title, "c", "", "US") == ()
+        assert not rules.placeholder(title)
     for title in ("TBA", "Channel OFF AIR", "Sign Off"):
-        assert rules.why(title, "c", "", "US") == (PHRASE,)
+        assert rules.placeholder(title)
 
 
 def test_a_show_hidden_under_one_spelling_is_hidden_under_the_guides_marks():
@@ -205,7 +259,7 @@ def test_browse_pages_past_what_is_hidden_without_a_gap_or_a_repeat(library):
         assert page["programs"] or exhausted, "a page is never empty while more follows"
     assert len(seen) == 6 == len({p.id for p in seen})
     assert {(p.title, p.channel_db_id) for p in seen} == {("Quiz", ids["A"])}
-    everything = Data(db).guide.browse_page(["p"], hidden_by_you=None, after=None, first_page=True, **query)
+    everything = Data(db).guide.browse_page(["p"], hidden_by_you=GuideHidden(), after=None, first_page=True, **query)
     assert len(everything["programs"]) == 4
 
 

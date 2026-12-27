@@ -1,8 +1,9 @@
 """The Guide's On Now tab: every show on now, once, under its region.
 
 ``_EpgOnNowMixin`` is mixed into ``EpgView``; everything it calls on ``self`` that is not
-here lives there. The regions and their side list are ``epg_regions_mixin``. The list itself is :mod:`streamselect.gui.guide_show_list`; which shows
-there are, and on which channel, is :mod:`streamselect.core.guide_shows`.
+here lives there. The regions and their side list are ``epg_regions_mixin``. The list
+itself is :mod:`streamselect.gui.guide_show_list`; which shows there are, and on which
+channel, is :mod:`streamselect.core.guide_shows`.
 
 It also holds :meth:`_EpgOnNowMixin.show_epg_channel_menu`, the one right-click menu every
 Guide surface opens.
@@ -13,15 +14,16 @@ from __future__ import annotations
 from collections import Counter
 from typing import Iterable
 
-from PyQt6.QtWidgets import QDialog, QHBoxLayout, QLabel, QVBoxLayout, QWidget
+from PyQt6.QtWidgets import QComboBox, QDialog, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
 from loguru import logger
 
 from streamselect.core import feature_gates as _gates
 from streamselect.core import watchlist
 from streamselect.core.epg_channel_classify import classify_channel_content_type
 from streamselect.core.filter_utils import global_exclusion_set, is_channel_excluded
-from streamselect.core.guide_hidden import CHANNEL, PHRASE, SHOW, GuideHidden
+from streamselect.core.guide_hidden import CHANNEL, SHOW, GuideHidden
 from streamselect.core.guide_shows import OTHER, by_country
+from streamselect.core.quality_vocab import quality_display
 from streamselect.core.region_codes import REGION_FULL_NAMES, one_code_per_place
 from streamselect.core.watchlist_matching import matches_any
 from streamselect.data.plain import PlainRow
@@ -38,6 +40,12 @@ from streamselect.gui.scoped_filter_box import ScopedFilterBox
 # Category value used for rows that classify_channel_content_type() couldn't place —
 # the catch-all bucket surfaced in the "All Types ▼" dropdown.
 _OTHER_CONTENT_TYPE = "Other"
+#: The quality dropdown's group for a channel nothing says the picture of.
+_NO_QUALITY = "Not stated"
+
+#: Where ``epg_filter_state`` keeps the order of a region's shows, and the orders there are.
+_SORT = "on_now_sort"
+_SORT_LABELS = (("name", "A to Z"), ("ending", "Ending soonest"), ("started", "Just started"))
 
 
 class _EpgOnNowMixin(_EpgRegionsMixin):
@@ -60,20 +68,34 @@ class _EpgOnNowMixin(_EpgRegionsMixin):
         filter_row = QHBoxLayout()
         filter_row.setSpacing(6)
         self.on_now_search = ScopedFilterBox("Search On Now…", debounce_ms=0)
-        self.on_now_search.setFixedWidth(220)
+        self.on_now_search.setMinimumWidth(120)
+        self.on_now_search.setMaximumWidth(220)
         self.on_now_search.filterChanged.connect(self._on_now_searched)
         filter_row.addWidget(self.on_now_search)
 
         # What kind of channel (Sports/News/Kids/Movies/Music/Other), with the search.
         self.on_now_type_dropdown = FilterDropdown("All Types", {}, all_selected=True)
-        self.on_now_type_dropdown.filter_changed.connect(self._on_now_type_filter_changed)
+        self.on_now_type_dropdown.filter_changed.connect(
+            lambda: self._on_now_narrowed(self.on_now_type_dropdown, "on_now_type_filter"))
         filter_row.addWidget(self.on_now_type_dropdown)
+        self.on_now_quality_dropdown = FilterDropdown("All Qualities", {}, all_selected=True)
+        self.on_now_quality_dropdown.filter_changed.connect(
+            lambda: self._on_now_narrowed(self.on_now_quality_dropdown, "on_now_quality_filter"))
+        filter_row.addWidget(self.on_now_quality_dropdown)
+        self.on_now_sort_combo = QComboBox()
+        self.on_now_sort_combo.setToolTip("The order of the shows in each region.\n"
+                                          "The ones you watch for always come first.")
+        self.on_now_sort_combo.setAccessibleName("Order of the shows in each region")
+        for name, label in _SORT_LABELS:
+            self.on_now_sort_combo.addItem(label, name)
+        self.on_now_sort_combo.setCurrentIndex(max(0, self.on_now_sort_combo.findData(
+            self.config.epg_filter_state.get(_SORT))))
+        self.on_now_sort_combo.currentIndexChanged.connect(self._on_now_sorted)
+        filter_row.addWidget(self.on_now_sort_combo)
         filter_row.addStretch()
 
         for button in self._make_expand_buttons():
             filter_row.addWidget(button)
-        self.on_now_hidden_check = self._make_show_hidden_check()
-        filter_row.addWidget(self.on_now_hidden_check)
         layout.addLayout(filter_row)
 
         #: What is on now after Global Exclusions, what you hid from the guide included.
@@ -97,7 +119,22 @@ class _EpgOnNowMixin(_EpgRegionsMixin):
 
         self.on_now_stats = QLabel("")
         _theme.style(self.on_now_stats, "LABEL_MUTED")
-        layout.addWidget(self.on_now_stats)
+        foot = QHBoxLayout()
+        foot.addWidget(self.on_now_stats)
+        self.placeholders_btn = QPushButton("")
+        self.placeholders_btn.setFlat(True)
+        _theme.style(self.placeholders_btn, "LINK_BTN_SM")
+        self.placeholders_btn.setToolTip("Titles that mean nothing is on.\nClick to choose the words that count, in Settings")
+        self.placeholders_btn.clicked.connect(
+            lambda: self._host().open_settings("Metadata", "Hide titles containing"))
+        self.placeholders_btn.hide()
+        foot.addWidget(self.placeholders_btn)
+        foot.addStretch(1)
+        # What is left out is all on this line; above, it would keep the page too wide
+        # for the side list to collapse by itself.
+        self.on_now_hidden_check = self._make_show_hidden_check()
+        foot.addWidget(self.on_now_hidden_check)
+        layout.addLayout(foot)
         self.stack.addWidget(page)
 
     # ── reading ────────────────────────────────────────────────────────────
@@ -154,7 +191,7 @@ class _EpgOnNowMixin(_EpgRegionsMixin):
     # ── drawing ────────────────────────────────────────────────────────────
 
     def _render_on_now(self, programs: list[PlainRow], plays: dict | None = None) -> None:
-        """Take in what is on now, refill the type dropdown, then draw the rows."""
+        """Take in what is on now, refill the dropdowns, then draw the rows."""
         self._on_now_programs = self._shown_on_now(programs)
         self._on_now_plays = Counter()
         for code, n in (plays or {}).items():
@@ -167,6 +204,9 @@ class _EpgOnNowMixin(_EpgRegionsMixin):
         self._refill(self.on_now_type_dropdown, dict(Counter(
             self._on_now_types[p.channel_db_id] for p in self._on_now_programs)),
             self.config.epg_filter_state.get("on_now_type_filter", []))
+        self._refill(self.on_now_quality_dropdown, dict(Counter(
+            self._on_now_quality(p.channel_db_id) for p in self._on_now_programs)),
+            self.config.epg_filter_state.get("on_now_quality_filter", []))
         self._apply_on_now_filters()
 
     def _on_now_failed(self) -> None:
@@ -177,11 +217,21 @@ class _EpgOnNowMixin(_EpgRegionsMixin):
         self._apply_on_now_filters()
         self.on_now_list.scrollToTop()
 
+    def _on_now_sorted(self, *_args) -> None:
+        self.config.epg_filter_state[_SORT] = self.on_now_sort_combo.currentData()
+        _cfgsave.save_soon(self)
+        self._apply_on_now_filters()
+        self.on_now_list.scrollToTop()
+
+    def _on_now_quality(self, channel_id: str) -> str:
+        """The picture a channel's row shows: measured, else what its name claims."""
+        return quality_display(self._guide_channel(channel_id).quality) or _NO_QUALITY
+
     def _apply_on_now_filters(self, *_args) -> None:
-        """Draw the rows the search text and the type dropdown leave, without what you hid
-        unless "Show hidden" is ticked."""
+        """Draw the rows the search text and the dropdowns leave, without the placeholders,
+        and without what you hid unless "Show hidden" is ticked."""
         q = self.on_now_search.text().strip().casefold()
-        types = _narrowed(self.on_now_type_dropdown)
+        types, qualities = _narrowed(self.on_now_type_dropdown), _narrowed(self.on_now_quality_dropdown)
         self._on_now_rules = hiding = GuideHidden.of(self.config)
 
         def region(p: PlainRow) -> str:
@@ -191,10 +241,14 @@ class _EpgOnNowMixin(_EpgRegionsMixin):
             cid = p.channel_db_id
             if types is not None and self._on_now_types[cid] not in types:
                 return False
+            if qualities is not None and self._on_now_quality(cid) not in qualities:
+                return False
             return not q or any(q in text.casefold() for text in (
                 p.title or "", self._channel_title_map.get(cid, ""), self._country_name(region(p))))
 
-        found = [p for p in self._on_now_programs if wanted(p)]
+        found, placeholders = [], []
+        for p in filter(wanted, self._on_now_programs):
+            (placeholders if hiding.placeholder(p.title) else found).append(p)
         hid = {id(p) for p in found if self._why_hidden(p.title, p.channel_db_id, hiding)}
         shown = found if self._showing_hidden else [p for p in found if id(p) not in hid]
         rules = watchlist.rules(self.config)
@@ -202,19 +256,30 @@ class _EpgOnNowMixin(_EpgRegionsMixin):
             shown, region, self._guide_channel, self.config.guide_channel_prefs,
             # Same matcher the watchlist query uses, so green means what it finds.
             lambda p: matches_any(p.title, rules, p.description, p.is_live),
-            self._on_now_plays, self._country_name, lambda p: id(p) in hid)
+            self._on_now_plays, self._country_name, lambda p: id(p) in hid,
+            self.on_now_sort_combo.currentData())
         self._draw_on_now()
         self.on_now_hidden_check.setText(f"Show hidden ({len(hid):,})" if hid else "Show hidden")
+        self._show_placeholders([p.title for p in placeholders])
         shows = sum(c.count for c in self._on_now_groups)
         channels = len({p.channel_db_id for p in shown})
         self.on_now_stats.setText(f"{shows:,} show{'' if shows == 1 else 's'} on {channels:,} channel"
-                                  f"{'' if channels == 1 else 's'} now" if shown else self._nothing_on_now(q))
+                                  f"{'' if channels == 1 else 's'} now" if shown else self._nothing_on_now(q, bool(hid)))
         self.status_message.emit(f"EPG: {shows:,} on now")
 
-    def _nothing_on_now(self, searching: str) -> str:
-        if searching or _narrowed(self.on_now_type_dropdown) is not None:
+    def _show_placeholders(self, titles: list[str]) -> None:
+        """"12 placeholders like Off Air left out", which opens the words in Settings."""
+        self.placeholders_btn.setVisible(bool(titles))
+        if titles:
+            usual = Counter(titles).most_common(1)[0][0]
+            self.placeholders_btn.setText(
+                f"{len(titles):,} placeholder{'' if len(titles) == 1 else 's'} like “{usual}” left out")
+
+    def _nothing_on_now(self, searching: str, some_hidden: bool) -> str:
+        if searching or any(_narrowed(d) is not None
+                            for d in (self.on_now_type_dropdown, self.on_now_quality_dropdown)):
             return "Nothing on now matches"
-        if self._on_now_programs:
+        if some_hidden:
             return "Everything on now is hidden. Tick Show hidden to see it"
         return "The guide lists nothing on now"
 
@@ -241,14 +306,13 @@ class _EpgOnNowMixin(_EpgRegionsMixin):
         dropdown.selected_groups = (chosen & set(counts)) or set(counts)
         dropdown.update_groups(counts)
 
-    def _on_now_type_filter_changed(self) -> None:
-        """Persist the "All Types" selection to config, then re-apply filters."""
-        selected = self.on_now_type_dropdown.get_selected()
-        all_types = set(self.on_now_type_dropdown.groups.keys())
+    def _on_now_narrowed(self, dropdown, kept_as: str) -> None:
+        """Remember what is chosen in *dropdown*, then re-apply filters."""
+        selected = dropdown.get_selected()
         # Empty-list sentinel = "all selected" (the established FilterDropdown
-        # convention) so a future type absent from a stale save still defaults to visible.
-        to_store = [] if (not selected or set(selected) == all_types) else selected
-        self.config.epg_filter_state["on_now_type_filter"] = to_store
+        # convention) so a future group absent from a stale save still defaults to visible.
+        to_store = [] if (not selected or set(selected) == set(dropdown.groups)) else selected
+        self.config.epg_filter_state[kept_as] = to_store
         _cfgsave.save_soon(self)
         self._apply_on_now_filters()
 
@@ -363,7 +427,7 @@ class _EpgOnNowMixin(_EpgRegionsMixin):
         # Hidden already: bring it back. Else (or while any of them is not) hide it.
         shown_as = [(getattr(i, "title", ""), getattr(i, "channel_id", "")) for i in items or ()]
         why = [set(self._why_hidden(title, cid)) for title, cid in shown_as]
-        if any(w - {PHRASE} for w in why):
+        if any(why):
             handlers["epg_unhide"] = lambda p=shown_as: self._unhide(p)
         if not why or not all(CHANNEL in w for w in why):
             handlers["epg_hide_channel"] = lambda ids=valid_ids_snap: self._hide_channels(ids)

@@ -24,7 +24,7 @@ from streamselect.gui.region_picker import Region, RegionPicker
 _COLLAPSED = "on_now_group_collapsed"
 _LIST_COLLAPSED = "on_now_regions_collapsed"
 #: Under this width the side list collapses to its strip by itself.
-NARROW_PX = 700
+NARROW_PX = 1000
 
 
 class _EpgRegionsMixin(_EpgHiddenMixin):
@@ -68,6 +68,8 @@ class _EpgRegionsMixin(_EpgHiddenMixin):
         shows: dict[str, set] = defaultdict(set)
         rules = GuideHidden.of(self.config)
         for p in self._on_now_programs:
+            if rules.placeholder(p.title):
+                continue
             shows[self._country_code(p.channel_db_id, rules)].add(show_key(p.title))
         return {code: len(found) for code, found in shows.items()}
 
