@@ -58,6 +58,7 @@ from streamselect.gui.sports_view_headers import SportsHeadersMixin, alert_count
 from streamselect.gui.sports_view_picking import SportsPickingMixin
 from streamselect.gui.sports_view_recordings import SportsRecordingsMixin
 from streamselect.gui.sports_view_broadcasts import SportsBroadcastsMixin
+from streamselect.gui.sports_view_events import SportsEventsMixin
 from streamselect.gui.tuned_timer import TunedTimer
 
 #: Sports are not named here: every sport with a finder league in the one sports list
@@ -97,7 +98,8 @@ def _games_list_name(label: str) -> str:
     name = label.split(" · ")[0]
     return f"{name}'s games list" if name in _RELATIVE_DAYS else f"the games list for {name}"
 
-class SportsView(SportsPickingMixin, SportsRecordingsMixin, SportsBroadcastsMixin, SportsHeadersMixin, ContentView):
+class SportsView(SportsPickingMixin, SportsRecordingsMixin, SportsBroadcastsMixin, SportsEventsMixin,
+                 SportsHeadersMixin, ContentView):
     """Games on now as cards, later and finished games as rows; see the module docstring."""
 
     playRequested = pyqtSignal(str)           # channel id
@@ -317,8 +319,8 @@ class SportsView(SportsPickingMixin, SportsRecordingsMixin, SportsBroadcastsMixi
             self.reload()
 
     def _on_games(self, result) -> None:
-        games, history, alerts, watch, broadcasts, records, teams = (
-            tuple(result or ()) + ([], {}, [], {}, [], [], {})[len(result or ()):])
+        games, history, alerts, watch, broadcasts, records, teams, self._events = (
+            tuple(result or ()) + ([], {}, [], {}, [], [], {}, [])[len(result or ()):])
         self._teams = dict(teams or {})
         self._record_rules = list(records or [])
         self._broadcasts = list(broadcasts or [])
@@ -433,6 +435,7 @@ class SportsView(SportsPickingMixin, SportsRecordingsMixin, SportsBroadcastsMixi
                     self._render_sport(sport, mine, now, folded)
             if not shown:
                 self._message("No games listed right now", "")
+        self._render_events(now, folded)
         self._layout.addStretch(1)
         self.rendered.emit()
 

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from streamselect.data import library_breakdown as lb
-from streamselect.data import library_copies, library_exclusions, library_facets
+from streamselect.data import library_copies, library_exclusions, library_facets, library_labels
 from streamselect.core.repositories import RepositoryFactory
 
 
@@ -46,6 +46,13 @@ class LibraryArea:
 
     def copy_ids(self, **where) -> list:
         return self._read(library_copies.copy_ids, **where)
+
+    def quality_labels(self) -> tuple:
+        """Per source: how many quality labels match what played."""
+        return self._read(library_labels.quality_labels)
+
+    def quality_label_ids(self, **where) -> list:
+        return self._read(library_labels.quality_label_ids, **where)
 
     def exclusions(self, config):
         """What each exclusion rule that is on hides."""

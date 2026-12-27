@@ -114,6 +114,8 @@ SPECS: tuple[AppSpec, ...] = (
     _s("alerts_repaint", "Update the times shown every:", "alerts", "s", 10, 300, 30, " s",
        "How often the Watch Alerts list moves its progress and countdowns along", True),
     # Sports
+    _s("events_ahead", "List other events up to:", "sports", "h", 1, 168, 30, " h ahead",
+       "How far ahead the Sports page's Everything else section looks"),
     _s("sports_repaint", "Update the Sports page every:", "sports", "s", 15, 600, 60, " s",
        "How often progress and on-now move along while Sports is open", True),
     _s("sports_alerts_check", "Check for games to announce every:", "sports", "s", 10, 300, 30, " s",

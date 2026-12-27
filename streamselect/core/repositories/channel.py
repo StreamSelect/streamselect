@@ -22,9 +22,6 @@ from streamselect.core.repositories import channel_downloads
 from streamselect.core.repositories.search_ranking import (
     channel_text_search_predicate, search_order_terms)
 from streamselect.core.quality_vocab import QUALITY_TIER_RANK
-from streamselect.core.repositories.dtos import (
-    LiveEventDTO,
-)
 from streamselect.core.repositories.channel_history import _ChannelHistoryMixin
 from streamselect.core.repositories.channel_pruning import _ChannelPruningMixin
 from streamselect.core.repositories.channel_enrichment import ChannelEnrichmentMixin
@@ -1589,58 +1586,6 @@ class ChannelRepository(ChannelIngestionMixin, ChannelEnrichmentMixin,
         because this file is already 4k lines of recorded debt).
         """
         return lens_channels(self.session, lens, value, **kwargs)
-
-    def get_live_events_dto(
-        self,
-        excluded_provider_ids: set[str] | None = None,
-    ) -> list[LiveEventDTO]:
-        """Return platform-event channels as plain DTOs — thread-safe, no live session.
-
-        Queries ``ChannelDB.special_view == 'live_event'``, excluding hidden channels
-        and channels on inactive/expired providers (forward-looking view). The caller
-        should pass ``ProviderRepository.get_hidden_provider_ids()`` as
-        ``excluded_provider_ids``.
-
-        Sorting and grouping (Timeline / By-Network) are performed by the view layer,
-        not here.
-
-        Args:
-            excluded_provider_ids: Provider IDs to exclude (inactive ∪ expired).
-
-        Returns:
-            List of :class:`LiveEventDTO` — safe to cross the Qt thread boundary.
-        """
-        q = (
-            self.session.query(ChannelDB)
-            .filter(
-                ChannelDB.special_view == "live_event",
-                not_hidden(ChannelDB),
-            )
-        )
-        if excluded_provider_ids:
-            q = q.filter(~ChannelDB.provider_id.in_(excluded_provider_ids))
-
-        rows: list[LiveEventDTO] = []
-        for ch in q.all():
-            meta: dict = ch.event_metadata or {}
-            network = meta.get("network", "") or ""
-            region = meta.get("region", "") or ""
-            channel_num = meta.get("channel_num", "") or ""
-            availability = meta.get("availability", "") or ""
-            always_available = (
-                availability == "always" or ch.event_start_time is None
-            )
-            rows.append(LiveEventDTO(
-                channel_id=ch.id,
-                name=ch.name,
-                detected_title=ch.detected_title,
-                network=network,
-                region=region,
-                channel_num=channel_num,
-                start_time=ch.event_start_time,
-                always_available=always_available,
-            ))
-        return rows
 
     # ── Cascade prune ──────────────────────────────────────────────────────────
 

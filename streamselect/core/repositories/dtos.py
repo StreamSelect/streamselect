@@ -661,30 +661,6 @@ class ReconnectCandidateDTO:
 
 
 # ---------------------------------------------------------------------------
-# Events tab DTO
-# ---------------------------------------------------------------------------
-
-@dataclass(frozen=True)
-class LiveEventDTO:
-    """One row in the EPG Events tab — a platform-event channel.
-
-    Platform-event channels are regular playable live channels whose names encode
-    a scheduled programme (e.g. "US (Peacock 01) | La Vuelta: Stage 11 (07:20:00)"). The provider's "always available" sentinel (far-future date ≥ 2090)
-    maps to ``always_available=True`` / ``start_time=None``.
-
-    Safe to pass across the Qt thread boundary from worker → main thread.
-    """
-    channel_id: str
-    name: str
-    detected_title: Optional[str]
-    network: str
-    region: str
-    channel_num: str
-    start_time: Optional[datetime]          # None when always_available is True
-    always_available: bool                  # True for sentinel / no-schedule feeds
-
-
-# ---------------------------------------------------------------------------
 # Tag provenance DTO — details-pane tag display (DR-0006)
 # ---------------------------------------------------------------------------
 

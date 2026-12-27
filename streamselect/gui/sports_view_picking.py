@@ -32,6 +32,7 @@ from streamselect.gui import theme as _theme
 from streamselect.gui.broadcast_card import BroadcastCard
 from streamselect.gui.side_list import ALL_TICKED, NONE, SOME, PickerRow
 from streamselect.gui.sports_picker import SportsPicker, StripItem
+from streamselect.gui.sports_view_events import KEY as EVENTS_KEY
 
 #: ``Config.sports_view_state`` keys.
 HIDDEN_LEAGUES = "hidden_leagues"         # unticked, "sport/league"
@@ -120,6 +121,8 @@ class SportsPickingMixin:
 
     def _keys_under(self, key: tuple) -> set[str]:
         """The leagues a row stands for: a sport's, or the one it is in."""
+        if key[0] == EVENTS_KEY:
+            return set()
         if len(key) > 2:
             return {league_key(key[1], key[2])}
         return {league_key(key[1], lg) for lg in self._leagues_of().get(key[1], [])}
@@ -170,6 +173,8 @@ class SportsPickingMixin:
 
     def _folds_over(self, key: tuple) -> set[str]:
         """Every section key that could be hiding *key*."""
+        if key[0] == EVENTS_KEY:
+            return {EVENTS_KEY}
         by_time = self._by_time
         prefix = "all" if by_time else ":".join(key[1:3])
         out = {f"sport:{key[1]}"} | ({f"{key[1]}:league:{key[2]}"} if len(key) > 2 else set())
@@ -203,6 +208,8 @@ class SportsPickingMixin:
 
     def _widget_of(self, key: tuple) -> Optional[QWidget]:
         """What to scroll to for *key*: its own widget, else its league's or sport's heading."""
+        if key[0] == EVENTS_KEY:
+            return self.headers.get(EVENTS_KEY)
         if key[0] == "broadcast":
             card = next((c for c in self._body.findChildren(BroadcastCard)
                          if c.isVisibleTo(self._body) and (c.item.league_key, c.item.title)
@@ -352,7 +359,7 @@ class SportsPickingMixin:
                        for sp, names in leagues.items()}
             rows = self._list_rows([sp for sp in order if sp in chosen], ticked, shown,
                                    leagues, hidden)
-        self.picker.show_rows(rows, strip)
+        self.picker.show_rows(rows + self._event_rows(now), strip)
 
     def _row(self, key: tuple, text: str, tick: int, **more) -> PickerRow:
         """A row with its tick box while editing, else one that goes there."""

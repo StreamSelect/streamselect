@@ -13,9 +13,12 @@ from streamselect.data.games_alerts import add_alert, load_alerts, remove_alerts
 from streamselect.data.games_broadcasts import load_broadcasts
 from streamselect.data.games_identify import confirmed_teams
 from streamselect.data.games_read import load_games, load_watch_history, mark_finished, mark_not_finished
+from streamselect.core import app_tuning
+from streamselect.core.event_datetime import event_duration
 from streamselect.core.repositories.provider import ProviderRepository
 from streamselect.core.watchlist_matching import NOTIFY, RECORD
 from streamselect.data.games_store import load_league_watch
+from streamselect.data.other_events import load_other_events
 
 
 class SportsArea:
@@ -24,13 +27,16 @@ class SportsArea:
 
     def view_snapshot(self, sports, top: int, now: datetime) -> tuple:
         """Everything the Sports view renders: ``(games, watch history, alert rules,
-        league watch, other broadcasts, record rules, known teams per league)``."""
+        league watch, other broadcasts, record rules, known teams per league, events no
+        league claimed)``."""
         with self._db.session_scope(commit=False) as session:
             hidden = set(ProviderRepository(session).get_hidden_provider_ids())
             games = [g for sp in sports for g in load_games(session, sp, hidden, 1, top)]
             return (games, load_watch_history(session, sports), load_alerts(session),
                     load_league_watch(session), load_broadcasts(session, sports, hidden, now),
-                    load_alerts(session, RECORD), confirmed_teams(session))
+                    load_alerts(session, RECORD), confirmed_teams(session),
+                    load_other_events(session, hidden, now, length=event_duration(),
+                                      ahead=app_tuning.span("events_ahead")))
 
     def waiting_alerts(self, settings, now: datetime) -> tuple:
         """Watch Alerts' Sports group: ``(alerted events still to come or on now, on

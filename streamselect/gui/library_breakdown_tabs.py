@@ -17,6 +17,7 @@ from PyQt6.QtWidgets import QHBoxLayout, QVBoxLayout, QWidget
 from streamselect.core import app_tuning
 from streamselect.data import library_copies as lc
 from streamselect.data import library_facets as lf
+from streamselect.data import library_labels as ll
 from streamselect.gui.analytics_parts import AnalyticsCard, LinkLabel, decided_row, line_bar, text_label
 from streamselect.gui.tool_view import clear_layout, show_loading, show_panel_error
 
@@ -147,11 +148,16 @@ class FacetTab(BreakdownTab):
         side = [self.cards[s[0]] for s in self.right] + [self.where]
         if self.missing:
             side.append(self._where_card(self.missing[1], self.missing[0], None, self.gaps))
+        side += self.more_cards()
         self.columns([self.cards[s[0]] for s in self.left], side)
         self._show_where()
 
     def figures(self) -> list[tuple]:
         raise NotImplementedError
+
+    def more_cards(self) -> list:
+        """Cards of a tab's own, under its right column."""
+        return []
 
     def decided(self, kind: str, caption: str, *keys: str, warn: bool = False) -> tuple:
         """A tile: the channels whose *kind* any of *keys* decided."""
@@ -253,6 +259,28 @@ class KindsTab(FacetTab):
             ("content_type", "Pay-per-view and AI", "kinds", None, 8),
             ("platform", "Service", "services", None, 8))
     right = (("quality", "Picture quality", "levels", None, 8), ("format", "Sound and subtitles", "formats", None, 8))
+
+    def read(self, data):
+        return super().read(data), data.library.quality_labels()
+
+    def draw(self, result) -> None:
+        facets, self.labels = result
+        super().draw(facets)
+
+    def more_cards(self) -> list:
+        """Whether the picture quality in the names is what plays, source by source."""
+        def counts(s: ll.SourceLabels) -> list:
+            return [self.view._count(n, f"{s.name} · {words}", read="quality_label_ids", provider_id=s.provider_id,
+                                     verdict=verdict)
+                    for n, words, verdict in ((s.measured, "measured", None),
+                                              (s.counts.get(ll.BELOW, 0), "plays below its label", ll.BELOW),
+                                              (s.counts.get(ll.ABOVE, 0), "plays above its label", ll.ABOVE),
+                                              (s.counts.get(ll.RIGHT, 0), "label is right", ll.RIGHT),
+                                              (s.counts.get(ll.UNSAID, 0), "no label", ll.UNSAID))]
+        return [self.table("Quality labels against what plays", f"{sum(s.measured for s in self.labels):,} measured",
+                           ("Source", "Measured", "Plays below", "Plays above", "Right", "No label"),
+                           ((s.name, *counts(s)) for s in self.labels), 8,
+                           note="The quality in the name against the picture you got. Counts what you have played.")]
 
     def figures(self) -> list[tuple]:
         return [*((self.media.get(m, 0), words, False, "facet_ids", {"media": (m,)})
