@@ -98,7 +98,7 @@ class _EpgWatchlistMixin(_EpgChannelMaps):
         column.addWidget(self._make_channels_band())
         self.channels_note = QLabel("")
         self.channels_note.setWordWrap(True)
-        _theme.style(self.channels_note, "TEXT_SM_MUTED")
+        _theme.style(self.channels_note, "META_HINT")
         self.channels_note.hide()
         column.addWidget(self.channels_note)
         self.timeline = GuideTimeline(TIMELINE_BACK, app_tuning.span("guide_ahead"))
@@ -271,7 +271,7 @@ class _EpgWatchlistMixin(_EpgChannelMaps):
         line = QWidget()
         flow = FlowLayout(line, spacing=6)
         label = QLabel("Nothing scheduled:")
-        _theme.style(label, "TEXT_SM_MUTED")
+        _theme.style(label, "META_HINT")
         flow.addWidget(label)
         for term in terms:
             chip = make_chip(term)

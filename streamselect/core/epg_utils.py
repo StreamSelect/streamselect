@@ -447,6 +447,11 @@ def fmt_time(dt: datetime) -> str:
     return clock_text(dt.replace(tzinfo=timezone.utc).astimezone())
 
 
+def when_text(start: datetime) -> str:
+    """"8:00 PM" today, "Tue 8:00 PM" on another day."""
+    return fmt_time(start) if is_local_today(start) else f"{local_weekday(start)} {fmt_time(start)}"
+
+
 def fmt_duration(start: datetime, stop: datetime) -> str:
     """Duration between two UTC-naive datetimes as a human string like '30m' or '1h 30m'."""
     mins = max(0, int((stop - start).total_seconds() / 60))

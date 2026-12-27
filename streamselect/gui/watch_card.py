@@ -15,7 +15,7 @@ from typing import Iterable
 from PyQt6.QtCore import QPoint, Qt, pyqtSignal
 from PyQt6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton, QSizePolicy, QVBoxLayout, QWidget
 
-from streamselect.core.epg_utils import fmt_time, is_local_today, local_weekday, remaining_str
+from streamselect.core.epg_utils import remaining_str, when_text
 from streamselect.core.guide_shows import Airing, GuideChannel, WatchedShow, show_key
 from streamselect.gui import cursor_affordance, icons
 from streamselect.gui import icon_utils as _icon_utils
@@ -34,11 +34,6 @@ CARD_SPACING = 10
 OPEN_WIDTH = 2 * CARD_WIDTH + CARD_SPACING
 #: The key, in a card's opened set, of the shows past :data:`SHOWS_LISTED`.
 MORE_SHOWS = "*"
-
-
-def when_text(start: datetime) -> str:
-    """"8:00 PM" today, "Tue 8:00 PM" on another day."""
-    return fmt_time(start) if is_local_today(start) else f"{local_weekday(start)[:3]} {fmt_time(start)}"
 
 
 def _label(text: str, role: str) -> QLabel:
@@ -156,9 +151,9 @@ class WatchCard(QFrame):
             if self.one_show:
                 top.addWidget(self._time_left(self.shows[0].on_now))
         elif self.shows:
-            top.addWidget(_label(when_text(self.shows[0].first.start), "TEXT_SM_MUTED"))
+            top.addWidget(_label(when_text(self.shows[0].first.start), "META_HINT"))
         else:
-            top.addWidget(_label("Nothing scheduled", "TEXT_SM_MUTED"))
+            top.addWidget(_label("Nothing scheduled", "META_HINT"))
         top.addStretch(1)
         self.edit_btn = QPushButton("Edit")
         self.edit_btn.setFlat(True)
@@ -197,7 +192,7 @@ class WatchCard(QFrame):
         self._layout.addStretch(1)
 
     def _time_left(self, airing: Airing) -> QLabel:
-        label = _label(remaining_str(airing.stop, self._now), "TEXT_SM_MUTED")
+        label = _label(remaining_str(airing.stop, self._now), "META_HINT")
         self._left.append((label, airing))
         return label
 
@@ -207,7 +202,7 @@ class WatchCard(QFrame):
             head = QHBoxLayout()
             head.setSpacing(6)
             head.addWidget(_label("Now" if live else when_text(airing.start),
-                                  "GAME_LIVE_TAG" if live else "TEXT_SM_MUTED"))
+                                  "GAME_LIVE_TAG" if live else "META_HINT"))
             name = _name(show.title, bright=live)
             head.addWidget(name, 1)
             if live:
@@ -225,7 +220,7 @@ class WatchCard(QFrame):
         if self.one_show and coming:
             n = len(coming[0].channels)
             self._layout.addWidget(_label(
-                f"Next {when_text(coming[0].start)} · {n} channel{'' if n == 1 else 's'}", "TEXT_SM_MUTED"))
+                f"Next {when_text(coming[0].start)} · {n} channel{'' if n == 1 else 's'}", "META_HINT"))
 
     def _line(self, show: WatchedShow, airing: Airing, live: bool) -> PlayLine:
         """The channel the show would play on, and how many others have it."""

@@ -12,7 +12,7 @@ from datetime import datetime
 
 from PyQt6.QtWidgets import QLabel, QPushButton, QSizePolicy, QVBoxLayout, QWidget
 
-from streamselect.core.epg_utils import fmt_time, is_local_today, local_weekday
+from streamselect.core.epg_utils import when_text
 from streamselect.gui import theme as _theme
 from streamselect.gui.broadcast_card import BroadcastCard
 from streamselect.gui.flow_layout import FlowLayout
@@ -22,10 +22,6 @@ from streamselect.gui.side_list import PickerRow
 #: The section's key: its heading, its collapsed state and its row in the side list.
 KEY = "other"
 LABEL = "Everything else"
-
-
-def _when(start: datetime) -> str:
-    return fmt_time(start) if is_local_today(start) else f"{local_weekday(start)[:3]} {fmt_time(start)}"
 
 
 class SportsEventsMixin:
@@ -75,7 +71,7 @@ class SportsEventsMixin:
         lines = QVBoxLayout(host)
         lines.setContentsMargins(0 if network else self._sub_text_x, 0, 0, 0)
         lines.setSpacing(0)
-        times = [_when(e.start_utc) for e in later]
+        times = [when_text(e.start_utc) for e in later]
         for i, event in enumerate(later):
             lines.addWidget(self._event_line(event, times[i], first=i == 0 or times[i] != times[i - 1],
                                              times=times, network=network))
@@ -95,7 +91,7 @@ class SportsEventsMixin:
             notes.append(f"{len(event.channels)} channels")
         if notes:
             note = QLabel(" · ".join(notes))
-            _theme.style(note, "TEXT_SM_MUTED")
+            _theme.style(note, "META_HINT")
             line.row_layout.addWidget(note)
         return line
 
