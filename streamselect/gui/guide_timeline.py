@@ -27,7 +27,7 @@ from streamselect.gui.token_color import to_qcolor
 CLOCK_H, HEADING_H, ROW_H = 26, 28, 40
 NAME_W = 290
 BUTTON_W, BUTTON_ICON = 22, 14
-CHIP_H = 18
+CHIP_HEIGHT = 18
 _BLOCK_GAP, _TEXT_PAD, _RADIUS = 2, 8, 5
 #: A programme narrower than this has no box: only the sliver at either edge gets here.
 _NARROWEST = 4
@@ -247,7 +247,8 @@ class GuideTimeline(QWidget):
         self._cells._draw_text(painter, QRect(x, top, room, height), name, _theme.COLOR_ROW_TITLE, self._bold)
         if chip_w:
             self._cells._paint_cell(painter, QRect(x + bold.horizontalAdvance(name) + 7,
-                                                   top + (height - CHIP_H) // 2, chip_w, CHIP_H), cell, self._small)
+                                                   top + (height - CHIP_HEIGHT) // 2, chip_w, CHIP_HEIGHT),
+                                    cell, self._small)
         for area, role, shown, lit in ((pin, "pin", pointed or row.pinned, row.pinned),
                                        (remove, "close", pointed, False)):
             pixmap = _icon_utils.role_pixmap(role, _theme.COLOR_ACCENT if lit else _theme.COLOR_ROW_META,
