@@ -302,7 +302,7 @@ class SportsPickingMixin:
                 if any(league_key(sp, lg) not in hidden for lg in names)]
 
     def _nothing_shown(self) -> None:
-        self._message("No sports selected", "Click Edit in the sports list to choose some.")
+        self._message("No sports selected", "Click the sliders button beside the search box to choose some.")
 
     # ── the list's rows ────────────────────────────────────────────────────
 

@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from typing import Optional
 
 from PyQt6.QtCore import Qt
-from PyQt6.QtWidgets import QHBoxLayout, QPushButton, QVBoxLayout
+from PyQt6.QtWidgets import QPushButton, QVBoxLayout
 
 from streamselect.gui import icon_utils as _icon_utils
 from streamselect.gui import theme as _theme
@@ -54,12 +54,7 @@ class SectionMenu(CollapsingSideList):
         self.arrowClicked.connect(self._on_arrow)
 
     def _build_head(self, col: QVBoxLayout) -> None:
-        line = QHBoxLayout()
-        line.setContentsMargins(0, 0, 0, 6)
-        line.setSpacing(6)
-        line.addWidget(self._make_search("Find a setting…", "Find a setting by its name or what it does.", 200), 1)
-        line.addWidget(self._make_collapse_button())
-        col.addLayout(line)
+        col.addLayout(self._search_line("Find a setting…", "Find a setting by its name or what it does.", 200))
 
     # ── content ────────────────────────────────────────────────────────────
 

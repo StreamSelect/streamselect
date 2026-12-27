@@ -187,7 +187,7 @@ def test_edit_shows_ticks_and_done_lists_only_what_is_ticked(games_db, qapp, own
     view.leagueHidden.connect(lambda sp, lg: hidden.append((sp, lg)))
     _arrow(qapp, view, HOCKEY)
     _edit(qapp, view)
-    assert view.picker.edit_button.text() == "Done" and view.picker.all_button.isVisible()
+    assert view.picker.done_button.isVisible() and view.picker.all_button.isVisible()
     row = view.picker.rows[HOCKEY]
     assert _x(view, row.arrow) < _x(view, row.box) < _x(view, row.name)
     _box(qapp, view, AHL)
@@ -468,3 +468,24 @@ def test_a_redraw_just_before_a_click_does_not_end_the_jump(games_db, qapp, owne
     while view._restore_timer.isActive():
         QTest.qWait(20)
     assert view._scroll.verticalScrollBar().value() > 300 and _at_top(view, view.headers["sport:hockey"])
+
+
+def test_the_arrow_the_search_box_and_the_sliders_share_one_line_and_typing_moves_nothing(games_db, qapp, owned_widgets):
+    view = _make(games_db, qapp, owned_widgets)
+    p = view.picker
+
+    def at(w):
+        return w.mapTo(p, QPoint(0, 0))
+    middles = [at(w).y() + w.height() / 2 for w in (p.collapse_button, p.search, p.edit_button)]
+    assert max(middles) - min(middles) <= 2
+    assert at(p.collapse_button).x() < at(p.search).x() < at(p.edit_button).x()
+    assert at(p.edit_button).x() + p.edit_button.width() <= p.width() and p.search.width() > p.width() / 2
+    top = at(p._scroll).y()
+    assert top - (at(p.search).y() + p.search.height()) <= 10, "nothing between the box and the rows"
+    _search(qapp, view, "wild")
+    assert at(p._scroll).y() == top
+    _search(qapp, view, "")
+    _edit(qapp, view)
+    assert at(p.search).y() + p.search.height() <= at(p.done_button).y() < at(p._scroll).y()
+    _click(qapp, p.done_button)
+    assert not p.editing and at(p._scroll).y() == top

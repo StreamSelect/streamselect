@@ -43,7 +43,6 @@ class SportsPicker(PickingSideList):
     SEARCH_TEXT = "Search sports…"
     SEARCH_TIP = "Find a sport, league, team, broadcast or channel in every sport, ticked or not"
     SEARCH_DEBOUNCE_MS = SEARCH_DEBOUNCE_MS
-    SEARCHING = "Searching every sport"
     EDIT_TIP = "Choose the sports and leagues to list"
     ALL_TIP = "Show every sport and league"
     NONE_TIP = "Untick everything, then pick what you want"

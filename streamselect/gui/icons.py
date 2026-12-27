@@ -558,6 +558,9 @@ VECTOR_KEYS: dict[str, str] = {
     # reusing "recipe" (also sliders): two different meanings sharing one glyph
     # is how an icon stops meaning anything.
     "manage": "mdi6.tune",
+    # A side list's Edit: choose which rows it lists. Upright sliders: the
+    # level ones are Recipes' and Manage's.
+    "choose_listed": "mdi6.tune-vertical-variant",
     "explore": "mdi6.arrow-right",
     "columns": "mdi6.arrow-expand",
     "settings": "mdi6.cog-outline",

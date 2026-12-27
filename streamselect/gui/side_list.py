@@ -28,6 +28,8 @@ STRIP_WIDTH = 58
 #: One step of nesting (a league under its sport, a team under its league).
 INDENT = 18
 
+DONE_TIP = "Done: go back to the list"
+
 NONE, SOME, ALL_TICKED = 0, 1, 2
 _CHECK = {NONE: Qt.CheckState.Unchecked, SOME: Qt.CheckState.PartiallyChecked,
           ALL_TICKED: Qt.CheckState.Checked}
@@ -270,6 +272,15 @@ class CollapsingSideList(QWidget):
         self.search.filterChanged.connect(self._on_search)
         return self.search
 
+    def _search_line(self, placeholder: str, tip: str, debounce_ms: int) -> QHBoxLayout:
+        """The collapse arrow, then the find box."""
+        line = QHBoxLayout()
+        line.setContentsMargins(0, 0, 0, 6)
+        line.setSpacing(4)
+        line.addWidget(self._make_collapse_button())
+        line.addWidget(self._make_search(placeholder, tip, debounce_ms), 1)
+        return line
+
     def _make_collapse_button(self) -> QPushButton:
         words = f"Collapse the {self.LIST_NAME}"
         self.collapse_button = self._link("", words)
@@ -413,7 +424,6 @@ class PickingSideList(CollapsingSideList):
 
     SEARCH_TEXT = SEARCH_TIP = ""
     SEARCH_DEBOUNCE_MS = 0
-    SEARCHING = ""                         # said in place of the tools while searching
     EDIT_TIP = ALL_TIP = NONE_TIP = ""
 
     editingChanged = pyqtSignal(bool)
@@ -425,25 +435,32 @@ class PickingSideList(CollapsingSideList):
         super().__init__(collapsed, parent)
 
     def _build_head(self, col: QVBoxLayout) -> None:
-        col.addWidget(self._make_search(self.SEARCH_TEXT, self.SEARCH_TIP, self.SEARCH_DEBOUNCE_MS))
-        bar = QHBoxLayout()
-        bar.setContentsMargins(2, 4, 2, 4)
-        bar.setSpacing(12)
-        self.edit_button = self._link("Edit", self.EDIT_TIP)
+        line = self._search_line(self.SEARCH_TEXT, self.SEARCH_TIP, self.SEARCH_DEBOUNCE_MS)
+        self.edit_button = self._link("", self.EDIT_TIP)
+        self.edit_button.setAccessibleName(self.EDIT_TIP)
+        _icon_utils.set_button_icon(self.edit_button, "choose_listed")
         self.edit_button.clicked.connect(lambda: self.set_editing(not self.editing))
+        line.addWidget(self.edit_button)
+        col.addLayout(line)
+        self.tools = QWidget()                  # there only while editing
+        bar = QHBoxLayout(self.tools)
+        bar.setContentsMargins(2, 0, 2, 4)
+        bar.setSpacing(12)
         self.all_button = self._link("Select all", self.ALL_TIP)
         self.all_button.clicked.connect(self.allClicked)
         self.none_button = self._link("Select none", self.NONE_TIP)
         self.none_button.clicked.connect(self.noneClicked)
-        self.searching_label = QLabel(self.SEARCHING)
-        _theme.style(self.searching_label, "TEXT_SM_MUTED")
-        for w in (self.all_button, self.none_button, self.searching_label):
-            w.hide()
-            bar.addWidget(w)
+        self.done_button = self._link("Done", DONE_TIP)
+        self.done_button.clicked.connect(self._done)
+        bar.addWidget(self.all_button)
+        bar.addWidget(self.none_button)
         bar.addStretch(1)
-        bar.addWidget(self.edit_button)
-        bar.addWidget(self._make_collapse_button())
-        col.addLayout(bar)
+        bar.addWidget(self.done_button)
+        self.tools.hide()
+        col.addWidget(self.tools)
+
+    def _done(self) -> None:
+        hand_over_focus(self.tools, self.edit_button, lambda: self.set_editing(False))
 
     def _busy(self) -> bool:
         return super()._busy() or self.editing
@@ -452,17 +469,18 @@ class PickingSideList(CollapsingSideList):
         """Edit (tick boxes on every row) or Done."""
         if on != self.editing:
             self.editing = on
-            self.edit_button.setText("Done" if on else "Edit")
-            self.edit_button.setToolTip("Go back to the list" if on else self.EDIT_TIP)
+            _theme.style(self.edit_button, "SEGMENTED_ACTIVE" if on else "LINK_BTN_SM")
+            _icon_utils.set_button_icon(self.edit_button, "choose_listed")
+            self.edit_button.setToolTip(DONE_TIP if on else self.EDIT_TIP)
+            self.edit_button.setAccessibleName(DONE_TIP if on else self.EDIT_TIP)
             self._show_tools()
             self.editingChanged.emit(on)
             self._apply_collapsed()
 
     def _show_tools(self) -> None:
-        searching = bool(self.search.current_filter())
-        for w in (self.all_button, self.none_button):
-            w.setVisible(self.editing and not searching)
-        self.searching_label.setVisible(searching and bool(self.SEARCHING))
+        self.tools.setVisible(self.editing)
+        for w in (self.all_button, self.none_button):       # they are about the whole list
+            w.setVisible(not self.search.current_filter())
 
     def _on_search(self, text: str) -> None:
         self._show_tools()
