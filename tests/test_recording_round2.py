@@ -22,7 +22,7 @@ def _rec(rid, state, channel="ch1", start=START - timedelta(minutes=2), hours=3,
 
 
 def test_a_games_recording_is_found_across_its_channels_recording_first():
-    from streamselect.gui.recording_indicators import game_recording
+    from streamselect.core.games.recorded import game_recording
     end = START + timedelta(hours=3)
     rows = [_rec("done", "completed", "ch2"), _rec("sched", "scheduled", "ch3"), _rec("live", "recording", "ch1")]
     assert game_recording(["ch1", "ch2", "ch3"], START, end, rows).recording_id == "live"

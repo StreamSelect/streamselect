@@ -373,15 +373,10 @@ class ProviderRepository:
         (History, Favorites, Watch Queue) are the deliberate exception: they show
         prior engagement regardless of a source's current state.
         """
-        orphaned = {
-            row[0] for row in (
-                self.session.query(ChannelDB.provider_id)
-                .filter(~ChannelDB.provider_id.in_(self.session.query(ProviderDB.id)))
-                .distinct()
-                .all()
-            )
-            if row[0]
-        }
+        # Taken apart in Python: a plain DISTINCT hops along the index from one source
+        # to the next (1 ms); with "NOT IN (...)" it read every channel (30-50 ms).
+        listed = {pid for (pid,) in self.session.query(ChannelDB.provider_id).distinct() if pid}
+        orphaned = listed - {pid for (pid,) in self.session.query(ProviderDB.id)}
         return list(
             set(self.get_inactive_provider_ids())
             | set(self.get_expired_provider_ids())

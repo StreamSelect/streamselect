@@ -19,7 +19,7 @@ from PyQt6.QtWidgets import QLabel, QMenu, QPushButton
 from streamselect.gui import icon_utils as _icon_utils
 from streamselect.gui import theme as _theme
 from streamselect.gui.cursor_affordance import set_clickable
-from streamselect.gui.recording_indicators import game_recording
+from streamselect.core.games.recorded import game_recording
 
 
 class SportsRecordingsMixin:

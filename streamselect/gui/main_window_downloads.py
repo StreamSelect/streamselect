@@ -11,7 +11,6 @@ no Qt at all — this module is the wiring and the two sentences the user reads.
 
 from __future__ import annotations
 
-import shutil
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -22,7 +21,8 @@ from PyQt6.QtWidgets import QMenu, QMessageBox
 
 from streamselect.core import file_ops
 from streamselect.core.download_manager import DownloadManager, library_dir
-from streamselect.core.epg_utils import now_utc, to_local
+from streamselect.core.epg_utils import now_utc, to_local, to_utc_naive
+from streamselect.core.history_buckets import BUCKETS_BY_KEY, bucket_range
 from streamselect.core.models import MediaType
 from streamselect.core.recording_manager import RecordingManager, recordings_dir
 from streamselect.core.repositories.channel_downloads import _file_exists
@@ -36,6 +36,7 @@ from streamselect.gui.main_thread_call import MainThreadCall
 from streamselect.gui.recording_clash import settle_clash_without_asking
 from streamselect.gui.sidebar.transfer_rows import ROLE_ITEM_ID
 from streamselect.gui.source_label import source_label
+from streamselect.gui.transfer_refresh import _TransferRefreshMixin
 
 if TYPE_CHECKING:                                    # pragma: no cover
     from streamselect.core.recording_manager import RecordingProgress, ScheduleOutcome
@@ -45,8 +46,6 @@ if TYPE_CHECKING:                                    # pragma: no cover
 #: matches the download scheduler's own POLL_SECONDS, so a row never lags the
 #: thing it describes by more than one of its ticks.
 _TRANSFER_TICK_MS = 2000
-from streamselect.core.epg_utils import to_utc_naive
-from streamselect.core.history_buckets import BUCKETS_BY_KEY, bucket_range
 
 
 def _hms(total_seconds: float) -> str:
@@ -68,7 +67,7 @@ def _hm(total_seconds: float) -> str:
     return f"{h}:{m:02d}"
 
 
-class _DownloadsMixin:
+class _DownloadsMixin(_TransferRefreshMixin):
     """Construct the download manager and start a download from the menu."""
 
     def _setup_downloads(self) -> None:
@@ -121,9 +120,8 @@ class _DownloadsMixin:
         # the manager's problem. Same shape as refresh_retry: the host owns the manager, the
         # section renders what it is handed.
         #
-        # The tick is cheap by construction: progress() is an in-memory read,
-        # and ProgressBar.set_pct repaints only past a 0.5% move — so an idle
-        # app with nothing transferring does no work beyond two empty lists.
+        # The rows come from the database and their files are looked for on disk, so
+        # each tick reads on a worker; a section rebuilds only when its rows changed.
         self._transfer_tick = QTimer(self)
         self._transfer_tick.setInterval(_TRANSFER_TICK_MS)
         self._transfer_tick.timeout.connect(self._refresh_transfer_sections)
@@ -147,63 +145,9 @@ class _DownloadsMixin:
             "signal_check", self.signal_check_manager.shutdown)
         logger.debug("Download, recording and signal-check managers ready")
 
-    # ── the transfer sections ──────────────────────────────────────────────
-
-    def _refresh_transfer_sections(self) -> None:
-        """Push each manager's progress into its sidebar section, if shown.
-
-        Guarded on the section being present rather than on hasattr: a section
-        the user hid is simply not built, and this runs on a timer that starts
-        before the sidebar finishes assembling.
-        """
-        sections = self.__dict__.get("sidebar_sections") or {}
-        downloads = sections.get("downloads")
-        if downloads is not None:
-            try:
-                downloads.refresh_progress(
-                    self.download_manager.progress(),
-                    gate_lines=self.download_manager.connection_gate_lines(),
-                )
-            except Exception:
-                logger.exception("could not refresh the Downloads section")
-
-        # One read for every recording-derived consumer this tick (REC-2):
-        # the Recordings sidebar section, the Watch Alerts row indicators, the
-        # On Now/Browse Rec columns, and the persistent recording notice.
-        recording_rows = self.recording_manager.progress()
-        finished_rows = self.recording_manager.finished()     # read once: Recordings + Sports
-        recordings = sections.get("recordings")
-        if recordings is not None:
-            try:
-                recordings.refresh_progress(recording_rows + finished_rows)
-            except Exception:
-                logger.exception("could not refresh the Recordings section")
-        alerts = sections.get("alerts")
-        if alerts is not None:
-            try:
-                alerts.refresh_recording_indicators(recording_rows)
-            except Exception:
-                logger.exception("could not refresh Watch Alerts recording indicators")
-        epg_view = self.__dict__.get("epg_view")
-        if epg_view is not None:
-            try:
-                epg_view.refresh_recording_indicators(recording_rows)
-            except Exception:
-                logger.exception("could not refresh EPG recording indicators")
-        sports_view = self.__dict__.get("sports_view")
-        if sports_view is not None:      # REC / SAVED on its games: active and finished
-            try:
-                sports_view.refresh_recording_indicators(recording_rows + finished_rows)
-            except Exception:
-                logger.exception("could not refresh Sports recording tags")
-        try:
-            self._refresh_recording_notifications(recording_rows)
-        except Exception:
-            logger.exception("could not refresh the persistent recording notice")
-
     def _refresh_recording_notifications(
-            self, rows: "list[RecordingProgress]",
-            *, now: "datetime | None" = None) -> None:
+            self, rows: "list[RecordingProgress]", source_names: dict[str, str],
+            free_bytes: int, *, now: "datetime | None" = None) -> None:
         """One persistent notice per ACTIVELY recording row (Q1, settled).
 
         "One persistent notification carries elapsed, remaining, disk used
@@ -215,6 +159,8 @@ class _DownloadsMixin:
 
         Args:
             rows: A ``RecordingManager.progress()`` snapshot.
+            source_names: ``{provider_id: name}`` of the sources recording now.
+            free_bytes: Left on the recordings disk.
             now: The instant to measure elapsed/remaining against; defaults to
                 ``now_utc()``. Takes it rather than reaching for the real
                 clock underneath, so a test can pin one.
@@ -228,15 +174,11 @@ class _DownloadsMixin:
             elapsed = _hms((now - r.starts_at).total_seconds())
             remaining = _hm(max(0.0, (r.ends_at - now).total_seconds()))
             used_gb = r.recorded_bytes / (1024 ** 3)
-            try:
-                free_gb = shutil.disk_usage(
-                    recordings_dir(self.config)).free / (1024 ** 3)
-            except OSError:
-                free_gb = 0.0
+            free_gb = free_bytes / (1024 ** 3)
             post_roll = 0 if r.programme_end is None else max(0, round(
                 (r.ends_at - r.programme_end).total_seconds() / 60))
             name = r.programme_title or r.channel_name
-            source = self._recording_source_name(r.provider_id)
+            source = source_names.get(r.provider_id) or source_label(None)
             title = f"RECORDING {name}"
             message = (
                 f"{elapsed} / ~{remaining} · {used_gb:.1f} GB used, "
@@ -273,11 +215,6 @@ class _DownloadsMixin:
             if rid not in active_ids:
                 self.notification_manager.dismiss(
                     self._recording_notif_ids.pop(rid))
-
-    def _recording_source_name(self, provider_id: str) -> str:
-        """The provider's display name, for "playback on <source> is unavailable"."""
-        card = self.data.sources.card(provider_id)
-        return source_label(card["name"] if card is not None else None)
 
     # ── folder actions ─────────────────────────────────────────────────────
 

@@ -231,7 +231,7 @@ def test_a_completed_row_whose_file_is_gone_reads_file_removed(qapp, config):
     """DL-2: the ledger says 'completed', the DISK is what actually decides."""
     s = _downloads(config)
     s.refresh_progress([_dl(
-        state="completed", dest_path="/no/such/file/anywhere.mkv",
+        state="completed", file_missing=True,
         updated_at=datetime.utcnow(),
     )])
     text = _row_text(s, "downloads_list", i=1)

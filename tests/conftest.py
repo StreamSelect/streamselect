@@ -2633,9 +2633,11 @@ _DOWNLOADS_MIXIN_BOUND_METHODS = (
     "_clear_download_history",
     "show_downloads_context_menu",
     "_refresh_transfer_sections",
+    "_read_transfers",
+    "_show_transfers",
+    "_on_transfers_unread",
     # REC-2: the persistent "recording in progress" notice + its actions.
     "_refresh_recording_notifications",
-    "_recording_source_name",
     "_watch_recording",
     "_cancel_recording",
     "_extend_recording",
@@ -2718,6 +2720,7 @@ def make_downloads_mixin_host(
     for _name in _DOWNLOADS_MIXIN_BOUND_METHODS:
         setattr(host, _name, getattr(_DownloadsMixin, _name).__get__(host))
     host._bg_mark_played = _StreamingMixin._bg_mark_played.__get__(host)
+    wire_inline_run_data(host)   # the transfer refresh reads through _run_data
     attach_data(host)   # the mixin reads channels, sources and the guide through Data
     return host
 
@@ -2753,11 +2756,6 @@ def make_downloads_mixin_widget_host(
         accountant = ConnectionAccountant(capacity_resolver=lambda _pid: 1)
         recording_manager = RecordingManager(db_obj, config, accountant)
 
-    class _InlineExecutor:
-        def submit(self, fn, *args, **kwargs):
-            fn(*args, **kwargs)
-            return None
-
     class _WidgetHost(QWidget):
         pass
 
@@ -2770,7 +2768,7 @@ def make_downloads_mixin_widget_host(
     host.notification_manager = MagicMock()
     host.status_bar = _StatusBarDouble()
     wire_status_method(host)   # STATUS-1: _DownloadsMixin methods call self.status(...)
-    host.executor = _InlineExecutor()
+    wire_inline_run_data(host)
     host._recording_notif_ids = {}
     for _name in _DOWNLOADS_MIXIN_BOUND_METHODS:
         setattr(host, _name, getattr(_DownloadsMixin, _name).__get__(host))

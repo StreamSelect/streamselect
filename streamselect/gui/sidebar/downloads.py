@@ -35,7 +35,6 @@ from PyQt6.QtWidgets import QListWidget, QListWidgetItem, QSizePolicy
 from streamselect.core.download_manager import TERMINAL_STATES
 from streamselect.core.epg_utils import to_local_naive
 from streamselect.core.history_buckets import BUCKETS, bucket_for
-from streamselect.core.repositories.channel_downloads import _file_exists
 from streamselect.gui.sidebar.group_heading_buttons import forget_group_button
 from streamselect.gui import deferred_config_save as _cfgsave
 from streamselect.gui import icon_utils as _icon_utils
@@ -47,6 +46,7 @@ from streamselect.gui.sidebar.base import (
 from streamselect.gui.sidebar.transfer_rows import (
     ROLE_CHANNEL_ID, ROLE_DEST_PATH, ROLE_ITEM_ID, ROLE_STATE,
     add_transfer_row, human_bytes, human_eta, human_rate,
+    now_shows, shows_already,
 )
 from streamselect.gui.token_color import to_qcolor
 
@@ -210,8 +210,13 @@ class DownloadsSection(CollapsibleSection):
         lst = self.__dict__.get("downloads_list")
         if lst is None:
             return
-        lst.clear()
         rows = list(rows or ())
+        now = now or datetime.now()
+        # The day decides the history headings, the colour is the gate line's own.
+        shown = (tuple(rows), tuple(gate_lines or ()), now.date(), _theme.COLOR_MUTED)
+        if shows_already(self, lst, shown):
+            return
+        lst.clear()
 
         for line in gate_lines or ():
             self._add_gate_line(lst, line)
@@ -226,7 +231,6 @@ class DownloadsSection(CollapsibleSection):
                 self._add_download_row(lst, row)
 
         if history:
-            now = now or datetime.now()
             grouped: dict[str, list] = {}
             for row in history:
                 when = to_local_naive(row.updated_at) if row.updated_at else None
@@ -239,6 +243,7 @@ class DownloadsSection(CollapsibleSection):
                 for row in group_rows:
                     self._add_download_row(lst, row)
 
+        now_shows(self, lst, shown)
         self.set_empty(lst.count() == 0)
         self.reapply_row_budget()
 
@@ -314,9 +319,8 @@ class DownloadsSection(CollapsibleSection):
         Running: size, rate, ETA — joined by ``add_transfer_row``'s own
         ``sidebar_meta_line``, not re-joined here. Queued/paused: the
         manager's own ``reason`` (why it is not moving right now). Failed:
-        its error. Completed: the file's size, plus "file removed" when
-        ``channel_downloads._file_exists`` disagrees with the ledger — the
-        same DL-2 check the Downloaded scope runs.
+        its error. Completed: the file's size, plus "file removed" when it is
+        no longer on disk (``DownloadProgress.file_missing``).
         """
         if row.state == "running":
             total = human_bytes(row.total_bytes)
@@ -327,7 +331,7 @@ class DownloadsSection(CollapsibleSection):
             ) if p)
         if row.state == "completed":
             size = human_bytes(row.total_bytes or row.downloaded_bytes)
-            if _file_exists(row.dest_path):
+            if not row.file_missing:
                 return (size,) if size else ()
             return (size, "file removed") if size else ("file removed",)
         if row.state == "failed":

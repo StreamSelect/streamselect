@@ -12,6 +12,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta
 from typing import Iterable, Mapping
 
+from streamselect.core.games.recorded import game_recording
 from streamselect.data.games_alerts import EventAlert
 from streamselect.data.games_read import GameDTO
 
@@ -27,8 +28,6 @@ def length_of(game: GameDTO, settings: Mapping) -> timedelta:
 def games_to_record(games: Iterable[GameDTO], rules: Iterable[EventAlert], recordings: list,
                     now: datetime, settings: Mapping) -> list[GameDTO]:
     """The games to schedule now (*recordings*: ``RecordingManager.history()``)."""
-    from streamselect.gui.recording_indicators import game_recording
-
     rules = list(rules)
     out = []
     for g in games:

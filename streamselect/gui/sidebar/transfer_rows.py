@@ -148,3 +148,18 @@ def add_transfer_row(
     item.setSizeHint(row.sizeHint())
     lst.setItemWidget(item, row)
     return item
+
+
+def shows_already(section, lst, shown) -> bool:
+    """True when *lst* still holds the rows built for *shown* (see :func:`now_shows`).
+
+    The transfer sections are handed their rows every two seconds. Rebuilding unchanged
+    ones cost 0.4-0.8 s of frozen UI a time on a real library (2026-12-13) and dropped
+    the selection, so rows are rebuilt only when what they show has changed.
+    """
+    return section.__dict__.get("_shown") == (shown, lst.count())
+
+
+def now_shows(section, lst, shown) -> None:
+    """Remember what *lst*'s rows were just built from."""
+    section._shown = (shown, lst.count())

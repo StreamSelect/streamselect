@@ -42,6 +42,7 @@ from loguru import logger
 from streamselect.core import app_paths, file_ops
 from streamselect.core.download_naming import safe_component
 from streamselect.core.http_headers import STREAM_HTTP_HEADERS
+from streamselect.core.repositories.channel_downloads import _file_exists
 from streamselect.data.layer import Data
 
 if TYPE_CHECKING:                                    # pragma: no cover
@@ -112,6 +113,8 @@ class DownloadProgress:
     #: section's History groups skip a row with this set; the queue/"In
     #: progress" list never contains one (only terminal rows are ever hidden).
     history_cleared: bool = False
+    #: A finished download whose file is no longer on disk.
+    file_missing: bool = False
 
     @property
     def fraction(self) -> Optional[float]:
@@ -379,6 +382,7 @@ class DownloadManager:
                 updated_at=r.updated_at,
                 provider_name=r.provider_name,
                 history_cleared=r.history_cleared,
+                file_missing=r.state == "completed" and not _file_exists(r.dest_path),
             ))
         return out
 

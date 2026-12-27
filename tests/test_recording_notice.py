@@ -56,7 +56,7 @@ def _recording(**kw) -> RecordingProgress:
 
 
 def test_a_recording_row_shows_one_persistent_non_dismissible_notice(host):
-    host._refresh_recording_notifications([_recording()], now=NOW)
+    host._refresh_recording_notifications([_recording()], {"p1": "Cedar"}, 5 * 1024 ** 3, now=NOW)
 
     host.notification_manager.show.assert_called_once()
     kwargs = host.notification_manager.show.call_args.kwargs
@@ -75,7 +75,7 @@ def test_the_three_actions_are_watch_stop_and_extend(host):
     row context menu offers — the notice is the one surface a live recording
     is guaranteed to have.
     """
-    host._refresh_recording_notifications([_recording()], now=NOW)
+    host._refresh_recording_notifications([_recording()], {"p1": "Cedar"}, 5 * 1024 ** 3, now=NOW)
     actions = host.notification_manager.show.call_args.kwargs["actions"]
     assert [a[0] for a in actions] == ["Watch", "Stop", "Extend +15 min"]
 
@@ -106,11 +106,11 @@ def test_the_three_actions_are_watch_stop_and_extend(host):
 def test_a_second_tick_updates_the_same_card_rather_than_showing_a_new_one(host):
     """Q1's "persistent" means ONE card across ticks — update, not re-show."""
     host.notification_manager.show.return_value = "notif-abc"
-    host._refresh_recording_notifications([_recording()], now=NOW)
+    host._refresh_recording_notifications([_recording()], {"p1": "Cedar"}, 5 * 1024 ** 3, now=NOW)
     host.notification_manager.show.assert_called_once()
 
     later = _recording(recorded_bytes=3_000_000_000)
-    host._refresh_recording_notifications([later], now=NOW)
+    host._refresh_recording_notifications([later], {"p1": "Cedar"}, 5 * 1024 ** 3, now=NOW)
 
     host.notification_manager.show.assert_called_once(), "still only ONE show() ever"
     host.notification_manager.update.assert_called_once()
@@ -119,9 +119,9 @@ def test_a_second_tick_updates_the_same_card_rather_than_showing_a_new_one(host)
 
 def test_the_card_is_dismissed_once_the_recording_stops(host):
     host.notification_manager.show.return_value = "notif-abc"
-    host._refresh_recording_notifications([_recording()], now=NOW)
+    host._refresh_recording_notifications([_recording()], {"p1": "Cedar"}, 5 * 1024 ** 3, now=NOW)
 
-    host._refresh_recording_notifications([_recording(state="completed")])
+    host._refresh_recording_notifications([_recording(state="completed")], {"p1": "Cedar"}, 5 * 1024 ** 3)
 
     host.notification_manager.dismiss.assert_called_once_with("notif-abc")
     assert host._recording_notif_ids == {}
@@ -130,5 +130,5 @@ def test_the_card_is_dismissed_once_the_recording_stops(host):
 def test_a_scheduled_not_yet_recording_row_shows_no_notice(host):
     """Only state == "recording" gets the persistent card — "scheduled" is the
     Rec-column indicator's job, not a notification."""
-    host._refresh_recording_notifications([_recording(state="scheduled")])
+    host._refresh_recording_notifications([_recording(state="scheduled")], {"p1": "Cedar"}, 5 * 1024 ** 3)
     host.notification_manager.show.assert_not_called()
