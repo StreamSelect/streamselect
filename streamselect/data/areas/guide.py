@@ -84,9 +84,17 @@ class GuideArea:
         with self._db.session_scope(commit=False) as session:
             return fn(session, *args, **kwargs)
 
-    def watchlist_page(self, rules, provider_ids, pinned_ids, dismissed) -> dict:
+    def watchlist_page(self, rules, provider_ids) -> dict:
         from streamselect.data.guide_pages import watchlist_page
-        return self._page(watchlist_page, rules, provider_ids, pinned_ids, dismissed)
+        return self._page(watchlist_page, rules, provider_ids)
+
+    def your_channels(self, provider_ids, **which) -> dict:
+        from streamselect.data.guide_pages import your_channels
+        return self._page(your_channels, provider_ids, **which)
+
+    def channel_titles(self, channel_ids) -> dict:
+        from streamselect.data.guide_pages import channel_titles
+        return self._page(channel_titles, channel_ids)
 
     def on_now_page(self, provider_ids, **filters) -> dict:
         from streamselect.data.guide_pages import on_now_page
@@ -111,11 +119,6 @@ class GuideArea:
         ids = set(provider_ids)
         return self._read(lambda r: {p.id: (p.name, p.epg_data_end)
                                      for p in r.providers.get_all() if p.id in ids})
-
-    def matching_programmes(self, channel_id: str, patterns, provider_ids) -> list:
-        """Upcoming ``(title, start_time)`` on one channel matching the patterns."""
-        return self._read(lambda r: r.epg.get_matching_programs(
-            channel_db_id=channel_id, patterns=list(patterns), provider_ids=provider_ids))
 
     def programme_count(self, provider_ids: list) -> int:
         """How many guide programmes these sources have stored."""

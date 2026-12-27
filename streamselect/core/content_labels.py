@@ -24,6 +24,16 @@ ENDED_EVENT_PREFIXES: frozenset[str] = frozenset({"END", "ENDED"})
 #: visible; only the finished ones are hidden (ENDED_EVENT_PREFIXES above).
 EVENT_STATUS_PREFIXES: frozenset[str] = frozenset({"LIVE", "NEXT"}) | ENDED_EVENT_PREFIXES
 
+#: Guide titles that name no show: the source had nothing to say, in whatever language.
+#: On Now keeps them together at the end of their country. Lower case, no full stop.
+GUIDE_PLACEHOLDER_TITLES: frozenset[str] = frozenset({
+    "to be announced", "tba", "movie", "programming", "local programming", "paid programming",
+    "paid program", "channel no longer available", "no information", "no information available",
+    "no data available", "no programme information", "no program information", "sports programme",
+    "no title", "unknown", "sendepause", "kanalpause", "fin des programmes", "programme non disponible",
+    "informação não disponibilizada pelo canal", "sin información", "nessuna informazione",
+})
+
 #: Prefixes that only say "this is a live channel" ("TV| A3 NEW YORK 02 WCBS
 #: CBS" — 550 US local stations on one source). A content type, not a locale.
 LIVE_TV_PREFIXES: frozenset[str] = frozenset({"TV"})

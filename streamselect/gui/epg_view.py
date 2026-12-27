@@ -1,9 +1,7 @@
-"""EPG View — watchlist-first electronic programme guide.
+"""The Guide view: what you watch for, what is on now, and the schedule.
 
-Three tabs:
-  Watchlist  — Your tracked shows + recommendations
-  On Now     — What's airing right now across all matched channels
-  Browse     — Time-sorted schedule with date/time/search filtering
+Three tabs, each its own mixin (``epg_watchlist_mixin``, ``epg_on_now_mixin``,
+``epg_browse_mixin``), and the Hidden page over them (``epg_hidden_mixin``).
 """
 
 from __future__ import annotations
@@ -13,15 +11,11 @@ import html as _html
 from concurrent.futures import ThreadPoolExecutor
 from typing import Optional
 
-from PyQt6.QtCore import Qt, QSize, QTimer, pyqtSignal
+from PyQt6.QtCore import Qt, QTimer, pyqtSignal
 from PyQt6.QtWidgets import (
-    QDialog,
     QFrame,
     QHBoxLayout,
     QLabel,
-    QLineEdit,
-    QPushButton,
-    QScrollArea,
     QStackedWidget,
     QTabBar,
     QVBoxLayout,
@@ -32,12 +26,7 @@ from streamselect.core import watchlist
 from streamselect.data.layer import Data
 from streamselect.gui.content_view import ContentView
 from streamselect.gui import deferred_config_save as _cfgsave
-from streamselect.gui.details_versions import resolve_category_name
 from streamselect.gui import theme as _theme
-from streamselect.gui.epg_events_mixin import (
-    _EpgEventsMixin,
-)
-
 from streamselect.core.epg_utils import (
     epg_is_stale as _epg_is_stale,
     now_utc as _now_utc,
@@ -45,12 +34,17 @@ from streamselect.core.epg_utils import (
 )
 from streamselect.gui import icon_utils as _icon_utils
 
-# Re-export shared EPG widget primitives (moved to epg_widgets.py).
-# Kept here for backwards compatibility — existing code and tests that
-# import these names from streamselect.gui.epg_view continue to resolve fine.
 from streamselect.gui.epg_browse_mixin import _EpgBrowseMixin
+from streamselect.gui.epg_hidden_mixin import _EpgHiddenMixin
 from streamselect.gui.epg_on_now_mixin import _EpgOnNowMixin
 from streamselect.gui.epg_watchlist_mixin import _EpgWatchlistMixin
+
+#: The tabs, in order: each is its place in the tab bar and in the stack. The Hidden page
+#: follows them in the stack and has no tab.
+WATCHING, ON_NOW, BROWSE = range(3)
+TABS = (("watchlist", "Watching", "Your shows and your channels"),
+        ("live", "On Now", "Every show on now, by country"),
+        ("epg", "Browse", "The schedule, by time"))
 
 
 def epg_empty_state(readiness: dict, programme_count: int) -> tuple[str, str]:
@@ -109,8 +103,8 @@ def epg_empty_state(readiness: dict, programme_count: int) -> tuple[str, str]:
     )
 
 
-class EpgView(_EpgWatchlistMixin, _EpgOnNowMixin, _EpgBrowseMixin, _EpgEventsMixin, ContentView):
-    """Watchlist-first EPG view with On Now and Browse tabs."""
+class EpgView(_EpgWatchlistMixin, _EpgOnNowMixin, _EpgBrowseMixin, _EpgHiddenMixin, ContentView):
+    """See the module docstring."""
 
     play_channel_requested = pyqtSignal(object)  # ChannelDB
     watchlist_changed = pyqtSignal()             # patterns or channels modified
@@ -141,18 +135,10 @@ class EpgView(_EpgWatchlistMixin, _EpgOnNowMixin, _EpgBrowseMixin, _EpgEventsMix
         self._on_now_excluded_ct_ids: set[str] = set()
         self._on_now_exempt_ids: set[str] = set()
 
-        # Cached data for tabs
-        self._on_now_programs: list = []
-        self._browse_programs:  list = []
-        self._watchlist_data:   dict[str, list] = {}
-        self._live_data:        dict[str, list] = {}
-        self._recommendations:  list[tuple[str, str, int]] = []
-        self._events_dto_cache: list = []   # list[LiveEventDTO] — cached for timer re-group
-
         self._setup_ui()
         self._data_loaded.connect(self._on_data_loaded)
 
-        # Refresh On Now cards every 60 seconds while visible; also re-groups Events.
+        # Once a minute while visible: On Now is read again, Watching moves along.
         self._live_refresh_timer = QTimer(self)
         self._live_refresh_timer.setInterval(60_000)
         self._live_refresh_timer.timeout.connect(self._on_live_timer_tick)
@@ -182,15 +168,14 @@ class EpgView(_EpgWatchlistMixin, _EpgOnNowMixin, _EpgBrowseMixin, _EpgEventsMix
         header_layout.setSpacing(8)
 
         self.tab_bar = QTabBar()
-        for role, text in (("watchlist", "Watchlist"),      # 0
-                           ("series", "My Channels"),       # 1
-                           ("discover", "Discover"),        # 2
-                           ("live", "On Now"),              # 3
-                           ("epg", "Browse"),               # 4
-                           ("hide", "Manage"),              # 5
-                           ("events", "Events")):           # 6
+        for i, (role, text, tip) in enumerate(TABS):
             self.tab_bar.addTab(_icon_utils.role_icon(role), text)
+            self.tab_bar.setTabToolTip(i, tip)
         self.tab_bar.currentChanged.connect(self._on_tab_changed)
+        # The tab under the Hidden page is still the current one: pressing it goes back.
+        self.tab_bar.tabBarClicked.connect(
+            lambda i: self._leave_hidden_page() if i == self.tab_bar.currentIndex()
+            and self.stack.currentWidget() is self._hidden_page else None)
         header_layout.addWidget(self.tab_bar)
         header_layout.addStretch()
 
@@ -217,229 +202,10 @@ class EpgView(_EpgWatchlistMixin, _EpgOnNowMixin, _EpgBrowseMixin, _EpgEventsMix
         self.stack = QStackedWidget()
         root.addWidget(self.stack)
 
-        self._build_watchlist_tab()    # stack 0
-        self._build_channels_tab()    # stack 1
-        self._build_discover_tab()    # stack 2
-        self._build_on_now_tab()      # stack 3
-        self._build_browse_tab()      # stack 4
-        self._build_hidden_tab()      # stack 5
-        self._build_events_tab()      # stack 6
-
-    # ── Tab 3: Hidden ──────────────────────────────────────────────────
-
-    def _build_hidden_tab(self) -> None:
-        page = QWidget()
-        layout = QVBoxLayout(page)
-        layout.setContentsMargins(12, 12, 12, 12)
-        layout.setSpacing(6)
-
-        scroll = QScrollArea()
-        scroll.setWidgetResizable(True)
-        scroll.setFrameShape(QFrame.Shape.NoFrame)
-        self._hidden_content = QWidget()
-        self._hidden_layout = QVBoxLayout(self._hidden_content)
-        self._hidden_layout.setSpacing(4)
-        self._hidden_layout.setAlignment(Qt.AlignmentFlag.AlignTop)
-        scroll.setWidget(self._hidden_content)
-        layout.addWidget(scroll)
-
-        self.stack.addWidget(page)
-
-    def _render_hidden(self) -> None:
-        while self._hidden_layout.count():
-            item = self._hidden_layout.takeAt(0)
-            if item.widget():
-                item.widget().deleteLater()
-
-        # ── Section 1: User-hidden show titles ──────────────────────────
-        sec1_lbl = QLabel("HIDDEN SHOWS")
-        _theme.style(sec1_lbl, "SECTION_HDR_LG")
-        self._hidden_layout.addWidget(sec1_lbl)
-
-        hidden_titles = list(self.config.epg_hidden_titles or [])
-        if hidden_titles:
-            for title in hidden_titles:
-                self._hidden_layout.addWidget(self._make_hidden_row(
-                    title, "exact match · global",
-                    lambda _, t=title: self._remove_hidden_title(t),
-                ))
-        else:
-            lbl = QLabel("No shows hidden yet — click 🚫 on any On Now row to hide a show.")
-            _theme.style(lbl, "SECTION_ITEM")
-            lbl.setWordWrap(True)
-            self._hidden_layout.addWidget(lbl)
-
-        sep = QFrame()
-        sep.setFrameShape(QFrame.Shape.HLine)
-        _theme.style(sep, "SEPARATOR_H")
-        self._hidden_layout.addWidget(sep)
-
-        # ── Section 2: Filler patterns ──────────────────────────────────
-        sec2_lbl = QLabel("FILLER PATTERNS")
-        _theme.style(sec2_lbl, "SECTION_HDR_LG")
-        self._hidden_layout.addWidget(sec2_lbl)
-
-        hint = QLabel("Substring match — hides any show whose title contains these words.")
-        _theme.style(hint, "SECTION_HINT")
-        hint.setWordWrap(True)
-        self._hidden_layout.addWidget(hint)
-
-        filler_patterns = list(self.config.epg_filler_patterns or [])
-        for pattern in filler_patterns:
-            self._hidden_layout.addWidget(self._make_hidden_row(
-                pattern, "substring match",
-                lambda _, p=pattern: self._remove_filler_pattern(p),
-            ))
-
-        # Add-pattern row
-        add_row = QHBoxLayout()
-        add_input = QLineEdit()
-        add_input.setClearButtonEnabled(True)
-        add_input.setPlaceholderText("Add filler pattern…")
-        add_btn = QPushButton("Add")
-        add_btn.setToolTip("Hide programmes whose title matches this")
-        add_btn.setFixedWidth(50)
-        add_btn.clicked.connect(lambda: self._add_filler_pattern(add_input.text().strip()))
-        add_input.returnPressed.connect(lambda: self._add_filler_pattern(add_input.text().strip()))
-        add_row.addWidget(add_input, 1)
-        add_row.addWidget(add_btn)
-        self._hidden_layout.addLayout(add_row)
-
-        sep2 = QFrame()
-        sep2.setFrameShape(QFrame.Shape.HLine)
-        _theme.style(sep2, "SEPARATOR_H")
-        self._hidden_layout.addWidget(sep2)
-
-        # ── Section 3: Hidden channels ──────────────────────────────────
-        sec3_lbl = QLabel("HIDDEN CHANNELS")
-        _theme.style(sec3_lbl, "SECTION_HDR_LG")
-        self._hidden_layout.addWidget(sec3_lbl)
-
-        hidden_channels = list(self.config.epg_hidden_channels or [])
-        if hidden_channels:
-            hint3 = QLabel("Entire channel hidden from On Now.")
-            _theme.style(hint3, "SECTION_HINT")
-            self._hidden_layout.addWidget(hint3)
-            for ch_id in hidden_channels:
-                ch_name = self._get_channel_name_from_db(ch_id)
-                self._hidden_layout.addWidget(self._make_hidden_row(
-                    ch_name, "channel",
-                    lambda _, cid=ch_id: self._remove_hidden_channel(cid),
-                ))
-        else:
-            lbl3 = QLabel("No channels hidden yet — use the 🚫 button on any On Now row.")
-            _theme.style(lbl3, "SECTION_ITEM")
-            lbl3.setWordWrap(True)
-            self._hidden_layout.addWidget(lbl3)
-
-        sep3 = QFrame()
-        sep3.setFrameShape(QFrame.Shape.HLine)
-        _theme.style(sep3, "SEPARATOR_H")
-        self._hidden_layout.addWidget(sep3)
-
-        # ── Section 4: Hidden categories ────────────────────────────────
-        sec4_lbl = QLabel("HIDDEN CATEGORIES")
-        _theme.style(sec4_lbl, "SECTION_HDR_LG")
-        self._hidden_layout.addWidget(sec4_lbl)
-
-        hidden_prefixes = list(self.config.epg_hidden_prefixes or [])
-        if hidden_prefixes:
-            hint4 = QLabel("All channels with this prefix are hidden from On Now.")
-            _theme.style(hint4, "SECTION_HINT")
-            self._hidden_layout.addWidget(hint4)
-            for prefix in hidden_prefixes:
-                full = resolve_category_name(prefix, self.config)
-                label = f"{prefix}  —  {full}" if full else prefix
-                self._hidden_layout.addWidget(self._make_hidden_row(
-                    label, "category",
-                    lambda _, p=prefix: self._remove_hidden_category(p),
-                ))
-        else:
-            lbl4 = QLabel("No categories hidden yet — use the ⊘ button on any On Now row.")
-            _theme.style(lbl4, "SECTION_ITEM")
-            lbl4.setWordWrap(True)
-            self._hidden_layout.addWidget(lbl4)
-
-        sep5 = QFrame()
-        sep5.setFrameShape(QFrame.Shape.HLine)
-        _theme.style(sep5, "SEPARATOR_H")
-        self._hidden_layout.addWidget(sep5)
-
-        # ── Section 5: Category overrides ──────────────────────────────
-        sec5_lbl = QLabel("CATEGORY OVERRIDES")
-        _theme.style(sec5_lbl, "SECTION_HDR_LG")
-        self._hidden_layout.addWidget(sec5_lbl)
-
-        overrides = dict(self.config.epg_category_overrides or {})
-        if overrides:
-            hint5 = QLabel("Manually assigned categories — applied before auto-detection.")
-            _theme.style(hint5, "SECTION_HINT")
-            self._hidden_layout.addWidget(hint5)
-            for ch_id, cat_code in overrides.items():
-                ch_name = self._get_channel_name_from_db(ch_id)
-                full = resolve_category_name(cat_code, self.config)
-                cat_label = f"{cat_code}  —  {full}" if full else cat_code
-                self._hidden_layout.addWidget(self._make_hidden_row(
-                    ch_name, cat_label,
-                    lambda _, cid=ch_id: self._remove_category_overrides([cid]),
-                ))
-        else:
-            lbl5 = QLabel(
-                "No overrides yet — right-click On Now rows to assign a category."
-            )
-            _theme.style(lbl5, "SECTION_ITEM")
-            lbl5.setWordWrap(True)
-            self._hidden_layout.addWidget(lbl5)
-
-    def _make_hidden_row(self, label: str, detail: str, on_remove) -> QWidget:
-        row = QWidget()
-        h = QHBoxLayout(row)
-        h.setContentsMargins(0, 2, 0, 2)
-        h.setSpacing(8)
-        lbl = QLabel(label)
-        _theme.style_fn(lbl, lambda: f"font-size: {_theme.FONT_LG}; color: {_theme.COLOR_TEXT};")
-        h.addWidget(lbl, 1)
-        det = QLabel(detail)
-        _theme.style_fn(det, lambda: f"font-size: {_theme.FONT_MD}; color: {_theme.COLOR_TEXT};")
-        h.addWidget(det)
-        rm_btn = QPushButton()
-        rm_btn.setFixedWidth(24)
-        _icon_utils.set_button_icon(rm_btn, "close")
-        rm_btn.setIconSize(QSize(13, 13))
-        _theme.style_fn(rm_btn, lambda: f"border: none; color: {_theme.COLOR_TEXT}; font-size: {_theme.FONT_2XL}; font-weight: bold;")
-        rm_btn.setToolTip("Remove")
-        rm_btn.clicked.connect(on_remove)
-        h.addWidget(rm_btn)
-        return row
-
-    def _remove_hidden_title(self, title: str) -> None:
-        hidden = list(self.config.epg_hidden_titles or [])
-        if title in hidden:
-            hidden.remove(title)
-            self.config.epg_hidden_titles = hidden
-            _cfgsave.save_soon(self)
-        self._render_hidden()
-        self._update_filler_btn_label()
-
-    def _remove_filler_pattern(self, pattern: str) -> None:
-        patterns = list(self.config.epg_filler_patterns or [])
-        if pattern in patterns:
-            patterns.remove(pattern)
-            self.config.epg_filler_patterns = patterns
-            _cfgsave.save_soon(self)
-        self._render_hidden()
-        self._update_filler_btn_label()
-
-    def _add_filler_pattern(self, pattern: str) -> None:
-        if not pattern:
-            return
-        patterns = list(self.config.epg_filler_patterns or [])
-        if pattern not in patterns:
-            patterns.append(pattern)
-            self.config.epg_filler_patterns = patterns
-            _cfgsave.save_soon(self)
-        self._render_hidden()
-        self._update_filler_btn_label()
+        self._build_watchlist_tab()
+        self._build_on_now_tab()
+        self._build_browse_tab()
+        self._build_hidden_page()
 
     def _refresh_stale_epg_notice(self) -> None:
         """Show/hide the banner listing active sources whose EPG guide data is stale."""
@@ -469,12 +235,15 @@ class EpgView(_EpgWatchlistMixin, _EpgOnNowMixin, _EpgBrowseMixin, _EpgEventsMix
         # (re)opened; the next Browse configure consumes this flag.
         self._scrubber_reset_to_now = True
 
-        # Default to On Now (tab 3); stay on a watchlist tab only if patterns already exist
-        if self.tab_bar.currentIndex() in (0, 1, 2) and not watchlist.count(self.config):
+        # Rows follow the size chosen for the search list, which may have changed since.
+        self.on_now_list.set_density(self.config.channel_list_density)
+
+        # On Now first, unless there are shows to watch for.
+        if self.tab_bar.currentIndex() == WATCHING and not watchlist.count(self.config):
             self.tab_bar.blockSignals(True)
-            self.tab_bar.setCurrentIndex(3)
+            self.tab_bar.setCurrentIndex(ON_NOW)
             self.tab_bar.blockSignals(False)
-            self.stack.setCurrentIndex(3)
+        self.stack.setCurrentIndex(self.tab_bar.currentIndex())
 
         self._reload_all()
         self.epg_manager.refresh_all_if_needed()
@@ -548,20 +317,13 @@ class EpgView(_EpgWatchlistMixin, _EpgOnNowMixin, _EpgBrowseMixin, _EpgEventsMix
         self._provider_ids, self._epg_readiness = Data(self.db).guide.guide_sources()
 
     def _reload_all(self) -> None:
-        tab = self.tab_bar.currentIndex()
-        if tab in (0, 1, 2):
-            self._reload_watchlist()   # Watchlist / My Channels / Discover share one fetch
-        elif tab == 3:
-            self._reload_on_now()
-        elif tab == 4:
-            self._reload_browse()
-        elif tab == 5:
+        if self.stack.currentWidget() is self._hidden_page:
             self._render_hidden()
-        elif tab == 6:
-            self._reload_events()
+            return
+        (self._reload_watchlist, self._reload_on_now, self._reload_browse)[self.tab_bar.currentIndex()]()
 
     def _on_live_timer_tick(self) -> None:
-        """60-second timer: refresh the tab on screen — On Now, or Events from cache.
+        """60-second timer: refresh the tab on screen — On Now, or Watching from what it holds.
 
         Only the tab on screen: refreshing On Now behind another tab ran its
         10-15 s query and rebuilt every row on the UI thread once a minute for
@@ -569,17 +331,15 @@ class EpgView(_EpgWatchlistMixin, _EpgOnNowMixin, _EpgBrowseMixin, _EpgEventsMix
         Switching tabs reloads the tab it lands on (``_on_tab_changed``).
         """
         tab = self.tab_bar.currentIndex()
-        if tab == 3:
+        if self.stack.currentIndex() != tab:
+            return                         # the Hidden page is over it
+        if tab == ON_NOW:
             self._reload_on_now()
-        elif tab == 6:
-            # Re-group from cached DTOs — no DB round-trip needed; just recompute
-            # "on now" boundary against the fresh now_utc().
-            self._render_events(self._events_dto_cache)
+        elif tab == WATCHING:
+            self._watching_tick()
 
     def _filtered_provider_ids(self) -> list[str]:
         return self._provider_ids
-
-    # ── Background workers ─────────────────────────────────────────────
 
     # ------------------------------------------------------------------
     # Interaction handlers
@@ -615,7 +375,7 @@ class EpgView(_EpgWatchlistMixin, _EpgOnNowMixin, _EpgBrowseMixin, _EpgEventsMix
         return manager.progress() if manager is not None else []
 
     def refresh_recording_indicators(self, progress_rows: list) -> None:
-        """Re-walk On Now or Browse, whichever is on screen, refreshing the Rec column.
+        """Bring the record marks of On Now or Browse, whichever is on screen, up to date.
 
         Pushed by ``MainWindow._refresh_transfer_sections`` with the SAME
         ``RecordingManager.progress()`` snapshot it reads for the Recordings
@@ -625,106 +385,14 @@ class EpgView(_EpgWatchlistMixin, _EpgOnNowMixin, _EpgBrowseMixin, _EpgEventsMix
         from streamselect.gui.epg_widgets import refresh_rec_column
 
         now = _now_utc()
-        refresh_rec_column(self.on_now_list, 6, progress_rows, now, grouped=True)
+        if self.on_now_list.isVisible():
+            self.on_now_list.set_recordings(progress_rows)
         refresh_rec_column(self.browse_list, 6, progress_rows, now,
                             separator_role=_SEPARATOR_ROLE)
-
-    def _show_hide_dialog(self, title: str, ch_id: str | None, ch_name: str, category: str) -> None:
-        dlg = QDialog(self)
-        dlg.setWindowTitle("Hide from On Now")
-        dlg.setModal(True)
-        lay = QVBoxLayout(dlg)
-        lay.setSpacing(6)
-        lay.setContentsMargins(12, 12, 12, 12)
-        prompt = QLabel("What would you like to hide?")
-        prompt.setStyleSheet("font-weight: bold;")
-        lay.addWidget(prompt)
-        if title:
-            btn_show = QPushButton(f'Hide show: "{title}"')
-            btn_show.clicked.connect(lambda: (self._hide_title(title), dlg.accept()))
-            lay.addWidget(btn_show)
-        if ch_id and ch_name:
-            btn_ch = QPushButton(f'Hide channel: "{ch_name}"')
-            btn_ch.clicked.connect(lambda: (self._hide_channel(ch_id), dlg.accept()))
-            lay.addWidget(btn_ch)
-        if category:
-            full = resolve_category_name(category, self.config)
-            cat_label = f'Hide category: "{category}"' + (f" — {full}" if full else "")
-            btn_cat = QPushButton(cat_label)
-            btn_cat.clicked.connect(lambda: (self._hide_category(category), dlg.accept()))
-            lay.addWidget(btn_cat)
-        cancel = QPushButton("Cancel")
-        cancel.setToolTip("Close without hiding anything")
-        _theme.style_fn(cancel, lambda: f"color: {_theme.COLOR_TEXT};")
-        cancel.clicked.connect(dlg.reject)
-        lay.addWidget(cancel)
-        dlg.exec()
-
-    def _hide_title(self, title: str) -> None:
-        hidden = list(self.config.epg_hidden_titles or [])
-        if title not in hidden:
-            hidden.append(title)
-            self.config.epg_hidden_titles = hidden
-            _cfgsave.save_soon(self)
-        self._reload_on_now()
-
-    def _hide_channel(self, ch_id: str) -> None:
-        hidden = list(self.config.epg_hidden_channels or [])
-        if ch_id not in hidden:
-            hidden.append(ch_id)
-            self.config.epg_hidden_channels = hidden
-            _cfgsave.save_soon(self)
-        self._reload_on_now()
-
-    def _hide_category(self, prefix: str) -> None:
-        hidden = list(self.config.epg_hidden_prefixes or [])
-        if prefix not in hidden:
-            hidden.append(prefix)
-            self.config.epg_hidden_prefixes = hidden
-            _cfgsave.save_soon(self)
-        self._reload_on_now()
-
-    def _remove_hidden_channel(self, ch_id: str) -> None:
-        hidden = list(self.config.epg_hidden_channels or [])
-        if ch_id in hidden:
-            hidden.remove(ch_id)
-            self.config.epg_hidden_channels = hidden
-            _cfgsave.save_soon(self)
-        self._render_hidden()
-        self._update_filler_btn_label()
-
-    def _remove_hidden_category(self, prefix: str) -> None:
-        hidden = list(self.config.epg_hidden_prefixes or [])
-        if prefix in hidden:
-            hidden.remove(prefix)
-            self.config.epg_hidden_prefixes = hidden
-            _cfgsave.save_soon(self)
-        self._render_hidden()
-        self._update_filler_btn_label()
-
-    def _get_channel_name_from_db(self, ch_id: str) -> str:
-        channel = Data(self.db).channels.playable(ch_id)
-        return channel.name if channel else ch_id
 
     def _on_filler_toggled(self) -> None:
         self._update_filler_btn_label()
         self._reload_on_now()
-
-    def _update_filler_btn_label(self) -> None:
-        n = (len(self.config.epg_hidden_titles or [])
-             + len(self.config.epg_filler_patterns or [])
-             + len(self.config.epg_hidden_channels or [])
-             + len(self.config.epg_hidden_prefixes or []))
-        if self.filler_check_btn.isChecked():
-            # Hiding is active — clicking will show everything
-            self.filler_check_btn.setText("Show All")
-            self.filler_check_btn.setToolTip(
-                f"Show the {n} hidden channels and filler programmes too")
-        else:
-            # Hiding is off — clicking will re-enable hiding
-            self.filler_check_btn.setText(f"Hide ({n})")
-            self.filler_check_btn.setToolTip(
-                f"Hide the {n} channels and filler programmes you chose to hide")
 
     def _on_search_changed(self, _: str) -> None:
         self._reload_browse()

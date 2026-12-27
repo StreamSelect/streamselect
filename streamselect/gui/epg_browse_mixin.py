@@ -66,9 +66,7 @@ from streamselect.gui.epg_channel_maps import _EpgChannelMaps
 from streamselect.gui import deferred_config_save as _cfgsave
 from streamselect.gui import icons as _icons
 from streamselect.gui import theme as _theme
-from streamselect.gui.channel_menu import ChannelMenuContext, build_channel_menu
 from streamselect.gui.details_versions import resolve_category_name
-from streamselect.gui.epg_channel_handlers import guide_channel_handlers
 from streamselect.gui.epg_browse_scrubber import _EpgBrowseScrubberMixin
 from streamselect.gui.epg_widgets import (
     _EpgTreeItem,
@@ -161,6 +159,7 @@ class _EpgBrowseMixin(_EpgChannelMaps, _EpgBrowseScrubberMixin):
         self.search_input = ScopedFilterBox("Search programmes…", debounce_ms=0)
         self.search_input.filterChanged.connect(self._on_search_changed)
         search_row.addWidget(self.search_input, 1)
+        search_row.addWidget(self._make_hidden_button())
         layout.addLayout(search_row)
 
         # Filter row — a single forward START-ANCHOR combo (replaces the old
@@ -518,6 +517,47 @@ class _EpgBrowseMixin(_EpgChannelMaps, _EpgBrowseScrubberMixin):
             logger.error(f"EpgView browse fetch error: {e}")
             self._browse_loading = False
 
+    def _take_browse_page(self, payload: dict) -> None:
+        """Main-thread slot for a fetched page: drop a superseded one, else draw it."""
+        # Drop STALE async browse results: a payload tagged with a search string
+        # that no longer matches the search box means a newer keystroke (or a
+        # clear) superseded it. Without this guard a slow empty-search full-
+        # schedule fetch can land after the user's search and revert Browse to
+        # ALL content (flagged 454e01bf). This re-applies the active search box
+        # on every refresh.
+        payload_search = payload.get("search")
+        if (
+            payload_search is not None
+            and payload_search != self.search_input.text().strip()
+        ):
+            return
+        # Generation guard: a paginated "load more" page that arrives after the
+        # user changed the anchor (a fresh reload bumped _browse_gen) is stale —
+        # appending it to the freshly-cleared list would corrupt the order.
+        gen = payload.get("gen")
+        if gen is not None and gen != getattr(self, "_browse_gen", gen):
+            return
+        # Advance the keyset cursor / exhausted flag so the scroll handler knows
+        # whether (and from where) to fetch the next page.
+        self._browse_cursor = payload.get("cursor")
+        self._browse_exhausted = payload.get("exhausted", True)
+        self._browse_loading = False
+        # Size the Phase-2 timeline scrubber from this fresh page's scoped guide
+        # bounds (only sent on non-append pages; the helper no-ops without a
+        # scrubber, so lightweight test hosts are unaffected).
+        if not payload.get("append", False) and "guide_bounds" in payload:
+            if hasattr(self, "_configure_scrubber"):
+                self._configure_scrubber(
+                    payload.get("guide_bounds"),
+                    payload.get("oldest_airing_start"),
+                )
+        self._render_browse(
+            payload["programs"],
+            payload.get("placeholder", False),
+            payload.get("guide_end"),
+            payload.get("append", False),
+        )
+
     def _render_browse(self, programs: list[PlainRow], placeholder: bool = False,
                        guide_end=None, append: bool = False) -> None:
         if not append and (placeholder or not programs):
@@ -596,9 +636,11 @@ class _EpgBrowseMixin(_EpgChannelMaps, _EpgBrowseScrubberMixin):
                     self._browse_separator_count += 1
                     self._browse_last_day = day
 
-            item = _EpgTreeItem(
-                [time_str, prefix, ch_name, quality_display(quality), title, dur, ""]
-            )
+            channel = self._guide_channel(prog.channel_db_id or "")
+            shown = quality_display(quality)
+            if channel.verified:
+                shown = f"{shown} {_icons.verified_icon}"
+            item = _EpgTreeItem([time_str, prefix, ch_name, shown, title, dur, ""])
             item.setData(0, Qt.ItemDataRole.UserRole, prog.channel_db_id)
             item.setData(0, _SORT_ROLE, prog.start_time.timestamp())
             # Raw UTC-naive start_time for the scroll→scrubber-handle mapping.
@@ -612,7 +654,7 @@ class _EpgBrowseMixin(_EpgChannelMaps, _EpgBrowseScrubberMixin):
                 item.setToolTip(1, resolve_category_name(prefix, self.config) or prefix)
             item.setTextAlignment(3, Qt.AlignmentFlag.AlignCenter)
             if quality:
-                item.setToolTip(3, quality_tooltip(quality))
+                item.setToolTip(3, channel.quality_tip if channel.verified else quality_tooltip(quality))
 
             # Same matcher the query used — see epg_on_now_mixin.
             if matches_any(prog.title, rules, prog.description, prog.is_live):
@@ -656,53 +698,16 @@ class _EpgBrowseMixin(_EpgChannelMaps, _EpgBrowseScrubberMixin):
             rec_cell_click(self._host(), item, 4)
 
     def _on_browse_context_menu(self, pos) -> None:
-        from streamselect.data.layer import Data
-
         item = self.browse_list.itemAt(pos)
         if not item or item.data(0, _SEPARATOR_ROLE):
             return  # nothing under the cursor, or a Q3 day-separator row
-
-        title = item.text(4).split(" ᴸᶦᵛᵉ")[0].split(" ᴺᵉʷ")[0].strip()
-        cid = item.data(0, Qt.ItemDataRole.UserRole)
-
-        # ── Build context ────────────────────────────────────────────────────
-        # REC-3: this row's OWN guide window (never "what's on now" — Browse
-        # rows are often in the future), so "record_programme" schedules the
-        # right airing.
-        ctx_kwargs: dict = {
-            "channel_ids": [cid] if cid else [],
-            "surface": "epg_browse",
-            "programme_start": item.data(0, _PROG_START_ROLE),
-            "programme_end": item.data(0, _PROG_STOP_ROLE),
-            "programme_title": title,
-        }
-
-        basics = Data(self.db).channels.menu_basics(cid) if cid else None
-        if basics:
-            ctx_kwargs.update(basics, channel_found=True,
-                              epg_link_blocked=cid in (self.config.epg_link_blocklist or []))
-        else:
-            ctx_kwargs["channel_found"] = False
-
-        ctx = ChannelMenuContext(**ctx_kwargs)
-
-        # ── Build handlers ───────────────────────────────────────────────────
-        host = self._host()
-        handlers: dict = {}
-
-        if cid and ctx.channel_found:
-            handlers.update(guide_channel_handlers(self, host, ctx, cid))
-
-            # epg_watch: only when not already watched
-            if cid not in self.config.epg_watchlist_channels:
-                handlers["epg_watch"] = lambda c=cid: self._watch_channel(c)
-
-        # epg_track_show is always offered when there's a title
-        if title:
-            handlers["epg_track_show"] = lambda t=title: self._prompt_track(t)
-
-        menu = build_channel_menu(ctx, handlers, parent=self)
-        menu.exec(self.browse_list.viewport().mapToGlobal(pos))
+        # REC-3: this row's OWN guide window (never "what's on now" — Browse rows are
+        # often in the future), so "record_programme" schedules the right airing.
+        programme = ProgrammeRef(
+            item.data(0, Qt.ItemDataRole.UserRole), item.text(4).split(" ᴸᶦᵛᵉ")[0].split(" ᴺᵉʷ")[0].strip(),
+            item.data(0, _PROG_START_ROLE), item.data(0, _PROG_STOP_ROLE))
+        self.show_epg_channel_menu([programme.channel_id], "epg_browse",
+                                   self.browse_list.viewport().mapToGlobal(pos), items=[programme])
 
     def _browse_selection_changed(self, current, _) -> None:
         if not current or current.data(0, _SEPARATOR_ROLE):

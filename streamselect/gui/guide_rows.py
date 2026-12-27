@@ -1,0 +1,332 @@
+"""On Now's list: the search list's look, one row per show.
+
+A country is a section band, a show is one row (how far in it is, its name, the channel
+it would play on, what that channel really shows), and "+7 channels" opens the others
+underneath. Row height follows the size chosen for the search list, because the rows
+come from the same delegate.
+
+Three parts, and only the last knows Qt views: :func:`build_rows` decides which lines
+there are, :class:`GuideRowsModel` holds them, :class:`GuideRowDelegate` draws them.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import datetime
+from typing import Iterable, NamedTuple, Optional
+
+from PyQt6.QtCore import QAbstractListModel, QModelIndex, QPoint, QRect, QSize, Qt
+from PyQt6.QtGui import QFontMetrics
+from PyQt6.QtWidgets import QStyle, QStyleOptionViewItem
+
+from streamselect.core.epg_utils import now_utc, remaining_str
+from streamselect.core.guide_shows import Airing, Country, GuideChannel
+from streamselect.gui import channel_row_layout as _layout
+from streamselect.gui import icon_utils as _icon_utils
+from streamselect.gui import icons as _icons
+from streamselect.gui import theme as _theme
+from streamselect.gui.channel_list_delegate import ChannelRowDelegate
+from streamselect.gui.channel_list_roles import (
+    PLOT_ROLE,
+    ROW_KIND_ROLE,
+    SECTION_COLLAPSED_ROLE,
+    SECTION_COUNT_ROLE,
+    SECTION_LABEL_ROLE,
+    TITLE_ROLE,
+)
+from streamselect.gui.channel_list_section_band import CARET_OPEN, CARET_SHUT
+from streamselect.gui.channel_row_cells import _Cell, _quality_cell
+from streamselect.gui.progress_paint import elapsed_pct, paint_progress
+from streamselect.gui.recording_indicators import indicator_for, vector_key_for
+
+HEADER, SHOW, CHANNEL, NAMELESS = "header", "show", "feed", "nameless"
+
+#: The :class:`GuideRow` behind an index.
+ROW_ROLE = int(Qt.ItemDataRole.UserRole) + 200
+
+# The row's columns, in px. Held on every row, so nothing moves from row to row or when
+# the pointer arrives.
+BAR_W, BAR_H = 58, 4
+QUALITY_W, FPS_W = 60, 62
+BUTTON_W, BUTTON_ICON = 24, 15
+EDGE, GAP = 10, 12
+INDENT = BAR_W + GAP
+
+
+@dataclass(frozen=True)
+class GuideRow:
+    """One line of the list. ``key`` names it across reloads."""
+
+    kind: str
+    key: tuple
+    label: str = ""
+    count: int = 0
+    shut: bool = False
+    airing: Optional[Airing] = None
+    channel: Optional[GuideChannel] = None
+    preferred: bool = False
+
+    @property
+    def channel_id(self) -> str:
+        return self.channel.id if self.channel else ""
+
+    @property
+    def title(self) -> str:
+        return self.airing.title if self.airing else ""
+
+    @property
+    def start(self) -> Optional[datetime]:
+        return self.airing.times[self.channel.id][0] if self.channel else None
+
+    @property
+    def stop(self) -> Optional[datetime]:
+        return self.airing.times[self.channel.id][1] if self.channel else None
+
+
+def build_rows(countries: Iterable[Country], names: dict, *, shut: set, opened: set, preferred: dict,
+               everything_open: bool = False) -> list[GuideRow]:
+    """The lines to show.
+
+    *names* is country code -> its heading. *shut* holds the codes of collapsed
+    countries, *opened* the ``(code, show)`` keys whose channels are listed and
+    ``(code,)`` for a country whose nameless listings are. *everything_open* (while
+    searching) shows a match even in a collapsed country.
+    """
+    rows: list[GuideRow] = []
+
+    def add(code: str, airing: Airing) -> None:
+        key = (code, airing.key)
+        is_open = key in opened and airing.others > 0
+        mine = preferred.get(airing.key, "")
+        rows.append(GuideRow(SHOW, (SHOW, *key), count=airing.others, shut=not is_open, airing=airing,
+                             channel=airing.best, preferred=airing.best.id == mine))
+        if is_open:
+            rows.extend(GuideRow(CHANNEL, (CHANNEL, *key, c.id), airing=airing, channel=c,
+                                 preferred=c.id == mine) for c in airing.channels)
+
+    for country in countries:
+        closed = country.code in shut and not everything_open
+        rows.append(GuideRow(HEADER, (HEADER, country.code), label=names[country.code],
+                             count=len(country.shows) + len(country.nameless), shut=closed))
+        if closed:
+            continue
+        for airing in country.shows:
+            add(country.code, airing)
+        if country.nameless:
+            channels = sum(len(a.channels) for a in country.nameless)
+            closed = (country.code,) not in opened and not everything_open
+            rows.append(GuideRow(
+                NAMELESS, (NAMELESS, country.code), count=channels, shut=closed,
+                label=f"{channels} channel{'' if channels == 1 else 's'} whose guide doesn't say what is on"))
+            if not closed:
+                for airing in country.nameless:
+                    add(country.code, airing)
+    return rows
+
+
+class GuideRowsModel(QAbstractListModel):
+    """The rows, as the search list's delegate reads them."""
+
+    def __init__(self, parent=None) -> None:
+        super().__init__(parent)
+        self.rows: list[GuideRow] = []
+        #: ``RecordingManager.progress()``, for each row's record mark.
+        self.recordings: list = []
+
+    def rowCount(self, parent: QModelIndex = QModelIndex()) -> int:  # noqa: N802 (Qt API)
+        return 0 if parent.isValid() else len(self.rows)
+
+    def data(self, index: QModelIndex, role: int = Qt.ItemDataRole.DisplayRole):
+        if not index.isValid() or index.row() >= len(self.rows):
+            return None
+        row = self.rows[index.row()]
+        if role == ROW_KIND_ROLE:
+            return row.kind
+        if role == ROW_ROLE:
+            return row
+        if row.kind == HEADER:
+            return {SECTION_LABEL_ROLE: row.label, SECTION_COUNT_ROLE: row.count,
+                    SECTION_COLLAPSED_ROLE: row.shut}.get(role)
+        if role == Qt.ItemDataRole.AccessibleTextRole:
+            return row.label or f"{row.title}, {row.channel.title}"
+        if role == TITLE_ROLE:
+            return row.title
+        if role == PLOT_ROLE and row.kind == SHOW:
+            return row.airing.description
+        return None
+
+    def set_rows(self, rows: list[GuideRow]) -> None:
+        self.beginResetModel()
+        self.rows = rows
+        self.endResetModel()
+
+
+class GuideBox(NamedTuple):
+    """Where one row's parts go. ``fill`` and ``marker`` are the search list's own."""
+
+    fill: QRect
+    marker: QRect
+    bar: QRect
+    title: QRect
+    meta: QRect
+    more: QRect
+    about: QRect
+    record: QRect
+    hide: QRect
+    quality: QRect
+    fps: QRect
+
+
+class GuideRowDelegate(ChannelRowDelegate):
+    """Draws a :class:`GuideRow`. ``can_record`` is off where recording is not offered."""
+
+    can_record = True
+
+    # ── geometry ───────────────────────────────────────────────────────────
+
+    def sizeHint(self, option, index) -> QSize:  # noqa: N802 (Qt API)
+        if index.data(ROW_KIND_ROLE) in (CHANNEL, NAMELESS):
+            opt = QStyleOptionViewItem(option)
+            self.initStyleOption(opt, index)
+            return QSize(option.rect.width(), _layout.row_height(
+                QFontMetrics(self._title_font(opt.font)).height(), has_art=False))
+        return super().sizeHint(option, index)
+
+    def box(self, rect: QRect, index, base_font) -> GuideBox:
+        """Every rect of one row, from its size and text alone. What the pointer is over
+        is asked of this same layout, so what is drawn is what is clicked."""
+        row: GuideRow = index.data(ROW_ROLE)
+        frame = _layout.row_layout(rect, has_art=False, art_square=True, rail_w=0)
+        inner = frame.fill
+        title_fm = QFontMetrics(self._title_font(base_font))
+        meta_fm = QFontMetrics(self._meta_font(base_font))
+        mid = inner.center().y()
+
+        def slot(right: int, width: int, height: int) -> QRect:
+            return QRect(right - width, mid - height // 2, width, height)
+
+        right = inner.right() - EDGE
+        fps = slot(right, FPS_W, _layout.CHIP_H)
+        quality = slot(fps.left(), QUALITY_W, _layout.CHIP_H)
+        hide = slot(quality.left() - GAP, BUTTON_W, BUTTON_W)
+        record = slot(hide.left(), BUTTON_W if self.can_record else 0, BUTTON_W)
+        text_right = record.left() - GAP
+        left = inner.left() + EDGE
+        bar = QRect(left, mid - BAR_H // 2 + 1, BAR_W, BAR_H)
+        x = left + INDENT
+        width = max(0, text_right - x)
+        about = more = QRect()
+        more_w = meta_fm.horizontalAdvance(more_text(row)) if row.kind == SHOW and row.count else 0
+        if row.kind != SHOW:
+            bar = QRect()
+            title, meta = QRect(x, rect.top(), width, rect.height()), QRect()
+        elif self._line_count(index) == 1:
+            split = width * 55 // 100
+            title = QRect(x, rect.top(), max(0, split - GAP), rect.height())
+            meta = QRect(x + split, rect.top(), width - split, rect.height())
+        else:
+            lines = self._line_count(index)
+            height = title_fm.height() + (lines - 1) * (meta_fm.height() + _layout.LINE_GAP)
+            y = rect.top() + (rect.height() - height) // 2
+            title = QRect(x, y, width, title_fm.height())
+            meta = QRect(x, title.bottom() + 1 + _layout.LINE_GAP, width, meta_fm.height())
+            if lines > 2:
+                about = QRect(x, meta.bottom() + 1 + _layout.LINE_GAP, width, meta_fm.height())
+        if more_w:
+            room = max(0, meta.width() - more_w - GAP)
+            used = min(room, meta_fm.horizontalAdvance(self._meta_text(row, index)) + 2)   # rounding
+            more = QRect(meta.left() + used + GAP, meta.top(), more_w, meta.height())
+            meta.setWidth(used)
+        return GuideBox(inner, frame.marker, bar, title, meta, more, about, record, hide, quality, fps)
+
+    def part_at(self, rect: QRect, index, base_font, pos: QPoint) -> str:
+        """What *pos* is on: ``"more"``, ``"hide"``, ``"record"``, ``"quality"``, ``"bar"`` or ""."""
+        if index.data(ROW_KIND_ROLE) not in (SHOW, CHANNEL):
+            return ""
+        box = self.box(rect, index, base_font)
+        for name in ("more", "hide", "record", "quality", "fps", "bar"):
+            area = getattr(box, name)
+            if not area.isEmpty() and area.adjusted(-2, -6, 2, 6).contains(pos):
+                return "quality" if name == "fps" else name
+        return ""
+
+    def _meta_text(self, row: GuideRow, index) -> str:
+        one_line = self._line_count(index) == 1
+        return row.channel.title if one_line else f"{row.channel.title}  ·  {remaining_str(row.stop)}"
+
+    # ── painting ───────────────────────────────────────────────────────────
+
+    def paint(self, painter, option, index) -> None:  # noqa: N802 (Qt API)
+        row = index.data(ROW_ROLE)
+        if row is None or row.kind == HEADER:
+            super().paint(painter, option, index)
+            return
+        opt = QStyleOptionViewItem(option)
+        self.initStyleOption(opt, index)
+        box = self.box(option.rect, index, opt.font)
+        title_font, meta_font = self._title_font(opt.font), self._meta_font(opt.font)
+        painter.save()
+        painter.setRenderHint(painter.RenderHint.Antialiasing, True)
+        painter.setClipRect(option.rect)
+        self._paint_chrome(painter, box, opt)
+        if row.kind == NAMELESS:
+            caret = CARET_SHUT if row.shut else CARET_OPEN
+            self._elided(painter, box.title, f"{caret}  {row.label}", _theme.COLOR_MUTED, meta_font)
+            painter.restore()
+            return
+        if row.kind == SHOW:
+            paint_progress(painter, box.bar, elapsed_pct(row.start, row.stop, now_utc()))
+            self._elided(painter, box.title, row.title,
+                         _theme.COLOR_OK if row.airing.wanted else _theme.COLOR_ROW_TITLE, title_font)
+            self._elided(painter, box.meta, self._meta_text(row, index), _theme.COLOR_ROW_META, meta_font)
+            if not box.more.isEmpty():
+                self._draw_text(painter, box.more, more_text(row), _theme.COLOR_ACCENT, meta_font)
+            if not box.about.isEmpty():
+                self._elided(painter, box.about, row.airing.description, _theme.COLOR_MUTED, meta_font)
+        else:
+            name = row.channel.title + ("  ·  PREFERRED" if row.preferred else "")
+            self._elided(painter, box.title, name, _theme.COLOR_ROW_META, meta_font)
+        self._paint_quality(painter, box, row.channel, meta_font)
+        pointed = bool(opt.state & (QStyle.StateFlag.State_MouseOver | QStyle.StateFlag.State_Selected))
+        self._paint_buttons(painter, box, row, index, pointed)
+        painter.restore()
+
+    def _elided(self, painter, rect: QRect, text: str, colour, font) -> None:
+        fitted = QFontMetrics(font).elidedText(" ".join(text.split()) if "\n" in text else text,
+                                               Qt.TextElideMode.ElideRight, rect.width())
+        self._draw_text(painter, rect, fitted, colour, font)
+
+    def _paint_quality(self, painter, box: GuideBox, channel: GuideChannel, font) -> None:
+        """The picture and the frame rate, each in its own column."""
+        fm = QFontMetrics(font)
+        for area, cell in ((box.quality, _quality_cell(channel.quality)),
+                           (box.fps, _Cell(channel.fps, True, _theme.COLOR_MUTED, None, outline=True)
+                            if channel.fps else None)):
+            if cell is None:
+                continue
+            if channel.verified:
+                cell = cell._replace(text=f"{cell.text} {_icons.verified_icon}")
+            self._paint_cell(painter, QRect(area.left(), area.top(), self._cell_width(fm, cell), area.height()),
+                             cell, font)
+
+    def _paint_buttons(self, painter, box: GuideBox, row: GuideRow, index, pointed: bool) -> None:
+        """Hide and record show on the row you point at; a recording always shows."""
+        if self.can_record:
+            state, _tip = indicator_for(row.channel_id, row.start, row.stop, index.model().recordings)
+            if state or pointed:
+                self._icon(painter, box.record, vector_key_for(state),
+                           _theme.COLOR_ERR if state == "recording" else _theme.COLOR_ROW_META)
+        if pointed:
+            self._icon(painter, box.hide, "hide", _theme.COLOR_ROW_META)
+
+    @staticmethod
+    def _icon(painter, area: QRect, role: str, colour: str) -> None:
+        pixmap = _icon_utils.role_pixmap(role, colour, BUTTON_ICON)
+        if not pixmap.isNull():
+            painter.drawPixmap(QRect(area.center().x() - BUTTON_ICON // 2, area.center().y() - BUTTON_ICON // 2,
+                                     BUTTON_ICON, BUTTON_ICON), pixmap)
+
+
+def more_text(row: GuideRow) -> str:
+    """"+7 channels", and which way it goes."""
+    return f"+{row.count} channel{'' if row.count == 1 else 's'} {CARET_SHUT if row.shut else CARET_OPEN}"

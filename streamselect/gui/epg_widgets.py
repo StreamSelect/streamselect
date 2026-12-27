@@ -1,62 +1,32 @@
-"""Shared EPG widget primitives (Band 10 B10-4 file split).
-
-Module-level helpers and dialogs used by multiple EPG tab mixins.
-Imports nothing from ``streamselect.gui.epg_view`` — consumed by both
-``epg_view.py`` (re-exported for backwards compat) and tab-specific
-mixins (e.g. ``epg_browse_mixin``).
-
-Exports
--------
-_SORT_ROLE
-_PROGRESS_ROLE
-_REMAIN_ROLE
-_CONTENT_TYPE_ROLE
-_PROG_START_ROLE
-_PROG_STOP_ROLE
-_ProgressBarDelegate
-_EpgTreeItem
-_progress_bar
-_DismissedDialog
-_AssignCategoryDialog
-_parse_iso
-apply_watchlist_highlight
-add_record_programme_handler
-"""
+"""Pieces the Guide's tabs share: the schedule list's rows and record column, the
+category dialog, and :class:`ProgrammeRef`. Imports nothing from ``epg_view``."""
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from datetime import datetime, timezone
 
 from PyQt6.QtCore import Qt
 
-from streamselect.gui.progress_paint import paint_progress
 from PyQt6.QtGui import QColor
 from PyQt6.QtWidgets import (
     QDialog,
     QLabel,
     QLineEdit,
-    QListWidget,
-    QListWidgetItem,
-    QStyledItemDelegate,
     QTreeWidget,
     QTreeWidgetItem,
     QVBoxLayout,
 )
 
-from streamselect.core.epg_utils import now_utc as _now_utc
 from streamselect.gui import icon_utils as _icon_utils
 from streamselect.gui import theme as _theme
 from streamselect.gui.dialog_chrome import dialog_buttons
-from streamselect.gui import deferred_config_save as _cfgsave
 
 # ---------------------------------------------------------------------------
 # Qt item-data roles shared across all EPG tree widgets
 # ---------------------------------------------------------------------------
 
 _SORT_ROLE         = Qt.ItemDataRole.UserRole + 2  # numeric sort key (seconds)
-_PROGRESS_ROLE     = Qt.ItemDataRole.UserRole + 3  # 0–100 progress pct for progress bar
-_REMAIN_ROLE       = Qt.ItemDataRole.UserRole + 4  # "10m left" tooltip string
-_CONTENT_TYPE_ROLE = Qt.ItemDataRole.UserRole + 5  # On Now: classify_channel_content_type() result
 #: REC-3: a programme row's raw UTC-naive start/stop — read by the channel-menu
 #: handler that schedules a recording of THIS row, not "now". Shared across
 #: On Now, Browse and Watch Alerts so "record_programme" behaves identically
@@ -75,26 +45,15 @@ _REC_STATE_ROLE    = Qt.ItemDataRole.UserRole + 10
 # Delegate — progress bar in the Remaining column
 # ---------------------------------------------------------------------------
 
-class _ProgressBarDelegate(QStyledItemDelegate):
-    """Paints a compact horizontal progress bar in the Remaining column."""
+@dataclass(frozen=True)
+class ProgrammeRef:
+    """One programme on one channel, for the right-click menu: what to record, track or hide."""
 
-    def paint(self, painter, option, index) -> None:  # noqa: N802
-        pct = index.data(_PROGRESS_ROLE)
-        if pct is None:
-            super().paint(painter, option, index)
-            return
-        # Was four hardcoded colour literals and an HSV ramp, which the theme
-        # layer could not see and which did not match the agenda strip's bar.
-        paint_progress(painter, option.rect.adjusted(4, 6, -4, -6), pct)
+    channel_id: str
+    title: str
+    start: "datetime | None"
+    stop: "datetime | None"
 
-    def sizeHint(self, option, index):  # noqa: N802
-        from PyQt6.QtCore import QSize
-        return QSize(64, super().sizeHint(option, index).height())
-
-
-# ---------------------------------------------------------------------------
-# Tree item — numeric sort via _SORT_ROLE
-# ---------------------------------------------------------------------------
 
 class _EpgTreeItem(QTreeWidgetItem):
     """QTreeWidgetItem that sorts any column with a _SORT_ROLE numeric value."""
@@ -234,12 +193,11 @@ def apply_rec_cell(item: QTreeWidgetItem, column: int, channel_id, start, stop,
 
 
 def refresh_rec_column(tree: QTreeWidget, column: int, progress_rows, now, *,
-                        grouped: bool = False, separator_role: "int | None" = None) -> None:
+                        separator_role: "int | None" = None) -> None:
     """Re-walk ``tree``'s programme rows, refreshing the Rec column in place.
 
-    Shared by On Now (``grouped=True`` — programme rows sit one level under a
-    prefix-group header) and Browse (flat top-level rows, some of which are Q3
-    day separators skipped via ``separator_role``), called each poll tick from
+    Used by Browse (some of whose rows are Q3 day separators, skipped via
+    ``separator_role``), called each poll tick from
     ``EpgView.refresh_recording_indicators``. It runs every 2 s, so it does
     nothing for a list that is not on screen (switching to one reloads it) and
     :func:`apply_rec_cell` sets nothing on a row whose state has not changed:
@@ -258,78 +216,8 @@ def refresh_rec_column(tree: QTreeWidget, column: int, progress_rows, now, *,
         )
 
     for i in range(tree.topLevelItemCount()):
-        top = tree.topLevelItem(i)
-        if grouped:
-            for c in range(top.childCount()):
-                _apply(top.child(c))
-        else:
-            _apply(top)
+        _apply(tree.topLevelItem(i))
 
-
-# ---------------------------------------------------------------------------
-# ASCII progress bar helper
-# ---------------------------------------------------------------------------
-
-def _progress_bar(start: datetime, stop: datetime, width: int = 20) -> str:
-    """ASCII progress bar showing how far through the programme we are."""
-    total = max(1, (stop - start).total_seconds())
-    elapsed = max(0, (_now_utc() - start).total_seconds())
-    ratio = min(1.0, elapsed / total)
-    filled = int(ratio * width)
-    return "█" * filled + "░" * (width - filled)
-
-
-# ---------------------------------------------------------------------------
-# Manage Dismissed dialog
-# ---------------------------------------------------------------------------
-
-class _DismissedDialog(QDialog):
-    """Lists dismissed channels and allows un-dismissing them."""
-
-    def __init__(self, config, parent=None) -> None:
-        super().__init__(parent)
-        self.config = config
-        self.setWindowTitle("Manage Dismissed Channels")
-        self.resize(400, 300)
-
-        layout = QVBoxLayout(self)
-        layout.addWidget(QLabel("Dismissed recommendations (click to un-dismiss):"))
-
-        self.list = QListWidget()
-        layout.addWidget(self.list)
-
-        now = _now_utc()
-        for cid, ts_str in list(self.config.epg_dismissed_channels.items()):
-            until = _parse_iso(ts_str)
-            if until > now:
-                days = max(0, (until - now).days)
-                item = QListWidgetItem(f"{cid} — {days}d remaining")
-                item.setData(Qt.ItemDataRole.UserRole, cid)
-                self.list.addItem(item)
-
-        if self.list.count() == 0:
-            self.list.addItem("No dismissed channels.")
-
-        # Close REJECTS, as it always has — nothing here is confirmed by it.
-        layout.addWidget(dialog_buttons(
-            self, ok="Close", cancel=False, on_ok=self.reject,
-            extra=(("Un-dismiss selected", self._undismiss),)))
-
-    def _undismiss(self) -> None:
-        item = self.list.currentItem()
-        if not item:
-            return
-        cid = item.data(Qt.ItemDataRole.UserRole)
-        if cid and cid in self.config.epg_dismissed_channels:
-            del self.config.epg_dismissed_channels[cid]
-            _cfgsave.save_soon(self)
-            row = self.list.row(item)
-            self.list.takeItem(row)
-
-
-# ---------------------------------------------------------------------------
-# Assign Category dialog
-# ---------------------------------------------------------------------------
 
 class _AssignCategoryDialog(QDialog):
     """Lets the user pick or type a category code to assign to selected channels."""

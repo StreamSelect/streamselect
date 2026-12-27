@@ -1,0 +1,241 @@
+"""The guide's programmes read as shows: which channel to watch one on, and when.
+
+The guide lists one programme per channel, so a show on eight channels is eight
+rows. Everything the Guide view draws (On Now's rows, the Watching cards) wants the
+other reading: the show once, its channels ranked. That grouping is here, pure, so
+the views only draw it.
+
+A channel a show is watched on is picked the same way everywhere (:func:`ranked`):
+the one you made preferred for that show, else the one you last played, else the
+best picture, a measured one ahead of a claimed one.
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+from typing import Callable, Iterable, Mapping, Optional
+
+from streamselect.core.content_labels import GUIDE_PLACEHOLDER_TITLES
+from streamselect.core.quality_vocab import QUALITY_TIER_RANK, quality_display, quality_tier_rank
+
+#: Frame rates worth a chip: the ones that change how motion looks. 24, 25 and 30 are
+#: what every channel does, so saying so on every row says nothing.
+SMOOTH_FPS = (50, 60)
+
+_MARKS = re.compile(r"[ᴸᶦᵛᵉᴺʷ]+\s*$")
+_LIVE_HEAD = re.compile(r"^live\s*:\s*", re.IGNORECASE)
+
+
+def show_key(title: str) -> str:
+    """What makes two programmes the same show: the title without case, spacing, a
+    "Live:" in front or the guide's small live/new marks behind."""
+    text = _LIVE_HEAD.sub("", _MARKS.sub("", title or "").strip())
+    return " ".join(text.split()).casefold()
+
+
+def says_nothing(title: str) -> bool:
+    """Whether a guide title is a stand-in ("To Be Announced") rather than a show."""
+    key = show_key(title).rstrip(".")
+    return not key or key in GUIDE_PLACEHOLDER_TITLES
+
+
+@dataclass(frozen=True)
+class GuideChannel:
+    """A channel as the guide draws it: its stored name, and what is known of its picture."""
+
+    id: str
+    title: str
+    name: str = ""
+    region: str = ""
+    claimed: str = ""                     # the quality word in the name
+    measured: str = ""                    # the tier playing it measured; "" = never measured
+    height: int = 0
+    frame_rate: int = 0
+    play_count: int = 0
+    last_played: Optional[datetime] = None
+
+    @property
+    def quality(self) -> str:
+        """What to show: what was measured, else what the name claims."""
+        return self.measured or self.claimed
+
+    @property
+    def verified(self) -> bool:
+        return bool(self.measured)
+
+    @property
+    def fps(self) -> str:
+        """"50fps" / "60fps"; "" for the ordinary rates and when never measured."""
+        return f"{self.frame_rate}fps" if self.frame_rate in SMOOTH_FPS else ""
+
+    @property
+    def quality_tip(self) -> str:
+        """What the quality mark means on this channel, for its tooltip."""
+        if not self.quality:
+            return ""
+        if not self.measured:
+            return f"Labelled {quality_display(self.claimed)}; not played yet, so not measured"
+        plays = f"plays at {self.height}p" if self.height else f"plays in {self.measured}"
+        if self.fps:
+            plays += f", {self.frame_rate} frames a second"
+        if mislabelled(self.claimed, self.measured):
+            return f"Labelled {quality_display(self.claimed)}, {plays}"
+        return plays[0].upper() + plays[1:]
+
+
+def mislabelled(claimed: str, measured: str) -> int:
+    """-1 when a channel plays below the picture its name claims, 1 when above, else 0.
+    A word that claims no picture size (HEVC, RAW) cannot be wrong about one."""
+    said = QUALITY_TIER_RANK.get((claimed or "").strip().upper())
+    seen = QUALITY_TIER_RANK.get((measured or "").strip().upper())
+    if said is None or seen is None or said == seen:
+        return 0
+    return -1 if seen < said else 1
+
+
+def _rank(channel: GuideChannel, preferred: str) -> tuple:
+    played = channel.last_played.timestamp() if channel.last_played else 0.0
+    return (channel.id != preferred, -played, -quality_tier_rank(channel.quality),
+            not channel.verified, -channel.play_count, channel.title.casefold())
+
+
+def ranked(channels: Iterable[GuideChannel], preferred: str = "") -> tuple[GuideChannel, ...]:
+    """*channels* best first; see the module docstring for the order."""
+    return tuple(sorted(channels, key=lambda c: _rank(c, preferred)))
+
+
+def once(programmes: Iterable, within: timedelta) -> list:
+    """*programmes* by start time, a listing repeated on one channel counted once.
+
+    Some guides carry a show twice, a few minutes apart, on the same channel. Two
+    starts of one show on one channel no more than *within* apart are one airing: the
+    first, running until the later of the two ends.
+    """
+    out: list = []
+    last: dict[tuple, int] = {}
+    for p in sorted(programmes, key=lambda p: p.start_time):
+        key = (p.channel_db_id, show_key(p.title))
+        at = last.get(key)
+        if at is not None and p.start_time - out[at].start_time <= within:
+            if p.stop_time > out[at].stop_time:
+                out[at] = _until(out[at], p.stop_time)
+            continue
+        last[key] = len(out)
+        out.append(p)
+    return out
+
+
+def _until(programme, stop: datetime):
+    return type(programme)(**{**vars(programme), "stop_time": stop})
+
+
+@dataclass(frozen=True)
+class Airing:
+    """One show at one time, on every channel that has it then, best first."""
+
+    title: str
+    start: datetime
+    stop: datetime
+    channels: tuple[GuideChannel, ...]
+    #: channel id -> (start, stop) of the show there; copies differ by minutes.
+    times: Mapping[str, tuple[datetime, datetime]]
+    description: str = ""
+    wanted: bool = False                  # something you watch for
+
+    @property
+    def best(self) -> GuideChannel:
+        return self.channels[0]
+
+    @property
+    def others(self) -> int:
+        return len(self.channels) - 1
+
+    @property
+    def key(self) -> str:
+        return show_key(self.title)
+
+
+def airing_of(programmes: list, channel_of: Callable[[str], GuideChannel], preferred: str = "",
+              *, wanted: bool = False) -> Airing:
+    """The airing *programmes* make up: one show, on the channels they name."""
+    by_channel = {}
+    for p in programmes:
+        by_channel.setdefault(p.channel_db_id, p)
+    channels = ranked((channel_of(cid) for cid in by_channel), preferred)
+    first = by_channel[channels[0].id]
+    return Airing(first.title, first.start_time, first.stop_time, channels,
+                  {cid: (p.start_time, p.stop_time) for cid, p in by_channel.items()},
+                  getattr(first, "description", None) or "", wanted)
+
+
+@dataclass(frozen=True)
+class WatchedShow:
+    """A show one watchlist item found: on now, or its next times, soonest first."""
+
+    title: str
+    on_now: Optional[Airing]
+    later: tuple[Airing, ...]
+
+    @property
+    def key(self) -> str:
+        return show_key(self.title)
+
+    @property
+    def first(self) -> Airing:
+        return self.on_now or self.later[0]
+
+
+def watched_shows(programmes: Iterable, now: datetime, within: timedelta,
+                  channel_of: Callable[[str], GuideChannel],
+                  preferred: Mapping[str, str]) -> list[WatchedShow]:
+    """What one watchlist item found, a show at a time: on now first, then soonest."""
+    by_show: dict[str, list] = {}
+    for p in once((p for p in programmes if p.channel_db_id and p.stop_time > now), within):
+        by_show.setdefault(show_key(p.title), []).append(p)
+    out = []
+    for key, progs in by_show.items():
+        mine = preferred.get(key, "")
+        live = [p for p in progs if p.start_time <= now]
+        starts: dict[datetime, list] = {}
+        for p in progs:
+            if p.start_time > now:
+                starts.setdefault(p.start_time, []).append(p)
+        later = tuple(airing_of(starts[s], channel_of, mine) for s in sorted(starts))
+        out.append(WatchedShow(progs[0].title, airing_of(live, channel_of, mine) if live else None, later))
+    out.sort(key=lambda s: (s.on_now is None, s.first.start, s.title.casefold()))
+    return out
+
+
+@dataclass(frozen=True)
+class Country:
+    """One On Now section: a country's shows, then the listings that name none."""
+
+    code: str
+    shows: tuple[Airing, ...]
+    nameless: tuple[Airing, ...]
+
+
+def by_country(programmes: Iterable, country_of: Callable[[object], str],
+               channel_of: Callable[[str], GuideChannel], preferred: Mapping[str, str],
+               wanted: Callable[[object], bool], plays: Mapping[str, int],
+               name_of: Callable[[str], str]) -> list[Country]:
+    """On Now: *programmes* as one row per show in each country.
+
+    The countries you watch most come first, then the rest A to Z; what you watch for
+    leads its country, then A to Z.
+    """
+    found: dict[str, dict[str, list]] = {}
+    for p in programmes:
+        if p.channel_db_id:
+            found.setdefault(country_of(p), {}).setdefault(show_key(p.title), []).append(p)
+    out = []
+    for code, shows in found.items():
+        rows = [airing_of(progs, channel_of, preferred.get(key, ""), wanted=any(wanted(p) for p in progs))
+                for key, progs in shows.items()]
+        rows.sort(key=lambda a: (not a.wanted, a.key))
+        out.append(Country(code, tuple(a for a in rows if not says_nothing(a.title)),
+                           tuple(a for a in rows if says_nothing(a.title))))
+    out.sort(key=lambda c: (-plays.get(c.code, 0), not c.code, (name_of(c.code) or c.code).casefold()))
+    return out

@@ -332,6 +332,10 @@ def audio_contradicts_prefix(heard: "tuple[str, ...] | list[str]", prefix: str |
     return bool(denoted) and not (denoted & set(heard))
 
 
+#: The record sources that mean the app itself looked at the stream.
+MEASURED_SOURCES = ("played", "probe")
+
+
 def measured_quality(height: Any) -> str | None:
     """The quality tier a measured height earns, in the app's own quality
     vocabulary (so the badge keeps its tier colour): 4K / FHD / HD / SD."""
@@ -344,6 +348,19 @@ def measured_quality(height: Any) -> str | None:
     if height >= 680:
         return "HD"
     return "SD"
+
+
+def measured_picture(record: dict | None) -> dict:
+    """``{"measured": tier or "", "height": px or 0, "frame_rate": whole fps or 0}`` of a
+    stored record the APP measured (played or probed). What a source reports about its
+    own stream is a claim like the name's, so it counts as nothing here."""
+    seen = summarize(record)
+    tier = measured_quality((seen or {}).get("height"))
+    if not tier or seen["source"] not in MEASURED_SOURCES:
+        return {"measured": "", "height": 0, "frame_rate": 0}
+    fps = ((record["info"].get("video") or {}).get("fps"))
+    return {"measured": tier, "height": seen["height"],
+            "frame_rate": round(fps) if isinstance(fps, (int, float)) and fps > 0 else 0}
 
 
 def summarize(record: dict | None) -> dict | None:

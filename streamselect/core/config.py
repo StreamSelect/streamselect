@@ -1097,7 +1097,8 @@ class Config(_WatchStateMixin, _ConfigMigrationsMixin, BaseModel):
     # EPG settings
     epg_default_refresh_interval: str = "auto"  # Global default interval; sources inherit this when per-source = "default"
     epg_watchlist_patterns: list = Field(default_factory=list)
-    epg_watchlist_quiet_collapsed: bool = True  # collapse "nothing on now" section by default
+    guide_channel_prefs: dict = Field(default_factory=dict, json_schema_extra=PROFILE)  # show key → the channel id to watch it on
+    guide_channels_removed: list = Field(default_factory=list, json_schema_extra=PROFILE)  # channel ids taken off Your channels
     # Watch Alerts -> EPG: whether the "Upcoming" sub-group (programmes that are
     # not on yet) is folded to its heading. Expanded by default so nothing
     # changes for anyone who has not asked for it; collapsing is the point —
@@ -1108,7 +1109,7 @@ class Config(_WatchStateMixin, _ConfigMigrationsMixin, BaseModel):
     alerts_epg_upcoming_collapsed: bool = False
     # e.g. ["NHL", "Jeopardy!", "MasterChef Canada"]
     epg_watchlist_channels: list = Field(default_factory=list)
-    # channel_db_ids pinned to watchlist (MY CHANNELS section)
+    # channel_db_ids pinned to the guide's Your channels
     epg_dismissed_channels: dict = Field(default_factory=dict)
     # {channel_db_id: iso_timestamp_dismissed_until}
     epg_notification_minutes_before: int = 15
@@ -1142,8 +1143,6 @@ class Config(_WatchStateMixin, _ConfigMigrationsMixin, BaseModel):
     )
     epg_category_overrides: dict = Field(default_factory=dict)  # channel_db_id → category code
     epg_filter_state: dict = Field(default_factory=dict)
-    epg_events_view_mode: str = "timeline"   # "timeline" | "network" — Events tab sub-view toggle
-    epg_events_network_filter: str = "All"   # network combo selection in Events tab
     # Browse-tab "Allow browsing back" window (hours). The Browse timeline's default
     # left edge is the oldest CURRENTLY-AIRING show's start (so you see the beginning
     # of everything on now). This setting extends the scrubber's left edge FURTHER

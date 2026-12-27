@@ -93,6 +93,15 @@ SPECS: tuple[AppSpec, ...] = (
     _s("guide_filler", "Longer than this is not a real programme:", "metadata", "h", 2, 48, 12, " h",
        "Sources fill gaps with placeholders that last for days. They are left out when working "
        "out how far ahead a guide goes.", True),
+    _s("guide_ahead", "Your channels show the next:", "metadata", "h", 2, 24, 5, " h",
+       "How far ahead the timeline of your channels in the guide goes"),
+    _s("guide_most_played", "Most-played channels listed:", "metadata", "n", 0, 50, 8, " channels",
+       "How many of the channels you play most join your pinned and favourite ones in the guide"),
+    _s("guide_suggestions", "Suggested channels listed:", "metadata", "n", 0, 30, 5, " channels",
+       "How many channels that often show what you watch for are suggested under yours"),
+    _s("guide_repeat", "The same show again within:", "metadata", "min", 0, 60, 5, " min",
+       "Some guides list a show twice on one channel, a few minutes apart. Within this, it "
+       "counts as one.", True),
     # Watch Alerts
     _s("alert_stays", "An alert stays on screen:", "alerts", "s", 3, 120, 10, " s",
        "How long the notification for one programme stays up"),

@@ -61,6 +61,7 @@ class ChannelMenuContext:
     rating: int = 0
     is_hidden: bool = False
     is_watched: bool = False          # channel_id in config.epg_watchlist_channels
+    is_preferred: bool = False        # the channel you chose for programme_title (guide_channel_prefs)
     epg_link_blocked: bool = False    # channel_id in config.epg_link_blocklist (EPG "Clear link")
     is_vod_watched: bool = False      # channel.watch_completed (VOD manual-watched state)
     is_series_monitored: bool = False  # channel_id in config.monitored_series
@@ -181,7 +182,7 @@ def _queue_label(c: ChannelMenuContext) -> str:
 
 
 def _watch_label(c: ChannelMenuContext) -> str:
-    return "Stop watching this channel" if c.is_watched else "Watch this channel (EPG alerts)"
+    return "Unpin from Your channels" if c.is_watched else "Pin to Your channels"
 
 
 def _clear_epg_link_label(c: ChannelMenuContext) -> str:
@@ -611,7 +612,7 @@ ACTIONS: dict[str, ChannelAction] = {
         id="watch",
         label=_watch_label,
         icon="",
-        tooltip="Toggle EPG watchlist alerts for this channel",
+        tooltip="Always list this channel in the guide's Watching tab",
         applies=lambda c: c.is_single and c.channel_found and not c.is_hidden,
     ),
     "track": ChannelAction(
@@ -699,23 +700,32 @@ ACTIONS: dict[str, ChannelAction] = {
     # ── EPG extras ──────────────────────────────────────────────────────────
     "epg_watch": ChannelAction(
         id="epg_watch",
-        label=lambda c: (
-            "Watch this channel (EPG alerts)" if c.is_single
-            else "Watch channels…"
-        ),
-        icon="watchlist_on",
-        tooltip="Add this channel to your EPG watchlist for alerts",
+        label=lambda c: "Pin to Your channels",
+        icon="pin",
+        tooltip="Always list this channel in the guide's Watching tab",
         applies=lambda c: True,
     ),
     "epg_unwatch": ChannelAction(
         id="epg_unwatch",
-        label=lambda c: (
-            "Stop watching this channel" if c.is_single
-            else "Unwatch channels…"
-        ),
-        icon="monitor_off",
-        tooltip="Remove this channel from your EPG watchlist",
+        label=lambda c: "Unpin from Your channels",
+        icon="pin",
+        tooltip="Let the guide's Watching tab decide whether to list this channel",
         applies=lambda c: True,
+    ),
+    "guide_remove": ChannelAction(
+        id="guide_remove",
+        label=lambda c: "Remove from Your channels",
+        icon="close",
+        tooltip="Take this channel off the guide's Watching tab",
+        applies=lambda c: True,
+    ),
+    "guide_prefer": ChannelAction(
+        id="guide_prefer",
+        label=lambda c: (f"Let the app choose the channel for “{c.programme_title}”" if c.is_preferred
+                         else f"Always watch “{c.programme_title}” on this channel"),
+        icon="preferred_version",
+        tooltip="The guide opens and plays this show on the channel you choose here",
+        applies=lambda c: c.is_single and bool(c.programme_title),
     ),
     "epg_track_show": ChannelAction(
         id="epg_track_show",
@@ -747,7 +757,7 @@ ACTIONS: dict[str, ChannelAction] = {
             "Hide channel" if c.is_single else "Hide channels…"
         ),
         icon="hide",
-        tooltip="Hide this channel from the EPG On Now view",
+        tooltip="Hide this channel from the guide",
         applies=lambda c: True,
     ),
     "epg_hide_show": ChannelAction(
@@ -756,7 +766,7 @@ ACTIONS: dict[str, ChannelAction] = {
             "Hide show" if c.is_single else "Hide shows…"
         ),
         icon="hide",
-        tooltip="Hide this show title from the EPG On Now view",
+        tooltip="Hide this show from the guide",
         applies=lambda c: True,
     ),
     "clear_epg_link": ChannelAction(
