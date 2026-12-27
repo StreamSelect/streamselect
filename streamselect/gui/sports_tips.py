@@ -64,7 +64,8 @@ def _stops(view) -> list:
             "every game of either team, or whenever these two meet.", lambda _h, w=bell: w))
     if view.toolbar is not None:
         out.append(TourStop(
-            "How games are listed", "By sport groups games by sport and league; By time "
+            "How games are listed", "Guide puts every sport's games side by side along the "
+            "hours. In List, By sport groups games by sport and league; By time "
             "lists every sport together in start order. Most watched or A–Z orders the "
             "sports and leagues. Less certain games adds games only one source lists: "
             "they may be at a different time, or not happen at all, so they have a "

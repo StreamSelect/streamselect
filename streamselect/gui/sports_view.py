@@ -55,6 +55,7 @@ from streamselect.gui.game_card import (
 from streamselect.gui.sidebar.base import GroupHeading, _ClickableHeader
 from streamselect.gui.similar_lightbox_card import _ClickableFrame
 from streamselect.gui.sports_view_days import SportsDaysMixin
+from streamselect.gui.sports_view_guide import SportsGuideMixin
 from streamselect.gui.sports_view_headers import SportsHeadersMixin
 from streamselect.gui.sports_view_picking import SportsPickingMixin
 from streamselect.gui.sports_view_recordings import SportsRecordingsMixin
@@ -99,7 +100,7 @@ def _games_list_name(label: str) -> str:
     name = label.split(" · ")[0]
     return f"{name}'s games list" if name in _RELATIVE_DAYS else f"the games list for {name}"
 
-class SportsView(SportsPickingMixin, SportsRecordingsMixin, SportsBroadcastsMixin, SportsEventsMixin,
+class SportsView(SportsGuideMixin, SportsPickingMixin, SportsRecordingsMixin, SportsBroadcastsMixin, SportsEventsMixin,
                  SportsDaysMixin, SportsHeadersMixin, ContentView):
     """Games on now as cards, later and finished games as rows; see the module docstring."""
 
@@ -159,7 +160,11 @@ class SportsView(SportsPickingMixin, SportsRecordingsMixin, SportsBroadcastsMixi
         scroll.setFrameShape(QFrame.Shape.NoFrame)
         # The centre panel never scrolls sideways: cards wrap, long names elide.
         scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        outer.addWidget(scroll, 1)
+        games = QVBoxLayout()
+        games.setSpacing(0)
+        games.addWidget(scroll, 1)
+        games.addWidget(self._init_guide())
+        outer.addLayout(games, 1)
         self._body = QWidget()
         scroll.setWidget(self._body)
         self._layout = QVBoxLayout(self._body)
@@ -362,6 +367,8 @@ class SportsView(SportsPickingMixin, SportsRecordingsMixin, SportsBroadcastsMixi
                 QWidget().setLayout(item.layout())
         self.cards, self.rows, self.headers = [], [], {}
         self.open_list = self.toolbar = None   # the open game's channel list; the toolbar
+        self.guide = None
+        self.hours_bar.hide()
 
     def _render(self, error: bool = False) -> None:
         """Rebuild the list where it was scrolled to: every change (PREFERRED, a hidden
@@ -426,6 +433,8 @@ class SportsView(SportsPickingMixin, SportsRecordingsMixin, SportsBroadcastsMixi
         sports = self._shown_sports()
         if not sports:
             self._nothing_shown()
+        elif self.guide_shown:
+            self._render_guide(shown, now)
         elif self.ordering == ORDER_TIME:
             self._render_by_time(shown, now, folded)
         else:
@@ -437,7 +446,8 @@ class SportsView(SportsPickingMixin, SportsRecordingsMixin, SportsBroadcastsMixi
                     self._render_sport(sport, mine, now, folded)
             if not shown:
                 self._message("No games listed right now", "")
-        self._render_events(now, folded)
+        if not self.guide_shown:
+            self._render_events(now, folded)
         self._layout.addStretch(1)
         self.rendered.emit()
 
@@ -643,6 +653,7 @@ class SportsView(SportsPickingMixin, SportsRecordingsMixin, SportsBroadcastsMixi
             "Every sport in one list, by start time — click to group by sport instead" if by_time
             else "Grouped by sport, then league — click to list every sport together by start time")
         self.order_button.clicked.connect(self._toggle_order)
+        self.order_button.setVisible(not self.guide_shown)       # the guide is always by time
         h.addWidget(self.order_button)
         watched = self.rank == RANK_WATCHED
         self.rank_button = QPushButton("Most watched" if watched else "A–Z")
@@ -659,12 +670,13 @@ class SportsView(SportsPickingMixin, SportsRecordingsMixin, SportsBroadcastsMixi
         self.less_certain_chip.setToolTip("Also show games only one collection lists (dashed outline)")
         self.less_certain_chip.toggled_changed.connect(self._toggle_less_certain)
         h.addWidget(self.less_certain_chip)
-        self.toolbar = box
-        return box
+        self.toolbar = self._with_views(box)
+        return self.toolbar
 
     def _card(self, g: GameDTO, state: str, now: datetime, *, expanded: bool = False,
-              meta: str = "") -> GameCard:
-        channels = self._channel_list(g) if expanded else None
+              meta: str = "", wrap: Callable = lambda channels: channels) -> GameCard:
+        """*wrap* is given the open card's channel list and returns what to show of it."""
+        channels = wrap(self._channel_list(g)) if expanded else None
         card = GameCard(g, state, now, self.sports[g.sport].usual_length, expanded=expanded,
                         playing_id=self._playing if _game_key(g) == self._watched else None, channels=channels,
                         alerts=alerts_for(g, self._alerts), meta=meta,
@@ -721,6 +733,13 @@ class SportsView(SportsPickingMixin, SportsRecordingsMixin, SportsBroadcastsMixi
             lst.hidden_button.clicked.connect(lambda _=False, k=_game_key(g): self._toggle_show_hidden(k))
         return lst
 
+    def _alert_bell(self, g: GameDTO, *, over: bool = False) -> AlertBell:
+        """*g*'s bell; its menu goes on with recording."""
+        bell = AlertBell(g, alerts_for(g, self._alerts), over=over)
+        bell.toggled_rule.connect(self._set_alert)
+        bell.extend_menu = lambda m: self._add_record_actions(m, g, finished=over)
+        return bell
+
     def _game_row(self, g: GameDTO, into: QVBoxLayout, *, first: bool, playable: bool,
                   openable: bool = True, label: str = "", times: Optional[list] = None) -> None:
         """A later or finished game: one line in its start-time group; click opens its
@@ -731,12 +750,10 @@ class SportsView(SportsPickingMixin, SportsRecordingsMixin, SportsBroadcastsMixi
         ``label`` is By time's "Sport · League"; By sport says it in the headers.
         """
         when = fmt_time(g.start_utc)
-        is_open = openable and _game_key(g) == self._open
+        is_open = openable and self._is_open(g)
         # A finished game's bell offers only team and matchup alerts: "this game"
         # means nothing once it is over (owner, 2026-11-13).
-        bell = AlertBell(g, alerts_for(g, self._alerts), over=playable)
-        bell.toggled_rule.connect(self._set_alert)
-        bell.extend_menu = lambda m, game=g, done=playable: self._add_record_actions(m, game, finished=done)
+        bell = self._alert_bell(g, over=playable)
         alerted = bell.covering and not playable
         if openable:
             row = QPushButton(g.matchup)
@@ -784,10 +801,14 @@ class SportsView(SportsPickingMixin, SportsRecordingsMixin, SportsBroadcastsMixi
 
     # ── actions ────────────────────────────────────────────────────────────
 
+    def _is_open(self, game: GameDTO) -> bool:
+        return _game_key(game) == self._open
+
     def _toggle_open(self, game: GameDTO) -> None:
         key = _game_key(game)
         self._open = None if key == self._open else key
         self._open_order.clear()          # a list (re)opens in the current ranking
+        self._channels_at = 0
         if self._open is not None:
             feed = best_feed(game)
             if feed is not None:

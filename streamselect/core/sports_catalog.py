@@ -78,6 +78,10 @@ class League:
     capitals: bool = False
     #: Days in which no team plays twice, from the list's ``rest_days:`` (0: not stated).
     rest_days: int = 0
+    #: Whether its clubs are known by the end of their name ("Dallas Stars"), and the
+    #: nicknames of two words, from the list's ``nicknames:``.
+    nicknamed: bool = False
+    long_nicknames: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -184,7 +188,8 @@ def _parse(data: dict) -> Catalog:
             if any(not old.strip() or not new.strip() for old, new in renamed):
                 raise ValueError(f"sports.{key}.leagues.{name}: renamed needs a former and a current name")
             leagues.append(League(key, str(name), _strs(lb.get("words")), bool(lb.get("gates")),
-                                  bool(lb.get("shared")), finder, renamed, bool(lb.get("capitals")), int(lb.get("rest_days") or 0)))
+                                  bool(lb.get("shared")), finder, renamed, bool(lb.get("capitals")), int(lb.get("rest_days") or 0),
+                                  "nicknames" in lb, tuple(map(str, lb.get("nicknames") or ()))))
         sports.append(Sport(str(key), str(body.get("name") or key), words, tuple(leagues)))
         for w in words:
             by_word.setdefault(w, []).append(_Entry(order, key, None))
@@ -232,6 +237,15 @@ def sports() -> tuple[Sport, ...]:
 def finder_leagues() -> tuple[League, ...]:
     """The leagues the game finder runs (finder: listed or trial), in file order."""
     return tuple(lg for s in sports() for lg in s.leagues if lg.finder != FINDER_OFF)
+
+
+def short_team(sport: str, league: str, team: str) -> str:
+    """*team* as short as its league's fans say it: "Stars", "Maple Leafs". The whole name
+    in a league whose clubs have no nickname."""
+    lg = next((lg for lg in finder_leagues() if (lg.sport, lg.name) == (sport, league)), None)
+    if lg is None or not lg.nicknamed:
+        return team
+    return next((n for n in lg.long_nicknames if team.endswith(n)), team.split()[-1] if team.split() else team)
 
 
 def all_words() -> tuple[str, ...]:

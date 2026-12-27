@@ -27,6 +27,9 @@
 #         rest_days: N     no team plays twice within N days. A listing with a time but
 #                          no date is then not taken for today's, and a second game
 #                          of a team inside those days is a replay.
+#         nicknames: [..]  its clubs are known by the last word of their name
+#                          ("Dallas Stars"); listed are the nicknames of two words. The
+#                          Sports guide uses them where a whole name does not fit.
 #         finder:          listed | trial | off (default off). Only listed and trial
 #                          leagues have games found (core/games/). A league is
 #                          listed only after the method's test: zero false Level 1
@@ -61,6 +64,7 @@ sports:
         # while (a 24/7 team channel still says UTAH HOCKEY CLUB); the team book
         # reads it as the current team (owner, 2026-11-27).
         renamed: {Utah Hockey Club: Utah Mammoth}
+        nicknames: [Red Wings, Maple Leafs, Blue Jackets, Golden Knights]
       # TRIAL (owner, 2026-11-17): not yet through the test above. One source
       # lists AHL games with clock times and no zone; their collections borrow a
       # clock their sibling collections learned from NHL games (finder
@@ -127,6 +131,7 @@ sports:
       NBA:
         words: [NBA]
         gates: true
+        nicknames: [Trail Blazers]
         finder: trial
       # TRIAL (owner, 2026-11-23: "add all known basketball leagues"). The key is the
       # league's short name, as the Sports view shows it and preferences are kept
@@ -260,6 +265,7 @@ sports:
       NFL:
         words: [NFL, National Football League, Super Bowl, Superbowl]
         gates: true
+        nicknames: []
         # TRIAL (owner, 2026-12-25): one snapshot, a Friday with three games. Not yet
         # through the test above. The shortest rest is Sunday to Thursday, four days.
         rest_days: 3

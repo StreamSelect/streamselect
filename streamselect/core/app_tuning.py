@@ -116,6 +116,8 @@ SPECS: tuple[AppSpec, ...] = (
     # Sports
     _s("events_ahead", "List other events up to:", "sports", "h", 1, 168, 30, " h ahead",
        "How far ahead the Sports page's Everything else section looks"),
+    _s("sports_guide_channels", "Channels a game lists before scrolling:", "sports", "n", 3, 100, 10, " channels",
+       "In the Sports guide, a game you open lists this many channels at once; scroll the list for the rest"),
     _s("sports_repaint", "Update the Sports page every:", "sports", "s", 15, 600, 60, " s",
        "How often progress and on-now move along while Sports is open", True),
     _s("sports_alerts_check", "Check for games to announce every:", "sports", "s", 10, 300, 30, " s",

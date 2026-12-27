@@ -35,6 +35,7 @@ from streamselect.gui.broadcast_card import BroadcastCard
 from streamselect.gui.side_list import ALL_TICKED, NONE, SOME, PickerRow
 from streamselect.gui.sports_picker import SportsPicker, StripItem
 from streamselect.gui.sports_view_events import KEY as EVENTS_KEY
+from streamselect.gui.sports_view_guide import LIST, NARROW_PX
 
 #: ``Config.sports_view_state`` keys.
 HIDDEN_LEAGUES = "hidden_leagues"         # unticked, "sport/league"
@@ -42,9 +43,6 @@ OPEN_SPORTS = "picker_open"               # sports whose leagues are listed
 COLLAPSED = "picker_collapsed"
 #: How far above a row the games stop when they scroll to it.
 JUMP_MARGIN = 8
-#: Under this width the list collapses to its strip by itself: it would leave the
-#: games less room than a card and the toolbar need.
-NARROW_PX = 700
 #: Teams, and games and broadcasts, listed per league in a search; the rest are
 #: counted (type more to narrow).
 FOUND_SHOWN = 6
@@ -89,6 +87,7 @@ class SportsPickingMixin:
     def resizeEvent(self, event) -> None:  # noqa: N802 (Qt override)
         super().resizeEvent(event)
         self.picker.set_narrow(self.width() < NARROW_PX)
+        self._fit_toolbar()
 
     def on_deactivate(self) -> None:
         super().on_deactivate()
@@ -167,6 +166,8 @@ class SportsPickingMixin:
         league is shown until the search is cleared."""
         if self._search:
             self._revealed |= self._keys_under(key)
+        if self.guide_shown and not self._in_guide(key):
+            self._show_view(LIST)                  # finished, or not a game: only the list has it
         folded = self._folded()
         opened = folded - self._folds_over(key)
         if opened != folded:
@@ -230,6 +231,8 @@ class SportsPickingMixin:
 
     def _follow_jump(self) -> None:
         """While the list settles after a jump, keep aiming at the row jumped to."""
+        if self._jump and self.guide is not None:
+            return self._guide_jump()
         target = self._widget_of(self._jump) if self._jump else None
         if target is not None:
             self._body.layout().activate()
