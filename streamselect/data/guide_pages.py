@@ -1,4 +1,4 @@
-"""The Guide view's reads: its Watching, On Now and Browse pages.
+"""The Guide view's reads: its Watchlist, On Now and Browse pages.
 
 Moved out of the ``gui/epg_*`` mixins (the data-layer move, E5). Every guide
 programme crosses as a plain row (``plain_row``: its columns, no session), and
@@ -47,7 +47,7 @@ def _plain_groups(by_key: dict) -> dict:
 
 
 def watchlist_page(session, rules, provider_ids) -> dict:
-    """The Watching tab's shows: what each watch rule finds on now and in two days."""
+    """The Watchlist tab's shows: what each watch rule finds on now and in two days."""
     repos = RepositoryFactory(session)
     # One read of the guide for the lists and the rule-row counts together.
     upcoming, live, rule_counts = repos.epg.watchlist_snapshot(
@@ -61,14 +61,14 @@ def watchlist_page(session, rules, provider_ids) -> dict:
     }
 
 
-#: The Watching tab's channel groups, in the order they are listed.
+#: The Watchlist tab's channel groups, in the order they are listed.
 PINNED, FAVOURITES, OFTEN, SUGGESTED = "pinned", "favourites", "often", "suggested"
 
 
 def your_channels(session, provider_ids, *, pinned, removed, dismissed, terms, now: datetime,
                   back: timedelta, ahead: timedelta, most_played: int, suggestions: int,
                   within: timedelta) -> dict:
-    """The Watching tab's channels, each with its programmes from *back* before *now*
+    """The Watchlist tab's channels, each with its programmes from *back* before *now*
     to *ahead* after it.
 
     ``groups`` is ``[(group, [channel id])]``: the ones you pinned, your favourites, the

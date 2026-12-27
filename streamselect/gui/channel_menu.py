@@ -612,7 +612,7 @@ ACTIONS: dict[str, ChannelAction] = {
         id="watch",
         label=_watch_label,
         icon="",
-        tooltip="Always list this channel in the guide's Watching tab",
+        tooltip="Always list this channel in the guide's Watchlist tab",
         applies=lambda c: c.is_single and c.channel_found and not c.is_hidden,
     ),
     "track": ChannelAction(
@@ -702,21 +702,21 @@ ACTIONS: dict[str, ChannelAction] = {
         id="epg_watch",
         label=lambda c: "Pin to Your channels",
         icon="pin",
-        tooltip="Always list this channel in the guide's Watching tab",
+        tooltip="Always list this channel in the guide's Watchlist tab",
         applies=lambda c: True,
     ),
     "epg_unwatch": ChannelAction(
         id="epg_unwatch",
         label=lambda c: "Unpin from Your channels",
         icon="pin",
-        tooltip="Let the guide's Watching tab decide whether to list this channel",
+        tooltip="Let the guide's Watchlist tab decide whether to list this channel",
         applies=lambda c: True,
     ),
     "guide_remove": ChannelAction(
         id="guide_remove",
         label=lambda c: "Remove from Your channels",
         icon="close",
-        tooltip="Take this channel off the guide's Watching tab",
+        tooltip="Take this channel off the guide's Watchlist tab",
         applies=lambda c: True,
     ),
     "guide_prefer": ChannelAction(

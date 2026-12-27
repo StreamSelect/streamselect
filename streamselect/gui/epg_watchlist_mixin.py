@@ -1,4 +1,4 @@
-"""The Guide's Watching tab: your shows as cards, your channels on a timeline.
+"""The Guide's Watchlist tab: your shows as cards, your channels on a timeline.
 
 ``_EpgWatchlistMixin`` is mixed into ``EpgView``; everything it calls on ``self`` that is
 not here lives there. The two halves are read apart and drawn as each arrives: the cards
@@ -43,7 +43,7 @@ GROUP_TIPS = {"suggested": "These often show content you watch for"}
 
 
 class _EpgWatchlistMixin(_EpgChannelMaps):
-    """Watching-tab methods for EpgView."""
+    """Watchlist-tab methods for EpgView."""
 
     # ── building ───────────────────────────────────────────────────────────
 

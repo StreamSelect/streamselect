@@ -42,7 +42,7 @@ from streamselect.gui.epg_watchlist_mixin import _EpgWatchlistMixin
 #: The tabs, in order: each is its place in the tab bar and in the stack. The Hidden page
 #: follows them in the stack and has no tab.
 WATCHING, ON_NOW, BROWSE = range(3)
-TABS = (("watchlist", "Watching", "Your shows and your channels"),
+TABS = (("watchlist", "Watchlist", "Your shows and your channels"),
         ("live", "On Now", "Every show on now, by country"),
         ("epg", "Browse", "The schedule, by time"))
 
@@ -138,7 +138,7 @@ class EpgView(_EpgWatchlistMixin, _EpgOnNowMixin, _EpgBrowseMixin, _EpgHiddenMix
         self._setup_ui()
         self._data_loaded.connect(self._on_data_loaded)
 
-        # Once a minute while visible: On Now is read again, Watching moves along.
+        # Once a minute while visible: On Now is read again, Watchlist moves along.
         self._live_refresh_timer = QTimer(self)
         self._live_refresh_timer.setInterval(60_000)
         self._live_refresh_timer.timeout.connect(self._on_live_timer_tick)
@@ -323,7 +323,7 @@ class EpgView(_EpgWatchlistMixin, _EpgOnNowMixin, _EpgBrowseMixin, _EpgHiddenMix
         (self._reload_watchlist, self._reload_on_now, self._reload_browse)[self.tab_bar.currentIndex()]()
 
     def _on_live_timer_tick(self) -> None:
-        """60-second timer: refresh the tab on screen — On Now, or Watching from what it holds.
+        """60-second timer: refresh the tab on screen — On Now, or Watchlist from what it holds.
 
         Only the tab on screen: refreshing On Now behind another tab ran its
         10-15 s query and rebuilt every row on the UI thread once a minute for

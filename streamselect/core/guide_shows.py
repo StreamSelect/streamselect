@@ -1,7 +1,7 @@
 """The guide's programmes read as shows: which channel to watch one on, and when.
 
 The guide lists one programme per channel, so a show on eight channels is eight
-rows. Everything the Guide view draws (On Now's rows, the Watching cards) wants the
+rows. Everything the Guide view draws (On Now's rows, the Watchlist cards) wants the
 other reading: the show once, its channels ranked. That grouping is here, pure, so
 the views only draw it.
 
