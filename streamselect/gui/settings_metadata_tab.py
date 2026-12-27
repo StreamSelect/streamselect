@@ -202,6 +202,14 @@ class SettingsMetadataTabMixin:
         )
         epg_form.addRow(self._epg_auto_refresh_check)
 
+        self._epg_phrases_edit = QLineEdit()
+        self._epg_phrases_edit.setClearButtonEnabled(True)
+        self._epg_phrases_edit.setPlaceholderText("Off Air, No Game Today")
+        self._epg_phrases_edit.setToolTip(
+            "On Now and Browse leave out a programme whose title has any of these words.\n"
+            "Separate them with commas. \"Show hidden\" in the guide lists them anyway.")
+        epg_form.addRow("Hide titles containing:", self._epg_phrases_edit)
+
         layout.addWidget(epg_group)
 
         layout.addStretch()

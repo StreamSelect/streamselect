@@ -1,0 +1,235 @@
+"""On Now by region, and hiding: one rule for On Now and Browse, and a way back from each."""
+
+from __future__ import annotations
+
+from datetime import timedelta
+from types import SimpleNamespace
+from unittest.mock import MagicMock
+
+import pytest
+from PyQt6.QtCore import Qt
+from PyQt6.QtGui import QPainter, QPixmap
+from PyQt6.QtWidgets import QPushButton, QStackedWidget, QStyleOptionViewItem, QWidget
+
+from streamselect.core.config import Config
+from streamselect.core.database import Database, EpgProgramDB
+from streamselect.core.epg_utils import now_utc
+from streamselect.core.guide_hidden import CHANNEL, PHRASE, REGION, SHOW, GuideHidden
+from streamselect.data.layer import Data
+from streamselect.gui import theme
+from streamselect.gui.guide_rows import HEADER
+from streamselect.gui.guide_rows import SHOW as SHOW_ROW
+from tests.conftest import add_guide_channel, destroy_widget, make_on_now_host
+from tests.library_builder import seed
+
+
+def prog(cid, title):
+    now = now_utc()
+    return SimpleNamespace(channel_db_id=cid, title=title, start_time=now - timedelta(minutes=10),
+                           stop_time=now + timedelta(minutes=50), description="", is_live=False)
+
+
+@pytest.fixture
+def host(qtbot):
+    made = make_on_now_host()
+    for cid, title, prefix in (("us1", "ONE", "US"), ("us2", "TWO", "US"), ("co", "TRES", "CO"),
+                               ("ta", "FOUR", "TA"), ("fox", "FIVE", "FOX")):
+        add_guide_channel(made, cid, title, prefix=prefix)
+    made._render_on_now([prog("us1", "News"), prog("us2", "Quiz"), prog("us2", "Off Air"), prog("co", "Novela"),
+                         prog("ta", "Film"), prog("fox", "Match")])
+    made.resize(1000, 600)
+    made.stack.resize(1000, 600)
+    made.show()
+    yield made
+    destroy_widget(made)
+
+
+def headings(host):
+    return [r.label for r in host.on_now_list.rows if r.kind == HEADER]
+
+
+def titles(host):
+    return [r.title for r in host.on_now_list.rows if r.kind == SHOW_ROW]
+
+
+
+# ── regions ─────────────────────────────────────────────────────────────────
+
+def test_the_side_list_is_what_the_page_lists_with_other_last(host):
+    assert headings(host) == ["Colombia", "Tamil", "United States", "Other"]
+    assert [k[1] for k in host.region_picker.rows] == ["CO", "TA", "US", "OTHER"]
+    assert list(host.region_picker.strip_buttons) == ["CO", "TA", "US", "OTHER"]
+    assert host.region_picker.rows[("region", "US")].spec.count == 2
+
+
+def test_a_region_is_found_by_name_or_code_and_a_click_opens_and_goes_to_it(host):
+    host._collapse_regions(True)
+    assert titles(host) == []
+    host.region_picker.search.setText("unit")
+    host.region_picker._on_search("unit")
+    host._draw_regions()
+    host.region_picker.nameClicked.emit(("region", "US"))
+    assert titles(host) == ["News", "Quiz"], "opened, and only that one"
+    assert host.region_picker._current == ("region", "US")
+
+
+def test_expand_and_collapse_all_are_remembered_and_rest_while_searching(host):
+    host.collapse_all_btn.click()
+    assert titles(host) == [] and len(headings(host)) == 4
+    assert set(host.config.epg_filter_state["on_now_group_collapsed"].values()) == {True}
+    host.expand_all_btn.click()
+    assert len(titles(host)) == 5
+    host.on_now_search.setText("quiz")
+    host._on_now_searched()
+    assert titles(host) == ["Quiz"] and not host.collapse_all_btn.isEnabled()
+
+
+def test_editing_unticks_a_region_and_lists_it_still(host, qtbot):
+    picker = host.region_picker
+    picker.edit_button.click()
+    picker.rows[("region", "TA")].box.click()
+    qtbot.waitUntil(lambda: "Tamil" not in headings(host))
+    assert host.config.epg_hidden_prefixes == ["TA"]
+    assert picker.rows[("region", "TA")].box.checkState() == Qt.CheckState.Unchecked
+    picker.none_button.click()
+    qtbot.waitUntil(lambda: headings(host) == [])
+    assert "Show hidden" in host.on_now_stats.text()
+    picker.all_button.click()
+    qtbot.waitUntil(lambda: len(headings(host)) == 4)
+    picker.edit_button.click()
+    assert all(row.box is None for row in picker.rows.values())
+
+
+def test_strip_codes_fit_their_buttons(host):
+    host.region_picker._set_collapsed(True)
+    assert host.config.epg_filter_state["on_now_regions_collapsed"] is True
+    for button in host.region_picker.strip_buttons.values():
+        assert all(label.sizeHint().width() <= button.width() for label in button.findChildren(type(button.number)))
+
+
+def test_a_country_with_two_codes_is_one_region(host):
+    for cid, code in (("f1", "FI"), ("f2", "FIN"), ("p1", "PT"), ("p2", "POR"), ("s1", "SWE"), ("s2", "SE")):
+        add_guide_channel(host, cid, cid, prefix=code)
+    host._render_on_now([prog(c, "Show " + c) for c in ("f1", "f2", "p1", "p2", "s1", "s2")])
+    assert headings(host) == ["Finland", "Portugal", "Sweden"]
+    assert [k[1] for k in host.region_picker.rows] == ["FI", "PT", "SE"]
+
+
+# ── hiding ──────────────────────────────────────────────────────────────────
+
+def test_every_kind_of_hiding_leaves_and_show_hidden_brings_all_of_it_back(host):
+    host.config.epg_hidden_titles = ["news"]
+    host.config.epg_hidden_channels = ["fox"]
+    host.config.epg_hidden_prefixes = ["TA"]
+    host._hidden_changed()
+    assert titles(host) == ["Novela", "Quiz"]
+    assert host.on_now_hidden_check.text() == "Show hidden (4)"
+
+    host.on_now_hidden_check.setChecked(True)
+    rows = {r.title: r for r in host.on_now_list.rows if r.kind == SHOW_ROW}
+    assert {t: r.hidden for t, r in rows.items()} == {
+        "Novela": (), "Quiz": (), "News": (SHOW,), "Match": (CHANNEL,), "Film": (REGION,), "Off Air": (PHRASE,)}
+    for title in ("News", "Match", "Film"):
+        host._on_now_hide(rows[title])
+    assert not (host.config.epg_hidden_titles or host.config.epg_hidden_channels or host.config.epg_hidden_prefixes)
+    assert not rows["Off Air"].can_unhide
+
+
+def test_a_hidden_row_is_dim_and_shows_its_way_back_without_pointing(host, monkeypatch):
+    host.config.epg_hidden_titles = ["News"]
+    host.on_now_hidden_check.setChecked(True)
+    view, delegate = host.on_now_list, host.on_now_list.rows_delegate
+    text, icons = {}, {}
+    monkeypatch.setattr(delegate, "_draw_text", lambda p, rect, t, colour, *_a: text.update({t: colour}))
+    monkeypatch.setattr(delegate, "_icon", lambda p, area, role, colour: icons.update({role: area}))
+    surface = QPixmap(view.size())
+    painter = QPainter(surface)
+    for i, row in enumerate(view.rows):
+        if row.title in ("News", "Quiz", "Off Air"):
+            option = QStyleOptionViewItem()
+            option.initFrom(view)
+            option.state &= ~option.state.State_MouseOver
+            index = view.model().index(i)
+            option.rect = view.visualRect(index)
+            delegate.paint(painter, option, index)
+    painter.end()
+    assert text["News"] == theme.COLOR_MUTED != text["Quiz"]
+    assert list(icons) == ["unhide"] and icons["unhide"].width() > 0
+    row = next(r for r in view.rows if r.title == "News")
+    assert "You hid this show" in view.tip(row, "hide")
+
+
+def test_a_phrase_hides_whole_words_only():
+    """"TBA" once hid every football show."""
+    rules = GuideHidden.of(Config())
+    for title in ("Live: NFL Football", "NBA Basketball", "Outback Adventures"):
+        assert rules.why(title, "c", "", "US") == ()
+    for title in ("TBA", "Channel OFF AIR", "Sign Off"):
+        assert rules.why(title, "c", "", "US") == (PHRASE,)
+
+
+def test_a_show_hidden_under_one_spelling_is_hidden_under_the_guides_marks():
+    rules = GuideHidden(shows=frozenset({"quiz"}))
+    assert rules.why("Live: Quiz ᴺᵉʷ", "c", "", "US") == (SHOW,)
+    assert GuideHidden(mine={"c": "MINE"}, regions=frozenset({"US"})).why("Quiz", "c", "", "US") == ()
+
+
+@pytest.fixture
+def library(tmp_path):
+    db = Database(f"sqlite:///{tmp_path / 'guide.db'}")
+    db.create_tables()
+    ids, now = {}, now_utc()
+    with seed(db) as lib:
+        for name, prefix in (("A", "US"), ("B", "CO")):
+            channel = lib.channel(name, media_type="live")
+            channel.detected_prefix = prefix
+            ids[name] = channel.id
+        for n in range(60):
+            for name in ids:
+                lib.session.add(EpgProgramDB(
+                    provider_id="p", channel_epg_id=name, channel_db_id=ids[name],
+                    title="Quiz" if n % 10 == 9 else "News", start_time=now + timedelta(minutes=n),
+                    stop_time=now + timedelta(minutes=n + 1)))
+    return db, ids
+
+
+def test_browse_pages_past_what_is_hidden_without_a_gap_or_a_repeat(library):
+    db, ids = library
+    hiding = GuideHidden(shows=frozenset({"news"}), regions=frozenset({"CO"}))
+    query = {"anchor": None, "search": "", "limit": 4, "max_age": None}
+    seen, cursor, exhausted, pages = [], None, False, 0
+    while not exhausted:
+        page = Data(db).guide.browse_page(["p"], hidden_by_you=hiding, after=cursor, first_page=not pages, **query)
+        seen += page["programs"]
+        cursor, exhausted, pages = page["cursor"], page["exhausted"], pages + 1
+        assert page["programs"] or exhausted, "a page is never empty while more follows"
+    assert len(seen) == 6 == len({p.id for p in seen})
+    assert {(p.title, p.channel_db_id) for p in seen} == {("Quiz", ids["A"])}
+    everything = Data(db).guide.browse_page(["p"], hidden_by_you=None, after=None, first_page=True, **query)
+    assert len(everything["programs"]) == 4
+
+
+# ── the channels you removed ────────────────────────────────────────────────
+
+def test_a_removed_channel_is_brought_back_on_my_channels(qtbot, library):
+    from streamselect.gui.epg_channels_mixin import _EpgChannelsMixin
+
+    class _Host(_EpgChannelsMixin, QWidget):
+        _emit_channel_selected = _play_channel = MagicMock()
+        _filtered_provider_ids = lambda self: ["p"]  # noqa: E731
+
+    db, ids = library
+    host = _Host()
+    host.db, host.config, host._executor = db, Config(), MagicMock()
+    host.stack = QStackedWidget(host)
+    host._init_channel_maps()
+    host._build_channels_tab()
+    host.config.guide_channels_removed = [ids["A"]]
+    host._show_removed()
+    host.removed_btn.click()
+    assert host.removed_btn.text() == "1 removed"
+    back = next(b for b in host._removed_host.findChildren(QPushButton) if b.text() == "Bring back")
+    back.click()
+    assert host.config.guide_channels_removed == [] and host.removed_btn.isHidden()
+    host._executor.submit.assert_called()
+    destroy_widget(host)

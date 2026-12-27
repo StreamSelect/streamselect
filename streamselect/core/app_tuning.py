@@ -93,7 +93,7 @@ SPECS: tuple[AppSpec, ...] = (
     _s("guide_filler", "Longer than this is not a real programme:", "metadata", "h", 2, 48, 12, " h",
        "Sources fill gaps with placeholders that last for days. They are left out when working "
        "out how far ahead a guide goes.", True),
-    _s("guide_ahead", "Your channels show the next:", "metadata", "h", 2, 24, 5, " h",
+    _s("guide_ahead", "My Channels shows the next:", "metadata", "h", 2, 24, 5, " h",
        "How far ahead the timeline of your channels in the guide goes"),
     _s("guide_most_played", "Most-played channels listed:", "metadata", "n", 0, 50, 8, " channels",
        "How many of the channels you play most join your pinned and favourite ones in the guide"),

@@ -133,7 +133,7 @@ def _make_trigger_host(*, search_text: str, provider_ids, anchor=None):
     # Search box + the forward start-anchor combo the trigger reads.
     host.search_input = SimpleNamespace(text=lambda: search_text)
     host.anchor_combo = SimpleNamespace(currentData=lambda: anchor)
-    host.hide_filler_btn = SimpleNamespace(isChecked=lambda: False)
+    host._browse_hiding = lambda: None
     # Capture executor submissions and emitted payloads.
     host.submitted = []
     host._executor = SimpleNamespace(
@@ -157,8 +157,8 @@ def test_reload_browse_empty_search_fetches_schedule_not_placeholder():
     assert len(host.submitted) == 1, "empty search should still fetch the schedule"
     fn, args = host.submitted[0]
     assert fn == host._fetch_browse
-    # New forward signature: (provider_ids, anchor, search, hide_filler, after, append, gen)
-    provider_ids, anchor, search, hide_filler, after, append, gen = args
+    # New forward signature: (provider_ids, anchor, search, hiding, after, append, gen)
+    provider_ids, anchor, search, hiding, after, append, gen = args
     assert search == "", "search term forwarded as empty (schedule mode)"
     assert provider_ids == ["p1"]
     assert after is None, "a fresh reload starts at page 1 (no keyset cursor)"
@@ -196,7 +196,7 @@ def _make_render_host(qapp, *, provider_ids, search_text, name_map, title_map=No
     from PyQt6.QtWidgets import QTreeWidget, QLabel
 
     host = wire_epg_channel_maps(_EpgBrowseMixin.__new__(_EpgBrowseMixin))
-    host.config = SimpleNamespace(epg_watchlist_patterns=[])
+    host.config = SimpleNamespace(epg_watchlist_patterns=[], epg_hide_filler=True)
     host._channel_name_map = dict(name_map)
     host._channel_title_map = dict(title_map or {})
     host._channel_prefix_map = {}

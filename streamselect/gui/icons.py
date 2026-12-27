@@ -531,6 +531,7 @@ VECTOR_KEYS: dict[str, str] = {
     "monitor": "mdi6.bell-outline",
     "monitor_off": "mdi6.bell-off-outline",
     "hide": "mdi6.eye-off-outline",
+    "unhide": "mdi6.eye-outline",
     "queue": "mdi6.playlist-plus",
     # channel-menu "Show N versions separately" (recommendation-engine dedup
     # override) — distinct from "versions" would-be role: not registered

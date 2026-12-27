@@ -1,7 +1,7 @@
-"""The Guide's On Now tab: every show on now, once, under its country.
+"""The Guide's On Now tab: every show on now, once, under its region.
 
 ``_EpgOnNowMixin`` is mixed into ``EpgView``; everything it calls on ``self`` that is not
-here lives there. The list itself is :mod:`streamselect.gui.guide_show_list`; which shows
+here lives there. The regions and their side list are ``epg_regions_mixin``. The list itself is :mod:`streamselect.gui.guide_show_list`; which shows
 there are, and on which channel, is :mod:`streamselect.core.guide_shows`.
 
 It also holds :meth:`_EpgOnNowMixin.show_epg_channel_menu`, the one right-click menu every
@@ -13,23 +13,23 @@ from __future__ import annotations
 from collections import Counter
 from typing import Iterable
 
-from PyQt6.QtWidgets import QDialog, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
+from PyQt6.QtWidgets import QDialog, QHBoxLayout, QLabel, QVBoxLayout, QWidget
 from loguru import logger
 
 from streamselect.core import feature_gates as _gates
 from streamselect.core import watchlist
 from streamselect.core.epg_channel_classify import classify_channel_content_type
 from streamselect.core.filter_utils import global_exclusion_set, is_channel_excluded
-from streamselect.core.guide_shows import by_country
-from streamselect.core.region_codes import REGION_FULL_NAMES, normalize_region_code
+from streamselect.core.guide_hidden import CHANNEL, PHRASE, SHOW, GuideHidden
+from streamselect.core.guide_shows import OTHER, by_country
+from streamselect.core.region_codes import REGION_FULL_NAMES, one_code_per_place
 from streamselect.core.watchlist_matching import matches_any
 from streamselect.data.plain import PlainRow
 from streamselect.gui import deferred_config_save as _cfgsave
 from streamselect.gui import theme as _theme
 from streamselect.gui.channel_menu import ChannelMenuContext, build_channel_menu
-from streamselect.gui.details_versions import resolve_category_name
 from streamselect.gui.epg_channel_handlers import guide_channel_handlers
-from streamselect.gui.epg_channel_maps import _EpgChannelMaps
+from streamselect.gui.epg_regions_mixin import _COLLAPSED, _EpgRegionsMixin
 from streamselect.gui.epg_widgets import _AssignCategoryDialog
 from streamselect.gui.guide_rows import HEADER, NAMELESS, GuideRow, build_rows
 from streamselect.gui.guide_show_list import GuideShowList
@@ -38,11 +38,9 @@ from streamselect.gui.scoped_filter_box import ScopedFilterBox
 # Category value used for rows that classify_channel_content_type() couldn't place —
 # the catch-all bucket surfaced in the "All Types ▼" dropdown.
 _OTHER_CONTENT_TYPE = "Other"
-#: Where ``epg_filter_state`` keeps which countries are collapsed: {code: bool}.
-_COLLAPSED = "on_now_group_collapsed"
 
 
-class _EpgOnNowMixin(_EpgChannelMaps):
+class _EpgOnNowMixin(_EpgRegionsMixin):
     """On-Now-tab methods for EpgView."""
 
     # ── building ───────────────────────────────────────────────────────────
@@ -51,9 +49,13 @@ class _EpgOnNowMixin(_EpgChannelMaps):
         from streamselect.gui.chips import FilterDropdown
 
         page = QWidget()
-        layout = QVBoxLayout(page)
-        layout.setContentsMargins(12, 12, 12, 12)
+        across = QHBoxLayout(page)
+        across.setContentsMargins(12, 12, 12, 12)
+        across.setSpacing(6)
+        across.addWidget(self._make_region_picker())
+        layout = QVBoxLayout()
         layout.setSpacing(6)
+        across.addLayout(layout, 1)
 
         filter_row = QHBoxLayout()
         filter_row.setSpacing(6)
@@ -62,29 +64,23 @@ class _EpgOnNowMixin(_EpgChannelMaps):
         self.on_now_search.filterChanged.connect(self._on_now_searched)
         filter_row.addWidget(self.on_now_search)
 
-        self.on_now_prefix_dropdown = FilterDropdown("Country", {}, all_selected=True)
-        self.on_now_prefix_dropdown.filter_changed.connect(self._apply_on_now_filters)
-        filter_row.addWidget(self.on_now_prefix_dropdown)
-
-        # What kind of channel (Sports/News/Kids/Movies/Music/Other), with the two above.
+        # What kind of channel (Sports/News/Kids/Movies/Music/Other), with the search.
         self.on_now_type_dropdown = FilterDropdown("All Types", {}, all_selected=True)
         self.on_now_type_dropdown.filter_changed.connect(self._on_now_type_filter_changed)
         filter_row.addWidget(self.on_now_type_dropdown)
         filter_row.addStretch()
 
-        self.filler_check_btn = QPushButton("Show All")
-        self.filler_check_btn.setToolTip("Show the hidden channels and filler programmes too")
-        self.filler_check_btn.setCheckable(True)
-        self.filler_check_btn.setChecked(True)
-        self.filler_check_btn.setFixedWidth(110)
-        self.filler_check_btn.clicked.connect(self._on_filler_toggled)
-        filter_row.addWidget(self.filler_check_btn)
-        filter_row.addWidget(self._make_hidden_button())
+        for button in self._make_expand_buttons():
+            filter_row.addWidget(button)
+        self.on_now_hidden_check = self._make_show_hidden_check()
+        filter_row.addWidget(self.on_now_hidden_check)
         layout.addLayout(filter_row)
 
+        #: What is on now after Global Exclusions, what you hid from the guide included.
         self._on_now_programs: list[PlainRow] = []
+        self._on_now_groups: list = []
         self._on_now_plays: dict[str, int] = {}
-        #: (country, show) keys whose channels are open; (country,) for its nameless ones.
+        #: (region, show) keys whose channels are open; (region,) for its nameless ones.
         self._on_now_opened: set[tuple] = set()
         self.on_now_list = GuideShowList()
         self.on_now_list.rows_delegate.can_record = _gates.offered("record")
@@ -95,6 +91,8 @@ class _EpgOnNowMixin(_EpgChannelMaps):
         self.on_now_list.hideRequested.connect(self._on_now_hide)
         self.on_now_list.recordRequested.connect(self._on_now_record)
         self.on_now_list.menuRequested.connect(self._on_now_menu)
+        self.on_now_list.headingMenuRequested.connect(self._region_heading_menu)
+        self.on_now_list.topChanged.connect(self._mark_region)
         layout.addWidget(self.on_now_list, 1)
 
         self.on_now_stats = QLabel("")
@@ -106,10 +104,9 @@ class _EpgOnNowMixin(_EpgChannelMaps):
 
     def _reload_on_now(self) -> None:
         self.on_now_stats.setText("Loading…")
-        self._executor.submit(self._fetch_on_now, self._filtered_provider_ids(),
-                              self.filler_check_btn.isChecked())
+        self._executor.submit(self._fetch_on_now, self._filtered_provider_ids())
 
-    def _fetch_on_now(self, provider_ids: list[str], hide_filler: bool) -> None:
+    def _fetch_on_now(self, provider_ids: list[str]) -> None:
         if not provider_ids:
             logger.warning("EpgView on-now: no EPG provider IDs — is EPG loaded?")
             self._data_loaded.emit({"tab": "on_now", "programs": []})
@@ -118,11 +115,7 @@ class _EpgOnNowMixin(_EpgChannelMaps):
         from streamselect.data.layer import Data
         try:
             page = Data(self.db).guide.on_now_page(
-                provider_ids, hide_filler=hide_filler,
-                filler_patterns=self.config.epg_filler_patterns if hide_filler else [],
-                dismissed=self._dismissed_ids(),
-                hidden_titles=list(self.config.epg_hidden_titles or []),
-                hidden_channel_ids=list(self.config.epg_hidden_channels or []),
+                provider_ids,
                 # Content-provenance Global Exclusion (paused-aware): AI content
                 # leaves On Now like the channel list; membership-checked in the render.
                 excluded_content_types=excluded_tag_content_types(self.config),
@@ -141,52 +134,19 @@ class _EpgOnNowMixin(_EpgChannelMaps):
             logger.error(f"EpgView on-now fetch error: {e}")
             self._data_loaded.emit({"tab": "on_now", "error": True})
 
-    @staticmethod
-    def _on_now_hidden_prefixes(config) -> tuple[set[str], set[str]]:
-        """The two On-Now exclusion layers, kept separate by matching semantics.
-
-        Returns ``(epg_hidden, global_excluded)``:
-
-        - **epg_hidden** — the EPG-specific ``epg_hidden_prefixes`` layer, a
-          *prefix-only* membership set (never region), and NOT gated by
-          ``global_filter_paused``.
-        - **global_excluded** — the user's Global Exclusions, built by the
-          canonical :func:`~streamselect.core.filter_utils.global_exclusion_set`
-          (paused-aware, group→leaf-expanded). The render loop feeds this to
-          :func:`~streamselect.core.filter_utils.is_channel_excluded` so the same
-          "prefix wins, region is the no-prefix fallback" rule the channel list
-          uses applies here too (P1-6) — hence the two sets cannot be merged
-          into one prefix-membership set anymore.
-        """
-        epg_hidden = set(config.epg_hidden_prefixes or [])
-        return epg_hidden, global_exclusion_set(config)
-
-    def _country_code(self, channel_id: str) -> str:
-        """The On Now section a channel belongs to: the category you gave it, else its
-        country. "" when neither is known."""
-        mine = self.config.epg_category_overrides.get(channel_id)
-        return mine or normalize_region_code(self._channel_region_map.get(channel_id, "")
-                                             or self._channel_prefix_map.get(channel_id, ""))
-
-    def _country_name(self, code: str) -> str:
-        return (resolve_category_name(code, self.config) or code) if code else "No country"
-
     def _shown_on_now(self, programs: list[PlainRow]) -> list[PlainRow]:
-        """*programs* without what an exclusion or a hidden category leaves out."""
-        # Two layers with different semantics (P1-6): the Guide's own hidden categories are
-        # prefix-only; Global Exclusions use the shared predicate (prefix wins, region is
-        # the no-prefix fallback), as the channel list does.
-        epg_hidden, global_excluded = self._on_now_hidden_prefixes(self.config)
+        """*programs* without what a Global Exclusion leaves out: the shared predicate the
+        channel list uses (prefix wins, region is the no-prefix fallback; P1-6). What you
+        hid from the guide alone stays, to be listed when you ask for it."""
+        excluded = global_exclusion_set(self.config)
         out = []
         for prog in programs:
             cid = prog.channel_db_id
             if not cid or cid in self._on_now_excluded_ct_ids:
                 continue
             category = self.config.epg_category_overrides.get(cid) or self._channel_prefix_map.get(cid, "")
-            if category in epg_hidden or (epg_hidden and self._country_code(cid) in epg_hidden):
-                continue
             if cid not in self._on_now_exempt_ids and is_channel_excluded(
-                    category, self._channel_region_map.get(cid, ""), global_excluded):
+                    category, self._channel_region_map.get(cid, ""), excluded):
                 continue
             out.append(prog)
         return out
@@ -194,23 +154,20 @@ class _EpgOnNowMixin(_EpgChannelMaps):
     # ── drawing ────────────────────────────────────────────────────────────
 
     def _render_on_now(self, programs: list[PlainRow], plays: dict | None = None) -> None:
-        """Take in what is on now, refill the two dropdowns, then draw the rows."""
+        """Take in what is on now, refill the type dropdown, then draw the rows."""
         self._on_now_programs = self._shown_on_now(programs)
         self._on_now_plays = Counter()
         for code, n in (plays or {}).items():
-            self._on_now_plays[normalize_region_code(code)] += n
+            self._on_now_plays[one_code_per_place(code)] += n
         self._on_now_types = {
             p.channel_db_id: classify_channel_content_type(
                 self._channel_name_map.get(p.channel_db_id, ""),
                 self._channel_prefix_map.get(p.channel_db_id, "")) or _OTHER_CONTENT_TYPE
             for p in self._on_now_programs}
-        self._refill(self.on_now_prefix_dropdown, dict(Counter(
-            self._country_name(self._country_code(p.channel_db_id)) for p in self._on_now_programs)))
         self._refill(self.on_now_type_dropdown, dict(Counter(
             self._on_now_types[p.channel_db_id] for p in self._on_now_programs)),
             self.config.epg_filter_state.get("on_now_type_filter", []))
         self._apply_on_now_filters()
-        self._update_filler_btn_label()
 
     def _on_now_failed(self) -> None:
         """The read failed: keep what is listed, and say so."""
@@ -221,47 +178,59 @@ class _EpgOnNowMixin(_EpgChannelMaps):
         self.on_now_list.scrollToTop()
 
     def _apply_on_now_filters(self, *_args) -> None:
-        """Draw the rows the search text and the two dropdowns leave."""
+        """Draw the rows the search text and the type dropdown leave, without what you hid
+        unless "Show hidden" is ticked."""
         q = self.on_now_search.text().strip().casefold()
-        countries = _narrowed(self.on_now_prefix_dropdown)
         types = _narrowed(self.on_now_type_dropdown)
+        self._on_now_rules = hiding = GuideHidden.of(self.config)
+
+        def region(p: PlainRow) -> str:
+            return self._country_code(p.channel_db_id, hiding)
 
         def wanted(p: PlainRow) -> bool:
             cid = p.channel_db_id
-            country = self._country_name(self._country_code(cid))
-            if (countries is not None and country not in countries) or (
-                    types is not None and self._on_now_types[cid] not in types):
+            if types is not None and self._on_now_types[cid] not in types:
                 return False
             return not q or any(q in text.casefold() for text in (
-                p.title or "", self._channel_title_map.get(cid, ""), country))
+                p.title or "", self._channel_title_map.get(cid, ""), self._country_name(region(p))))
 
-        shown = [p for p in self._on_now_programs if wanted(p)]
+        found = [p for p in self._on_now_programs if wanted(p)]
+        hid = {id(p) for p in found if self._why_hidden(p.title, p.channel_db_id, hiding)}
+        shown = found if self._showing_hidden else [p for p in found if id(p) not in hid]
         rules = watchlist.rules(self.config)
-        groups = by_country(shown, lambda p: self._country_code(p.channel_db_id), self._guide_channel,
-                            self.config.guide_channel_prefs,
-                            # Same matcher the watchlist query uses, so green means what it finds.
-                            lambda p: matches_any(p.title, rules, p.description, p.is_live),
-                            self._on_now_plays, self._country_name)
-        self._on_now_groups = groups
-        self._draw_on_now(searching=bool(q))
-        shows = sum(len(c.shows) for c in groups)
+        self._on_now_groups = by_country(
+            shown, region, self._guide_channel, self.config.guide_channel_prefs,
+            # Same matcher the watchlist query uses, so green means what it finds.
+            lambda p: matches_any(p.title, rules, p.description, p.is_live),
+            self._on_now_plays, self._country_name, lambda p: id(p) in hid)
+        self._draw_on_now()
+        self.on_now_hidden_check.setText(f"Show hidden ({len(hid):,})" if hid else "Show hidden")
+        shows = sum(c.count for c in self._on_now_groups)
         channels = len({p.channel_db_id for p in shown})
         self.on_now_stats.setText(f"{shows:,} show{'' if shows == 1 else 's'} on {channels:,} channel"
                                   f"{'' if channels == 1 else 's'} now" if shown else self._nothing_on_now(q))
         self.status_message.emit(f"EPG: {shows:,} on now")
 
     def _nothing_on_now(self, searching: str) -> str:
-        if searching or self._on_now_programs:
+        if searching or _narrowed(self.on_now_type_dropdown) is not None:
             return "Nothing on now matches"
+        if self._on_now_programs:
+            return "Everything on now is hidden. Tick Show hidden to see it"
         return "The guide lists nothing on now"
 
-    def _draw_on_now(self, *, searching: bool = False) -> None:
+    def _draw_on_now(self) -> None:
+        searching = bool(self.on_now_search.text().strip())      # a match shows even in a collapsed region
         collapsed = self.config.epg_filter_state.get(_COLLAPSED, {})
         self.on_now_list.set_recordings(self._recording_progress_rows())
         self.on_now_list.set_rows(build_rows(
             self._on_now_groups, {c.code: self._country_name(c.code) for c in self._on_now_groups},
             shut={code for code, is_shut in collapsed.items() if is_shut}, opened=self._on_now_opened,
-            preferred=self.config.guide_channel_prefs, everything_open=searching))
+            preferred=self.config.guide_channel_prefs, everything_open=searching,
+            why=lambda title, cid: self._why_hidden(title, cid, self._on_now_rules)))
+        for button in (self.expand_all_btn, self.collapse_all_btn):
+            button.setEnabled(bool(self._on_now_groups) and not searching)
+        self._draw_regions()
+        self._mark_region(self.on_now_list.top_region)
 
     @staticmethod
     def _refill(dropdown, counts: dict[str, int], saved: Iterable[str] = ()) -> None:
@@ -286,18 +255,18 @@ class _EpgOnNowMixin(_EpgChannelMaps):
     # ── what a row does ────────────────────────────────────────────────────
 
     def _on_now_toggled(self, row: GuideRow) -> None:
-        """Collapse or expand a country (remembered), a show's channels, or the channels
+        """Collapse or expand a region (remembered), a show's channels, or the channels
         whose guide says nothing."""
         if row.kind == HEADER:
-            collapsed = dict(self.config.epg_filter_state.get(_COLLAPSED, {}))
-            collapsed[row.key[1]] = not row.shut
-            self.config.epg_filter_state[_COLLAPSED] = collapsed
-            _cfgsave.save_soon(self)
+            self._remember_collapsed({row.key[1]: not row.shut})
         else:
             self._on_now_opened ^= {row.key[1:] if row.kind != NAMELESS else (row.key[1],)}
-        self._draw_on_now(searching=bool(self.on_now_search.text().strip()))
+        self._draw_on_now()
 
     def _on_now_hide(self, row: GuideRow) -> None:
+        if row.hidden:
+            self._unhide([(row.title, row.channel_id)])
+            return
         self._show_hide_dialog(row.title, row.channel_id, row.channel.title,
                                self._country_code(row.channel_id))
 
@@ -391,7 +360,13 @@ class _EpgOnNowMixin(_EpgChannelMaps):
                 self._unwatch_channel(c) for c in ids
             ]
 
-        handlers["epg_hide_channel"] = lambda ids=valid_ids_snap: self._bulk_hide_channels(ids)
+        # Hidden already: bring it back. Else (or while any of them is not) hide it.
+        shown_as = [(getattr(i, "title", ""), getattr(i, "channel_id", "")) for i in items or ()]
+        why = [set(self._why_hidden(title, cid)) for title, cid in shown_as]
+        if any(w - {PHRASE} for w in why):
+            handlers["epg_unhide"] = lambda p=shown_as: self._unhide(p)
+        if not why or not all(CHANNEL in w for w in why):
+            handlers["epg_hide_channel"] = lambda ids=valid_ids_snap: self._hide_channels(ids)
 
         has_override = any(
             cid in self.config.epg_category_overrides for cid in valid_ch_ids
@@ -408,7 +383,8 @@ class _EpgOnNowMixin(_EpgChannelMaps):
             titles = list(dict.fromkeys(i.title for i in items if i.title))
             if titles:
                 handlers["epg_track_show"] = lambda t=titles: self._track_shows(t)
-                handlers["epg_hide_show"] = lambda t=titles: self._bulk_hide_titles(t)
+                if not all(SHOW in w for w in why):
+                    handlers["epg_hide_show"] = lambda t=titles: self._hide_titles(t)
             if is_single and titles and valid_ch_ids:
                 handlers["guide_prefer"] = lambda t=titles[0], c=valid_ch_ids[0], on=ctx.is_preferred: (
                     self._set_preferred_channel(t, "" if on else c))
@@ -427,37 +403,18 @@ class _EpgOnNowMixin(_EpgChannelMaps):
         overrides = dict(self.config.epg_category_overrides)
         overrides.update(dict.fromkeys(ch_ids, code))
         self.config.epg_category_overrides = overrides
-        self.config.save()
-        self._reload_on_now()
+        self._hidden_changed()
 
     def _remove_category_overrides(self, ch_ids: list[str]) -> None:
         overrides = dict(self.config.epg_category_overrides)
         for cid in ch_ids:
             overrides.pop(cid, None)
         self.config.epg_category_overrides = overrides
-        _cfgsave.save_soon(self)
-        self._reload_on_now()
-        self._render_hidden()
-
-    def _bulk_hide_channels(self, ch_ids: list[str]) -> None:
-        hidden = list(self.config.epg_hidden_channels or [])
-        for cid in ch_ids:
-            if cid and cid not in hidden:
-                hidden.append(cid)
-        self.config.epg_hidden_channels = hidden
-        _cfgsave.save_soon(self)
-        self._reload_on_now()
-
-    def _bulk_hide_titles(self, titles: list[str]) -> None:
-        hidden = list(self.config.epg_hidden_titles or [])
-        hidden.extend(t for t in titles if t not in hidden)
-        self.config.epg_hidden_titles = hidden
-        _cfgsave.save_soon(self)
-        self._reload_on_now()
+        self._hidden_changed()
 
     def _known_categories(self) -> list[str]:
         existing = set(self.config.epg_category_overrides.values())
-        visible = {self._country_code(p.channel_db_id) for p in self._on_now_programs} - {""}
+        visible = {self._country_code(p.channel_db_id) for p in self._on_now_programs} - {OTHER}
         return sorted(existing | visible | set(REGION_FULL_NAMES.keys()))
 
     def _track_shows(self, titles: list[str]) -> None:

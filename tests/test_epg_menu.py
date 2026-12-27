@@ -118,8 +118,8 @@ def test_epg_on_now_single_epg_extras_present(qapp):
     menu = build_channel_menu(ctx, _all_epg_on_now_handlers(), parent=None)
     texts = _non_sep(menu)
 
-    assert any("Pin to Your channels" in t for t in texts), f"Expected epg_watch: {texts}"
-    assert any("Unpin from Your channels" in t for t in texts), f"Expected epg_unwatch: {texts}"
+    assert any("Pin to My Channels" in t for t in texts), f"Expected epg_watch: {texts}"
+    assert any("Unpin from My Channels" in t for t in texts), f"Expected epg_unwatch: {texts}"
     assert any("Track show" in t for t in texts), f"Expected epg_track_show: {texts}"
     assert any("Assign category" in t for t in texts), f"Expected epg_assign_category: {texts}"
     assert any("Remove category override" in t for t in texts), \
@@ -137,7 +137,7 @@ def test_epg_on_now_single_order_core_before_epg_extras(qapp):
     play_idx = next(
         (i for i, t in enumerate(texts) if "Play" in t and "New Window" not in t), None
     )
-    watch_idx = next((i for i, t in enumerate(texts) if "Pin to Your channels" in t), None)
+    watch_idx = next((i for i, t in enumerate(texts) if "Pin to My Channels" in t), None)
     assert play_idx is not None, f"Play not found: {texts}"
     assert watch_idx is not None, f"epg_watch not found: {texts}"
     assert play_idx < watch_idx, \
@@ -197,7 +197,7 @@ def test_epg_on_now_multi_epg_extras_present(qapp):
     menu = build_channel_menu(ctx, handlers, parent=None)
     texts = _non_sep(menu)
 
-    assert any("Pin to Your channels" in t for t in texts), f"Expected epg_watch: {texts}"
+    assert any("Pin to My Channels" in t for t in texts), f"Expected epg_watch: {texts}"
     assert any("Track shows" in t for t in texts), f"Expected plural epg_track_show: {texts}"
     assert any("Assign category" in t for t in texts), f"Expected epg_assign_category: {texts}"
     assert any("Hide channels" in t for t in texts), f"Expected plural epg_hide_channel: {texts}"
@@ -214,7 +214,7 @@ def test_epg_unwatch_absent_when_not_in_handlers(qapp):
     handlers = {k: v for k, v in _all_epg_on_now_handlers().items() if k != "epg_unwatch"}
     menu = build_channel_menu(ctx, handlers, parent=None)
     texts = _non_sep(menu)
-    assert not any("Unpin from Your channels" in t for t in texts), \
+    assert not any("Unpin from My Channels" in t for t in texts), \
         f"epg_unwatch should be absent when not in handlers: {texts}"
 
 
@@ -250,15 +250,15 @@ def test_epg_browse_single_actions_present(qapp):
     assert any("New Window" in t for t in texts), f"New Window expected: {texts}"
     assert any("Favorites" in t for t in texts), f"Favorites expected: {texts}"
     assert any("Add to Watch Queue" in t for t in texts), f"Add to Watch Queue expected: {texts}"
-    assert any("Pin to Your channels" in t for t in texts), f"epg_watch expected: {texts}"
+    assert any("Pin to My Channels" in t for t in texts), f"epg_watch expected: {texts}"
     assert any("Track show" in t for t in texts), f"epg_track_show expected: {texts}"
 
 
-def test_epg_browse_no_assign_category_or_hide(qapp):
-    """epg_browse layout does not include assign_category or hide actions."""
+def test_browse_hides_like_on_now_but_does_not_assign_categories(qapp):
+    """Hiding is the guide's, not one page's, so both pages offer it and its way back."""
     assert "epg_assign_category" not in SURFACE_LAYOUTS["epg_browse"]
-    assert "epg_hide_channel" not in SURFACE_LAYOUTS["epg_browse"]
-    assert "epg_hide_show" not in SURFACE_LAYOUTS["epg_browse"]
+    for surface in ("epg_browse", "epg_on_now"):
+        assert {"epg_unhide", "epg_hide_channel", "epg_hide_show"} <= set(SURFACE_LAYOUTS[surface])
 
 
 # ---------------------------------------------------------------------------
@@ -278,6 +278,9 @@ class _FakeConfig:
     epg_watchlist_patterns: list = []
     epg_link_blocklist: list = []
     guide_channel_prefs: dict = {}
+    epg_hidden_prefixes: list = []
+    epg_filler_patterns: list = []
+    category_name_overrides: dict = {}
 
     def save(self):
         pass
@@ -334,6 +337,8 @@ def _make_epg_view(channel=None, config=None):
     view = EpgView.__new__(EpgView)
     view.config = config or _FakeConfig()
     view.db = _FakeDB(channel or _FakeChannel())
+    # Only the channel fields: plain attributes, so set around the unbuilt Qt object.
+    view._init_channel_maps()
     return view
 
 
@@ -455,10 +460,10 @@ def test_on_now_context_menu_epg_assign_category_calls_method(qapp, monkeypatch)
 
 
 def test_on_now_context_menu_epg_hide_show_calls_method(qapp, monkeypatch):
-    """Triggering epg_hide_show must call _bulk_hide_titles with the items."""
+    """Triggering epg_hide_show must call _hide_titles with the items."""
     channel = _FakeChannel()
     view = _make_epg_view(channel=channel)
-    view._bulk_hide_titles = MagicMock()
+    view._hide_titles = MagicMock()
 
     row = _on_now_row("ch1")
 
@@ -479,7 +484,7 @@ def test_on_now_context_menu_epg_hide_show_calls_method(qapp, monkeypatch):
     assert "epg_hide_show" in handlers, \
         f"epg_hide_show must be in handlers: {list(handlers)}"
     handlers["epg_hide_show"]()
-    view._bulk_hide_titles.assert_called_once_with(["My Show"])
+    view._hide_titles.assert_called_once_with(["My Show"])
 
 
 def test_on_now_context_menu_epg_unwatch_absent_when_no_watched(qapp, monkeypatch):

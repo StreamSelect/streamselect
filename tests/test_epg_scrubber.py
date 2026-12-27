@@ -280,7 +280,7 @@ def _make_scrubber_host(*, left=_NOW, increment=30, provider_ids=("p1",)):
     host._filtered_provider_ids = lambda: host._provider_ids
     host.search_input = SimpleNamespace(text=lambda: "")
     host.anchor_combo = SimpleNamespace(currentData=lambda: None)
-    host.hide_filler_btn = SimpleNamespace(isChecked=lambda: False)
+    host._browse_hiding = lambda: None
     host.submitted = []
     host._executor = SimpleNamespace(submit=lambda fn, *a: host.submitted.append((fn, a)))
     host._data_loaded = SimpleNamespace(emit=lambda p: None)

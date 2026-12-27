@@ -187,7 +187,7 @@ def _make_anchor_trigger_host(*, anchor, provider_ids=("p1",)):
     host._filtered_provider_ids = lambda: host._provider_ids
     host.search_input = SimpleNamespace(text=lambda: "")
     host.anchor_combo = SimpleNamespace(currentData=lambda: anchor)
-    host.hide_filler_btn = SimpleNamespace(isChecked=lambda: False)
+    host._browse_hiding = lambda: None
     host.submitted = []
     host._executor = SimpleNamespace(submit=lambda fn, *a: host.submitted.append((fn, a)))
     host.emitted = []

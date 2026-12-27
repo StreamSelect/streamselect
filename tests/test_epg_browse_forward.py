@@ -29,7 +29,7 @@ import pytest
 from streamselect.core.database import ChannelDB, Database, EpgProgramDB, ProviderDB
 from streamselect.core.repositories.epg import EpgRepository
 from streamselect.gui.epg_browse_mixin import _EpgBrowseMixin
-from streamselect.gui.epg_watchlist_mixin import _EpgWatchlistMixin
+from streamselect.gui.epg_view import EpgView
 
 
 # ---------------------------------------------------------------------------
@@ -336,7 +336,7 @@ def _make_browse_host(*, anchor, provider_ids=("p1",), search=""):
     host._filtered_provider_ids = lambda: host._provider_ids
     host.search_input = SimpleNamespace(text=lambda: search)
     host.anchor_combo = SimpleNamespace(currentData=lambda: anchor)
-    host.hide_filler_btn = SimpleNamespace(isChecked=lambda: False)
+    host._browse_hiding = lambda: None
     host.submitted = []
     host._executor = SimpleNamespace(submit=lambda fn, *a: host.submitted.append((fn, a)))
     host.emitted = []
@@ -352,7 +352,7 @@ def test_reload_browse_fetches_forward_from_anchor():
     assert len(host.submitted) == 1
     fn, args = host.submitted[0]
     assert fn == host._fetch_browse
-    provider_ids, got_anchor, search, hide_filler, after, append, gen = args
+    provider_ids, got_anchor, search, hiding, after, append, gen = args
     assert got_anchor == anchor
     assert after is None and append is False
     assert gen == host._browse_gen == 1
@@ -397,8 +397,10 @@ def test_load_more_noop_when_already_loading():
     assert host.submitted == []
 
 
-class _DispatchHost(_EpgWatchlistMixin, _EpgBrowseMixin):
+class _DispatchHost(_EpgBrowseMixin):
     """The view's payload slot together with the Browse half it hands pages to."""
+
+    _on_data_loaded = EpgView._on_data_loaded
 
 
 def _make_dispatch_host(*, gen):

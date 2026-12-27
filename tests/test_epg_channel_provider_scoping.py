@@ -297,15 +297,9 @@ class TestRenderOnNowGlobalExclusionSet:
         return cfg
 
     def _compute_hidden_prefixes(self, config) -> set[str]:
-        """Call the REAL production helper so a revert of the fix fails these tests.
-
-        The helper now returns the two On-Now layers separately
-        ``(epg_hidden, global_excluded)`` (P1-6); these membership assertions
-        check the combined hidden vocabulary, so union them back.
-        """
-        from streamselect.gui.epg_view import EpgView
-        epg_hidden, global_excluded = EpgView._on_now_hidden_prefixes(config)
-        return epg_hidden | global_excluded
+        """The set On Now drops programmes by, from the one function that builds it."""
+        from streamselect.core.filter_utils import global_exclusion_set
+        return global_exclusion_set(config)
 
     def test_excluded_categories_included_when_filter_active(self):
         """global_filter_excluded_categories entries appear in hidden_prefixes."""
@@ -319,17 +313,8 @@ class TestRenderOnNowGlobalExclusionSet:
         """When global_filter_paused=True, neither categories nor prefixes are excluded."""
         config = self._make_config(paused=True, categories=["AFR"], prefixes=["EN"])
         result = self._compute_hidden_prefixes(config)
-        # EPG-specific hidden prefixes still apply (not gated by global_filter_paused)
         assert "AFR" not in result, "Paused filter must not exclude categories"
         assert "EN"  not in result, "Paused filter must not exclude prefixes"
-
-    def test_epg_specific_hidden_not_paused_by_global_filter(self):
-        """EPG-specific epg_hidden_prefixes survive regardless of global_filter_paused."""
-        config = self._make_config(paused=True, epg_hidden=["EPG_ONLY"])
-        result = self._compute_hidden_prefixes(config)
-        assert "EPG_ONLY" in result, (
-            "EPG-specific hidden prefix must survive even when global filter is paused"
-        )
 
     def test_only_prefixes_without_categories_bug_reproduction(self):
         """Regression: before the fix, categories were ignored and only prefixes applied.

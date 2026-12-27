@@ -46,7 +46,6 @@ from PyQt6.QtWidgets import (
     QHBoxLayout,
     QHeaderView,
     QLabel,
-    QPushButton,
     QSlider,
     QTreeWidget,
     QTreeWidgetItem,
@@ -59,10 +58,11 @@ from streamselect.core import feature_gates as _gates
 from streamselect.gui.row_activation import connect_row_activation
 
 from streamselect.core import watchlist
+from streamselect.core.guide_hidden import GuideHidden
 from streamselect.core.watchlist_matching import matches_any
 from streamselect.core.quality_vocab import quality_display, quality_tooltip
 from streamselect.data.plain import PlainRow
-from streamselect.gui.epg_channel_maps import _EpgChannelMaps
+from streamselect.gui.epg_hidden_mixin import _EpgHiddenMixin
 from streamselect.gui import deferred_config_save as _cfgsave
 from streamselect.gui import icons as _icons
 from streamselect.gui import theme as _theme
@@ -113,7 +113,7 @@ _SEPARATOR_ROLE = int(Qt.ItemDataRole.UserRole) + 6
 _OLD_TO_NEW_BROWSE_COL = {0: 0, 1: 2, 2: 4, 3: 5}
 
 
-class _EpgBrowseMixin(_EpgChannelMaps, _EpgBrowseScrubberMixin):
+class _EpgBrowseMixin(_EpgHiddenMixin, _EpgBrowseScrubberMixin):
     """Browse-tab methods for EpgView.
 
     Mixed into ``EpgView`` — all ``self.*`` references resolve via MRO.
@@ -160,7 +160,6 @@ class _EpgBrowseMixin(_EpgChannelMaps, _EpgBrowseScrubberMixin):
         self.search_input = ScopedFilterBox("Search programmes…", debounce_ms=0)
         self.search_input.filterChanged.connect(self._on_search_changed)
         search_row.addWidget(self.search_input, 1)
-        search_row.addWidget(self._make_hidden_button())
         layout.addLayout(search_row)
 
         # Filter row — a single forward START-ANCHOR combo (replaces the old
@@ -183,17 +182,9 @@ class _EpgBrowseMixin(_EpgChannelMaps, _EpgBrowseScrubberMixin):
         # (and seek there) — it stays as a fast way to leap to Now/Tonight/Tomorrow.
         self.anchor_combo.currentIndexChanged.connect(self._on_anchor_selected)
 
-        self.hide_filler_btn = QPushButton()
-        self.hide_filler_btn.setCheckable(True)
-        self.hide_filler_btn.setChecked(self.config.epg_hide_filler)
-        self.hide_filler_btn.setFixedWidth(100)
-        self.hide_filler_btn.setToolTip("Hide placeholder / off-air filler programmes.")
-        self.hide_filler_btn.clicked.connect(self._on_hide_filler_toggled)
-        self._update_hide_filler_btn_label()
-
         filter_row.addWidget(self.anchor_combo)
         filter_row.addStretch()
-        filter_row.addWidget(self.hide_filler_btn)
+        filter_row.addWidget(self._make_show_hidden_check())
         layout.addLayout(filter_row)
 
         # ── Timeline scrubber (Phase 2) ─────────────────────────────────────
@@ -323,31 +314,9 @@ class _EpgBrowseMixin(_EpgChannelMaps, _EpgBrowseScrubberMixin):
             self.anchor_combo.setCurrentIndex(prev)
         self.anchor_combo.blockSignals(False)
 
-    def _on_hide_filler_toggled(self) -> None:
-        """Persist the Browse "Hide Filler" toggle and refresh its label + list.
-
-        ``epg_hide_filler`` previously only SEEDED the button's initial checked
-        state (``setChecked`` at build) — a click reloaded Browse but never wrote
-        the new state back, so it reverted to the config default on the next
-        launch/activation. Adopts the On Now "Hide"/"Show All" label idiom
-        (``_update_filler_btn_label`` in ``epg_view.py``) so the button itself also
-        reflects current state instead of a hardcoded "✓" that never changed.
-        """
-        self.config.epg_hide_filler = self.hide_filler_btn.isChecked()
-        _cfgsave.save_soon(self)
-        self._update_hide_filler_btn_label()
-        self._reload_browse()
-
-    def _update_hide_filler_btn_label(self) -> None:
-        """Set the Hide Filler button's text to reflect its current checked state."""
-        if self.hide_filler_btn.isChecked():
-            self.hide_filler_btn.setText("Hide Filler ✓")
-        else:
-            self.hide_filler_btn.setText("Hide Filler")
-
     def _reload_browse(self) -> None:
         # Forward-looking schedule browser. A fresh reload (anchor change, search
-        # keystroke, or filler toggle) restarts the chronological list from page 1.
+        # keystroke, or "Show hidden") restarts the chronological list from page 1.
         #
         # ``search`` is captured up-front and threaded through the fetch → payload so
         # the main-thread render can drop STALE async results: a slow page must not
@@ -376,10 +345,13 @@ class _EpgBrowseMixin(_EpgChannelMaps, _EpgBrowseScrubberMixin):
             return
 
         anchor = self._scrubber_anchor()
-        hide_filler = self.hide_filler_btn.isChecked()
         self._executor.submit(
-            self._fetch_browse, provider_ids, anchor, search, hide_filler, None, False, gen
+            self._fetch_browse, provider_ids, anchor, search, self._browse_hiding(), None, False, gen
         )
+
+    def _browse_hiding(self) -> "GuideHidden | None":
+        """What a page leaves out: everything you hid, or nothing with "Show hidden" on."""
+        return None if self._showing_hidden else GuideHidden.of(self.config)
 
     def _load_more_browse(self) -> None:
         """Fetch + append the next chronological page using the keyset cursor."""
@@ -395,9 +367,8 @@ class _EpgBrowseMixin(_EpgChannelMaps, _EpgBrowseScrubberMixin):
         gen = getattr(self, "_browse_gen", 0)
         search = self.search_input.text().strip()
         anchor = self._scrubber_anchor()
-        hide_filler = self.hide_filler_btn.isChecked()
         self._executor.submit(
-            self._fetch_browse, provider_ids, anchor, search, hide_filler, cursor, True, gen
+            self._fetch_browse, provider_ids, anchor, search, self._browse_hiding(), cursor, True, gen
         )
 
     def _on_browse_scroll(self, _value: int = 0) -> None:
@@ -470,7 +441,7 @@ class _EpgBrowseMixin(_EpgChannelMaps, _EpgBrowseScrubberMixin):
         return item
 
     def _fetch_browse(self, provider_ids: list[str], anchor, search: str,
-                      hide_filler: bool, after, append: bool, gen: int) -> None:
+                      hiding: "GuideHidden | None", after, append: bool, gen: int) -> None:
         from streamselect.data.layer import Data
 
         try:
@@ -479,8 +450,7 @@ class _EpgBrowseMixin(_EpgChannelMaps, _EpgBrowseScrubberMixin):
             # back" window the scrubber may seek into the recent past; without
             # one a past anchor floors to now. Search narrows within either.
             page = Data(self.db).guide.browse_page(
-                provider_ids, anchor=anchor, search=search, hide_filler=hide_filler,
-                filler_patterns=self.config.epg_filler_patterns if hide_filler else [],
+                provider_ids, anchor=anchor, search=search, hidden_by_you=hiding,
                 after=after, limit=_BROWSE_PAGE_SIZE,
                 max_age=timedelta(hours=hours) if hours > 0 else None,
                 first_page=not append)
@@ -497,11 +467,6 @@ class _EpgBrowseMixin(_EpgChannelMaps, _EpgBrowseScrubberMixin):
                 pid: (icon or _icons.provider_icon) for pid, icon in page["source_icons"].items()
             }
 
-            # Keyset cursor = last (start_time, id) of this page; a short page (fewer
-            # than the requested limit) means the forward timeline is exhausted.
-            cursor = (programs[-1].start_time, programs[-1].id) if programs else after
-            exhausted = len(programs) < _BROWSE_PAGE_SIZE
-
             self._data_loaded.emit({
                 "tab": "browse",
                 "programs": programs,
@@ -511,8 +476,8 @@ class _EpgBrowseMixin(_EpgChannelMaps, _EpgBrowseScrubberMixin):
                 "search": search,
                 "append": append,
                 "gen": gen,
-                "cursor": cursor,
-                "exhausted": exhausted,
+                "cursor": page["cursor"],
+                "exhausted": page["exhausted"],
             })
         except Exception as e:
             logger.error(f"EpgView browse fetch error: {e}")
@@ -591,6 +556,7 @@ class _EpgBrowseMixin(_EpgChannelMaps, _EpgBrowseScrubberMixin):
         else:
             self._browse_programs = list(getattr(self, "_browse_programs", None) or []) + list(programs)
         rules = watchlist.rules(self.config)
+        hiding = GuideHidden.of(self.config) if self._showing_hidden else None
         progress_rows = self._recording_progress_rows()  # REC-2: once per render
 
         # Q3: day separators show ONLY in the default Time-ascending sort — every
@@ -660,6 +626,9 @@ class _EpgBrowseMixin(_EpgChannelMaps, _EpgBrowseScrubberMixin):
             # Same matcher the query used — see epg_on_now_mixin.
             if matches_any(prog.title, rules, prog.description, prog.is_live):
                 _apply_watchlist_highlight(item, range(6), 4)
+            if hiding is not None and self._why_hidden(prog.title, cid, hiding):
+                for column in range(6):
+                    item.setForeground(column, QColor(_theme.COLOR_MUTED))
 
             self.browse_list.addTopLevelItem(item)
 

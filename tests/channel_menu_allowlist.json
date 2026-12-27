@@ -92,6 +92,10 @@
     {
       "entry": "streamselect/gui/discover_shelf_menu.py::show_shelf_menu",
       "reason": "a Discover shelf's menu (expand, pin, hide, delete list/recipe) - a shelf, not a channel row."
+    },
+    {
+      "entry": "streamselect/gui/epg_regions_mixin.py::_EpgRegionsMixin._region_heading_menu",
+      "reason": "On Now's region heading (expand, collapse, hide the region) - a region, not a channel row."
     }
   ]
 }

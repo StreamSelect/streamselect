@@ -119,6 +119,12 @@ def newest_played_first(model=ChannelDB):
             .correlate(model).scalar_subquery().desc())
 
 
+def most_played_first(model=ChannelDB):
+    state, key = state_of(model)
+    return (select(state.play_count).where(key == model.id)
+            .correlate(model).scalar_subquery().desc())
+
+
 def forget_plays(model=ChannelDB) -> dict:
     """The ``update()`` values, on the STATE table, that take a row out of History."""
     state, _key = state_of(model)

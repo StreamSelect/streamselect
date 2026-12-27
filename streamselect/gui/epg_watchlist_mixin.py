@@ -1,15 +1,13 @@
-"""The Guide's Watchlist tab: your shows as cards, your channels on a timeline.
+"""The Guide's Watchlist tab: what you watch for, as cards.
 
 ``_EpgWatchlistMixin`` is mixed into ``EpgView``; everything it calls on ``self`` that is
-not here lives there. The two halves are read apart and drawn as each arrives: the cards
-(:mod:`streamselect.gui.watch_card`) come from the watch rules, the timeline
-(:mod:`streamselect.gui.guide_timeline`) from the channels you pinned, marked favourite and
-play most, with suggestions last.
+not here lives there. The cards (:mod:`streamselect.gui.watch_card`) come from the watch
+rules. Your channels are their own tab (``epg_channels_mixin``).
 """
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import datetime
 
 from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton, QScrollArea, QVBoxLayout, QWidget
@@ -18,28 +16,15 @@ from loguru import logger
 from streamselect.core import app_tuning, watchlist
 from streamselect.core.epg_utils import now_utc as _now_utc
 from streamselect.core.guide_shows import WatchedShow, watched_shows
-from streamselect.core.watchlist_matching import WatchRule, matches_any
+from streamselect.core.watchlist_matching import WatchRule
 from streamselect.gui import cursor_affordance
-from streamselect.gui import deferred_config_save as _cfgsave
 from streamselect.gui import icon_utils as _icon_utils
 from streamselect.gui import theme as _theme
 from streamselect.gui.detail_chips import make_chip
 from streamselect.gui.epg_channel_maps import _EpgChannelMaps
-from streamselect.gui.epg_widgets import ProgrammeRef, _parse_iso
 from streamselect.gui.flow_layout import FlowLayout
-from streamselect.gui.guide_timeline import GuideTimeline, TimelineGroup, TimelineRow, blocks_of
-from streamselect.gui.sidebar.base import GroupHeading
 from streamselect.gui.tool_view import clear_layout
 from streamselect.gui.watch_card import CARD_SPACING, WatchCard
-
-#: How long before now the timeline starts, so what is on now shows where it began.
-TIMELINE_BACK = timedelta(minutes=30)
-#: How long a suggestion you removed stays away.
-DISMISSED_FOR = timedelta(days=7)
-#: ``data/guide_pages.your_channels`` groups, as headed here.
-GROUP_LABELS = {"pinned": "Pinned", "favourites": "Favorites", "often": "Watched most",
-                "suggested": "Suggested channels"}
-GROUP_TIPS = {"suggested": "These often show content you watch for"}
 
 
 class _EpgWatchlistMixin(_EpgChannelMaps):
@@ -52,7 +37,6 @@ class _EpgWatchlistMixin(_EpgChannelMaps):
         #: last background read; empty until the first payload lands ("counting…").
         self._rule_counts: dict[str, tuple[int, int, bool, int]] = {}
         self._watch_found: dict[str, list] | None = None     # term -> programmes; None = not read yet
-        self._yours: dict | None = None                      # the last your_channels answer
         self._watch_cards: list[WatchCard] = []
         #: term -> the shows on its card whose channels are open.
         self._watch_opened: dict[str, set[str]] = {}
@@ -96,43 +80,11 @@ class _EpgWatchlistMixin(_EpgChannelMaps):
         self._shows_layout.setContentsMargins(0, 0, 0, 0)
         self._shows_layout.setSpacing(6)
         column.addWidget(self._shows_host)
-        column.addWidget(self._make_channels_band())
-        self.channels_note = QLabel("")
-        self.channels_note.setWordWrap(True)
-        _theme.style(self.channels_note, "META_HINT")
-        self.channels_note.hide()
-        column.addWidget(self.channels_note)
-        self.timeline = GuideTimeline(TIMELINE_BACK, app_tuning.span("guide_ahead"))
-        self.timeline.picked.connect(self._emit_channel_selected)
-        self.timeline.played.connect(self._play_channel)
-        self.timeline.pinToggled.connect(
-            lambda cid, on: self._watch_channel(cid) if on else self._unwatch_channel(cid))
-        self.timeline.removeRequested.connect(lambda cid: self._remove_your_channels([cid]))
-        self.timeline.menuRequested.connect(self._timeline_menu)
-        column.addWidget(self.timeline)
         column.addStretch(1)
         self.watchlist_scroll.setWidget(body)
         layout.addWidget(self.watchlist_scroll, 1)
-        layout.addWidget(self.timeline.bar)       # below the page, so it is always in reach
         self.stack.addWidget(page)
         self._show_note(self._shows_layout, "Loading your shows…")
-
-    def _make_channels_band(self) -> QWidget:
-        """The "Your channels" heading, with the way back for the ones you removed."""
-        band = QWidget()
-        band.setObjectName("sectionHeader")
-        band.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
-        _theme.style(band, "SECTION_HEADER_TINT")
-        row = QHBoxLayout(band)
-        row.setContentsMargins(6, 3, 6, 3)
-        row.addWidget(GroupHeading("Your channels"), 1)
-        self.removed_btn = QPushButton("")
-        self.removed_btn.setFlat(True)
-        _theme.style(self.removed_btn, "LINK_BTN_SM")
-        self.removed_btn.setToolTip("The channels you took off this list, to bring one back")
-        self.removed_btn.clicked.connect(self._show_hidden_page)
-        row.addWidget(self.removed_btn)
-        return band
 
     @staticmethod
     def _show_note(layout, text: str) -> None:
@@ -148,9 +100,7 @@ class _EpgWatchlistMixin(_EpgChannelMaps):
         # WL-1: RULES, not bare pattern strings — as_rules() would otherwise
         # default every row to whole-word PHRASE and drop its excludes.
         rules = list(watchlist.rules(self.config))
-        provider_ids = self._filtered_provider_ids()
-        self._executor.submit(self._fetch_watchlist, rules, provider_ids)
-        self._executor.submit(self._fetch_your_channels, [r.key for r in rules], provider_ids)
+        self._executor.submit(self._fetch_watchlist, rules, self._filtered_provider_ids())
 
     def _fetch_watchlist(self, rules: list[WatchRule], provider_ids: list[str]) -> None:
         from streamselect.data.layer import Data
@@ -161,52 +111,17 @@ class _EpgWatchlistMixin(_EpgChannelMaps):
             logger.error(f"EpgView watchlist fetch error: {e}")
             self._data_loaded.emit({"tab": "watchlist", "error": True})
 
-    def _fetch_your_channels(self, terms: list[str], provider_ids: list[str]) -> None:
-        from streamselect.data.layer import Data
-        try:
-            page = Data(self.db).guide.your_channels(
-                provider_ids, pinned=list(self.config.epg_watchlist_channels),
-                removed=list(self.config.guide_channels_removed), dismissed=self._dismissed_ids(),
-                terms=terms, now=_now_utc(), back=TIMELINE_BACK, ahead=app_tuning.span("guide_ahead"),
-                most_played=app_tuning.value("guide_most_played"),
-                suggestions=app_tuning.value("guide_suggestions"), within=app_tuning.span("guide_repeat"))
-            self._data_loaded.emit({"tab": "channels", **page})
-        except Exception as e:
-            logger.error(f"EpgView channels fetch error: {e}")
-            self._data_loaded.emit({"tab": "channels", "error": True})
-
-    # ------------------------------------------------------------------
-    # Main-thread render slots
-    # ------------------------------------------------------------------
-
-    def _on_data_loaded(self, payload: dict) -> None:
-        tab = payload["tab"]
-        if tab == "watchlist":
-            if payload.get("error"):
-                self._show_note(self._shows_layout, "Your shows could not be read from the guide. "
-                                "Open the guide again to retry.")
-                return
-            self._absorb_channel_fields(payload["channel_fields"])
-            self._rule_counts = payload["rule_counts"]
-            live, coming = payload["live_data"], payload["watchlist_data"]
-            self._watch_found = {term: [*live.get(term, []), *coming.get(term, [])]
-                                 for term in {*live, *coming}}
-            self._render_watchlist()
-        elif tab == "channels":
-            self.channels_note.setVisible(bool(payload.get("error")))
-            if payload.get("error"):
-                self.channels_note.setText("Your channels could not be read. Open the guide again to retry.")
-                return
-            self._absorb_channel_fields(payload["channel_fields"])
-            self._yours = payload
-            self._render_your_channels()
-        elif tab == "on_now":
-            if payload.get("error"):
-                self._on_now_failed()
-            else:
-                self._render_on_now(payload["programs"], payload.get("plays"))
-        elif tab == "browse":
-            self._take_browse_page(payload)
+    def _take_watchlist(self, payload: dict) -> None:
+        if payload.get("error"):
+            self._show_note(self._shows_layout, "Your shows could not be read from the guide. "
+                            "Open the guide again to retry.")
+            return
+        self._absorb_channel_fields(payload["channel_fields"])
+        self._rule_counts = payload["rule_counts"]
+        live, coming = payload["live_data"], payload["watchlist_data"]
+        self._watch_found = {term: [*live.get(term, []), *coming.get(term, [])]
+                             for term in {*live, *coming}}
+        self._render_watchlist()
 
     # ── your shows ─────────────────────────────────────────────────────────
 
@@ -287,9 +202,8 @@ class _EpgWatchlistMixin(_EpgChannelMaps):
         self._render_watchlist()
 
     def _watching_tick(self) -> None:
-        """Once a minute: move the bars and the now line along, and re-sort the cards when
-        a show has started or ended since they were drawn."""
-        self.timeline.update()
+        """Once a minute: move the bars along, and re-sort the cards when a show has
+        started or ended since they were drawn."""
         if not self._watch_found or not self._watch_cards:
             return
         now, drawn = _now_utc(), self._watch_drawn_at
@@ -300,65 +214,6 @@ class _EpgWatchlistMixin(_EpgChannelMaps):
         else:
             for card in self._watch_cards:
                 card.tick(now)
-
-    # ── your channels ──────────────────────────────────────────────────────
-
-    def _render_your_channels(self) -> None:
-        page = self._yours
-        if page is None:
-            return
-        rules = watchlist.rules(self.config)
-        pinned = set(self.config.epg_watchlist_channels)
-
-        def row(cid: str) -> TimelineRow:
-            n = page["matches"].get(cid, 0)
-            return TimelineRow(
-                self._guide_channel(cid),
-                blocks_of(page["programmes"][cid], lambda p: matches_any(p.title, rules, p.description, p.is_live)),
-                page["states"][cid], cid in pinned,
-                f"{n} show{'' if n == 1 else 's'} you watch for in the next week" if n else "")
-
-        self.timeline.set_groups([TimelineGroup(GROUP_LABELS[name], tuple(row(cid) for cid in ids),
-                                               GROUP_TIPS.get(name, ""))
-                                  for name, ids in page["groups"]])
-        if not page["groups"]:
-            self.channels_note.setText("Channels you pin, mark as favorites or play often are listed here.")
-            self.channels_note.show()
-        gone = len(self.config.guide_channels_removed) + len(self._dismissed_ids())
-        self.removed_btn.setText(f"{gone} removed")
-        self.removed_btn.setVisible(bool(gone))
-
-    def _timeline_menu(self, row: TimelineRow, block, global_pos) -> None:
-        items = [ProgrammeRef(row.channel.id, block.title, block.start, block.stop)] if block else None
-        self.show_epg_channel_menu([row.channel.id], "guide_channels", global_pos, items=items)
-
-    def _remove_your_channels(self, channel_ids: list[str]) -> None:
-        """Take channels off the list. A suggestion only goes for a while, since what it
-        shows changes; the others stay away until brought back."""
-        suggested = {cid for name, ids in (self._yours or {}).get("groups", ()) if name == "suggested" for cid in ids}
-        until = (datetime.now(timezone.utc) + DISMISSED_FOR).isoformat()
-        removed = list(self.config.guide_channels_removed)
-        for cid in channel_ids:
-            if cid in suggested:
-                self.config.epg_dismissed_channels[cid] = until
-            elif cid not in removed:
-                removed.append(cid)
-        self.config.guide_channels_removed = removed
-        self.config.epg_watchlist_channels = [c for c in self.config.epg_watchlist_channels if c not in channel_ids]
-        _cfgsave.save_soon(self)
-        self.watchlist_changed.emit()
-        self._reload_watchlist()
-
-    def _restore_your_channel(self, channel_id: str) -> None:
-        self.config.guide_channels_removed = [c for c in self.config.guide_channels_removed if c != channel_id]
-        self.config.epg_dismissed_channels.pop(channel_id, None)
-        _cfgsave.save_soon(self)
-        self._render_hidden()
-
-    def _dismissed_ids(self) -> set[str]:
-        """The suggestions you removed that are still away."""
-        now = _now_utc()
-        return {cid for cid, until in self.config.epg_dismissed_channels.items() if _parse_iso(until) > now}
 
     def _on_preference_changed(self) -> None:
         super()._on_preference_changed()

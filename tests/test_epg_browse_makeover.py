@@ -78,7 +78,7 @@ def _make_render_host(qapp, *, name_map=None, title_map=None, prefix_map=None,
     from PyQt6.QtWidgets import QTreeWidget, QLabel
 
     host = _EpgBrowseMixin.__new__(_EpgBrowseMixin)
-    host.config = SimpleNamespace(epg_watchlist_patterns=[], category_name_overrides={},
+    host.config = SimpleNamespace(epg_watchlist_patterns=[], epg_hide_filler=True, category_name_overrides={},
                                    epg_filter_state={})
     host._channel_name_map = dict(name_map or {})
     host._channel_title_map = dict(title_map or {})
@@ -169,7 +169,7 @@ def test_fetch_browse_populates_prefix_and_quality_maps(tmp_path):
 
     _EpgBrowseMixin._fetch_browse(
         host, provider_ids=["p1"], anchor=None, search="",
-        hide_filler=False, after=None, append=False, gen=1,
+        hiding=None, after=None, append=False, gen=1,
     )
     assert host._channel_prefix_map["c1"] == "US"
     assert host._channel_quality_map["c1"] == "HD"
@@ -482,7 +482,7 @@ def test_fetch_browse_glyph_flag_true_with_two_enabled_providers(tmp_path):
 
     _EpgBrowseMixin._fetch_browse(
         host, provider_ids=["p1"], anchor=None, search="",
-        hide_filler=False, after=None, append=False, gen=1,
+        hiding=None, after=None, append=False, gen=1,
     )
     assert host._browse_show_provider_glyph is True
     assert host._browse_provider_icon_map["p1"]
@@ -518,7 +518,7 @@ def test_fetch_browse_glyph_flag_false_with_one_enabled_provider(tmp_path):
 
     _EpgBrowseMixin._fetch_browse(
         host, provider_ids=["p1"], anchor=None, search="",
-        hide_filler=False, after=None, append=False, gen=1,
+        hiding=None, after=None, append=False, gen=1,
     )
     assert host._browse_show_provider_glyph is False
 
@@ -557,7 +557,7 @@ def test_fetch_browse_glyph_flag_false_when_second_provider_hidden(tmp_path):
 
     _EpgBrowseMixin._fetch_browse(
         host, provider_ids=["p1"], anchor=None, search="",
-        hide_filler=False, after=None, append=False, gen=1,
+        hiding=None, after=None, append=False, gen=1,
     )
     assert host._browse_show_provider_glyph is False, (
         "An inactive (hidden) second provider must not trigger the glyph"
@@ -589,7 +589,7 @@ def test_footer_text_exact_exhausted(qapp):
 # ===========================================================================
 
 def _make_browse_tab_host(qapp, config=None):
-    from streamselect.gui.epg_hidden_mixin import _EpgHiddenMixin
+    from PyQt6.QtWidgets import QCheckBox
     from PyQt6.QtWidgets import QWidget, QStackedWidget
     from streamselect.gui.epg_view import EpgView
 
@@ -602,10 +602,7 @@ def _make_browse_tab_host(qapp, config=None):
     host.stack = QStackedWidget(host)
     host._build_browse_tab = lambda: EpgView._build_browse_tab(host)
     # post-merge (wave3/epg-hygiene): build wires the persisting filler toggle
-    host._on_hide_filler_toggled = MagicMock()
-    host._show_hidden_page = lambda: None
-    host._make_hidden_button = _EpgHiddenMixin._make_hidden_button.__get__(host)
-    host._update_hide_filler_btn_label = MagicMock()
+    host._make_show_hidden_check = QCheckBox
     host._refresh_browse_anchors = lambda: EpgView._refresh_browse_anchors(host)
     host._on_search_changed = lambda *_: None
     host._reload_browse = lambda *_: None

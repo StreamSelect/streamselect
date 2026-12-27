@@ -182,7 +182,7 @@ def _queue_label(c: ChannelMenuContext) -> str:
 
 
 def _watch_label(c: ChannelMenuContext) -> str:
-    return "Unpin from Your channels" if c.is_watched else "Pin to Your channels"
+    return "Unpin from My Channels" if c.is_watched else "Pin to My Channels"
 
 
 def _clear_epg_link_label(c: ChannelMenuContext) -> str:
@@ -612,7 +612,7 @@ ACTIONS: dict[str, ChannelAction] = {
         id="watch",
         label=_watch_label,
         icon="",
-        tooltip="Always list this channel in the guide's Watchlist tab",
+        tooltip="Always list this channel in the guide's My Channels tab",
         applies=lambda c: c.is_single and c.channel_found and not c.is_hidden,
     ),
     "track": ChannelAction(
@@ -700,23 +700,23 @@ ACTIONS: dict[str, ChannelAction] = {
     # ── EPG extras ──────────────────────────────────────────────────────────
     "epg_watch": ChannelAction(
         id="epg_watch",
-        label=lambda c: "Pin to Your channels",
+        label=lambda c: "Pin to My Channels",
         icon="pin",
-        tooltip="Always list this channel in the guide's Watchlist tab",
+        tooltip="Always list this channel in the guide's My Channels tab",
         applies=lambda c: True,
     ),
     "epg_unwatch": ChannelAction(
         id="epg_unwatch",
-        label=lambda c: "Unpin from Your channels",
+        label=lambda c: "Unpin from My Channels",
         icon="pin",
-        tooltip="Let the guide's Watchlist tab decide whether to list this channel",
+        tooltip="Let the guide's My Channels tab decide whether to list this channel",
         applies=lambda c: True,
     ),
     "guide_remove": ChannelAction(
         id="guide_remove",
-        label=lambda c: "Remove from Your channels",
+        label=lambda c: "Remove from My Channels",
         icon="close",
-        tooltip="Take this channel off the guide's Watchlist tab",
+        tooltip="Take this channel off the guide's My Channels tab",
         applies=lambda c: True,
     ),
     "guide_prefer": ChannelAction(
@@ -749,6 +749,13 @@ ACTIONS: dict[str, ChannelAction] = {
         label=lambda c: "Remove category override",
         icon="",
         tooltip="Remove the manually-assigned category override for this channel",
+        applies=lambda c: True,
+    ),
+    "epg_unhide": ChannelAction(
+        id="epg_unhide",
+        label=lambda c: "Show in the guide again",
+        icon="unhide",
+        tooltip="Take back what hides this: its show, its channel or its region",
         applies=lambda c: True,
     ),
     "epg_hide_channel": ChannelAction(

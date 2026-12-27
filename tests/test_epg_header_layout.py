@@ -115,7 +115,7 @@ def test_epg_view_no_longer_owns_status_or_refresh(epg_view):
 
 def test_all_tabs_preserved(epg_view):
     assert [epg_view.tab_bar.tabText(i) for i in range(epg_view.tab_bar.count())] == [
-        "Watchlist", "On Now", "Browse"]
+        "My Channels", "Watchlist", "On Now", "Browse"]
 
 
 # ---------------------------------------------------------------------------

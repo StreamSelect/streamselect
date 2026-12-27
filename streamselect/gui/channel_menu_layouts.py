@@ -222,11 +222,11 @@ SURFACE_LAYOUTS: dict[str, list[str]] = {
         "sep",
         "epg_assign_category", "epg_remove_override",
         "sep",
-        "epg_hide_channel", "epg_hide_show",
+        "epg_unhide", "epg_hide_channel", "epg_hide_show",
         "sep",
         "clear_epg_link",
     ],
-    # A channel on the guide's Your channels timeline, or a programme on it.
+    # A channel on the guide's My Channels timeline, or a programme on it.
     "guide_channels": [
         "record", "record_window", "record_programme",
         "watch_recording", "stop_recording", "extend_recording",
@@ -253,6 +253,8 @@ SURFACE_LAYOUTS: dict[str, list[str]] = {
         "sep",
         "guide_prefer",
         "epg_watch", "epg_unwatch", "epg_track_show",
+        "sep",
+        "epg_unhide", "epg_hide_channel", "epg_hide_show",
         "sep",
         "clear_epg_link",
     ],

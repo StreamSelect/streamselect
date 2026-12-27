@@ -21,7 +21,7 @@ def library(tmp_path):
     db.create_tables()
     ids = {}
     with seed(db) as lib:
-        for name, fields in (("Pinned", {}), ("Favourite", {"is_favorite": True}), ("Played", {"play_count": 9}),
+        for name, fields in (("Pinned", {}), ("Favourite", {"is_favorite": True}), ("Played", {"play_count": 9, "last_played": now_utc()}),
                              ("Suggested", {}), ("Unrelated", {})):
             channel = lib.channel(name, media_type="live", epg_channel_id=name)
             for field, value in fields.items():
@@ -79,23 +79,23 @@ def test_removing_a_suggestion_lasts_a_week_and_any_other_until_you_bring_it_bac
     from unittest.mock import MagicMock
 
     from streamselect.core.config import Config
-    from streamselect.gui.epg_watchlist_mixin import _EpgWatchlistMixin
+    from streamselect.gui.epg_channels_mixin import _EpgChannelsMixin
     from streamselect.gui.epg_widgets import _parse_iso
 
     ids = library[1]
-    host = _EpgWatchlistMixin()
+    host = _EpgChannelsMixin()
     host.config = Config()
     host.config.epg_watchlist_channels = [ids["Pinned"]]
     host._yours = read(library)
     host.watchlist_changed = SimpleNamespace(emit=MagicMock())
-    host._reload_watchlist, host._render_hidden = MagicMock(), MagicMock()
+    host._reload_your_channels, host._show_removed = MagicMock(), MagicMock()
 
     host._remove_your_channels([ids["Suggested"], ids["Pinned"]])
 
     until = _parse_iso(host.config.epg_dismissed_channels[ids["Suggested"]])
     assert timedelta(days=6, hours=23) < until - now_utc() <= timedelta(days=7)
     assert host.config.guide_channels_removed == [ids["Pinned"]] and not host.config.epg_watchlist_channels
-    host._reload_watchlist.assert_called_once()
+    host._reload_your_channels.assert_called_once()
     host._restore_your_channel(ids["Pinned"])
     host._restore_your_channel(ids["Suggested"])
     assert host.config.guide_channels_removed == [] and host._dismissed_ids() == set()

@@ -130,8 +130,6 @@ class EpgRepository(EpgWatchlistMixin):
     def get_current_programs(
         self,
         provider_ids: list[str],
-        hide_filler: bool = True,
-        filler_patterns: list[str] | None = None,
         dismissed_channel_ids: set[str] | None = None,
         lang_code: str = "",
         hidden_titles: list[str] | None = None,
@@ -166,10 +164,6 @@ class EpgRepository(EpgWatchlistMixin):
             lang_code=lang_code,
         )
 
-        if hide_filler and filler_patterns:
-            for pattern in filler_patterns:
-                query = query.filter(~like_ci(EpgProgramDB.title, f"%{pattern}%", escaped=False))
-
         if dismissed_channel_ids:
             query = query.filter(
                 ~EpgProgramDB.channel_db_id.in_(dismissed_channel_ids)
@@ -192,8 +186,6 @@ class EpgRepository(EpgWatchlistMixin):
         target_date: date,
         provider_ids: list[str],
         search_query: str = "",
-        hide_filler: bool = True,
-        filler_patterns: list[str] | None = None,
         time_slot: str = "all",
         lang_code: str = "",
         excluded_channel_provider_ids: set[str] | list[str] | None = None,
@@ -204,8 +196,6 @@ class EpgRepository(EpgWatchlistMixin):
             target_date: The date to fetch.
             provider_ids: Providers to include.
             search_query: Optional keyword filter on title + description.
-            hide_filler: Skip filler titles.
-            filler_patterns: Title substrings considered filler.
             time_slot: "all" | "morning" | "afternoon" | "primetime" | "latenight"
             excluded_channel_provider_ids: When truthy, programmes whose matched
                 ChannelDB row belongs to one of these provider IDs are excluded —
@@ -254,10 +244,6 @@ class EpgRepository(EpgWatchlistMixin):
                 like_ci(EpgProgramDB.title, like, escaped=False) | like_ci(EpgProgramDB.description, like, escaped=False)
             )
 
-        if hide_filler and filler_patterns:
-            for pattern in filler_patterns:
-                query = query.filter(~like_ci(EpgProgramDB.title, f"%{pattern}%", escaped=False))
-
         return query.order_by(EpgProgramDB.start_time).all()
 
     def get_schedule_forward(
@@ -265,8 +251,6 @@ class EpgRepository(EpgWatchlistMixin):
         provider_ids: list[str],
         anchor: datetime | None = None,
         search_query: str = "",
-        hide_filler: bool = True,
-        filler_patterns: list[str] | None = None,
         lang_code: str = "",
         excluded_channel_provider_ids: set[str] | list[str] | None = None,
         after: tuple[datetime, int] | None = None,
@@ -292,7 +276,7 @@ class EpgRepository(EpgWatchlistMixin):
 
         Scoping/filter parity with :meth:`get_schedule` — ``provider_ids``,
         ``excluded_channel_provider_ids`` (channel-side hidden-provider scoping),
-        ``search_query``, ``hide_filler``/``filler_patterns``, ``lang_code``, and
+        ``search_query``, ``lang_code``, and
         ``channel_db_id IS NOT NULL`` (playable channels only).
 
         Args:
@@ -302,8 +286,6 @@ class EpgRepository(EpgWatchlistMixin):
                 still airing at ``now`` is kept — it is ``stop_time > now``).
                 ``None`` = now.
             search_query: Optional keyword filter on title + description.
-            hide_filler: Skip filler titles.
-            filler_patterns: Title substrings considered filler.
             lang_code: Restrict to channels whose epg id ends ``.<lang_code>``.
             excluded_channel_provider_ids: Channel-side scoping — drop programmes
                 whose matched ChannelDB row belongs to a hidden provider (mirrors
@@ -362,10 +344,6 @@ class EpgRepository(EpgWatchlistMixin):
             query = query.filter(
                 like_ci(EpgProgramDB.title, like, escaped=False) | like_ci(EpgProgramDB.description, like, escaped=False)
             )
-
-        if hide_filler and filler_patterns:
-            for pattern in filler_patterns:
-                query = query.filter(~like_ci(EpgProgramDB.title, f"%{pattern}%", escaped=False))
 
         if after is not None:
             from sqlalchemy import and_, or_

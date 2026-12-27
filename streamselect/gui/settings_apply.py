@@ -74,6 +74,8 @@ HANDLERS: tuple[str, ...] = (
     # Settings ▸ Sidebar ▸ Subscriptions: the expiry thresholds re-colour every
     # subscription, through the provider-dependent refresh when they changed.
     "_apply_subscription_settings",
+    # Settings ▸ Metadata ▸ EPG: the words that hide a programme from the guide.
+    "_apply_guide_settings",
 )
 
 _ACTIVE = "_settings_apply_active"

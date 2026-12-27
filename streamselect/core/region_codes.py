@@ -4,6 +4,7 @@ source of truth for codes, split out of channel_name_utils (ledger F30).
 
 from __future__ import annotations
 
+from functools import lru_cache
 import re
 from typing import Optional
 
@@ -870,6 +871,41 @@ def leading_country(label: str) -> tuple[str, str] | None:
     country word inside a title is never read as a region."""
     m = _LEADING_COUNTRY_RE.match((label or "").strip())
     return (_FULL_NAME_TO_CODE[m.group(1).upper()], m.group(2).strip()) if m else None
+
+
+#: Codes with a display name that name a brand, a league or a kind of content, not a place
+#: or a language.
+_NOT_PLACES = frozenset({
+    "EPL", "EFL", "NBA", "NFL", "MLB", "NHL", "AHL", "UFC", "WWE", "BEIN", "ESPN", "FOX", "CNN", "SKY",
+    "MBC", "NEXT", "JOYN", "VIX", "CITY", "PLAY+", "NOWTV", "STH", "MV", "SPT",
+})
+
+
+def is_place_code(code: str) -> bool:
+    """Whether *code* names somewhere, or a language: "PL", "LAT" and "TA" do, "FOX" and
+    "SPORTS" do not."""
+    return code not in _NOT_PLACES and code not in PLATFORM_CODES and (code in REGION_FULL_NAMES or code in AUDIO_LANG_WORD_MAP)
+
+
+#: The code people know, for a place with several as short ("SE", not "SW").
+_KNOWN_AS = ("SE", "IL", "TA", "TE", "KN", "EXYU")
+
+
+@lru_cache(maxsize=1)
+def _short_codes() -> dict[str, str]:
+    """Display name -> the one code its place is listed under: the shortest of them."""
+    out: dict[str, str] = {}
+    for code, name in REGION_FULL_NAMES.items():
+        if normalize_region_code(code) == code and is_place_code(code) and len(code) < len(out.get(name, code + "_")):
+            out[name] = code
+    return out | {REGION_FULL_NAMES[code]: code for code in _KNOWN_AS}
+
+
+def one_code_per_place(code: str) -> str:
+    """The code *code*'s place is listed under: "FIN" and "FI" are both Finland. A code
+    that names no place comes back as it is."""
+    code = normalize_region_code(code or "")
+    return _short_codes().get(REGION_FULL_NAMES.get(code, ""), code) if is_place_code(code) else code
 
 
 def is_country_code(code: str) -> bool:

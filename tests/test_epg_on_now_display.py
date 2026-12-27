@@ -95,12 +95,12 @@ def test_the_country_and_channel_come_from_the_stored_fields(make_host):
     assert _shows(host)[0].channel.title == "CNN International"
 
 
-def test_a_channel_with_nothing_stored_is_listed_by_its_name_under_no_country(make_host):
+def test_a_channel_with_nothing_stored_is_listed_by_its_name_under_other(make_host):
     host = make_host()
     host._channel_name_map["ch2"] = "Mystery Channel"
     with patch(_PARSER, side_effect=AssertionError("parsed at draw time")):
         host._render_on_now([_Prog("ch2", "Episode 1")])
-    assert _headings(host) == [("No country", 1)]
+    assert _headings(host) == [("Other", 1)]
     assert _shows(host)[0].channel.title == "Mystery Channel"
 
 
@@ -376,11 +376,13 @@ def test_the_browse_rec_tick_leaves_unchanged_rows_alone(qapp):
         destroy_widget(tree)
 
 
-def test_a_country_the_app_does_not_know_is_headed_by_its_code(qapp):
+def test_a_code_that_names_no_place_is_under_other(qapp):
     host = make_on_now_host()
     try:
         add_guide_channel(host, "odd", "Odd One", region="ZZQ")
-        assert host._country_name(host._country_code("odd")) == "ZZQ"
-        assert host._country_name("") == "No country"
+        add_guide_channel(host, "brand", "Brand", prefix="FOX")
+        add_guide_channel(host, "area", "Area", prefix="LAT")
+        assert [host._country_name(host._country_code(c)) for c in ("odd", "brand", "area")] == [
+            "Other", "Other", "Latin America"]
     finally:
         destroy_widget(host)

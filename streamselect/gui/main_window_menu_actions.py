@@ -680,6 +680,12 @@ class _MenuActionsMixin:
             on_error=lambda e: logger.warning("Player settings not applied: {}", e),
         )
 
+    def _apply_guide_settings(self) -> None:
+        """The words that hide a programme may have changed: redraw the guide if it is open."""
+        view = self.__dict__.get("epg_view")
+        if view is not None:
+            view.settings_changed()
+
     def _apply_image_cache_setting(self) -> None:
         """Give the poster cache its new disk limit; trimming runs on its own workers."""
         cache = self.__dict__.get("image_cache")

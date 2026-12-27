@@ -13,12 +13,25 @@ from PyQt6.QtCore import QEvent, QItemSelection, QItemSelectionModel, QPoint, Qt
 from PyQt6.QtWidgets import QAbstractItemView, QFrame, QListView, QToolTip
 
 from streamselect.core.epg_utils import fmt_time, now_utc, remaining_str
+from streamselect.core.guide_hidden import CHANNEL as HID_CHANNEL
+from streamselect.core.guide_hidden import PHRASE, REGION
+from streamselect.core.guide_hidden import SHOW as HID_SHOW
 from streamselect.gui import cursor_affordance
 from streamselect.gui.guide_rows import CHANNEL, HEADER, NAMELESS, ROW_ROLE, SHOW, GuideRow, GuideRowDelegate, GuideRowsModel
 from streamselect.gui.recording_indicators import indicator_for
 
 #: Characters to a line of a description in a tooltip: Qt draws plain text unwrapped.
 _TIP_CHARS = 70
+
+#: Why a row is hidden, in words.
+_WHY = {HID_SHOW: "this show", HID_CHANNEL: "this channel", REGION: "this region"}
+
+
+def _hidden_words(row: GuideRow) -> str:
+    hid = [_WHY[r] for r in row.hidden if r in _WHY]
+    if hid:
+        return "You hid " + " and ".join(hid)
+    return "Hidden for the words in its title; change them in Settings, under EPG" if PHRASE in row.hidden else ""
 
 
 class GuideShowList(QListView):
@@ -30,6 +43,8 @@ class GuideShowList(QListView):
     hideRequested = pyqtSignal(object)
     recordRequested = pyqtSignal(object)
     menuRequested = pyqtSignal(list, QPoint)   # the selected rows, where to open it
+    headingMenuRequested = pyqtSignal(object, QPoint)   # a region's heading, where to open it
+    topChanged = pyqtSignal(str)           # the region at the top of the list
 
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
@@ -45,6 +60,8 @@ class GuideShowList(QListView):
         self.setItemDelegate(self.rows_delegate)
         self._loading = False
         self.selectionModel().currentChanged.connect(self._on_current_changed)
+        self._top = ""
+        self.verticalScrollBar().valueChanged.connect(self._tell_top)
 
     # ── rows ───────────────────────────────────────────────────────────────
 
@@ -73,6 +90,25 @@ class GuideShowList(QListView):
             self.verticalScrollBar().setValue(place)
         finally:
             self._loading = False
+        self._tell_top()
+
+    def _tell_top(self, *_args) -> None:
+        row = self._row(self.indexAt(QPoint(4, 4)))
+        code = row.key[1] if row is not None else ""
+        if code != self._top:
+            self._top = code
+            self.topChanged.emit(code)
+
+    @property
+    def top_region(self) -> str:
+        return self._top
+
+    def go_to(self, code: str) -> None:
+        """Bring *code*'s heading to the top."""
+        for i, row in enumerate(self._model.rows):
+            if row.key == (HEADER, code):
+                self.scrollTo(self._model.index(i), QAbstractItemView.ScrollHint.PositionAtTop)
+                return
 
     def set_density(self, density: str) -> None:
         if density != self.rows_delegate.density:
@@ -135,7 +171,10 @@ class GuideShowList(QListView):
         super().mouseMoveEvent(event)
 
     def contextMenuEvent(self, event) -> None:  # noqa: N802 (Qt API)
-        if rows := self.selected_rows():
+        under = self._row(self.indexAt(event.pos()))
+        if under is not None and under.kind == HEADER:
+            self.headingMenuRequested.emit(under, event.globalPos())
+        elif rows := self.selected_rows():
             self.menuRequested.emit(rows, event.globalPos())
 
     def viewportEvent(self, event) -> bool:  # noqa: N802 (Qt API)
@@ -156,14 +195,16 @@ class GuideShowList(QListView):
         if part == "more":
             return f"{'Show' if row.shut else 'Collapse'} the other channels showing this"
         if part == "hide":
-            return "Hide this show, its channel or its country from On Now"
+            return ("Hide this show, its channel or its region from the guide" if not row.hidden
+                    else f"{_hidden_words(row)}. Click to bring it back.")
         if part == "record":
             return indicator_for(row.channel_id, row.start, row.stop, self._model.recordings)[1]
         if part == "quality":
             return row.channel.quality_tip
         times = f"{fmt_time(row.start)}–{fmt_time(row.stop)} · {remaining_str(row.stop, now_utc())}"
         about = "\n" + textwrap.fill(row.airing.description, _TIP_CHARS) if row.kind == SHOW and row.airing.description else ""
-        return f"{row.title}\n{row.channel.name or row.channel.title}\n{times}{about}\nDouble-click to play"
+        return f"{row.title}\n{row.channel.name or row.channel.title}\n{times}{about}\nDouble-click to play" + (
+            f"\n{_hidden_words(row)}" if row.hidden else "")
 
     # ── keyboard ───────────────────────────────────────────────────────────
 

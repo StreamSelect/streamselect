@@ -687,6 +687,8 @@ class SettingsDialog(SettingsTabsMixin, SettingsMetadataTabMixin, SettingsDownlo
             getattr(c, "epg_auto_refresh", True)
         )
 
+        self._epg_phrases_edit.setText(", ".join(c.epg_filler_patterns or []))
+
         # Metadata
         self._meta_enabled_check.setChecked(c.metadata_enabled)
         self._meta_autofetch_check.setChecked(c.metadata_auto_fetch)
@@ -890,6 +892,8 @@ class SettingsDialog(SettingsTabsMixin, SettingsMetadataTabMixin, SettingsDownlo
         c.epg_notification_minutes_before = self._epg_notify_minutes_spin.value()
         c.epg_refresh_before_runout_minutes = self._epg_runout_spin.value()
         c.epg_auto_refresh = self._epg_auto_refresh_check.isChecked()
+        phrases = (p.strip() for p in self._epg_phrases_edit.text().split(","))
+        c.epg_filler_patterns = list(dict.fromkeys(p for p in phrases if p))
 
         # Metadata
         c.metadata_enabled = self._meta_enabled_check.isChecked()

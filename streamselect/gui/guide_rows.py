@@ -13,13 +13,14 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Iterable, NamedTuple, Optional
+from typing import Callable, Iterable, NamedTuple, Optional
 
 from PyQt6.QtCore import QAbstractListModel, QModelIndex, QPoint, QRect, QSize, Qt
 from PyQt6.QtGui import QFontMetrics
 from PyQt6.QtWidgets import QStyle, QStyleOptionViewItem
 
 from streamselect.core.epg_utils import now_utc, remaining_str
+from streamselect.core.guide_hidden import PHRASE
 from streamselect.core.guide_shows import Airing, Country, GuideChannel
 from streamselect.gui import channel_row_layout as _layout
 from streamselect.gui import icon_utils as _icon_utils
@@ -65,6 +66,12 @@ class GuideRow:
     airing: Optional[Airing] = None
     channel: Optional[GuideChannel] = None
     preferred: bool = False
+    hidden: tuple[str, ...] = ()          # why, when you hid it (core/guide_hidden)
+
+    @property
+    def can_unhide(self) -> bool:
+        """Hidden by a choice this row can take back; a phrase is changed in Settings."""
+        return bool(set(self.hidden) - {PHRASE})
 
     @property
     def channel_id(self) -> str:
@@ -84,30 +91,35 @@ class GuideRow:
 
 
 def build_rows(countries: Iterable[Country], names: dict, *, shut: set, opened: set, preferred: dict,
-               everything_open: bool = False) -> list[GuideRow]:
+               everything_open: bool = False,
+               why: Callable[[str, str], tuple[str, ...]] = lambda title, channel_id: ()) -> list[GuideRow]:
     """The lines to show.
 
     *names* is country code -> its heading. *shut* holds the codes of collapsed
     countries, *opened* the ``(code, show)`` keys whose channels are listed and
     ``(code,)`` for a country whose nameless listings are. *everything_open* (while
-    searching) shows a match even in a collapsed country.
+    searching) shows a match even in a collapsed country. *why* gives a hidden show's
+    reasons, from its title and channel id.
     """
     rows: list[GuideRow] = []
 
-    def add(code: str, airing: Airing) -> None:
-        key = (code, airing.key)
+    def add(code: str, airing: Airing, hidden: bool = False) -> None:
+        key = (code, airing.key, "hidden") if hidden else (code, airing.key)
+
+        def reasons(channel: GuideChannel) -> tuple[str, ...]:
+            return why(airing.title, channel.id) if hidden else ()
         is_open = key in opened and airing.others > 0
         mine = preferred.get(airing.key, "")
         rows.append(GuideRow(SHOW, (SHOW, *key), count=airing.others, shut=not is_open, airing=airing,
-                             channel=airing.best, preferred=airing.best.id == mine))
+                             channel=airing.best, preferred=airing.best.id == mine, hidden=reasons(airing.best)))
         if is_open:
             rows.extend(GuideRow(CHANNEL, (CHANNEL, *key, c.id), airing=airing, channel=c,
-                                 preferred=c.id == mine) for c in airing.channels)
+                                 preferred=c.id == mine, hidden=reasons(c)) for c in airing.channels)
 
     for country in countries:
         closed = country.code in shut and not everything_open
         rows.append(GuideRow(HEADER, (HEADER, country.code), label=names[country.code],
-                             count=len(country.shows) + len(country.nameless), shut=closed))
+                             count=country.count, shut=closed))
         if closed:
             continue
         for airing in country.shows:
@@ -121,6 +133,8 @@ def build_rows(countries: Iterable[Country], names: dict, *, shut: set, opened: 
             if not closed:
                 for airing in country.nameless:
                     add(country.code, airing)
+        for airing in country.hidden:
+            add(country.code, airing, hidden=True)
     return rows
 
 
@@ -208,7 +222,7 @@ class GuideRowDelegate(ChannelRowDelegate):
         right = inner.right() - EDGE
         fps = slot(right, FPS_W, _layout.CHIP_H)
         quality = slot(fps.left(), QUALITY_W, _layout.CHIP_H)
-        hide = slot(quality.left() - GAP, BUTTON_W, BUTTON_W)
+        hide = slot(quality.left() - GAP, 0 if row.hidden and not row.can_unhide else BUTTON_W, BUTTON_W)
         record = slot(hide.left(), BUTTON_W if self.can_record else 0, BUTTON_W)
         text_right = record.left() - GAP
         left = inner.left() + EDGE
@@ -274,18 +288,19 @@ class GuideRowDelegate(ChannelRowDelegate):
             self._elided(painter, box.title, f"{caret}  {row.label}", _theme.COLOR_MUTED, meta_font)
             painter.restore()
             return
+        dim = _theme.COLOR_MUTED if row.hidden else None
         if row.kind == SHOW:
             paint_progress(painter, box.bar, elapsed_pct(row.start, row.stop, now_utc()))
             self._elided(painter, box.title, row.title,
-                         _theme.COLOR_OK if row.airing.wanted else _theme.COLOR_ROW_TITLE, title_font)
-            self._elided(painter, box.meta, self._meta_text(row, index), _theme.COLOR_ROW_META, meta_font)
+                         dim or (_theme.COLOR_OK if row.airing.wanted else _theme.COLOR_ROW_TITLE), title_font)
+            self._elided(painter, box.meta, self._meta_text(row, index), dim or _theme.COLOR_ROW_META, meta_font)
             if not box.more.isEmpty():
                 self._draw_text(painter, box.more, more_text(row), _theme.COLOR_ACCENT, meta_font)
             if not box.about.isEmpty():
                 self._elided(painter, box.about, row.airing.description, _theme.COLOR_MUTED, meta_font)
         else:
             name = row.channel.title + ("  ·  PREFERRED" if row.preferred else "")
-            self._elided(painter, box.title, name, _theme.COLOR_ROW_META, meta_font)
+            self._elided(painter, box.title, name, dim or _theme.COLOR_ROW_META, meta_font)
         self._paint_quality(painter, box, row.channel, meta_font)
         pointed = bool(opt.state & (QStyle.StateFlag.State_MouseOver | QStyle.StateFlag.State_Selected))
         self._paint_buttons(painter, box, row, index, pointed)
@@ -310,13 +325,16 @@ class GuideRowDelegate(ChannelRowDelegate):
                              cell, font)
 
     def _paint_buttons(self, painter, box: GuideBox, row: GuideRow, index, pointed: bool) -> None:
-        """Hide and record show on the row you point at; a recording always shows."""
+        """Hide and record show on the row you point at; a recording, and the button that
+        brings back what you hid, always show."""
         if self.can_record:
             state, _tip = indicator_for(row.channel_id, row.start, row.stop, index.model().recordings)
             if state or pointed:
                 self._icon(painter, box.record, vector_key_for(state),
                            _theme.COLOR_ERR if state == "recording" else _theme.COLOR_ROW_META)
-        if pointed:
+        if row.can_unhide:
+            self._icon(painter, box.hide, "unhide", _theme.COLOR_ACCENT)
+        elif pointed and not row.hidden:
             self._icon(painter, box.hide, "hide", _theme.COLOR_ROW_META)
 
     @staticmethod

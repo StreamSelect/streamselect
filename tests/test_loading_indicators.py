@@ -339,12 +339,14 @@ def _watching_tab(qapp):
 
     from PyQt6.QtWidgets import QStackedWidget, QWidget
     from streamselect.core.config import Config
+    from streamselect.gui.epg_channels_mixin import _EpgChannelsMixin
+    from streamselect.gui.epg_view import EpgView
     from streamselect.gui.epg_watchlist_mixin import _EpgWatchlistMixin
 
-    class _Host(_EpgWatchlistMixin, QWidget):
+    class _Host(_EpgChannelsMixin, _EpgWatchlistMixin, QWidget):
+        _on_data_loaded = EpgView._on_data_loaded
         def _emit_channel_selected(self, _cid): ...
         def _play_channel(self, _cid): ...
-        def _show_hidden_page(self): ...
 
     host = _Host()
     host.config = Config()
@@ -353,6 +355,7 @@ def _watching_tab(qapp):
     host._executor = MagicMock()
     host.watchlist_changed = SimpleNamespace(emit=lambda: None)
     host._init_channel_maps()
+    host._build_channels_tab()
     host._build_watchlist_tab()
     return host
 
@@ -367,8 +370,8 @@ def test_the_watching_tab_says_it_is_loading_until_the_first_answer(qapp):
     host = _watching_tab(qapp)
     assert "Loading your shows" in _texts(host._shows_host)
     host._reload_watchlist()
-    assert host._executor.submit.call_count == 2, "the shows and the channels are read apart"
-    host._on_data_loaded({"tab": "watchlist", "channel_fields": {}, "rule_counts": {}, "live_data": {},
+    assert host._executor.submit.call_count == 1
+    host._take_watchlist({"channel_fields": {}, "rule_counts": {}, "live_data": {},
                           "watchlist_data": {}})
     qapp.sendPostedEvents(None, 52)          # DeferredDelete: the placeholder goes
     assert "Loading" not in _texts(host._shows_host)
@@ -380,7 +383,7 @@ def test_the_watching_tab_says_it_is_loading_until_the_first_answer(qapp):
 def test_a_failed_read_says_so(qapp):
     from tests.conftest import destroy_widget
     host = _watching_tab(qapp)
-    host._on_data_loaded({"tab": "watchlist", "error": True})
+    host._take_watchlist({"error": True})
     assert "could not be read" in _texts(host._shows_host)
     host._on_data_loaded({"tab": "channels", "error": True})
     assert "could not be read" in host.channels_note.text() and not host.channels_note.isHidden()

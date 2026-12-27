@@ -24,6 +24,9 @@ from streamselect.core.quality_vocab import QUALITY_TIER_RANK, QUALITY_TOOLTIPS,
 #: what every channel does, so saying so on every row says nothing.
 SMOOTH_FPS = (50, 60)
 
+#: The On Now section for channels no place or language is known for. Listed last.
+OTHER = "OTHER"
+
 _MARKS = re.compile(r"[ᴸᶦᵛᵉᴺʷ]+\s*$")
 _LIVE_HEAD = re.compile(r"^live\s*:\s*", re.IGNORECASE)
 
@@ -212,32 +215,40 @@ def watched_shows(programmes: Iterable, now: datetime, within: timedelta,
 
 @dataclass(frozen=True)
 class Country:
-    """One On Now section: a country's shows, then the listings that name none."""
+    """One On Now section: a region's shows, then the listings that name none, then what
+    you hid (only when asked for)."""
 
     code: str
     shows: tuple[Airing, ...]
     nameless: tuple[Airing, ...]
+    hidden: tuple[Airing, ...] = ()
+
+    @property
+    def count(self) -> int:
+        return len(self.shows) + len(self.nameless) + len(self.hidden)
 
 
 def by_country(programmes: Iterable, country_of: Callable[[object], str],
                channel_of: Callable[[str], GuideChannel], preferred: Mapping[str, str],
                wanted: Callable[[object], bool], plays: Mapping[str, int],
-               name_of: Callable[[str], str]) -> list[Country]:
-    """On Now: *programmes* as one row per show in each country.
+               name_of: Callable[[str], str],
+               is_hidden: Callable[[object], bool] = lambda p: False) -> list[Country]:
+    """On Now: *programmes* as one row per show in each region.
 
-    The countries you watch most come first, then the rest A to Z; what you watch for
-    leads its country, then A to Z.
+    The regions you watch most come first, then the rest A to Z, :data:`OTHER` last; what
+    you watch for leads its region, then A to Z. A show hidden on one channel and not on
+    another is two rows, one among each.
     """
-    found: dict[str, dict[str, list]] = {}
+    found: dict[str, dict[tuple[str, bool], list]] = {}
     for p in programmes:
         if p.channel_db_id:
-            found.setdefault(country_of(p), {}).setdefault(show_key(p.title), []).append(p)
+            found.setdefault(country_of(p), {}).setdefault((show_key(p.title), is_hidden(p)), []).append(p)
     out = []
     for code, shows in found.items():
-        rows = [airing_of(progs, channel_of, preferred.get(key, ""), wanted=any(wanted(p) for p in progs))
-                for key, progs in shows.items()]
-        rows.sort(key=lambda a: (not a.wanted, a.key))
-        out.append(Country(code, tuple(a for a in rows if not says_nothing(a.title)),
-                           tuple(a for a in rows if says_nothing(a.title))))
-    out.sort(key=lambda c: (-plays.get(c.code, 0), not c.code, (name_of(c.code) or c.code).casefold()))
+        rows = {gone: sorted((airing_of(progs, channel_of, preferred.get(key, ""), wanted=any(wanted(p) for p in progs))
+                              for (key, hid), progs in shows.items() if hid is gone),
+                             key=lambda a: (not a.wanted, a.key)) for gone in (False, True)}
+        out.append(Country(code, tuple(a for a in rows[False] if not says_nothing(a.title)),
+                           tuple(a for a in rows[False] if says_nothing(a.title)), tuple(rows[True])))
+    out.sort(key=lambda c: (c.code == OTHER, -plays.get(c.code, 0), (name_of(c.code) or c.code).casefold()))
     return out

@@ -31,7 +31,7 @@ from streamselect.core.database import ChannelDB, Database, EpgProgramDB, Provid
 from streamselect.core.epg_utils import now_utc, to_local
 from streamselect.core.repositories.epg import EpgRepository
 from streamselect.gui.epg_browse_mixin import _EpgBrowseMixin
-from streamselect.gui.epg_watchlist_mixin import _EpgWatchlistMixin
+from streamselect.gui.epg_view import EpgView
 
 
 # ---------------------------------------------------------------------------
@@ -65,8 +65,10 @@ class _FakeProg:
 # 1. Filter persistence — stale async result guard (flagged 454e01bf)
 # ===========================================================================
 
-class _DispatchHost(_EpgWatchlistMixin, _EpgBrowseMixin):
+class _DispatchHost(_EpgBrowseMixin):
     """The view's payload slot together with the Browse half it hands pages to."""
+
+    _on_data_loaded = EpgView._on_data_loaded
 
 
 def _make_dispatch_host(box_text: str):
@@ -132,7 +134,7 @@ def test_reload_browse_tags_placeholder_payload_with_search():
 def _make_render_host(qapp, *, name_map, title_map):
     from PyQt6.QtWidgets import QTreeWidget, QLabel
     host = _EpgBrowseMixin.__new__(_EpgBrowseMixin)
-    host.config = SimpleNamespace(epg_watchlist_patterns=[])
+    host.config = SimpleNamespace(epg_watchlist_patterns=[], epg_hide_filler=True)
     host._channel_name_map = dict(name_map)
     host._channel_title_map = dict(title_map)
     host._channel_prefix_map = {}
@@ -269,10 +271,10 @@ def test_fetch_browse_applies_hidden_provider_scoping(scoped_db):
     host.emitted = []
     host._data_loaded = SimpleNamespace(emit=lambda p: host.emitted.append(p))
 
-    # Forward signature: (provider_ids, anchor, search, hide_filler, after, append, gen)
+    # Forward signature: (provider_ids, anchor, search, hiding, after, append, gen)
     _EpgBrowseMixin._fetch_browse(
         host, provider_ids=["p1"], anchor=None, search="Arsenal",
-        hide_filler=False, after=None, append=False, gen=1,
+        hiding=None, after=None, append=False, gen=1,
     )
     assert len(host.emitted) == 1
     payload = host.emitted[0]
@@ -289,7 +291,7 @@ def test_fetch_browse_applies_hidden_provider_scoping(scoped_db):
 
 def _make_browse_tab_host(qapp, config=None):
     from PyQt6.QtWidgets import QWidget, QStackedWidget
-    from streamselect.gui.epg_hidden_mixin import _EpgHiddenMixin
+    from PyQt6.QtWidgets import QCheckBox
     from streamselect.gui.epg_view import EpgView
 
     cfg = config or SimpleNamespace(
@@ -302,18 +304,13 @@ def _make_browse_tab_host(qapp, config=None):
     host.config = cfg
     host.stack = QStackedWidget(host)
     host._build_browse_tab = lambda: EpgView._build_browse_tab(host)
-    host._make_hidden_button = _EpgHiddenMixin._make_hidden_button.__get__(host)
-    host._show_hidden_page = lambda: None
+    host._make_show_hidden_check = QCheckBox
     # Real anchor-combo populate runs during build (uses browse_anchors()).
     host._refresh_browse_anchors = lambda: EpgView._refresh_browse_anchors(host)
     # Stubs for the signal targets connected during build
     host._on_search_changed = lambda *_: None
     host._reload_browse = lambda *_: None
     host._load_more_browse = lambda *_: None
-    # Hide-Filler toggle handler + its label refresh (called directly at build,
-    # then again on click) — see epg_browse_mixin._on_hide_filler_toggled.
-    host._on_hide_filler_toggled = lambda *_: None
-    host._update_hide_filler_btn_label = lambda: None
     host._on_browse_scroll = lambda *_: None
     host._browse_double_click = lambda *_: None
     host._browse_item_clicked = lambda *_: None

@@ -124,7 +124,7 @@ class GuideTimeline(QWidget):
         self.setMouseTracking(True)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
-        self.setAccessibleName("Your channels")
+        self.setAccessibleName("My Channels")
 
     def set_groups(self, groups: list[TimelineGroup]) -> None:
         self.groups = [g for g in groups if g.rows]

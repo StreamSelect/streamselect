@@ -1098,7 +1098,7 @@ class Config(_WatchStateMixin, _ConfigMigrationsMixin, BaseModel):
     epg_default_refresh_interval: str = "auto"  # Global default interval; sources inherit this when per-source = "default"
     epg_watchlist_patterns: list = Field(default_factory=list)
     guide_channel_prefs: dict = Field(default_factory=dict, json_schema_extra=PROFILE)  # show key → the channel id to watch it on
-    guide_channels_removed: list = Field(default_factory=list, json_schema_extra=PROFILE)  # channel ids taken off Your channels
+    guide_channels_removed: list = Field(default_factory=list, json_schema_extra=PROFILE)  # channel ids taken off My Channels
     # Watch Alerts -> EPG: whether the "Upcoming" sub-group (programmes that are
     # not on yet) is folded to its heading. Expanded by default so nothing
     # changes for anyone who has not asked for it; collapsing is the point —
@@ -1109,7 +1109,7 @@ class Config(_WatchStateMixin, _ConfigMigrationsMixin, BaseModel):
     alerts_epg_upcoming_collapsed: bool = False
     # e.g. ["NHL", "Jeopardy!", "MasterChef Canada"]
     epg_watchlist_channels: list = Field(default_factory=list)
-    # channel_db_ids pinned to the guide's Your channels
+    # channel_db_ids pinned to the guide's My Channels
     epg_dismissed_channels: dict = Field(default_factory=dict)
     # {channel_db_id: iso_timestamp_dismissed_until}
     epg_notification_minutes_before: int = 15

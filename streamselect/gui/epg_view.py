@@ -1,7 +1,8 @@
 """The Guide view: what you watch for, what is on now, and the schedule.
 
-Three tabs, each its own mixin (``epg_watchlist_mixin``, ``epg_on_now_mixin``,
-``epg_browse_mixin``), and the Hidden page over them (``epg_hidden_mixin``).
+Four tabs, each its own mixin (``epg_channels_mixin``, ``epg_watchlist_mixin``,
+``epg_on_now_mixin``, ``epg_browse_mixin``). ``epg_hidden_mixin`` is what the last two share
+about hiding, ``epg_regions_mixin`` On Now's regions.
 """
 
 from __future__ import annotations
@@ -35,15 +36,18 @@ from streamselect.core.epg_utils import (
 from streamselect.gui import icon_utils as _icon_utils
 
 from streamselect.gui.epg_browse_mixin import _EpgBrowseMixin
-from streamselect.gui.epg_hidden_mixin import _EpgHiddenMixin
+from streamselect.gui.epg_channels_mixin import _EpgChannelsMixin
 from streamselect.gui.epg_on_now_mixin import _EpgOnNowMixin
 from streamselect.gui.epg_watchlist_mixin import _EpgWatchlistMixin
 
-#: The tabs, in order: each is its place in the tab bar and in the stack. The Hidden page
-#: follows them in the stack and has no tab.
-WATCHING, ON_NOW, BROWSE = range(3)
-TABS = (("watchlist", "Watchlist", "Your shows and your channels"),
-        ("live", "On Now", "Every show on now, by country"),
+#: Where ``epg_filter_state`` keeps the tab last looked at, by its name.
+_LAST_TAB = "tab"
+
+#: The tabs, in order: each is its place in the tab bar and in the stack.
+MY_CHANNELS, WATCHLIST, ON_NOW, BROWSE = range(4)
+TABS = (("series", "My Channels", "What is on the channels you pinned, like and play most"),
+        ("watchlist", "Watchlist", "The shows you watch for, and when they are on"),
+        ("live", "On Now", "Every show on now, by region"),
         ("epg", "Browse", "The schedule, by time"))
 
 
@@ -103,7 +107,7 @@ def epg_empty_state(readiness: dict, programme_count: int) -> tuple[str, str]:
     )
 
 
-class EpgView(_EpgWatchlistMixin, _EpgOnNowMixin, _EpgBrowseMixin, _EpgHiddenMixin, ContentView):
+class EpgView(_EpgChannelsMixin, _EpgWatchlistMixin, _EpgOnNowMixin, _EpgBrowseMixin, ContentView):
     """See the module docstring."""
 
     play_channel_requested = pyqtSignal(object)  # ChannelDB
@@ -138,7 +142,7 @@ class EpgView(_EpgWatchlistMixin, _EpgOnNowMixin, _EpgBrowseMixin, _EpgHiddenMix
         self._setup_ui()
         self._data_loaded.connect(self._on_data_loaded)
 
-        # Once a minute while visible: On Now is read again, Watchlist moves along.
+        # Once a minute while visible: On Now is read again, the others move along.
         self._live_refresh_timer = QTimer(self)
         self._live_refresh_timer.setInterval(60_000)
         self._live_refresh_timer.timeout.connect(self._on_live_timer_tick)
@@ -172,10 +176,6 @@ class EpgView(_EpgWatchlistMixin, _EpgOnNowMixin, _EpgBrowseMixin, _EpgHiddenMix
             self.tab_bar.addTab(_icon_utils.role_icon(role), text)
             self.tab_bar.setTabToolTip(i, tip)
         self.tab_bar.currentChanged.connect(self._on_tab_changed)
-        # The tab under the Hidden page is still the current one: pressing it goes back.
-        self.tab_bar.tabBarClicked.connect(
-            lambda i: self._leave_hidden_page() if i == self.tab_bar.currentIndex()
-            and self.stack.currentWidget() is self._hidden_page else None)
         header_layout.addWidget(self.tab_bar)
         header_layout.addStretch()
 
@@ -202,10 +202,10 @@ class EpgView(_EpgWatchlistMixin, _EpgOnNowMixin, _EpgBrowseMixin, _EpgHiddenMix
         self.stack = QStackedWidget()
         root.addWidget(self.stack)
 
+        self._build_channels_tab()
         self._build_watchlist_tab()
         self._build_on_now_tab()
         self._build_browse_tab()
-        self._build_hidden_page()
 
     def _refresh_stale_epg_notice(self) -> None:
         """Show/hide the banner listing active sources whose EPG guide data is stale."""
@@ -238,11 +238,9 @@ class EpgView(_EpgWatchlistMixin, _EpgOnNowMixin, _EpgBrowseMixin, _EpgHiddenMix
         # Rows follow the size chosen for the search list, which may have changed since.
         self.on_now_list.set_density(self.config.channel_list_density)
 
-        # On Now first, unless there are shows to watch for.
-        if self.tab_bar.currentIndex() == WATCHING and not watchlist.count(self.config):
-            self.tab_bar.blockSignals(True)
-            self.tab_bar.setCurrentIndex(ON_NOW)
-            self.tab_bar.blockSignals(False)
+        self.tab_bar.blockSignals(True)
+        self.tab_bar.setCurrentIndex(self._tab_to_open())
+        self.tab_bar.blockSignals(False)
         self.stack.setCurrentIndex(self.tab_bar.currentIndex())
 
         self._reload_all()
@@ -253,6 +251,15 @@ class EpgView(_EpgWatchlistMixin, _EpgOnNowMixin, _EpgBrowseMixin, _EpgHiddenMix
         # provider so _on_epg_refreshed calls _reload_all() automatically.
         self.epg_manager.relink_if_changed()
         self._live_refresh_timer.start()
+
+    def _tab_to_open(self) -> int:
+        """The one last looked at. The first time: your channels when you have pinned one or
+        watch for something, else On Now, which is never empty."""
+        names = [name for _role, name, _tip in TABS]
+        last = self.config.epg_filter_state.get(_LAST_TAB)
+        if last in names:
+            return names.index(last)
+        return MY_CHANNELS if self.config.epg_watchlist_channels or watchlist.count(self.config) else ON_NOW
 
     @property
     def _executor(self) -> ThreadPoolExecutor:
@@ -305,6 +312,7 @@ class EpgView(_EpgWatchlistMixin, _EpgOnNowMixin, _EpgBrowseMixin, _EpgHiddenMix
         destroyed is what aborts the process on quit.
         """
         self._live_refresh_timer.stop()
+        self.region_picker.set_editing(False)
         self._dispose_executor()
 
     # ------------------------------------------------------------------
@@ -317,13 +325,39 @@ class EpgView(_EpgWatchlistMixin, _EpgOnNowMixin, _EpgBrowseMixin, _EpgHiddenMix
         self._provider_ids, self._epg_readiness = Data(self.db).guide.guide_sources()
 
     def _reload_all(self) -> None:
-        if self.stack.currentWidget() is self._hidden_page:
-            self._render_hidden()
-            return
-        (self._reload_watchlist, self._reload_on_now, self._reload_browse)[self.tab_bar.currentIndex()]()
+        (self._reload_your_channels, self._reload_watchlist, self._reload_on_now,
+         self._reload_browse)[self.tab_bar.currentIndex()]()
+
+    def _on_data_loaded(self, payload: dict) -> None:
+        """Main-thread slot: hand a read to the tab it is for."""
+        tab = payload["tab"]
+        if tab == "watchlist":
+            self._take_watchlist(payload)
+        elif tab == "channels":
+            self._take_your_channels(payload)
+        elif tab == "on_now":
+            if payload.get("error"):
+                self._on_now_failed()
+            else:
+                self._render_on_now(payload["programs"], payload.get("plays"))
+        elif tab == "browse":
+            self._take_browse_page(payload)
+
+    def _redraw_guide(self) -> None:
+        """What you hid changed: On Now from what it holds, Browse read again (it pages
+        past what is hidden) if it is the one on screen; opening it reads it anyway."""
+        if self._on_now_programs:
+            self._apply_on_now_filters()
+        if self.tab_bar.currentIndex() == BROWSE:
+            self._reload_browse()
+
+    def settings_changed(self) -> None:
+        """Settings can change the words that hide a programme."""
+        if self.isVisible():
+            self._redraw_guide()
 
     def _on_live_timer_tick(self) -> None:
-        """60-second timer: refresh the tab on screen — On Now, or Watchlist from what it holds.
+        """60-second timer: refresh the tab on screen — On Now, or the others from what they hold.
 
         Only the tab on screen: refreshing On Now behind another tab ran its
         10-15 s query and rebuilt every row on the UI thread once a minute for
@@ -331,12 +365,12 @@ class EpgView(_EpgWatchlistMixin, _EpgOnNowMixin, _EpgBrowseMixin, _EpgHiddenMix
         Switching tabs reloads the tab it lands on (``_on_tab_changed``).
         """
         tab = self.tab_bar.currentIndex()
-        if self.stack.currentIndex() != tab:
-            return                         # the Hidden page is over it
         if tab == ON_NOW:
             self._reload_on_now()
-        elif tab == WATCHING:
+        elif tab == WATCHLIST:
             self._watching_tick()
+        elif tab == MY_CHANNELS:
+            self.timeline.update()         # the now line moves along
 
     def _filtered_provider_ids(self) -> list[str]:
         return self._provider_ids
@@ -347,6 +381,8 @@ class EpgView(_EpgWatchlistMixin, _EpgOnNowMixin, _EpgBrowseMixin, _EpgHiddenMix
 
     def _on_tab_changed(self, index: int) -> None:
         self.stack.setCurrentIndex(index)
+        self.config.epg_filter_state[_LAST_TAB] = TABS[index][1]
+        _cfgsave.save_soon(self)
         self._reload_all()
 
     def _host(self):
@@ -389,10 +425,6 @@ class EpgView(_EpgWatchlistMixin, _EpgOnNowMixin, _EpgBrowseMixin, _EpgHiddenMix
             self.on_now_list.set_recordings(progress_rows)
         refresh_rec_column(self.browse_list, 6, progress_rows, now,
                             separator_role=_SEPARATOR_ROLE)
-
-    def _on_filler_toggled(self) -> None:
-        self._update_filler_btn_label()
-        self._reload_on_now()
 
     def _on_search_changed(self, _: str) -> None:
         self._reload_browse()
@@ -479,14 +511,14 @@ class EpgView(_EpgWatchlistMixin, _EpgOnNowMixin, _EpgBrowseMixin, _EpgHiddenMix
             self.config.epg_watchlist_channels.append(channel_db_id)
             _cfgsave.save_soon(self)
             self.watchlist_changed.emit()
-            self._reload_watchlist()
+            self._reload_your_channels()
 
     def _unwatch_channel(self, channel_db_id: str) -> None:
         if channel_db_id in self.config.epg_watchlist_channels:
             self.config.epg_watchlist_channels.remove(channel_db_id)
             _cfgsave.save_soon(self)
             self.watchlist_changed.emit()
-            self._reload_watchlist()
+            self._reload_your_channels()
 
     # ── Playback ───────────────────────────────────────────────────────
 

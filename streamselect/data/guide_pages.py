@@ -11,17 +11,22 @@ from __future__ import annotations
 
 from collections import Counter
 from datetime import datetime, timedelta
+from typing import Optional
 
 from sqlalchemy import func, select
 
 from streamselect.core.database import ChannelDB, EpgProgramDB
 from streamselect.core.repositories import RepositoryFactory
 from streamselect.core.repositories.stream_info import StreamInfoRepository
+from streamselect.core.guide_hidden import GuideHidden
 from streamselect.core.guide_shows import once
 from streamselect.core.sql_batching import fetch_in_chunks
 from streamselect.core.stream_info import measured_picture
-from streamselect.data.conditions.user_state import not_hidden
+from streamselect.data.conditions.user_state import favorite, most_played_first, not_hidden, played
 from streamselect.data.plain import plain_row
+
+#: Programmes read at once while paging past hidden ones.
+_MOST_READ = 5_000
 
 
 def channel_fields(session, channel_ids) -> dict:
@@ -61,14 +66,14 @@ def watchlist_page(session, rules, provider_ids) -> dict:
     }
 
 
-#: The Watchlist tab's channel groups, in the order they are listed.
+#: My Channels' groups, in the order they are listed.
 PINNED, FAVOURITES, OFTEN, SUGGESTED = "pinned", "favourites", "often", "suggested"
 
 
 def your_channels(session, provider_ids, *, pinned, removed, dismissed, terms, now: datetime,
                   back: timedelta, ahead: timedelta, most_played: int, suggestions: int,
                   within: timedelta) -> dict:
-    """The Watchlist tab's channels, each with its programmes from *back* before *now*
+    """The My Channels tab's channels, each with its programmes from *back* before *now*
     to *ahead* after it.
 
     ``groups`` is ``[(group, [channel id])]``: the ones you pinned, your favourites, the
@@ -84,15 +89,15 @@ def your_channels(session, provider_ids, *, pinned, removed, dismissed, terms, n
     mine = [ChannelDB.id, ChannelDB.name, ChannelDB.detected_title, ChannelDB.detected_region]
     live = select(*mine).where(ChannelDB.media_type == "live", ChannelDB.provider_id.not_in(hidden),
                                not_hidden(ChannelDB))
-    favourites = session.execute(live.where(ChannelDB.is_favorite.is_(True))
-                                 .order_by(ChannelDB.play_count.desc(), ChannelDB.name)).all()
+    favourites = session.execute(live.where(favorite(ChannelDB))
+                                 .order_by(most_played_first(ChannelDB), ChannelDB.name)).all()
     # Only channels with a guide: an event channel you played often is a different event
     # now, and has nothing to say here.
     listed_now = select(EpgProgramDB.id).where(
         EpgProgramDB.channel_db_id == ChannelDB.id, EpgProgramDB.stop_time > now,
         EpgProgramDB.start_time < now + ahead).exists()
-    often = session.execute(live.where(ChannelDB.play_count > 0, listed_now)
-                            .order_by(ChannelDB.play_count.desc(), ChannelDB.name)
+    often = session.execute(live.where(played(ChannelDB), listed_now)
+                            .order_by(most_played_first(ChannelDB), ChannelDB.name)
                             .limit(most_played * 4 + len(pinned) + len(favourites))).all()
     recs = repos.epg.get_recommendations(
         patterns=list(terms), dismissed_ids=set(dismissed) | removed | set(pinned), provider_ids=provider_ids,
@@ -150,23 +155,19 @@ def _plays_by_country(session) -> dict:
     plays: Counter = Counter()
     for region, prefix, n in session.execute(
             select(ChannelDB.detected_region, ChannelDB.detected_prefix, func.sum(ChannelDB.play_count))
-            .where(ChannelDB.media_type == "live", ChannelDB.play_count > 0)
+            .where(ChannelDB.media_type == "live", played(ChannelDB))
             .group_by(ChannelDB.detected_region, ChannelDB.detected_prefix)):
         plays[region or prefix or ""] += n or 0
     return dict(plays)
 
 
-def on_now_page(session, provider_ids, *, hide_filler: bool, filler_patterns, dismissed,
-                hidden_titles, hidden_channel_ids, excluded_content_types,
-                exclusion_set) -> dict:
-    """On Now: what airs now, and the two exclusion sets its render checks."""
+def on_now_page(session, provider_ids, *, excluded_content_types, exclusion_set) -> dict:
+    """On Now: everything airing now, what you hid included (``core/guide_hidden`` says
+    which), and the two exclusion sets its render checks."""
     repos = RepositoryFactory(session)
-    programs = repos.epg.get_current_programs(
-        provider_ids=provider_ids, hide_filler=hide_filler, filler_patterns=filler_patterns,
-        dismissed_channel_ids=dismissed, hidden_titles=hidden_titles,
-        hidden_channel_ids=hidden_channel_ids,
-        excluded_channel_provider_ids=set(repos.providers.get_hidden_provider_ids()))
-    programs = [plain_row(p) for p in programs]
+    programs = [plain_row(p) for p in repos.epg.get_current_programs(
+        provider_ids=provider_ids,
+        excluded_channel_provider_ids=set(repos.providers.get_hidden_provider_ids()))]
     return {
         "programs": programs,
         # Content-provenance Global Exclusion (paused-aware): AI content leaves On
@@ -181,21 +182,37 @@ def on_now_page(session, provider_ids, *, hide_filler: bool, filler_patterns, di
     }
 
 
-def browse_page(session, provider_ids, *, anchor, search, hide_filler: bool, filler_patterns,
+def browse_page(session, provider_ids, *, anchor, search, hidden_by_you: Optional[GuideHidden],
                 after, limit: int, max_age, first_page: bool) -> dict:
     """One Browse page, chronological and keyset-paged; the first page also gives
-    the guide's honest coverage and the scrubber's bounds."""
+    the guide's honest coverage and the scrubber's bounds.
+
+    *hidden_by_you* is left out, so one page can take several reads: it reads on, in
+    growing steps, until it has a fair page or the guide ends. ``cursor`` is where the
+    next page starts, ``exhausted`` whether there is none."""
     repos = RepositoryFactory(session)
     epg = repos.epg
     hidden = set(repos.providers.get_hidden_provider_ids())
     # stop_time > anchor, so the "now" anchor lists what is airing plus what is
     # next; with no "browse back" window a past anchor floors to now.
-    programs = [plain_row(p) for p in epg.get_schedule_forward(
-        provider_ids=provider_ids, anchor=anchor, search_query=search, hide_filler=hide_filler,
-        filler_patterns=filler_patterns, excluded_channel_provider_ids=hidden, after=after,
-        limit=limit, max_age=max_age, floor_to_now=(max_age is None))]
-    page = {"programs": programs, "guide_end": None, "guide_bounds": None,
-            "oldest_airing_start": None}
+    programs: list = []
+    fields: dict = {}
+    cursor, size = after, limit
+    while True:
+        read = [plain_row(p) for p in epg.get_schedule_forward(
+            provider_ids=provider_ids, anchor=anchor, search_query=search,
+            excluded_channel_provider_ids=hidden, after=cursor,
+            limit=size, max_age=max_age, floor_to_now=(max_age is None))]
+        fields.update(channel_fields(session, {p.channel_db_id for p in read} - fields.keys()))
+        programs += [p for p in read if hidden_by_you is None or not _why(hidden_by_you, p, fields)]
+        exhausted = len(read) < size
+        if read:
+            cursor = (read[-1].start_time, read[-1].id)
+        if exhausted or len(programs) >= limit // 2:
+            break
+        size = min(size * 2, _MOST_READ)
+    page = {"programs": programs, "cursor": cursor, "exhausted": exhausted, "channel_fields": fields,
+            "guide_end": None, "guide_bounds": None, "oldest_airing_start": None}
     if first_page:
         page["guide_end"] = epg.get_contiguous_guide_end(
             provider_ids, excluded_channel_provider_ids=hidden)
@@ -206,5 +223,10 @@ def browse_page(session, provider_ids, *, anchor, search, hide_filler: bool, fil
     everyone = repos.providers.get_all()
     page["enabled_source_count"] = len({p.id for p in everyone} - hidden)
     page["source_icons"] = {p.id: p.icon for p in everyone}
-    page["channel_fields"] = channel_fields(session, [p.channel_db_id for p in programs])
     return page
+
+
+def _why(hidden: GuideHidden, programme, fields: dict) -> tuple[str, ...]:
+    channel = fields.get(programme.channel_db_id) or {}
+    return hidden.why(programme.title, programme.channel_db_id, channel.get("detected_region") or "",
+                      channel.get("detected_prefix") or "")

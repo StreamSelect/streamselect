@@ -1259,6 +1259,7 @@ def mock_settings_epg_widgets(dlg) -> None:
     dlg._epg_notify_minutes_spin = _stub("value", 15)
     dlg._epg_runout_spin = _stub("value", 60)
     dlg._epg_auto_refresh_check = _stub("isChecked", True)
+    dlg._epg_phrases_edit = _stub("text", "Off Air")
 
 
 def wire_settings_epg_widgets(dlg) -> None:
@@ -1278,7 +1279,7 @@ def wire_settings_epg_widgets(dlg) -> None:
     Args:
         dlg: A ``SettingsDialog`` built via ``__new__`` (no ``__init__`` run).
     """
-    from PyQt6.QtWidgets import QCheckBox, QComboBox, QSpinBox
+    from PyQt6.QtWidgets import QCheckBox, QComboBox, QLineEdit, QSpinBox
 
     import streamselect.core.epg_utils as _epg
 
@@ -1298,6 +1299,7 @@ def wire_settings_epg_widgets(dlg) -> None:
     dlg._epg_runout_spin.setValue(60)
     dlg._epg_auto_refresh_check = QCheckBox()
     dlg._epg_auto_refresh_check.setChecked(True)
+    dlg._epg_phrases_edit = QLineEdit()
 
 
 def mock_settings_theme_widget(dlg) -> None:
@@ -3668,7 +3670,7 @@ def wire_epg_channel_maps(host):
 
 
 def make_on_now_host(**config_fields):
-    """The Guide's real On Now tab (and Hidden page) on a bare widget.
+    """The Guide's real On Now tab on a bare widget.
 
     Built by the real ``_build_on_now_tab`` over a real ``Config`` (home is
     isolated), so the double cannot drift from the tab. What leaves the tab is
@@ -3680,12 +3682,11 @@ def make_on_now_host(**config_fields):
     from PyQt6.QtWidgets import QStackedWidget, QWidget
 
     from streamselect.core.config import Config
-    from streamselect.gui.epg_hidden_mixin import _EpgHiddenMixin
     from streamselect.gui.epg_on_now_mixin import _EpgOnNowMixin
-    from streamselect.gui.epg_view import EpgView
 
-    class _OnNowHost(_EpgOnNowMixin, _EpgHiddenMixin, QWidget):
-        _on_filler_toggled = EpgView._on_filler_toggled
+    class _OnNowHost(_EpgOnNowMixin, QWidget):
+        def _redraw_guide(self):
+            self._apply_on_now_filters()
 
     host = _OnNowHost()
     host.config = Config()

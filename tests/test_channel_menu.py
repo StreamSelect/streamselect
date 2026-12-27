@@ -112,7 +112,7 @@ def test_channel_surface_movie_contains_expected_actions(qapp):
     assert any("Like" in t for t in non_sep), f"Expected Like, got: {non_sep}"
     assert any("Dislike" in t for t in non_sep), f"Expected Dislike, got: {non_sep}"
     # Watch / Track / Hide (not hidden)
-    assert any("Pin to Your channels" in t for t in non_sep), \
+    assert any("Pin to My Channels" in t for t in non_sep), \
         f"Expected Watch, got: {non_sep}"
     assert any("Track" in t for t in non_sep), f"Expected Track, got: {non_sep}"
     assert any("Hide" in t for t in non_sep), f"Expected Hide, got: {non_sep}"
@@ -227,8 +227,8 @@ def test_watch_label_when_not_watched(qapp):
                                     "track": lambda: None,
                                     "hide": lambda: None,
                                     "category": lambda: None}, parent=None)
-    act = _action_by_fragment(menu, "Pin to Your channels")
-    assert act is not None, "Expected 'Pin to Your channels' when not pinned"
+    act = _action_by_fragment(menu, "Pin to My Channels")
+    assert act is not None, "Expected 'Pin to My Channels' when not pinned"
 
 
 def test_watch_label_when_watched(qapp):
@@ -243,8 +243,8 @@ def test_watch_label_when_watched(qapp):
                                     "track": lambda: None,
                                     "hide": lambda: None,
                                     "category": lambda: None}, parent=None)
-    act = _action_by_fragment(menu, "Unpin from Your channels")
-    assert act is not None, "Expected 'Unpin from Your channels' when pinned"
+    act = _action_by_fragment(menu, "Unpin from My Channels")
+    assert act is not None, "Expected 'Unpin from My Channels' when pinned"
 
 
 def test_hidden_channel_shows_unhide_not_watch_track_hide(qapp):
@@ -266,7 +266,7 @@ def test_hidden_channel_shows_unhide_not_watch_track_hide(qapp):
     non_sep = [t for t in texts if t != "---SEP---"]
 
     assert any("Unhide" in t for t in non_sep), f"Expected Unhide action: {non_sep}"
-    assert not any("Your channels" in t for t in non_sep), "Hide channel should suppress Watch"
+    assert not any("My Channels" in t for t in non_sep), "Hide channel should suppress Watch"
     assert not any("Track keyword" in t for t in non_sep), "Hidden channel should suppress Track"
     # "Hide" action itself should not appear (applies = not is_hidden)
     assert not any(t.strip() in ("🚫 Hide", "Hide") for t in non_sep), \
