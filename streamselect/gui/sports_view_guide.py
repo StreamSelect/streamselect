@@ -91,7 +91,7 @@ class SportsGuideMixin:
         if not on_now and not later:
             self._message("No games on now or coming up", "Finished games are in the list.")
             return
-        leagues = self._ranked(sorted({g.league_key for g in games}), lambda k: self._watch.get(k, (frozenset(), 0)))
+        leagues = self._ranked(sorted({g.league_key for g in games}), lambda k: self._watch.get(k, (frozenset(), 0)))   # keys as your order has them
         coming = sorted([g for g, _state in on_now] + later, key=lambda g: (g.start_utc, leagues.index(g.league_key), g.title))
         states = {id(g): state for g, state in on_now}
         boxes, card, opened = [], None, None

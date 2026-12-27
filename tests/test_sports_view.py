@@ -1588,10 +1588,10 @@ def test_the_league_you_watch_most_comes_first_and_az_is_a_click_away(games_db, 
     _settle(qapp)
     listed = [k[2] for k in view.picker.rows if k[0] == "league"]
     assert listed.index("NHL") < listed.index("AHL"), "the side list follows the same order"
-    assert view.rank_button.text() == "Most watched"
-    view.rank_button.click()
+    assert view.rank_button.text() == "Most watched first"
+    view._rank_menu().actions()[1].trigger()
     _settle(qapp)
-    assert view.config.sports_view_state["rank"] == "az" and view.rank_button.text() == "A–Z"
+    assert view.config.sports_view_state["rank"] == "az" and view.rank_button.text() == "A to Z"
     assert tops()["AHL"] < tops()["NHL"], "A–Z on request"
 
 

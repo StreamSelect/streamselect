@@ -83,6 +83,7 @@ class SportsPickingMixin:
         picker.nameClicked.connect(self.search_history.used)
         picker.collapsedChanged.connect(self._on_collapsed)
         picker.editingChanged.connect(self._redraw_list)
+        picker.moved.connect(self._on_moved)
         return picker
 
     def resizeEvent(self, event) -> None:  # noqa: N802 (Qt override)
@@ -399,17 +400,18 @@ class SportsPickingMixin:
             rows.append(self._row(
                 ("sport", sp), label, NONE if off == len(names) else SOME if off else ALL_TICKED,
                 live=live, count=ahead, alerts_on=alerts_on, icon=f"sport_{sp}",
-                arrow="collapse" if sp in opened else "expand", dim=not listed))
+                arrow="collapse" if sp in opened else "expand", dim=not listed, drag=self.picker.editing))
             if sp not in opened:
                 continue
             with_games = self._league_order(sp, [g for g in games if g.sport == sp])
             quiet = sorted((lg for lg in names if lg not in with_games), key=str.lower)
 
-            def league_row(lg: str, dim: bool, sport=sp) -> PickerRow:
+            def league_row(lg: str, quiet: bool, sport=sp) -> PickerRow:
                 live, ahead, _, alerts_on = tally[(sport, lg)]
                 return self._row(("league", sport, lg), lg,
                                  NONE if league_key(sport, lg) in hidden else ALL_TICKED,
-                                 live=live, count=ahead, alerts_on=alerts_on, level=1, arrow="", dim=dim)
+                                 live=live, count=ahead, alerts_on=alerts_on, level=1, arrow="",
+                                 dim=quiet, drag=self.picker.editing and not quiet)
             rows += [league_row(lg, False) for lg in with_games]
             if quiet:
                 shown = sp in self._quiet_open
@@ -434,7 +436,7 @@ class SportsPickingMixin:
         rows = []
         for sp in order:
             label, under = sports_catalog.sport_label(sp), []
-            for lg in self._ranked(leagues[sp], lambda lg, s=sp: self._league_watch(s, lg)):
+            for lg in self._ranked_leagues(sp, leagues[sp]):
                 key = league_key(sp, lg)
                 known = {**{norm(t): t for t in self._teams.get(key, [])}, **playing[key]}
                 teams = {n: t for n, t in known.items() if any(w in n for w in self._search_words)

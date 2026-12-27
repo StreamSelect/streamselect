@@ -57,6 +57,7 @@ from streamselect.gui.similar_lightbox_card import _ClickableFrame
 from streamselect.gui.sports_view_days import SportsDaysMixin
 from streamselect.gui.sports_view_guide import SportsGuideMixin
 from streamselect.gui.sports_view_headers import SportsHeadersMixin
+from streamselect.gui.sports_view_order import SportsOrderMixin
 from streamselect.gui.sports_view_picking import SportsPickingMixin
 from streamselect.gui.sports_view_recordings import SportsRecordingsMixin
 from streamselect.gui.sports_view_replays import SportsReplaysMixin
@@ -67,9 +68,6 @@ from streamselect.gui.tuned_timer import TunedTimer
 #: Sports are not named here: every sport with a finder league in the one sports list
 #: gets its own section (owner, 2026-11-13: hockey is one segment, not the view).
 ORDER_SPORT, ORDER_TIME = "sport", "time"
-#: The order of sports and leagues (owner, 2026-11-18): the ones you watch on the most
-#: days come first, or A–Z. Never-watched ones always follow, A–Z.
-RANK_WATCHED, RANK_AZ = "watched", "az"
 FINISHED = "finished"
 #: How long a redraw holds the scroll position while the old widgets are deleted
 #: and the scroll area resizes the new ones (two event-loop passes; generous).
@@ -102,7 +100,7 @@ def _games_list_name(label: str) -> str:
     return f"{name}'s games list" if name in _RELATIVE_DAYS else f"the games list for {name}"
 
 class SportsView(SportsGuideMixin, SportsPickingMixin, SportsRecordingsMixin, SportsBroadcastsMixin, SportsEventsMixin,
-                 SportsDaysMixin, SportsHeadersMixin, SportsReplaysMixin, ContentView):
+                 SportsDaysMixin, SportsHeadersMixin, SportsReplaysMixin, SportsOrderMixin, ContentView):
     """Games on now as cards, later and finished games as rows; see the module docstring."""
 
     playRequested = pyqtSignal(str)           # channel id
@@ -192,41 +190,6 @@ class SportsView(SportsGuideMixin, SportsPickingMixin, SportsRecordingsMixin, Sp
 
     def _prefs(self, league_key: str) -> dict:
         return self.config.game_channel_prefs.setdefault(league_key, {})
-
-    @property
-    def rank(self) -> str:
-        return self._state().get("rank", RANK_WATCHED)
-
-    def _league_watch(self, sport: str, league: str) -> tuple:
-        return self._watch.get(f"{sport}/{league}", (frozenset(), 0))
-
-    def _sport_watch(self, sport: str) -> tuple:
-        mine = [v for k, v in self._watch.items() if k.split("/", 1)[0] == sport]
-        return frozenset().union(*(d for d, _ in mine)), sum(s for _, s in mine)
-
-    def _ranked(self, names: list, watch: Callable) -> list:
-        """*names* most-watched first (days watched, then time), never-watched after,
-        A–Z; or all A–Z when the user picked that (owner, 2026-11-18)."""
-        if self.rank == RANK_AZ:
-            return sorted(names, key=str.lower)
-
-        def key(name):
-            days, secs = watch(name)
-            return (-len(days), -secs, name.lower())
-        return sorted(names, key=key)
-
-    def _active_first(self, names: list, games_of: Callable, now: datetime) -> list:
-        """*names* (already in the chosen order) with those that have a game on now or
-        still to come first; those with only finished games after (owner, 2026-11-18)."""
-        def active(name) -> bool:
-            on_now, later, _ = self._split(games_of(name), now)
-            return bool(on_now or later)
-        flags = {n: active(n) for n in names}
-        return [n for n in names if flags[n]] + [n for n in names if not flags[n]]
-
-    def _league_order(self, sport: str, games: list) -> list:
-        ranked = self._ranked(sorted({g.league for g in games}), lambda lg: self._league_watch(sport, lg))
-        return self._active_first(ranked, lambda lg: [g for g in games if g.league == lg], self._clock())
 
     @property
     def ordering(self) -> str:
@@ -669,17 +632,7 @@ class SportsView(SportsGuideMixin, SportsPickingMixin, SportsRecordingsMixin, Sp
         self.order_button.clicked.connect(self._toggle_order)
         self.order_button.setVisible(not self.guide_shown)       # the guide is always by time
         h.addWidget(self.order_button)
-        watched = self.rank == RANK_WATCHED
-        self.rank_button = QPushButton("Most watched" if watched else "A–Z")
-        self.rank_button.setFlat(True)
-        _icon_utils.set_button_icon(self.rank_button, "sort")
-        _theme.style(self.rank_button, "LINK_BTN_SM")
-        self.rank_button.setToolTip(
-            "Sports and leagues you watched on the most days in the last 30 come first, then the "
-            "rest A–Z — click to order them A–Z" if watched
-            else "Sports and leagues in A–Z order — click to put the ones you watch most first")
-        self.rank_button.clicked.connect(self._toggle_rank)
-        h.addWidget(self.rank_button)
+        h.addWidget(self._make_rank_button())
         self.less_certain_chip = ToggleChip("Less certain games", enabled=self.less_certain)
         self.less_certain_chip.setToolTip("Also show games only one collection lists (dashed outline)")
         self.less_certain_chip.toggled_changed.connect(self._toggle_less_certain)
@@ -842,11 +795,6 @@ class SportsView(SportsGuideMixin, SportsPickingMixin, SportsRecordingsMixin, Sp
         self._state()["folded"] = sorted(folded)
         self._save()
         QTimer.singleShot(0, self._render)
-
-    def _toggle_rank(self) -> None:
-        self._state()["rank"] = RANK_AZ if self.rank == RANK_WATCHED else RANK_WATCHED
-        self._save()
-        self._render()
 
     def _toggle_order(self) -> None:
         self._state()["order"] = ORDER_SPORT if self.ordering == ORDER_TIME else ORDER_TIME

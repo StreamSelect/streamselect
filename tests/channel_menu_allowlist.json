@@ -102,6 +102,10 @@
       "reason": "What's On's order choices - the whole page, not a channel row."
     },
     {
+      "entry": "streamselect/gui/sports_view_order.py::SportsOrderMixin._rank_menu",
+      "reason": "the order of sports and leagues - the whole page, not a channel row."
+    },
+    {
       "entry": "streamselect/gui/epg_always_on_mixin.py::_EpgAlwaysOnMixin._always_on_order_menu",
       "reason": "Always On's order choices - the whole page, not a channel row."
     },
