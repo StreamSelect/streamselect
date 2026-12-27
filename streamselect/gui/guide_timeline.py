@@ -1,4 +1,4 @@
-"""Your channels, each with what is on now and in the next few hours, on one clock.
+"""Channels, each with what is on now and in the next few hours, on one clock.
 
 Painted, not built from widgets: a dozen channels by six hours is a hundred boxes, and
 the now line has to cross all of them. What the pointer is over is asked of the same
@@ -10,13 +10,13 @@ room there is: ``GuideTimeline.bar`` scrolls them sideways, past names that stay
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from typing import NamedTuple, Optional
 
-from PyQt6.QtCore import QEvent, QPoint, QRect, QSize, Qt, pyqtSignal
+from PyQt6.QtCore import QEvent, QPoint, QRect, QSize, Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import QFontMetrics, QPainter, QPen
-from PyQt6.QtWidgets import QScrollBar, QSizePolicy, QToolTip, QWidget
+from PyQt6.QtWidgets import QFrame, QScrollArea, QScrollBar, QSizePolicy, QToolTip, QVBoxLayout, QWidget
 
 from streamselect.core.epg_utils import fmt_time, now_utc, remaining_str, to_local
 from streamselect.core.guide_shows import GuideChannel
@@ -40,6 +40,7 @@ _NARROWEST = 4
 
 #: Why a channel has no programmes: (what its row says, what to do about it).
 NO_GUIDE = {
+    "reading": ("Reading…", ""),
     "ok": ("No listings", "Its source's guide has nothing for this channel in these hours"),
     "source_off": ("Its source is turned off", "Turn the source back on in Sources, or remove the channel"),
     "gone": ("This channel no longer exists", "Its source was removed. Pin the same channel from another source"),
@@ -107,9 +108,11 @@ class GuideTimeline(QWidget):
     pinToggled = pyqtSignal(str, bool)                # channel id, pin it
     removeRequested = pyqtSignal(str)                 # channel id
     groupToggled = pyqtSignal(str, bool)              # group name, collapse it
+    readWanted = pyqtSignal(list)                     # ids of channels in view whose state is "reading"
     menuRequested = pyqtSignal(object, object, QPoint)  # TimelineRow, Block or None, where
 
-    def __init__(self, back: timedelta, ahead: timedelta, parent=None, *, clock=now_utc):
+    def __init__(self, back: timedelta, ahead: timedelta, parent=None, *, clock=now_utc, removable=True,
+                 name="My Channels"):
         super().__init__(parent)
         self._back, self._ahead, self._clock = back, ahead, clock
         self.groups: list[TimelineGroup] = []
@@ -129,7 +132,9 @@ class GuideTimeline(QWidget):
         self.setMouseTracking(True)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
-        self.setAccessibleName("My Channels")
+        self.setAccessibleName(name)
+        self._removable = removable                   # whether rows carry a remove button
+        self._asked: set[str] = set()                 # painted without their programmes, to be read
 
     def set_groups(self, groups: list[TimelineGroup]) -> None:
         self.groups = [g for g in groups if g.rows]
@@ -143,6 +148,42 @@ class GuideTimeline(QWidget):
         self._over = None
         self.setFixedHeight(y)
         self.update()
+
+    def fill(self, blocks: dict[str, tuple[Block, ...]]) -> None:
+        """The programmes of channels that were still "reading"."""
+        self.placed = [(top, replace(row, blocks=blocks[row.channel.id], state="ok") if row.channel.id in blocks else row)
+                       for top, row in self.placed]
+        self.update()
+
+    def set_ahead(self, ahead: timedelta) -> None:
+        self._ahead = ahead
+        self._fit_bar()
+        self.update()
+
+    def show_from(self, t: datetime) -> None:
+        """Scroll the hours so *t* is the first in view."""
+        self.bar.setValue(self.x_of(t) + self.bar.value() - NAME_W)
+
+    def scroller(self) -> QScrollArea:
+        """The page the channels scroll in; the hours stay at its top. The host also
+        places :attr:`bar`, below it."""
+        area = QScrollArea()
+        area.setWidgetResizable(True)
+        area.setFrameShape(QFrame.Shape.NoFrame)
+        area.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        body = QWidget()
+        column = QVBoxLayout(body)
+        column.setContentsMargins(0, 0, 0, 8)
+        column.addWidget(self)
+        column.addStretch(1)
+        area.setWidget(body)
+        area.verticalScrollBar().valueChanged.connect(self.update)      # the hours move with it
+        return area
+
+    def group_at_top(self) -> str:
+        """The name of the group whose channels are at the top of what is in view."""
+        top = self.visibleRegion().boundingRect().top() + CLOCK_H
+        return next((g.name for y, g in reversed(self.headings) if y <= top), "")
 
     def sizeHint(self) -> QSize:  # noqa: N802 (Qt API)
         return QSize(NAME_W + 400, self.height())
@@ -181,12 +222,11 @@ class GuideTimeline(QWidget):
         left, right = max(NAME_W, self.x_of(block.start)), self.x_of(block.stop)
         return QRect(left + _BLOCK_GAP // 2, top, max(0, right - left - _BLOCK_GAP), ROW_H - 5)
 
-    @staticmethod
-    def button_rects(top: int) -> tuple[QRect, QRect]:
+    def button_rects(self, top: int) -> tuple[QRect, QRect]:
         """Where a row's pin and remove buttons are, on the row you point at."""
         y = top + (ROW_H - 5 - BUTTON_W) // 2
-        remove = QRect(NAME_W - BUTTON_W - 6, y, BUTTON_W, BUTTON_W)
-        return remove.translated(-BUTTON_W, 0), remove
+        last = QRect(NAME_W - BUTTON_W - 6, y, BUTTON_W, BUTTON_W)
+        return (last.translated(-BUTTON_W, 0), last) if self._removable else (last, QRect())
 
     @staticmethod
     def heading_rect(top: int) -> QRect:
@@ -220,7 +260,8 @@ class GuideTimeline(QWidget):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         self._small, self._bold = self._cells._meta_font(self.font()), self._cells._title_font(self.font())
-        self._paint_clock(painter)
+        sky = self.visibleRegion().boundingRect().top()      # the hours stay in view
+        self._paint_lines(painter)
         painter.setFont(self._small)
         for top, group in self.headings:
             self._paint_heading(painter, top, group)
@@ -228,11 +269,26 @@ class GuideTimeline(QWidget):
         for i, (top, row) in enumerate(self.placed):
             if event.rect().intersects(QRect(0, top, self.width(), ROW_H)):
                 self._paint_row(painter, i, top, row, now)
+                if row.state == "reading":
+                    self._ask(row.channel.id)
+        if sky > 0:
+            painter.fillRect(QRect(0, sky, self.width(), CLOCK_H), self.palette().window())
+        self._paint_clock(painter, sky)
         x = self.x_of(now)
         if self.placed and x >= NAME_W:
             painter.setPen(QPen(to_qcolor(_theme.COLOR_OK), 2))
-            painter.drawLine(x, CLOCK_H - 6, x, self.height())
+            painter.drawLine(x, sky + CLOCK_H - 6, x, self.height())
         painter.end()
+
+    def _ask(self, channel_id: str) -> None:
+        """Have it read once this paint is over, together with the rest in view."""
+        if not self._asked:
+            QTimer.singleShot(0, self._tell_asked)
+        self._asked.add(channel_id)
+
+    def _tell_asked(self) -> None:
+        asked, self._asked = sorted(self._asked), set()
+        self.readWanted.emit(asked)
 
     def _paint_heading(self, painter, top: int, group: TimelineGroup) -> None:
         """The group's name, and at the end of the names column how many it has and
@@ -244,23 +300,31 @@ class GuideTimeline(QWidget):
         painter.drawText(area, bottom | Qt.AlignmentFlag.AlignRight,
                          f"{len(group.rows)}  {CARET_SHUT if group.shut else CARET_OPEN}")
 
-    def _paint_clock(self, painter) -> None:
-        """The hours along the top, each with a hairline down the page."""
+    def _hours(self):
+        """``(x, time)`` of each full hour in view."""
         first, last = self.span()
         local = to_local(first)
         t = first + timedelta(minutes=60 - local.minute, seconds=-local.second, microseconds=-local.microsecond)
-        fm = QFontMetrics(self._small)
         while t < last:
-            x, text = self.x_of(t), fmt_time(t)
+            if NAME_W <= (x := self.x_of(t)) <= self.width():
+                yield x, t
             t += timedelta(hours=1)
-            if x < NAME_W:
-                continue
-            painter.setPen(to_qcolor(_theme.COLOR_LINE))
+
+    def _paint_lines(self, painter) -> None:
+        """A hairline down the page at each hour."""
+        painter.setPen(to_qcolor(_theme.COLOR_LINE))
+        for x, _t in self._hours():
             painter.drawLine(x, 4, x, self.height())
+
+    def _paint_clock(self, painter, y: int) -> None:
+        """The hours along the top of what is in view."""
+        fm = QFontMetrics(self._small)
+        for x, t in self._hours():
+            text = fmt_time(t)
             if x + 6 + fm.horizontalAdvance(text) <= self.width():
                 painter.setFont(self._small)
                 painter.setPen(to_qcolor(_theme.COLOR_MUTED))
-                painter.drawText(QRect(x + 5, 0, 90, CLOCK_H - 4),
+                painter.drawText(QRect(x + 5, y, 90, CLOCK_H - 4),
                                  Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft, text)
 
     def _paint_row(self, painter, i: int, top: int, row: TimelineRow, now: datetime) -> None:
@@ -319,7 +383,7 @@ class GuideTimeline(QWidget):
                                                    top + (height - CHIP_HEIGHT) // 2, chip_w, CHIP_HEIGHT),
                                     cell, self._small)
         for area, role, shown, lit in ((pin, "pin", pointed or row.pinned, row.pinned),
-                                       (remove, "close", pointed, False)):
+                                       (remove, "close", pointed and self._removable, False)):
             pixmap = _icon_utils.role_pixmap(role, _theme.COLOR_ACCENT if lit else _theme.COLOR_ROW_META,
                                              BUTTON_ICON)
             if shown and not pixmap.isNull():
@@ -398,7 +462,7 @@ class GuideTimeline(QWidget):
             return self.bar.setValue(self.bar.value() + (step if key == Qt.Key.Key_Right else -step))
         elif key in (Qt.Key.Key_Return, Qt.Key.Key_Enter) and at >= 0:
             return self.played.emit(self.current)
-        elif key == Qt.Key.Key_Delete and at >= 0:
+        elif key == Qt.Key.Key_Delete and at >= 0 and self._removable:
             return self.removeRequested.emit(self.current)
         super().keyPressEvent(event)
 

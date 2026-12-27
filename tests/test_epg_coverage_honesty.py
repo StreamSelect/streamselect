@@ -12,31 +12,24 @@ The fix
 -------
 ``_compute_honest_guide_end`` excludes programmes longer than 12 hours from the
 ``max_stop`` calculation.  The worker calls this helper instead of tracking ``max_stop``
-inline.  The Browse empty-state is also updated to display actual coverage when known.
+inline.
 
 What these tests guard
 -----------------------
 A — ``_compute_honest_guide_end`` returns real depth (not filler stop) in the mixed case.
 B — The helper fails against the OLD inline ``max(stop_time)`` logic (documented).
-C — ``_browse_placeholder_text`` shows coverage when guide_end is known.
-D — ``get_schedule`` slot math: prime-time today and tomorrow each return seeded programmes.
 """
 
 from __future__ import annotations
 
-import zoneinfo
-from datetime import date, datetime, timedelta
-from types import SimpleNamespace
-from unittest.mock import patch
+from datetime import datetime, timedelta
 
 import pytest
 
 from streamselect.core.database import ChannelDB, Database, EpgProgramDB
 from streamselect.core.epg_fetch import _compute_honest_guide_end
 from streamselect.core.epg_utils import filler_after
-from streamselect.core.repositories.epg import EpgRepository
 from streamselect.core.xmltv_parser import XmltvProgramme
-from streamselect.gui.epg_browse_mixin import _EpgBrowseMixin
 
 
 # ---------------------------------------------------------------------------
@@ -222,185 +215,3 @@ def test_epg_data_end_excludes_filler_via_helper(coverage_db):
 # ---------------------------------------------------------------------------
 # C. Browse empty-state: coverage-aware placeholder text
 # ---------------------------------------------------------------------------
-
-def _make_browse_host(*, provider_ids, search_text, guide_end=None):
-    """Minimal _EpgBrowseMixin host for _browse_placeholder_text."""
-    host = _EpgBrowseMixin.__new__(_EpgBrowseMixin)
-    host._provider_ids = list(provider_ids)
-    host._filtered_provider_ids = lambda: host._provider_ids
-    host.search_input = SimpleNamespace(text=lambda: search_text)
-    return host
-
-
-@pytest.fixture(scope="module")
-def qapp():
-    from PyQt6.QtWidgets import QApplication
-    return QApplication.instance() or QApplication([])
-
-
-def test_placeholder_shows_guide_end_when_known(qapp):
-    """When the slot is empty but guide_end is known, the message names the date/time."""
-    guide_end = datetime(2026, 6, 24, 22, 55, 0)  # UTC-naive
-    host = _make_browse_host(provider_ids=["p1"], search_text="")
-    text = _EpgBrowseMixin._browse_placeholder_text(host, guide_end=guide_end)
-    assert "guide currently reaches" in text
-    assert "No programmes for the selected day" not in text
-
-
-def test_placeholder_generic_when_guide_end_unknown(qapp):
-    """When guide_end is None (not fetched or missing), falls back to generic message."""
-    host = _make_browse_host(provider_ids=["p1"], search_text="")
-    text = _EpgBrowseMixin._browse_placeholder_text(host, guide_end=None)
-    assert text == "No upcoming programmes in the guide."
-
-
-def test_placeholder_no_sources(qapp):
-    """No EPG sources → the source message, regardless of guide_end."""
-    host = _make_browse_host(provider_ids=[], search_text="")
-    text = _EpgBrowseMixin._browse_placeholder_text(host, guide_end=datetime(2026, 6, 24))
-    assert "No EPG sources" in text
-
-
-def test_placeholder_search_nomatch(qapp):
-    """Active search with no results → search message, not coverage message."""
-    host = _make_browse_host(provider_ids=["p1"], search_text="unknownxyz")
-    text = _EpgBrowseMixin._browse_placeholder_text(host, guide_end=datetime(2026, 6, 24))
-    assert "match your search" in text
-
-
-# ---------------------------------------------------------------------------
-# D. get_schedule slot math: primetime today and tomorrow (regression pins)
-# ---------------------------------------------------------------------------
-
-_TZ_UTC = zoneinfo.ZoneInfo("UTC")
-
-
-@pytest.fixture()
-def slot_db(tmp_path):
-    """File-backed DB with programmes covering tonight prime-time and tomorrow."""
-    db = Database(f"sqlite:///{tmp_path / 'slot.db'}")
-    db.create_tables()
-
-    # Use a fixed UTC timezone so slot windows are deterministic in CI.
-    today = date(2026, 6, 24)
-    tomorrow = today + timedelta(days=1)
-
-    # tonight primetime: start_time UTC = (slot 18-23 UTC)
-    prime_start = datetime(2026, 6, 24, 19, 30, 0)
-    prime_stop  = datetime(2026, 6, 24, 21, 0, 0)
-
-    # tomorrow: start_time UTC =
-    tmr_start = datetime(2026, 6, 25, 20, 0, 0)
-    tmr_stop  = datetime(2026, 6, 25, 22, 0, 0)
-
-    with db.session_scope() as session:
-        session.add(ChannelDB(id="c1", source_id="s1", provider_id="p1", name="ESPN"))
-        session.add(EpgProgramDB(
-            provider_id="p1",
-            channel_epg_id="espn",
-            channel_db_id="c1",
-            channel_name="ESPN",
-            title="Champions League Final",
-            description="",
-            start_time=prime_start,
-            stop_time=prime_stop,
-        ))
-        session.add(EpgProgramDB(
-            provider_id="p1",
-            channel_epg_id="espn",
-            channel_db_id="c1",
-            channel_name="ESPN",
-            title="Tomorrow Night Football",
-            description="",
-            start_time=tmr_start,
-            stop_time=tmr_stop,
-        ))
-
-    return db, today, tomorrow
-
-
-def _with_utc_tz():
-    """Context manager: patch _local_tz to return UTC so slot windows are deterministic."""
-    return patch("streamselect.core.repositories.epg._local_tz", side_effect=lambda: _TZ_UTC)
-
-
-def test_get_schedule_primetime_returns_evening_programme(slot_db):
-    """Primetime slot (18-23 local) returns the 19:30 programme on the same day.
-
-    Uses UTC as local timezone so slot math is deterministic.
-    """
-    db, today, _ = slot_db
-
-    with _with_utc_tz():
-        session = db.get_session()
-        try:
-            progs = EpgRepository(session).get_schedule(
-                target_date=today,
-                provider_ids=["p1"],
-                time_slot="primetime",
-            )
-            titles = [p.title for p in progs]
-        finally:
-            session.close()
-
-    assert len(titles) == 1
-    assert "Champions League Final" in titles
-
-
-def test_get_schedule_today_all_excludes_tomorrow(slot_db):
-    """'All Day' for today does not include tomorrow's programme."""
-    db, today, _ = slot_db
-
-    with _with_utc_tz():
-        session = db.get_session()
-        try:
-            progs = EpgRepository(session).get_schedule(
-                target_date=today,
-                provider_ids=["p1"],
-                time_slot="all",
-            )
-            titles = [p.title for p in progs]
-        finally:
-            session.close()
-
-    assert "Champions League Final" in titles
-    assert "Tomorrow Night Football" not in titles
-
-
-def test_get_schedule_tomorrow_returns_tomorrow_programme(slot_db):
-    """Selecting tomorrow's date returns tomorrow's seeded programme, not today's."""
-    db, _, tomorrow = slot_db
-
-    with _with_utc_tz():
-        session = db.get_session()
-        try:
-            progs = EpgRepository(session).get_schedule(
-                target_date=tomorrow,
-                provider_ids=["p1"],
-                time_slot="all",
-            )
-            titles = [p.title for p in progs]
-        finally:
-            session.close()
-
-    assert len(titles) == 1
-    assert "Tomorrow Night Football" in titles
-
-
-def test_get_schedule_latenight_slot_empty_no_latenight_programmes(slot_db):
-    """Late night slot (23-03) on today returns nothing (no programme in that window)."""
-    db, today, _ = slot_db
-
-    with _with_utc_tz():
-        session = db.get_session()
-        try:
-            progs = EpgRepository(session).get_schedule(
-                target_date=today,
-                provider_ids=["p1"],
-                time_slot="latenight",
-            )
-            count = len(progs)
-        finally:
-            session.close()
-
-    assert count == 0

@@ -335,11 +335,10 @@ def test_fuzzy_prefix_blocklist_is_case_insensitive(db, manager):
 
 
 # ---------------------------------------------------------------------------
-# Part 4: menu registry — new action on all three surfaces
+# Part 4: menu registry — new action on both surfaces
 # ---------------------------------------------------------------------------
 
-def test_clear_epg_link_action_registered_on_three_surfaces():
+def test_clear_epg_link_action_registered_on_both_surfaces():
     assert "clear_epg_link" in ACTIONS
     assert "clear_epg_link" in SURFACE_LAYOUTS["channel"]
     assert "clear_epg_link" in SURFACE_LAYOUTS["epg_on_now"]
-    assert "clear_epg_link" in SURFACE_LAYOUTS["epg_browse"]

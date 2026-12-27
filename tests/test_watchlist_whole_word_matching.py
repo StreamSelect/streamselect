@@ -328,8 +328,7 @@ def test_lowered_has_no_production_callers():
     """``watchlist.lowered()`` exists only to feed an open-coded matcher.
 
     It hands out casefolded pattern strings, which is useful for exactly one
-    thing: writing ``pat in title.lower()`` by hand. Both of its callers — On
-    Now and Browse — now take :func:`watchlist.rules` instead, so the invariant
+    thing: writing ``pat in title.lower()`` by hand. Its callers now take :func:`watchlist.rules` instead, so the invariant
     that keeps them honest is that nothing in ``streamselect/`` calls it again.
 
     A narrower guard than the one this replaced, and deliberately so: the first
@@ -353,13 +352,12 @@ def test_lowered_has_no_production_callers():
 def test_the_matching_surfaces_route_through_the_shared_matcher():
     """Each surface that decides "is this a watchlist hit" imports the matcher.
 
-    Named individually rather than swept, because these four are the whole
+    Named individually rather than swept, because these three are the whole
     population and a sweep that finds none would pass silently if the files
     were renamed.
     """
     surfaces = [
         "streamselect/gui/epg_on_now_mixin.py",
-        "streamselect/gui/epg_browse_mixin.py",
         "streamselect/core/epg_manager.py",
         "streamselect/core/repositories/epg_watchlist.py",
     ]

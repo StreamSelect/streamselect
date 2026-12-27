@@ -1,4 +1,4 @@
-"""The Guide view's reads: its Watchlist, On Now and Browse pages.
+"""The Guide view's reads: its My Channels, Watchlist and What's On pages.
 
 Moved out of the ``gui/epg_*`` mixins (the data-layer move, E5). Every guide
 programme crosses as a plain row (``plain_row``: its columns, no session), and
@@ -17,15 +17,11 @@ from sqlalchemy import func, select
 from streamselect.core.database import ChannelDB, ContentTagDB, EpgProgramDB, TagDB
 from streamselect.core.repositories import RepositoryFactory
 from streamselect.core.repositories.stream_info import StreamInfoRepository
-from streamselect.core.guide_hidden import GuideHidden
-from streamselect.core.guide_shows import once
+from streamselect.core.guide_shows import HALF_HOUR, once
 from streamselect.core.sql_batching import fetch_in_chunks
 from streamselect.core.stream_info import measured_picture
 from streamselect.data.conditions.user_state import favorite, most_played_first, not_hidden, played
 from streamselect.data.plain import plain_row
-
-#: Programmes read at once while paging past hidden ones.
-_MOST_READ = 5_000
 
 
 def channel_fields(session, channel_ids) -> dict:
@@ -174,74 +170,64 @@ def _languages(session, channel_ids) -> dict:
     return out
 
 
-def on_now_page(session, provider_ids, *, excluded_content_types, exclusion_set) -> dict:
-    """On Now: everything airing now, what you hid included (``core/guide_hidden`` says
-    which), and the two exclusion sets its render checks."""
+def whats_on_page(session, provider_ids, *, excluded_content_types, exclusion_set) -> dict:
+    """What's On: everything airing now, what you hid included (``core/guide_hidden`` says
+    which), every channel with a guide from now on, and the two exclusion sets its
+    render checks.
+
+    ``last_start`` is when the last programme starts, ``guide_end`` how far the guide goes
+    without a hole; both ``None`` when it is empty."""
     repos = RepositoryFactory(session)
+    hidden = set(repos.providers.get_hidden_provider_ids())
     programs = [plain_row(p) for p in repos.epg.get_current_programs(
-        provider_ids=provider_ids,
-        excluded_channel_provider_ids=set(repos.providers.get_hidden_provider_ids()))]
+        provider_ids=provider_ids, excluded_channel_provider_ids=hidden)]
+    channels = repos.epg.channels_with_guide(provider_ids, excluded_channel_provider_ids=hidden)
+    channels |= {p.channel_db_id for p in programs}
     return {
         "programs": programs,
-        # Content-provenance Global Exclusion (paused-aware): AI content leaves On
-        # Now like the channel list.
+        "channels": channels,
+        # Content-provenance Global Exclusion (paused-aware): AI content leaves the
+        # guide like the channel list.
         "excluded_ct_ids": (repos.tags.channel_ids_for_content_types(excluded_content_types)
                             if excluded_content_types else set()),
         # Measured audio contradicting an excluded prefix outranks it (D69), as
         # in the channel list.
         "exempt_ids": repos.stream_info.prefix_exempt_ids(exclusion_set),
-        "channel_fields": channel_fields(session, [p.channel_db_id for p in programs]),
+        "channel_fields": channel_fields(session, channels),
         "country_plays": _plays_by_country(session),
-        "languages": _languages(session, [p.channel_db_id for p in programs]),
+        "languages": _languages(session, channels),
+        "last_start": repos.epg.get_guide_bounds(provider_ids, excluded_channel_provider_ids=hidden)[1],
+        "guide_end": repos.epg.get_contiguous_guide_end(provider_ids, excluded_channel_provider_ids=hidden),
     }
 
 
-def browse_page(session, provider_ids, *, anchor, search, hidden_by_you: GuideHidden,
-                after, limit: int, max_age, first_page: bool) -> dict:
-    """One Browse page, chronological and keyset-paged; the first page also gives
-    the guide's honest coverage and the scrubber's bounds.
-
-    *hidden_by_you* and the placeholders are left out, so one page can take several reads: it reads on, in
-    growing steps, until it has a fair page or the guide ends. ``cursor`` is where the
-    next page starts, ``exhausted`` whether there is none."""
-    repos = RepositoryFactory(session)
-    epg = repos.epg
-    hidden = set(repos.providers.get_hidden_provider_ids())
-    # stop_time > anchor, so the "now" anchor lists what is airing plus what is
-    # next; with no "browse back" window a past anchor floors to now.
+def later_page(session, provider_ids, channel_ids, *, start: datetime, end: datetime, words: str = "",
+               named=frozenset(), at_least: int) -> dict:
+    """What starts from *start* on these channels, whole half hours at a time until there
+    are *at_least* programmes or *end* is passed. ``next`` is where the page after it
+    starts, ``None`` when there is none. *words* and *named* search
+    (``EpgRepository.get_starting_between``)."""
+    epg = RepositoryFactory(session).epg
     programs: list = []
-    fields: dict = {}
-    cursor, size = after, limit
-    while True:
-        read = [plain_row(p) for p in epg.get_schedule_forward(
-            provider_ids=provider_ids, anchor=anchor, search_query=search,
-            excluded_channel_provider_ids=hidden, after=cursor,
-            limit=size, max_age=max_age, floor_to_now=(max_age is None))]
-        fields.update(channel_fields(session, {p.channel_db_id for p in read} - fields.keys()))
-        programs += [p for p in read if not _left_out(hidden_by_you, p, fields)]
-        exhausted = len(read) < size
-        if read:
-            cursor = (read[-1].start_time, read[-1].id)
-        if exhausted or len(programs) >= limit // 2:
-            break
-        size = min(size * 2, _MOST_READ)
-    page = {"programs": programs, "cursor": cursor, "exhausted": exhausted, "channel_fields": fields,
-            "guide_end": None, "guide_bounds": None, "oldest_airing_start": None}
-    if first_page:
-        page["guide_end"] = epg.get_contiguous_guide_end(
-            provider_ids, excluded_channel_provider_ids=hidden)
-        page["guide_bounds"] = epg.get_guide_bounds(
-            provider_ids, excluded_channel_provider_ids=hidden)
-        page["oldest_airing_start"] = epg.get_oldest_airing_start(
-            provider_ids, excluded_channel_provider_ids=hidden)
-    everyone = repos.providers.get_all()
-    page["enabled_source_count"] = len({p.id for p in everyone} - hidden)
-    page["source_icons"] = {p.id: p.icon for p in everyone}
-    return page
+    step, more = HALF_HOUR, start
+    while more <= end and len(programs) < at_least:
+        programs += [plain_row(p) for p in epg.get_starting_between(
+            provider_ids, channel_ids, more, more + step, words, named)]
+        more += step
+        step *= 2                          # a narrow filter finds little in half an hour
+    return {"programs": programs, "next": more if more <= end else None}
 
 
-def _left_out(hidden: GuideHidden, programme, fields: dict) -> bool:
-    channel = fields.get(programme.channel_db_id) or {}
-    return hidden.placeholder(programme.title) or bool(hidden.why(
-        programme.title, programme.channel_db_id, channel.get("detected_region") or "",
-        channel.get("detected_prefix") or ""))
+def channels_saying(session, provider_ids, channel_ids, words: str, named) -> set:
+    """Which of these channels have something matching a search, now or later."""
+    return RepositoryFactory(session).epg.channels_with_guide(provider_ids, channel_ids, words, named)
+
+
+def programmes_on(session, provider_ids, channel_ids, start: datetime, end: datetime, within: timedelta) -> dict:
+    """``{channel id: its programmes from *start* to *end*}``, a repeated listing once."""
+    listed: dict[str, list] = {cid: [] for cid in channel_ids}
+    mine = set(provider_ids)
+    read = RepositoryFactory(session).epg.get_programmes_between(list(channel_ids), start, end)
+    for p in once([plain_row(p) for p in read if p.provider_id in mine], within):
+        listed[p.channel_db_id].append(p)
+    return listed

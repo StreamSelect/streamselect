@@ -645,7 +645,7 @@ class _DownloadsMixin(_TransferRefreshMixin):
         record rule scheduled it, so a clash cancels it with a notice instead of asking.
         ``is_game``: a sports game, which "games come first" lets win a clash.
 
-        Reached from "record_programme" (Watch Alerts, On Now, Browse) with the row's own
+        Reached from "record_programme" (Watch Alerts, What's On) with the row's own
         window, so unlike ``record_channel_by_id`` it is right for a later programme.
 
         Args:

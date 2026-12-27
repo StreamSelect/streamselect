@@ -1143,16 +1143,6 @@ class Config(_WatchStateMixin, _ConfigMigrationsMixin, BaseModel):
     )
     epg_category_overrides: dict = Field(default_factory=dict)  # channel_db_id → category code
     epg_filter_state: dict = Field(default_factory=dict)
-    # Browse-tab "Allow browsing back" window (hours). The Browse timeline's default
-    # left edge is the oldest CURRENTLY-AIRING show's start (so you see the beginning
-    # of everything on now). This setting extends the scrubber's left edge FURTHER
-    # into the past, letting you browse back that many hours. 0 (default) = no extra
-    # back-browse beyond the oldest currently-airing show.
-    epg_browse_hide_older_than_hours: int = 0
-    # Phase-2 timeline scrubber snap granularity (minutes). Dragging the handle snaps
-    # to this increment; the slider's integer steps are one increment each. One of
-    # epg_utils.EPG_SCRUBBER_INCREMENTS (15 / 30 / 60).
-    epg_scrubber_increment_minutes: int = 30
 
     # Details pane UI settings
     details_pane_visible: bool = False  # Show/hide details pane

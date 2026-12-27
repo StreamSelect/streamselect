@@ -11,7 +11,7 @@ from datetime import date, datetime, timedelta, timezone
 
 from streamselect.core import app_tuning
 from streamselect.core.time_display import (
-    clock_text, date_text, hour_text, weekday_date_text,
+    clock_text, date_text, weekday_date_text,
 )
 
 
@@ -195,165 +195,29 @@ def local_day_window(d: date, tz=None) -> tuple[datetime, datetime]:
             _as_utc_naive(datetime(nxt.year, nxt.month, nxt.day), _tz))
 
 
-def browse_anchors(_now: datetime | None = None, tz=None) -> list[tuple[str, datetime]]:
-    """Forward-looking start anchors for the EPG Browse tab.
-
-    Replaces the old calendar-day × bounded-time-slot model: Browse now runs
-    chronologically forward from a chosen *start anchor* and never shows the past.
-    Each returned pair is ``(label, anchor)`` where ``anchor`` is a UTC-naive
-    datetime (matching EPG storage) and ``label`` shows the resolved LOCAL time
-    (e.g. ``"Tonight · 6 PM"``). "Now" is always first.
-
-    Anchors that fall in the past (e.g. "Tonight" selected at 9 PM) are still
-    returned; the forward query floors any anchor to ``now`` so such a selection
-    simply behaves like "Now". "This Weekend" is omitted when today is already
-    the weekend (it would resolve to the past and duplicate "Now").
+def later_times(end: datetime | None, _now: datetime | None = None) -> list[datetime]:
+    """The times the guide's "Later" can start from: the next half hour, every full hour of
+    the day after that, then each midnight and 6 PM (local) as far as the guide goes.
 
     Args:
-        _now: Reference "now" (UTC-naive); defaults to :func:`now_utc`.
-        tz:   Local tzinfo; defaults to the machine's local timezone. Pass
-              explicitly in tests to freeze the timezone.
-
-    Returns:
-        Ordered ``(label, anchor_utc_naive)`` pairs for the anchor dropdown.
-    """
-    _tz = tz if tz is not None else _local_tz()
-    now = _now or now_utc()
-    local_now = now.replace(tzinfo=timezone.utc).astimezone(_tz)
-
-    def _utc_naive(local_dt: datetime) -> datetime:
-        return local_dt.astimezone(timezone.utc).replace(tzinfo=None)
-
-    tonight = local_now.replace(hour=18, minute=0, second=0, microsecond=0)
-    tomorrow = local_now + timedelta(days=1)
-    tomorrow_midnight = tomorrow.replace(hour=0, minute=0, second=0, microsecond=0)
-    tomorrow_night = tomorrow.replace(hour=18, minute=0, second=0, microsecond=0)
-
-    anchors: list[tuple[str, datetime]] = [
-        ("Now", now),
-        (f"Tonight · {hour_text(tonight)}", _utc_naive(tonight)),
-        (f"Tomorrow · {tomorrow_midnight.strftime('%a')}", _utc_naive(tomorrow_midnight)),
-        (f"Tomorrow Night · {hour_text(tomorrow_night)}", _utc_naive(tomorrow_night)),
-    ]
-
-    # "This Weekend" = upcoming Saturday 00:00 local. Skip when today is already
-    # the weekend (Sat=5 / Sun=6) so the anchor never points to the past or to
-    # "next" weekend.
-    if local_now.weekday() < 5:  # Mon–Fri only
-        days_to_sat = 5 - local_now.weekday()
-        weekend = (local_now + timedelta(days=days_to_sat)).replace(
-            hour=0, minute=0, second=0, microsecond=0
-        )
-        anchors.append((f"This Weekend · {weekend.strftime('%a')}", _utc_naive(weekend)))
-
-    return anchors
-
-
-# ---------------------------------------------------------------------------
-# Timeline scrubber (Browse Phase 2) — single source of truth for the snap
-# granularity choices and the pure position↔time math + label formatting.
-# The slider's integer value is in *increment units*: value 0 = the track's
-# left bound, value v = left_bound + v * increment. Snapping is therefore
-# inherent (every integer value lands on an increment boundary); both the
-# drag-seek and the scroll→handle mapping round through these helpers so the
-# snap rule lives in exactly one place.
-# ---------------------------------------------------------------------------
-
-# Allowed scrubber snap granularities (minutes) — the Settings dropdown choices
-# and the default. Single source of truth shared by config validation tests and
-# the settings dialog.
-EPG_SCRUBBER_INCREMENTS: list[int] = [15, 30, 60]
-
-
-def scrubber_value_for(left_bound: datetime, dt: datetime,
-                       increment_minutes: int) -> int:
-    """Map a UTC-naive datetime to the nearest scrubber slider value (snapped).
-
-    The value is the count of ``increment_minutes`` steps from ``left_bound`` to
-    ``dt``, rounded to the nearest step — this is the snap chokepoint for both a
-    drag (time → value) and the scroll→handle sync (topmost-row time → value).
-
-    Args:
-        left_bound: The track's left edge (UTC-naive); slider value 0.
-        dt: The target datetime (UTC-naive) to convert.
-        increment_minutes: Snap granularity (one of :data:`EPG_SCRUBBER_INCREMENTS`).
-
-    Returns:
-        The (possibly clamped by the caller) integer slider value. May be negative
-        if ``dt`` precedes ``left_bound``; callers clamp to the slider range.
-    """
-    step = max(1, increment_minutes)
-    minutes = (dt - left_bound).total_seconds() / 60.0
-    return int(round(minutes / step))
-
-
-def scrubber_time_for(left_bound: datetime, value: int,
-                      increment_minutes: int) -> datetime:
-    """Map a scrubber slider value back to its (snapped) UTC-naive datetime.
-
-    Inverse of :func:`scrubber_value_for`. Because ``value`` is an integer count
-    of increments, the result always lands on the increment grid.
-
-    Args:
-        left_bound: The track's left edge (UTC-naive); slider value 0.
-        value: The integer slider value.
-        increment_minutes: Snap granularity (one of :data:`EPG_SCRUBBER_INCREMENTS`).
-
-    Returns:
-        ``left_bound + value * increment_minutes`` as a UTC-naive datetime.
-    """
-    step = max(1, increment_minutes)
-    return left_bound + timedelta(minutes=value * step)
-
-
-def scrubber_bounds(min_start: datetime | None, max_start: datetime | None,
-                    hide_older_hours: int,
-                    oldest_airing_start: datetime | None = None,
-                    _now: datetime | None = None,
-                    ) -> tuple[datetime, datetime]:
-    """Compute the scrubber track's (left, right) bounds in UTC-naive time.
-
-    LEFT  defaults to ``oldest_airing_start`` — the start of the oldest show that is
-          still on right now — so the track reaches back just far enough to show the
-          BEGINNING of everything currently airing, but no further by default. When
-          nothing is airing it falls back to ``now``. A non-zero ``hide_older_hours``
-          ("Allow browsing back") extends the left edge further into the past
-          (``now - hide_older_hours``). The result is clamped UP to the guide's
-          earliest start (never before real data) and DOWN to ``now`` (so the default
-          handle at "now" is always within range).
-    RIGHT = the guide's latest start, clamped to be at least ``now`` (and at least
-            ``left``) so the track is always non-empty.
-
-    Args:
-        min_start: Earliest programme start for the scoped sources, or ``None``.
-        max_start: Latest programme start for the scoped sources, or ``None``.
-        hide_older_hours: "Allow browsing back" window
-            (``epg_browse_hide_older_than_hours``); ``0`` = no extra trim beyond the
-            oldest currently-airing show.
-        oldest_airing_start: Start of the oldest currently-airing show for the scope
-            (``EpgRepository.get_oldest_airing_start``); the DEFAULT left edge.
-            ``None`` ⇒ nothing airing ⇒ fall back to ``now``.
+        end: Where the guide ends (UTC-naive), or ``None`` when it is empty.
         _now: Reference "now" (UTC-naive); defaults to :func:`now_utc`.
 
     Returns:
-        ``(left_bound, right_bound)`` UTC-naive datetimes with ``left <= right``.
+        UTC-naive datetimes, soonest first. The next half hour is always among them.
     """
     now = _now or now_utc()
-    if min_start is None or max_start is None:
-        # No guide data for the scope → collapse to a point at "now" (the scrubber
-        # is disabled in this state anyway).
-        return now, now
-    right = max(max_start, now)
-    # Default left = the oldest currently-airing show's start (fall back to now).
-    left = oldest_airing_start if oldest_airing_start is not None else now
-    # "Allow browsing back" extends the left edge further into the past from now.
-    if hide_older_hours > 0:
-        left = min(left, now - timedelta(hours=hide_older_hours))
-    left = max(left, min_start)    # never before the guide's earliest real data
-    left = min(left, now)          # never start the track after "now"
-    if left > right:               # degenerate guide → collapse to a point at now
-        left = right = now
-    return left, right
+    first = now.replace(minute=now.minute // 30 * 30, second=0, microsecond=0) + timedelta(minutes=30)
+    end = max(end or first, first)
+    times, t = [first], first + timedelta(minutes=60 - to_local(first).minute)
+    while t <= min(end, now + timedelta(days=1)):
+        times.append(t)
+        t += timedelta(hours=1)
+    day = to_local(now).date()
+    while (midnight := local_day_window(day)[0]) <= end:
+        times += [t for t in (midnight, midnight + timedelta(hours=18)) if times[-1] < t <= end]
+        day += timedelta(days=1)
+    return times
 
 
 def past_day_label(dt: datetime, _now: datetime | None = None) -> str:
@@ -374,47 +238,13 @@ def past_day_label(dt: datetime, _now: datetime | None = None) -> str:
     return date
 
 
-def scrubber_label(dt: datetime, _now: datetime | None = None) -> str:
-    """Format a UTC-naive scrubber position as a local day-context tick label.
-
-    Day boundaries become words — "Today"/"Tonight" (today, evening), "Tomorrow",
-    "Yesterday", a weekday name within the coming week, else "Mon Jul 6" — followed
-    by the local clock time (e.g. "Tomorrow 6:00 PM"). All conversion goes through
-    :func:`to_local` (never inline tz math).
-
-    Args:
-        dt: The scrubber position (UTC-naive).
-        _now: Reference "now" (UTC-naive); defaults to :func:`now_utc`.
-
-    Returns:
-        A short local label like "Tonight 9:30 PM" / "Wed 8:00 AM".
-    """
-    now = _now or now_utc()
-    local = to_local(dt)
-    local_now = to_local(now)
-    day_delta = (local.date() - local_now.date()).days
-    time_str = clock_text(local)
-    if day_delta == 0:
-        prefix = "Tonight" if local.hour >= 18 else "Today"
-    elif day_delta == 1:
-        prefix = "Tomorrow"
-    elif day_delta == -1:
-        prefix = "Yesterday"
-    elif 1 < day_delta < 7:
-        prefix = local.strftime("%A")
-    else:
-        prefix = weekday_date_text(local)
-    return f"{prefix} {time_str}"
-
-
 def browse_day_separator_label(dt: datetime, _now: datetime | None = None, *,
                                today: str = "Tonight") -> str:
     """Format a UTC-naive datetime as a Browse day-separator row label.
 
     The forward-looking Browse list (sorted Time-ascending, the default) inserts a
     non-selectable spanning row at each local-midnight boundary. This is the single
-    source of truth for that row's label — day naming mirrors :func:`scrubber_label`'s
-    convention (today reads as the more natural "Tonight" given Browse skews to
+    source of truth for that row's label (today reads as the more natural "Tonight" given Browse skews to
     evening viewing; never inline ``strftime`` at a call site):
 
     - Today's boundary      → ``"Tonight · Fri Aug 1"``

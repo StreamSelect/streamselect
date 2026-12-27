@@ -671,14 +671,6 @@ class SettingsDialog(SettingsTabsMixin, SettingsMetadataTabMixin, SettingsDownlo
         # EPG
         epg_idx = self._epg_interval_combo.findData(c.epg_default_refresh_interval)
         self._epg_interval_combo.setCurrentIndex(epg_idx if epg_idx >= 0 else 0)
-        self._epg_hide_older_spin.setValue(
-            getattr(c, "epg_browse_hide_older_than_hours", 0)
-        )
-        scrub_inc = getattr(c, "epg_scrubber_increment_minutes", 30)
-        scrub_idx = self._epg_scrubber_increment_combo.findData(scrub_inc)
-        if scrub_idx < 0:
-            scrub_idx = self._epg_scrubber_increment_combo.findData(30)
-        self._epg_scrubber_increment_combo.setCurrentIndex(max(scrub_idx, 0))
         self._epg_notify_minutes_spin.setValue(
             getattr(c, "epg_notification_minutes_before", 15)
         )
@@ -885,10 +877,6 @@ class SettingsDialog(SettingsTabsMixin, SettingsMetadataTabMixin, SettingsDownlo
         epg_val = self._epg_interval_combo.currentData()
         if epg_val:
             c.epg_default_refresh_interval = epg_val
-        c.epg_browse_hide_older_than_hours = self._epg_hide_older_spin.value()
-        scrub_inc_val = self._epg_scrubber_increment_combo.currentData()
-        if scrub_inc_val:
-            c.epg_scrubber_increment_minutes = scrub_inc_val
         c.epg_notification_minutes_before = self._epg_notify_minutes_spin.value()
         c.epg_refresh_before_runout_minutes = self._epg_runout_spin.value()
         c.epg_auto_refresh = self._epg_auto_refresh_check.isChecked()

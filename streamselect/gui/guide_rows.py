@@ -1,4 +1,4 @@
-"""On Now's list: the search list's look, one row per show.
+"""What's On's list: the search list's look, one row per show.
 
 A country is a section band, a show is one row (how far in it is, its name, the channel
 it would play on, what that channel really shows), and "+7 channels" opens the others
@@ -19,7 +19,7 @@ from PyQt6.QtCore import QAbstractListModel, QModelIndex, QPoint, QRect, QSize, 
 from PyQt6.QtGui import QFontMetrics
 from PyQt6.QtWidgets import QStyle, QStyleOptionViewItem
 
-from streamselect.core.epg_utils import now_utc, remaining_str
+from streamselect.core.epg_utils import fmt_time, now_utc, remaining_str
 from streamselect.core.guide_shows import Airing, Country, GuideChannel
 from streamselect.gui import channel_row_layout as _layout
 from streamselect.gui import icon_utils as _icon_utils
@@ -39,7 +39,9 @@ from streamselect.gui.channel_row_cells import _Cell, _quality_cell
 from streamselect.gui.progress_paint import elapsed_pct, paint_progress
 from streamselect.gui.recording_indicators import indicator_for, vector_key_for
 
-HEADER, SHOW, CHANNEL, NAMELESS = "header", "show", "feed", "nameless"
+HEADER, SHOW, CHANNEL, NAMELESS, END = "header", "show", "feed", "nameless", "end"
+#: The END row that goes on to what is on later: the one that can be clicked.
+GO_LATER = (END, "later")
 
 #: The :class:`GuideRow` behind an index.
 ROW_ROLE = int(Qt.ItemDataRole.UserRole) + 200
@@ -66,6 +68,11 @@ class GuideRow:
     channel: Optional[GuideChannel] = None
     preferred: bool = False
     hidden: tuple[str, ...] = ()          # why, when you hid it (core/guide_hidden)
+
+    @property
+    def clickable(self) -> bool:
+        """Whether the whole line is a button."""
+        return self.kind in (HEADER, NAMELESS) or self.key == GO_LATER
 
     @property
     def channel_id(self) -> str:
@@ -190,10 +197,23 @@ class GuideRowDelegate(ChannelRowDelegate):
 
     can_record = True
 
+    def __init__(self, parent=None) -> None:
+        super().__init__(parent)
+        self._heights: dict[tuple, int] = {}
+
     # ── geometry ───────────────────────────────────────────────────────────
 
     def sizeHint(self, option, index) -> QSize:  # noqa: N802 (Qt API)
-        if index.data(ROW_KIND_ROLE) in (CHANNEL, NAMELESS):
+        """Rows of a kind are one height, and a day of the guide is 26,000 of them, all asked
+        again whenever a page is added: worked out once per kind."""
+        key = (index.data(ROW_KIND_ROLE), self._line_count(index), option.font.key())
+        height = self._heights.get(key)
+        if height is None:
+            height = self._heights[key] = self._row_size(option, index).height()
+        return QSize(option.rect.width(), height)
+
+    def _row_size(self, option, index) -> QSize:
+        if index.data(ROW_KIND_ROLE) in (CHANNEL, NAMELESS, END):
             opt = QStyleOptionViewItem(option)
             self.initStyleOption(opt, index)
             return QSize(option.rect.width(), _layout.row_height(
@@ -260,6 +280,8 @@ class GuideRowDelegate(ChannelRowDelegate):
 
     def _meta_text(self, row: GuideRow, index) -> str:
         one_line = self._line_count(index) == 1
+        if row.start > now_utc():
+            return f"{row.channel.title}  ·  {fmt_time(row.start)} to {fmt_time(row.stop)}"
         return row.channel.title if one_line else f"{row.channel.title}  ·  {remaining_str(row.stop)}"
 
     # ── painting ───────────────────────────────────────────────────────────
@@ -277,6 +299,11 @@ class GuideRowDelegate(ChannelRowDelegate):
         painter.setRenderHint(painter.RenderHint.Antialiasing, True)
         painter.setClipRect(option.rect)
         self._paint_chrome(painter, box, opt)
+        if row.kind == END:
+            self._draw_text(painter, box.title, row.label,
+                            _theme.COLOR_ACCENT if row.clickable else _theme.COLOR_MUTED, meta_font)
+            painter.restore()
+            return
         if row.kind == NAMELESS:
             caret = CARET_SHUT if row.shut else CARET_OPEN
             self._elided(painter, box.title, f"{caret}  {row.label}", _theme.COLOR_MUTED, meta_font)
@@ -284,7 +311,8 @@ class GuideRowDelegate(ChannelRowDelegate):
             return
         dim = _theme.COLOR_MUTED if row.hidden else None
         if row.kind == SHOW:
-            paint_progress(painter, box.bar, elapsed_pct(row.start, row.stop, now_utc()))
+            if row.start <= now_utc():
+                paint_progress(painter, box.bar, elapsed_pct(row.start, row.stop, now_utc()))
             self._elided(painter, box.title, row.title,
                          dim or (_theme.COLOR_OK if row.airing.wanted else _theme.COLOR_ROW_TITLE), title_font)
             self._elided(painter, box.meta, self._meta_text(row, index), dim or _theme.COLOR_ROW_META, meta_font)

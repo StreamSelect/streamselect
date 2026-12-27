@@ -22,7 +22,6 @@ class _EpgChannelMaps:
         self._channel_prefix_map: dict[str, str] = {}    # detected_prefix
         self._channel_title_map: dict[str, str] = {}     # detected_title (else the name)
         self._channel_region_map: dict[str, str] = {}    # detected_region
-        self._channel_provider_map: dict[str, str] = {}  # source id: Browse's glyph (Q4)
         self._guide_channels: dict[str, GuideChannel] = {}
 
     def _absorb_channel_fields(self, fields: dict) -> dict[str, str]:
@@ -42,7 +41,6 @@ class _EpgChannelMaps:
             self._channel_prefix_map[cid] = f["detected_prefix"] or ""
             self._channel_title_map[cid] = channel.title
             self._channel_region_map[cid] = f["detected_region"] or ""
-            self._channel_provider_map[cid] = f["provider_id"] or ""
         self._channel_name_map.update(names)
         return names
 

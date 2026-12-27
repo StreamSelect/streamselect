@@ -43,6 +43,7 @@ from PyQt6.QtWidgets import QApplication, QHBoxLayout
 
 from streamselect.core.config import Config
 from streamselect.gui.epg_view import EpgView
+from tests.conftest import destroy_widget
 
 _REPO_ROOT = Path(__file__).resolve().parents[1]
 
@@ -73,8 +74,7 @@ def epg_view(qapp, tmp_path):
     finally:
         view._executor.shutdown(wait=False)
         view.close()
-        view.deleteLater()
-        qapp.processEvents()
+        destroy_widget(view)
 
 
 # ---------------------------------------------------------------------------
@@ -115,24 +115,21 @@ def test_epg_view_no_longer_owns_status_or_refresh(epg_view):
 
 def test_all_tabs_preserved(epg_view):
     assert [epg_view.tab_bar.tabText(i) for i in range(epg_view.tab_bar.count())] == [
-        "My Channels", "Watchlist", "On Now", "Browse"]
+        "My Channels", "Watchlist", "What's On"]
 
 
 # ---------------------------------------------------------------------------
 # browse_stats belongs to the Browse tab page (Browse-only), not the stats line
 # ---------------------------------------------------------------------------
 
-def test_browse_count_lives_on_the_browse_tab_page(epg_view):
+def test_the_count_lives_on_the_whats_on_page(epg_view):
     """browse_stats is a Browse-tab widget, parented inside the Browse stack page.
 
     It must NOT be a header widget and must NOT be hoisted onto the global stats
     line — it is the per-tab Browse count, distinct from the whole-guide EPG count.
     """
-    from streamselect.gui.epg_view import BROWSE
-    browse_page = epg_view.stack.widget(BROWSE)
-    assert epg_view.browse_stats.parentWidget() is browse_page
-    assert epg_view.stack.indexOf(browse_page) == BROWSE
-    assert epg_view.browse_stats.parentWidget() is not _header_of(epg_view)
+    from streamselect.gui.epg_view import WHATS_ON
+    assert epg_view.on_now_stats.parentWidget() is epg_view.stack.widget(WHATS_ON)
 
 
 # ---------------------------------------------------------------------------

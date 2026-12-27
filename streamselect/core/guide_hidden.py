@@ -1,17 +1,17 @@
 """What the guide leaves out, and which region a channel is listed under.
 
 Two different things are left out. What you hid (a show, a channel, a region) comes back
-with "Show hidden". A placeholder ("Off Air") is no programme at all: it is never listed,
+with "Show what I hid". A placeholder ("Off Air") is no programme at all: it is never listed,
 and the words that make one are in Settings.
 
-One rule for every page of the guide: On Now and Browse leave out the same programmes,
-and "Show hidden" brings back the same ones. Pure, so the data layer can page past what
-is hidden and the view can say why a row is.
+One rule for every list of the guide: on now, later and by channel leave out the same
+programmes, and "Show what I hid" brings back the same ones. Pure, so the view can also
+say why a row is hidden.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 from typing import Mapping
 
 from streamselect.core.guide_shows import OTHER, show_key
@@ -74,7 +74,3 @@ class GuideHidden:
     def placeholder(self, title: str) -> bool:
         """Whether *title* says nothing is on ("Off Air") rather than what is."""
         return bool(self.phrases) and matches_any(title or "", self.phrases)
-
-    def placeholders_only(self) -> "GuideHidden":
-        """The same without your choices: what is left out while "Show hidden" is on."""
-        return replace(self, shows=frozenset(), channels=frozenset(), regions=frozenset())

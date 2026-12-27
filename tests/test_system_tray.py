@@ -506,11 +506,11 @@ def test_hiding_to_the_tray_pauses_the_view_on_screen_and_showing_resumes_it(qap
 
 
 def test_the_guide_timer_refreshes_only_the_tab_on_screen():
-    from streamselect.gui.epg_view import BROWSE, MY_CHANNELS, ON_NOW, WATCHLIST, EpgView
-    for tab, expected in ((ON_NOW, ["on_now"]), (WATCHLIST, ["watching"]), (MY_CHANNELS, ["channels"]),
-                          (BROWSE, [])):
+    from streamselect.gui.epg_view import MY_CHANNELS, WATCHLIST, WHATS_ON, EpgView
+    for tab, expected in ((WHATS_ON, ["on_now"]), (WATCHLIST, ["watching"]), (MY_CHANNELS, ["channels"])):
         seen = []
         host = SimpleNamespace(tab_bar=SimpleNamespace(currentIndex=lambda t=tab: t),
+                               _on_now_only=True, _guide_shown=False,
                                _reload_on_now=lambda: seen.append("on_now"),
                                _watching_tick=lambda: seen.append("watching"),
                                timeline=SimpleNamespace(update=lambda: seen.append("channels")))

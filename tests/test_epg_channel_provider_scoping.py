@@ -433,12 +433,9 @@ class TestProgrammeScopingIsAChokepoint:
 
         migrated_methods = [
             epg_module.EpgRepository.get_current_programs,
-            epg_module.EpgRepository.get_schedule,
-            epg_module.EpgRepository.get_schedule_forward,
+            epg_module.EpgRepository.channels_with_guide,
             epg_module.EpgRepository.get_contiguous_guide_end,
             epg_module.EpgRepository.get_guide_bounds,
-            epg_module.EpgRepository.get_oldest_airing_start,
-            epg_module.EpgRepository.search_programs,
             epg_module.EpgRepository.get_recommendations,
             epg_module.EpgRepository.has_future_programmes,
             epg_watchlist_module.EpgWatchlistMixin._scope_watchlist_query,

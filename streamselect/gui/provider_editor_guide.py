@@ -62,7 +62,7 @@ class _GuideSettingsMixin:
 
         explainer = QLabel(
             "A TV guide lists what is playing on each live channel and when. "
-            "With it you get the EPG view, On Now, and the ability to set "
+            "With it you get the EPG view, what is on now, and the ability to set "
             "reminders for upcoming programmes. Most sources publish one "
             "automatically. Leave this on unless the guide is wrong or you "
             "want to save the download."
@@ -83,7 +83,7 @@ class _GuideSettingsMixin:
         self._epg_enabled_check.setChecked(True)
         self._epg_enabled_check.setToolTip(
             "When enabled, StreamSelect downloads this source's XMLTV guide data and "
-            "shows programme info in the EPG view, On Now, and Watchlist. "
+            "shows programme info in the EPG view. "
             "Disabling immediately removes the fetched guide data for this source "
             "and skips it on future EPG refreshes. Re-enabling allows the next "
             "refresh to re-fetch it."

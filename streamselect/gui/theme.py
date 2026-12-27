@@ -694,10 +694,6 @@ def _build_semantic_constants() -> dict[str, object]:
     # Warning banner for stale/out-of-date EPG guide data (EPG view). Kept as a
     # name because call sites read better for it; it is the same style.
     EPG_STALE_NOTICE  = NOTICE_WARN
-    # Browse timeline-scrubber current-position label (Phase 2).
-    EPG_SCRUBBER_POS  = (
-        "color: " + COLOR_ACCENT_HOVER + "; font-size: " + FONT_LG + "; font-weight: bold;"
-    )
     SECTION_ITEM      = "color: " + COLOR_TEXT + "; font-size: " + FONT_MD + "; padding: 4px 0;"
     SECTION_TITLE_SM  = "font-size: " + FONT_LG + "; font-weight: bold; padding-top: 4px;"
 

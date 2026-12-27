@@ -11,7 +11,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 
 from PyQt6.QtCore import Qt
-from PyQt6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton, QScrollArea, QVBoxLayout, QWidget
+from PyQt6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
 from loguru import logger
 
 from streamselect.core import app_tuning, watchlist
@@ -64,13 +64,6 @@ class _EpgChannelsMixin(_EpgChannelMaps):
         _theme.style(self.channels_note, "META_HINT")
         layout.addWidget(self.channels_note)
 
-        self.channels_scroll = QScrollArea()
-        self.channels_scroll.setWidgetResizable(True)
-        self.channels_scroll.setFrameShape(QFrame.Shape.NoFrame)
-        self.channels_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        body = QWidget()
-        column = QVBoxLayout(body)
-        column.setContentsMargins(0, 0, 0, 8)
         self.timeline = GuideTimeline(TIMELINE_BACK, app_tuning.span("guide_ahead"))
         self.timeline.picked.connect(self._emit_channel_selected)
         self.timeline.played.connect(self._play_channel)
@@ -79,9 +72,7 @@ class _EpgChannelsMixin(_EpgChannelMaps):
         self.timeline.removeRequested.connect(lambda cid: self._remove_your_channels([cid]))
         self.timeline.menuRequested.connect(self._timeline_menu)
         self.timeline.groupToggled.connect(self._collapse_group)
-        column.addWidget(self.timeline)
-        column.addStretch(1)
-        self.channels_scroll.setWidget(body)
+        self.channels_scroll = self.timeline.scroller()
         layout.addWidget(self.channels_scroll, 1)
         layout.addWidget(self.timeline.bar)       # below the page, so it is always in reach
         self.stack.addWidget(page)

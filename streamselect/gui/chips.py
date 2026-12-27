@@ -305,6 +305,22 @@ DROPDOWN_SELECT_ALL_LABEL = "Select All"
 DROPDOWN_CLEAR_LABEL = "Clear"
 
 
+def chip_track(*chips: ToggleChip) -> QWidget:
+    """*chips*, each made with its ``segment``, side by side as one segmented control,
+    built like the app's view switcher."""
+    track = QWidget()
+    track.setObjectName("chipTrack")
+    _theme.style_fn(track, lambda: (
+        f"#chipTrack {{ background: {_theme.COLOR_BG_CARD}; border: 1px solid {_theme.COLOR_BORDER};"
+        f" border-radius: {ToggleChip.SEGMENT_RADIUS + 1}px; }}"))
+    row = QHBoxLayout(track)
+    row.setContentsMargins(0, 0, 0, 0)          # zero: the cells share the track's edges
+    row.setSpacing(0)
+    for chip in chips:
+        row.addWidget(chip)
+    return track
+
+
 class FilterDropdown(QPushButton):
     """Dropdown button with multi-select checkboxes"""
 

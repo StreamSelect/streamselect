@@ -1254,8 +1254,6 @@ def mock_settings_epg_widgets(dlg) -> None:
         return m
 
     dlg._epg_interval_combo = _stub("currentData", "3d")
-    dlg._epg_hide_older_spin = _stub("value", 0)
-    dlg._epg_scrubber_increment_combo = _stub("currentData", 30)
     dlg._epg_notify_minutes_spin = _stub("value", 15)
     dlg._epg_runout_spin = _stub("value", 60)
     dlg._epg_auto_refresh_check = _stub("isChecked", True)
@@ -1286,11 +1284,6 @@ def wire_settings_epg_widgets(dlg) -> None:
     dlg._epg_interval_combo = QComboBox()
     for value, label in _epg.EPG_INTERVAL_CHOICES:
         dlg._epg_interval_combo.addItem(label, value)
-    dlg._epg_hide_older_spin = QSpinBox()
-    dlg._epg_hide_older_spin.setRange(0, 168)
-    dlg._epg_scrubber_increment_combo = QComboBox()
-    for _mins in _epg.EPG_SCRUBBER_INCREMENTS:
-        dlg._epg_scrubber_increment_combo.addItem(f"{_mins} minutes", _mins)
     dlg._epg_notify_minutes_spin = QSpinBox()
     dlg._epg_notify_minutes_spin.setRange(5, 120)
     dlg._epg_notify_minutes_spin.setValue(15)
@@ -3670,9 +3663,9 @@ def wire_epg_channel_maps(host):
 
 
 def make_on_now_host(**config_fields):
-    """The Guide's real On Now tab on a bare widget.
+    """The Guide's real What's On tab on a bare widget.
 
-    Built by the real ``_build_on_now_tab`` over a real ``Config`` (home is
+    Built by the real ``_build_whats_on_tab`` over a real ``Config`` (home is
     isolated), so the double cannot drift from the tab. What leaves the tab is
     a mock: playing, selecting, the hide dialog, recording and the re-read.
     Destroy it with ``destroy_widget``.
@@ -3682,11 +3675,11 @@ def make_on_now_host(**config_fields):
     from PyQt6.QtWidgets import QStackedWidget, QWidget
 
     from streamselect.core.config import Config
-    from streamselect.gui.epg_on_now_mixin import _EpgOnNowMixin
+    from streamselect.gui.epg_whats_on_mixin import _EpgWhatsOnMixin
 
-    class _OnNowHost(_EpgOnNowMixin, QWidget):
+    class _OnNowHost(_EpgWhatsOnMixin, QWidget):
         def _redraw_guide(self):
-            self._apply_on_now_filters()
+            self._draw_whats_on()
 
     host = _OnNowHost()
     host.config = Config()
@@ -3704,7 +3697,9 @@ def make_on_now_host(**config_fields):
     host._recording_progress_rows = lambda: []
     schedule = MagicMock()
     host._host = MagicMock(return_value=schedule)
-    host._build_on_now_tab()
+    host._executor = MagicMock()
+    host._filtered_provider_ids = lambda: ["p1"]
+    host._build_whats_on_tab()
     return host
 
 

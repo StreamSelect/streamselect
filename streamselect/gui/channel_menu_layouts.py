@@ -24,7 +24,7 @@ from __future__ import annotations
 # Recommendations share the "recommended" layout. Deliberate omission: "retry"
 # (nothing to save from a stream that failed to open). record_programme
 # (REC-3) schedules the ROW's own start/stop, which is what makes it correct
-# on epg_browse's future programmes too, not just epg_on_now/alerts.
+# on the guide's later programmes too.
 # record_window (Option B) is listed beside "record" wherever THAT is.
 SURFACE_LAYOUTS: dict[str, list[str]] = {
     "channel": [
@@ -238,23 +238,6 @@ SURFACE_LAYOUTS: dict[str, list[str]] = {
         "epg_watch", "epg_unwatch", "guide_remove",
         "sep",
         "guide_prefer", "epg_track_show",
-        "sep",
-        "clear_epg_link",
-    ],
-    "epg_browse": [
-        "record_programme",
-        "watch_recording", "stop_recording", "extend_recording",
-        "sep",
-        "play", "play_new_window",
-        "sep",
-        "favorite", "queue",
-        "sep",
-        "like", "dislike",
-        "sep",
-        "guide_prefer",
-        "epg_watch", "epg_unwatch", "epg_track_show",
-        "sep",
-        "epg_unhide", "epg_hide_channel", "epg_hide_show",
         "sep",
         "clear_epg_link",
     ],

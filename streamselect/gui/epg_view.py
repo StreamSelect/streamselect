@@ -1,8 +1,8 @@
-"""The Guide view: what you watch for, what is on now, and the schedule.
+"""The Guide view: your channels, what you watch for, and everything that is on.
 
-Four tabs, each its own mixin (``epg_channels_mixin``, ``epg_watchlist_mixin``,
-``epg_on_now_mixin``, ``epg_browse_mixin``). ``epg_hidden_mixin`` is what the last two share
-about hiding, ``epg_regions_mixin`` On Now's regions.
+Three tabs, each its own mixin (``epg_channels_mixin``, ``epg_watchlist_mixin``,
+``epg_whats_on_mixin``). What's On is built up from ``epg_on_now_mixin`` (its list),
+``epg_filters_mixin``, ``epg_regions_mixin`` and ``epg_hidden_mixin`` (what you hid).
 """
 
 from __future__ import annotations
@@ -30,25 +30,24 @@ from streamselect.gui import deferred_config_save as _cfgsave
 from streamselect.gui import theme as _theme
 from streamselect.core.epg_utils import (
     epg_is_stale as _epg_is_stale,
-    now_utc as _now_utc,
     fmt_guide_day as _fmt_guide_day,
 )
 from streamselect.gui import icon_utils as _icon_utils
 
-from streamselect.gui.epg_browse_mixin import _EpgBrowseMixin
 from streamselect.gui.epg_channels_mixin import _EpgChannelsMixin
-from streamselect.gui.epg_on_now_mixin import _EpgOnNowMixin
 from streamselect.gui.epg_watchlist_mixin import _EpgWatchlistMixin
+from streamselect.gui.epg_whats_on_mixin import _EpgWhatsOnMixin
 
 #: Where ``epg_filter_state`` keeps the tab last looked at, by its name.
 _LAST_TAB = "tab"
 
 #: The tabs, in order: each is its place in the tab bar and in the stack.
-MY_CHANNELS, WATCHLIST, ON_NOW, BROWSE = range(4)
+MY_CHANNELS, WATCHLIST, WHATS_ON = range(3)
 TABS = (("series", "My Channels", "What is on the channels you pinned, like and play most"),
         ("watchlist", "Watchlist", "The shows you watch for, and when they are on"),
-        ("live", "On Now", "Every show on now, by region"),
-        ("epg", "Browse", "The schedule, by time"))
+        ("live", "What's On", "Every channel: what is on now, and what is on later"))
+#: The two tabs What's On replaced, as the last tab may still be remembered.
+_NOW_WHATS_ON = ("On Now", "Browse")
 
 
 def epg_empty_state(readiness: dict, programme_count: int) -> tuple[str, str]:
@@ -107,7 +106,7 @@ def epg_empty_state(readiness: dict, programme_count: int) -> tuple[str, str]:
     )
 
 
-class EpgView(_EpgChannelsMixin, _EpgWatchlistMixin, _EpgOnNowMixin, _EpgBrowseMixin, ContentView):
+class EpgView(_EpgChannelsMixin, _EpgWatchlistMixin, _EpgWhatsOnMixin, ContentView):
     """See the module docstring."""
 
     play_channel_requested = pyqtSignal(object)  # ChannelDB
@@ -142,7 +141,7 @@ class EpgView(_EpgChannelsMixin, _EpgWatchlistMixin, _EpgOnNowMixin, _EpgBrowseM
         self._setup_ui()
         self._data_loaded.connect(self._on_data_loaded)
 
-        # Once a minute while visible: On Now is read again, the others move along.
+        # Once a minute while visible: what is on now is read again, the others move along.
         self._live_refresh_timer = QTimer(self)
         self._live_refresh_timer.setInterval(60_000)
         self._live_refresh_timer.timeout.connect(self._on_live_timer_tick)
@@ -189,7 +188,7 @@ class EpgView(_EpgChannelsMixin, _EpgWatchlistMixin, _EpgOnNowMixin, _EpgBrowseM
 
         # ── Stale-EPG notice ────────────────────────────────────────────
         # Surfaces sources whose provider feed serves out-of-date guide data, so an
-        # empty On Now reads as "provider's guide is stale" rather than "EPG is broken".
+        # empty What's On reads as "provider's guide is stale" rather than "EPG is broken".
         self._stale_epg_notice = QLabel("")
         self._stale_epg_notice.setTextFormat(Qt.TextFormat.RichText)   # leads with an inline icon
         self._stale_epg_notice.setWordWrap(True)
@@ -204,8 +203,7 @@ class EpgView(_EpgChannelsMixin, _EpgWatchlistMixin, _EpgOnNowMixin, _EpgBrowseM
 
         self._build_channels_tab()
         self._build_watchlist_tab()
-        self._build_on_now_tab()
-        self._build_browse_tab()
+        self._build_whats_on_tab()
 
     def _refresh_stale_epg_notice(self) -> None:
         """Show/hide the banner listing active sources whose EPG guide data is stale."""
@@ -218,7 +216,7 @@ class EpgView(_EpgChannelsMixin, _EpgWatchlistMixin, _EpgOnNowMixin, _EpgBrowseM
             parts.append(f"{name} (guide ends {_fmt_guide_day(data_end)})")
         self._stale_epg_notice.setText(
             f"{_icon_utils.role_html('warning')}&nbsp; Stale guide data — these sources' "
-            f"providers aren't supplying current EPG, so they won't show in On Now: "
+            f"providers aren't supplying current EPG, so they won't show in What's On: "
             + _html.escape("; ".join(parts), quote=False)
         )
         self._stale_epg_notice.show()
@@ -228,12 +226,6 @@ class EpgView(_EpgChannelsMixin, _EpgWatchlistMixin, _EpgOnNowMixin, _EpgBrowseM
         self._load_provider_ids()
         self._refresh_stale_epg_notice()
         self._update_status_label()
-        # Re-resolve the Browse start anchors ("Now"/"Tonight"/…) against the current
-        # clock so their labels and floored datetimes stay fresh across the session.
-        self._refresh_browse_anchors()
-        # The Phase-2 timeline scrubber handle snaps back to NOW each time Browse is
-        # (re)opened; the next Browse configure consumes this flag.
-        self._scrubber_reset_to_now = True
 
         # Rows follow the size chosen for the search list, which may have changed since.
         self.on_now_list.set_density(self.config.channel_list_density)
@@ -254,12 +246,14 @@ class EpgView(_EpgChannelsMixin, _EpgWatchlistMixin, _EpgOnNowMixin, _EpgBrowseM
 
     def _tab_to_open(self) -> int:
         """The one last looked at. The first time: your channels when you have pinned one or
-        watch for something, else On Now, which is never empty."""
+        watch for something, else What's On, which is never empty."""
         names = [name for _role, name, _tip in TABS]
         last = self.config.epg_filter_state.get(_LAST_TAB)
         if last in names:
             return names.index(last)
-        return MY_CHANNELS if self.config.epg_watchlist_channels or watchlist.count(self.config) else ON_NOW
+        if last in _NOW_WHATS_ON:
+            return WHATS_ON
+        return MY_CHANNELS if self.config.epg_watchlist_channels or watchlist.count(self.config) else WHATS_ON
 
     @property
     def _executor(self) -> ThreadPoolExecutor:
@@ -325,8 +319,7 @@ class EpgView(_EpgChannelsMixin, _EpgWatchlistMixin, _EpgOnNowMixin, _EpgBrowseM
         self._provider_ids, self._epg_readiness = Data(self.db).guide.guide_sources()
 
     def _reload_all(self) -> None:
-        (self._reload_your_channels, self._reload_watchlist, self._reload_on_now,
-         self._reload_browse)[self.tab_bar.currentIndex()]()
+        (self._reload_your_channels, self._reload_watchlist, self._reload_on_now)[self.tab_bar.currentIndex()]()
 
     def _on_data_loaded(self, payload: dict) -> None:
         """Main-thread slot: hand a read to the tab it is for."""
@@ -339,17 +332,17 @@ class EpgView(_EpgChannelsMixin, _EpgWatchlistMixin, _EpgOnNowMixin, _EpgBrowseM
             if payload.get("error"):
                 self._on_now_failed()
             else:
-                self._render_on_now(payload["programs"], payload.get("plays"))
-        elif tab == "browse":
-            self._take_browse_page(payload)
+                self._take_whats_on(payload)
+        elif tab == "reading":
+            self._take_reading(payload)
+        elif tab == "guide_channels":
+            self._take_guide_channels(payload)
 
     def _redraw_guide(self) -> None:
-        """What you hid changed: On Now from what it holds, Browse read again (it pages
-        past what is hidden) if it is the one on screen; opening it reads it anyway."""
-        if self._on_now_programs:
-            self._apply_on_now_filters()
-        if self.tab_bar.currentIndex() == BROWSE:
-            self._reload_browse()
+        """What you hid changed."""
+        self._guide_blocks = {}                   # what they leave out may have changed
+        if self._on_now_channels:
+            self._draw_whats_on()
 
     def settings_changed(self) -> None:
         """Settings can change the words that hide a programme."""
@@ -357,7 +350,7 @@ class EpgView(_EpgChannelsMixin, _EpgWatchlistMixin, _EpgOnNowMixin, _EpgBrowseM
             self._redraw_guide()
 
     def _on_live_timer_tick(self) -> None:
-        """60-second timer: refresh the tab on screen — On Now, or the others from what they hold.
+        """60-second timer: refresh the tab on screen — what is on now, or the others from what they hold.
 
         Only the tab on screen: refreshing On Now behind another tab ran its
         10-15 s query and rebuilt every row on the UI thread once a minute for
@@ -365,8 +358,11 @@ class EpgView(_EpgChannelsMixin, _EpgWatchlistMixin, _EpgOnNowMixin, _EpgBrowseM
         Switching tabs reloads the tab it lands on (``_on_tab_changed``).
         """
         tab = self.tab_bar.currentIndex()
-        if tab == ON_NOW:
-            self._reload_on_now()
+        if tab == WHATS_ON:
+            if self._on_now_only:
+                self._reload_on_now()
+            elif self._guide_shown:
+                self.all_channels.update()     # the now line moves along
         elif tab == WATCHLIST:
             self._watching_tick()
         elif tab == MY_CHANNELS:
@@ -411,28 +407,14 @@ class EpgView(_EpgChannelsMixin, _EpgWatchlistMixin, _EpgOnNowMixin, _EpgBrowseM
         return manager.progress() if manager is not None else []
 
     def refresh_recording_indicators(self, progress_rows: list) -> None:
-        """Bring the record marks of On Now or Browse, whichever is on screen, up to date.
+        """Bring the record marks of What's On's list up to date while it is on screen.
 
         Pushed by ``MainWindow._refresh_transfer_sections`` with the SAME
         ``RecordingManager.progress()`` snapshot it reads for the Recordings
         sidebar section — one query per tick, not one per consumer.
         """
-        from streamselect.gui.epg_browse_mixin import _SEPARATOR_ROLE
-        from streamselect.gui.epg_widgets import refresh_rec_column
-
-        now = _now_utc()
         if self.on_now_list.isVisible():
             self.on_now_list.set_recordings(progress_rows)
-        refresh_rec_column(self.browse_list, 6, progress_rows, now,
-                            separator_role=_SEPARATOR_ROLE)
-
-    def _on_search_changed(self, _: str) -> None:
-        self._reload_browse()
-
-    def _save_epg_sort(self, tab: str, col: int, order: Qt.SortOrder) -> None:
-        self.config.epg_filter_state[f"{tab}_sort_col"] = col
-        self.config.epg_filter_state[f"{tab}_sort_order"] = int(order.value)
-        _cfgsave.save_soon(self)
 
     def _on_force_refresh(self) -> None:
         for pid in self._provider_ids:

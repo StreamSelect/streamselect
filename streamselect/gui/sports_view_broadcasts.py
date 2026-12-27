@@ -14,7 +14,7 @@ from datetime import datetime
 from typing import Callable, Optional
 
 from PyQt6.QtCore import QTimer
-from PyQt6.QtWidgets import QHBoxLayout, QLabel, QWidget
+from PyQt6.QtWidgets import QLabel, QWidget
 
 from streamselect.core import sports_catalog
 from streamselect.gui import theme as _theme
@@ -47,14 +47,6 @@ class SportsBroadcastsMixin:
 
     def _broadcast_track(self, n: int) -> QWidget:
         """On now's Games | All track, built like the app's view switcher."""
-        track = QWidget()
-        track.setObjectName("onNowTrack")
-        _theme.style_fn(track, lambda: (
-            f"#onNowTrack {{ background: {_theme.COLOR_BG_CARD}; border: 1px solid {_theme.COLOR_BORDER};"
-            f" border-radius: {ToggleChip.SEGMENT_RADIUS + 1}px; }}"))
-        h = QHBoxLayout(track)
-        h.setContentsMargins(0, 0, 0, 0)    # zero: the cells share the track's edges
-        h.setSpacing(0)
         shown = self.show_broadcasts
         self.games_chip = ToggleChip("Games", enabled=not shown, segment="first")
         self.games_chip.setToolTip("On now shows the games only")
@@ -62,9 +54,7 @@ class SportsBroadcastsMixin:
         self.all_chip.setToolTip(f"Also show the {n} broadcasts on now that name the league but not the teams")
         self.games_chip.clicked.connect(lambda: self._set_show_broadcasts(False))
         self.all_chip.clicked.connect(lambda: self._set_show_broadcasts(True))
-        h.addWidget(self.games_chip)
-        h.addWidget(self.all_chip)
-        return track
+        return chip_track(self.games_chip, self.all_chip)
 
     def _on_now_and_broadcasts(self, key: str, on_now: list, now: datetime, items: list, *,
                                meta: Callable, sub: int = 0, card_meta: Callable = lambda b: "") -> None:

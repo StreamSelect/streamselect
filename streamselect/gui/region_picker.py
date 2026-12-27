@@ -1,4 +1,4 @@
-"""On Now's side list: go to a region, find one, or choose which are listed.
+"""What's On's side list: go to a region, find one, or choose which are listed.
 
 The Sports side list with regions in it. Collapsed, a strip of region codes still goes to
 each. It only draws and reports clicks; ``epg_regions_mixin`` decides what is listed.
@@ -21,12 +21,14 @@ from streamselect.gui.side_list import ALL_TICKED, NONE, PickerRow, PickingSideL
 class Region:
     code: str
     name: str
-    count: int = 0                        # shows on now
+    count: int = 0
+    unit: str = "show"                    # what count counts
+    tail: str = " on now"
     ticked: bool = True
 
     @property
     def says(self) -> str:
-        return f"{self.name}, {self.count:,} show{'' if self.count == 1 else 's'} on now"
+        return f"{self.name}, {self.count:,} {self.unit}{'' if self.count == 1 else 's'}{self.tail}"
 
 
 class RegionPicker(PickingSideList):
@@ -48,7 +50,7 @@ class RegionPicker(PickingSideList):
                           dim=self.editing and not r.ticked,
                           tip="" if self.editing else f"Go to {r.says}") for r in regions]
         if not rows:
-            words = "No region matches" if self.search.current_filter() else "Nothing on now"
+            words = "No region matches" if self.search.current_filter() else "Nothing listed"
             rows = [PickerRow(("more",), words, dim=True)]
         self._show_list(rows)
         self._show_strip({r.code: r for r in regions if r.ticked})

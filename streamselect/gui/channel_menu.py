@@ -92,7 +92,7 @@ class ChannelMenuContext:
     # Collections the title's copies sit in: (provider_id, source name, value,
     # channel count) — what "Exclude collection" offers (TagRepository.collection_choices_for).
     collections: list = field(default_factory=list)
-    # REC-3: the EPG programme this row represents (alerts/On Now/Browse),
+    # REC-3: the EPG programme this row represents (alerts/What's On),
     # else None/"" — what "record_programme"'s applies= predicate gates on.
     programme_start: "datetime | None" = None
     programme_end: "datetime | None" = None
@@ -740,7 +740,7 @@ ACTIONS: dict[str, ChannelAction] = {
         icon="category",
         tooltip=(
             "Assign this channel to a user-defined EPG category.\n"
-            "Categories appear as shelves in the On Now view."
+            "Categories appear as regions in the guide's What's On."
         ),
         applies=lambda c: True,
     ),

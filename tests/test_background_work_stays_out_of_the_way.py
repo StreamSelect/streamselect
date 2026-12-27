@@ -119,7 +119,7 @@ def test_a_list_that_is_not_on_screen_does_not_read_on(qtbot):
 
 # ── the guide ───────────────────────────────────────────────────────────────
 
-def test_browse_reads_its_first_page_and_its_reach_from_the_index(db):
+def test_the_guide_reads_its_reach_and_later_from_the_index(db):
     with seed(db) as lib:
         channel = lib.channel("Chan", media_type="live").id
         for hour in range(-30, 30):
@@ -133,9 +133,8 @@ def test_browse_reads_its_first_page_and_its_reach_from_the_index(db):
     with db.session_scope(commit=False) as session:
         guide = EpgRepository(session)
         assert guide.get_guide_bounds(["p", "nobody"]) == (NOW - timedelta(hours=30), NOW + timedelta(hours=29))
-        assert guide.get_oldest_airing_start(["p"], _now=NOW) == NOW
         assert guide.get_contiguous_guide_end(["p"], _now=NOW) == NOW + timedelta(hours=30)
-        page = guide.get_schedule_forward(["p"], limit=3, _now=NOW)
+        page = guide.get_starting_between(["p"], [channel], NOW, NOW + timedelta(hours=3))
         assert [p.title for p in page] == ["Show 0", "Show 1", "Show 2"]
         for sql, args in list(asked):
             plan = [row[3] for row in session.connection().exec_driver_sql("EXPLAIN QUERY PLAN " + sql, args)]

@@ -1,0 +1,205 @@
+"""The Guide's What's On tab, on the real view over a real database: on now, Later, a
+search and the guide all list the channels the same filters leave."""
+
+from __future__ import annotations
+
+from datetime import datetime, timedelta, timezone
+from unittest.mock import MagicMock
+
+import pytest
+from PyQt6.QtCore import Qt
+
+from streamselect.core.config import Config
+from streamselect.core.database import Database, EpgProgramDB
+from streamselect.core.epg_utils import later_times, now_utc
+from streamselect.core.guide_shows import half_hour_of
+from streamselect.core.region_codes import language_family
+from streamselect.data.layer import Data
+from streamselect.gui.epg_view import WHATS_ON, EpgView
+from streamselect.gui.guide_rows import END, HEADER, SHOW
+from tests.library_builder import seed
+
+HOURS = 40
+
+
+@pytest.fixture
+def library(tmp_path):
+    """Four channels with a programme an hour, one of them on a source that is off."""
+    db = Database(f"sqlite:///{tmp_path / 'guide.db'}")
+    db.create_tables()
+    ids, now = {}, now_utc()
+    with seed(db) as lib:
+        lib.source("off", active=False)
+        for name, prefix, source in (("ONE", "US", "p"), ("TWO", "US", "p"), ("TURK", "TR", "p"), ("GONE", "US", "off")):
+            channel = lib.channel(name, media_type="live", source=source)
+            channel.detected_prefix = prefix
+            ids[name] = channel.id
+            for hour in range(HOURS):
+                began = now + timedelta(hours=hour, minutes=-20)
+                title = "Hockey" if name == "TWO" and hour in (0, 30) else f"{name} {hour}"
+                lib.session.add(EpgProgramDB(
+                    provider_id="p", channel_epg_id=name, channel_db_id=channel.id, title=title,
+                    description="With curling" if name == "ONE" and hour == 5 else "",
+                    start_time=began, stop_time=began + timedelta(hours=1)))
+    return db, ids
+
+
+@pytest.fixture
+def view(qtbot, library, tmp_path, monkeypatch):
+    db, _ids = library
+    config = Config(config_dir=tmp_path)
+    config.global_filter_excluded_prefixes = ["TR"]
+    config.global_filter_paused = False
+    config.epg_filter_state = {"tab": "Browse"}           # the tab an older version remembered
+    monkeypatch.setattr(EpgView, "_load_provider_ids", lambda self: setattr(self, "_provider_ids", ["p"]))
+    monkeypatch.setattr(EpgView, "_recording_progress_rows", lambda self: [])
+    made = EpgView(config, db, MagicMock())
+    qtbot.addWidget(made)
+    made.resize(1100, 640)
+    made.show()
+    made.on_activate()
+    qtbot.waitUntil(lambda: made._on_now_groups != [])
+    yield made
+    made.on_deactivate()
+
+
+def titles(view):
+    return [r.title for r in view.on_now_list.rows if r.kind == SHOW]
+
+
+def headings(view):
+    return [r.label for r in view.on_now_list.rows if r.kind == HEADER]
+
+
+def read_all(view, qtbot):
+    """Scroll until there is nothing more to read."""
+    def at_the_end():
+        view.on_now_list.scrollToBottom()
+        return view._reading.next is None and not view._reading.loading
+    qtbot.waitUntil(at_the_end)
+
+
+def test_a_remembered_browse_opens_whats_on_with_the_exclusions_applied(view):
+    assert view.tab_bar.currentIndex() == WHATS_ON
+    assert headings(view) == ["United States"] and titles(view) == ["Hockey", "ONE 0"]
+    assert view.on_now_stats.text() == "2 shows on 2 channels now"
+
+
+def test_the_end_of_on_now_leads_to_later(view, qtbot):
+    end = view.on_now_list.rows[-1]
+    assert end.kind == END and "See what's on later" in end.label
+    index = view.on_now_list.model().index(len(view.on_now_list.rows) - 1)
+    qtbot.mouseClick(view.on_now_list.viewport(), Qt.MouseButton.LeftButton, pos=view.on_now_list.visualRect(index).center())
+    assert view.later_chip.isChecked() and view.later_combo.isVisible()
+
+
+def test_later_lists_every_later_programme_once_and_nothing_excluded(view, qtbot):
+    view.later_chip.click()
+    read_all(view, qtbot)
+    first = view._later_from
+    listed = titles(view)
+    assert len(listed) == len(set(listed)) + listed.count("Hockey") - 1, "no page repeats another"
+    expected = 2 * sum(1 for h in range(HOURS) if view._read_at.replace(microsecond=0) + timedelta(hours=h, minutes=-20) >= first)
+    assert abs(len(listed) - expected) <= 2 and len(listed) >= 2 * (HOURS - 2)
+    assert not any(t.startswith(("TURK", "GONE")) for t in listed), "Browse listed what Global Exclusions leave out"
+    starts = [r.airing.start for r in view.on_now_list.rows if r.kind == SHOW]
+    assert [half_hour_of(s) for s in starts] == sorted(half_hour_of(s) for s in starts)
+    assert view.on_now_list.rows[-1].label == "That's the end of the guide"
+    view.on_now_chip.click()
+    assert titles(view) == ["Hockey", "ONE 0"]
+
+
+def test_a_search_lists_on_now_then_later_and_clearing_it_goes_back(view, qtbot):
+    view.on_now_search.setText("hockey")
+    qtbot.waitUntil(lambda: view._reading is not None and view._reading.words == "hockey")
+    read_all(view, qtbot)
+    assert titles(view) == ["Hockey", "Hockey"] and headings(view)[0].casefold() == "on now"
+    assert view.on_now_stats.text() == "2 showings of “hockey”"
+    assert not view.later_chip.isEnabled()
+
+    view.on_now_search.setText("curling")
+    qtbot.waitUntil(lambda: view._reading.words == "curling")
+    read_all(view, qtbot)
+    assert titles(view) == ["ONE 5"], "a description counts"
+
+    view.on_now_search.setText("")
+    qtbot.waitUntil(lambda: titles(view) == ["Hockey", "ONE 0"])
+
+
+def test_what_an_older_search_brings_is_dropped(view, qtbot):
+    view.on_now_search.setText("hockey")
+    qtbot.waitUntil(lambda: view._reading is not None and view._reading.words == "hockey")
+    old = view._reading
+    view.on_now_search.setText("curling")
+    qtbot.waitUntil(lambda: view._reading.words == "curling")
+    read_all(view, qtbot)
+    view._take_reading({"reading": old, "what": "page", "got": {"programs": list(view._on_now_programs), "next": None}})
+    assert titles(view) == ["ONE 5"]
+
+
+def test_the_guide_reads_only_the_rows_in_view(view, qtbot, library):
+    db, _ids = library
+    with seed(db) as lib:
+        for n in range(80):
+            channel = lib.channel(f"MANY {n:02}", media_type="live")
+            channel.detected_prefix = "US"
+            lib.session.add(EpgProgramDB(provider_id="p", channel_epg_id=f"m{n}", channel_db_id=channel.id, title=f"M{n}",
+                                         start_time=now_utc() - timedelta(minutes=5), stop_time=now_utc() + timedelta(hours=1)))
+    view._reload_on_now()
+    qtbot.waitUntil(lambda: len(view._on_now_channels) == 82)
+    view.guide_chip.click()
+    assert view.on_now_stats.text() == "82 channels"
+    qtbot.waitUntil(lambda: len(view._guide_blocks) > 5)
+    qtbot.wait(100)
+    assert len(view._guide_blocks) < 60
+    bar = view.guide_scroll.verticalScrollBar()
+    bar.setValue(bar.maximum())
+    qtbot.waitUntil(lambda: any(row.channel.title == "TWO" and row.state == "ok"
+                                for _top, row in view.all_channels.placed))
+
+
+def test_the_headers_stand_over_their_columns_at_any_width(view, qtbot):
+    view.config.channel_list_density = "compact"
+    view.on_now_list.set_density("compact")
+    view._draw_whats_on()
+    assert view.column_heads.isVisible()
+    for width in (1100, 760):
+        view.resize(width, 640)
+        qtbot.wait(50)
+        rows = view.on_now_list
+        i = next(i for i, r in enumerate(rows.rows) if r.kind == SHOW)
+        index = rows.model().index(i)
+        box = rows.rows_delegate.box(rows.visualRect(index), index, rows.font())
+        for order, column in (("name", box.title), ("channel", box.meta)):
+            head = view.column_heads.buttons[order]
+            assert abs(head.x() - column.left()) <= 12, (width, order)
+    view.column_heads.buttons["ending"].click()
+    assert view.order_btn.text() == "Order: Ends soonest"
+    view.config.channel_list_density = "comfy"
+    view._draw_whats_on()
+    assert not view.column_heads.isVisible(), "a taller row has no columns to head"
+
+
+def test_pages_leave_no_gap_and_repeat_nothing(library):
+    db, ids = library
+    guide, start = Data(db).guide, half_hour_of(now_utc())
+    end, seen, pages, at = start + timedelta(hours=HOURS), [], 0, start
+    while at is not None:
+        page = guide.later_page(["p"], {ids["ONE"], ids["TWO"]}, start=at, end=end, at_least=10)
+        seen += [(p.channel_db_id, p.start_time) for p in page["programs"]]
+        at, pages = page["next"], pages + 1
+    assert pages > 1 and len(seen) == len(set(seen)) >= 2 * (HOURS - 1)
+
+
+def test_the_times_later_offers(monkeypatch):
+    monkeypatch.setattr("streamselect.core.epg_utils._local_tz", lambda: timezone.utc)
+    now = datetime(2026, 12, 26, 21, 40)
+    times = later_times(now + timedelta(days=3), now)
+    assert times[:3] == [datetime(2026, 12, 26, 22, 0), datetime(2026, 12, 26, 23, 0), datetime(2026, 12, 27, 0, 0)]
+    assert times == sorted(set(times)) and times[-1] == datetime(2026, 12, 29, 18, 0)
+    assert later_times(None, now) == [datetime(2026, 12, 26, 22, 0)], "an empty guide still offers one"
+
+
+def test_language_families():
+    assert {language_family(n) for n in ("Spanish", "Spanish (Spain)", "Spanish (Mexico)", "Latin American Spanish")} == {"Spanish"}
+    assert language_family("German") == "German"

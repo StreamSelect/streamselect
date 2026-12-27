@@ -1,4 +1,4 @@
-"""The list widget On Now is shown in: pointer, keyboard and what stays put on a reload.
+"""The list widget What's On is shown in: pointer, keyboard and what stays put on a reload.
 
 :mod:`streamselect.gui.guide_rows` decides and draws the rows; this turns a press into
 what it was on. The buttons on a row are painted, not widgets (a thousand rows), so each
@@ -17,7 +17,7 @@ from streamselect.core.guide_hidden import CHANNEL as HID_CHANNEL
 from streamselect.core.guide_hidden import REGION
 from streamselect.core.guide_hidden import SHOW as HID_SHOW
 from streamselect.gui import cursor_affordance
-from streamselect.gui.guide_rows import CHANNEL, HEADER, NAMELESS, ROW_ROLE, SHOW, GuideRow, GuideRowDelegate, GuideRowsModel
+from streamselect.gui.guide_rows import CHANNEL, END, HEADER, NAMELESS, ROW_ROLE, SHOW, GuideRow, GuideRowDelegate, GuideRowsModel
 from streamselect.gui.recording_indicators import indicator_for
 
 #: Characters to a line of a description in a tooltip: Qt draws plain text unwrapped.
@@ -141,7 +141,7 @@ class GuideShowList(QListView):
     def mousePressEvent(self, event) -> None:  # noqa: N802 (Qt API)
         if event.button() == Qt.MouseButton.LeftButton and not event.modifiers():
             row, part = self._part(event.position().toPoint())
-            if row is not None and (row.kind in (HEADER, NAMELESS) or part == "more"):
+            if row is not None and (row.clickable or part == "more"):
                 self.toggled.emit(row)
                 return
             if part == "hide":
@@ -164,7 +164,7 @@ class GuideShowList(QListView):
     def mouseMoveEvent(self, event) -> None:  # noqa: N802 (Qt API)
         row, part = self._part(event.position().toPoint())
         cursor_affordance.set_clickable(
-            self.viewport(), row is not None and (row.channel is None or part in ("more", "hide", "record")))
+            self.viewport(), row is not None and (row.clickable or part in ("more", "hide", "record")))
         super().mouseMoveEvent(event)
 
     def contextMenuEvent(self, event) -> None:  # noqa: N802 (Qt API)
@@ -187,6 +187,8 @@ class GuideShowList(QListView):
         verb = "Expand" if row.shut else "Collapse"
         if row.kind == HEADER:
             return f"{verb} {row.label}"
+        if row.kind == END:
+            return ""
         if row.kind == NAMELESS:
             return f"{verb} the channels whose guide doesn't say what is on"
         if part == "more":
@@ -198,7 +200,9 @@ class GuideShowList(QListView):
             return indicator_for(row.channel_id, row.start, row.stop, self._model.recordings)[1]
         if part == "quality":
             return row.channel.quality_tip
-        times = f"{fmt_time(row.start)}–{fmt_time(row.stop)} · {remaining_str(row.stop, now_utc())}"
+        times = f"{fmt_time(row.start)}–{fmt_time(row.stop)}"
+        if row.start <= now_utc():
+            times += f" · {remaining_str(row.stop, now_utc())}"
         about = "\n" + textwrap.fill(row.airing.description, _TIP_CHARS) if row.kind == SHOW and row.airing.description else ""
         return f"{row.title}\n{row.channel.name or row.channel.title}\n{times}{about}\nDouble-click to play" + (
             f"\n{_hidden_words(row)}" if row.hidden else "")

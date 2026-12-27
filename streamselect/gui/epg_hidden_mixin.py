@@ -1,8 +1,8 @@
 """Hiding a show, a channel or a region from the guide, seeing what is hidden, and undoing it.
 
-What is hidden is decided in :mod:`streamselect.core.guide_hidden`, the same for On Now and
-Browse. "Show hidden", on both pages, lists it dimmed; a hidden row carries the button that
-brings it back. Placeholders ("Off Air") are never listed; their words are in Settings.
+What is hidden is decided in :mod:`streamselect.core.guide_hidden`, the same for every list
+of What's On. "Show what I hid", among its filters, lists it dimmed; a hidden row carries the
+button that brings it back. Placeholders ("Off Air") are never listed; their words are in Settings.
 """
 
 from __future__ import annotations
@@ -18,7 +18,7 @@ from streamselect.gui.epg_channel_maps import _EpgChannelMaps
 
 
 class _EpgHiddenMixin(_EpgChannelMaps):
-    """What On Now and Browse share about hiding."""
+    """What the guide's lists share about hiding."""
 
     # ── what is hidden ─────────────────────────────────────────────────────
 
@@ -41,31 +41,23 @@ class _EpgHiddenMixin(_EpgChannelMaps):
     # ── the tick box ───────────────────────────────────────────────────────
 
     def _make_show_hidden_check(self) -> QCheckBox:
-        """"Show hidden", one choice for the guide: On Now's and Browse's move together.
-        Only there while you have something hidden."""
-        check = QCheckBox("Show hidden")
+        """"Show what I hid". Only there while you have something hidden."""
+        check = self._show_hidden_check = QCheckBox("Show what I hid")
         check.setToolTip("List what you hid too, dimmed, each with a way to bring it back")
         if not GuideHidden.of(self.config).chosen:
-            check.hide()
+            check.hide()                      # not setVisible: it has no parent yet
         check.setChecked(self._showing_hidden)
         check.toggled.connect(self._on_show_hidden)
-        self.__dict__.setdefault("_show_hidden_checks", []).append(check)
         return check
 
     def _on_show_hidden(self, on: bool) -> None:
         self.config.epg_hide_filler = not on
-        for check in self._show_hidden_checks:
-            check.blockSignals(True)
-            check.setChecked(on)
-            check.blockSignals(False)
         self._hidden_changed()
 
     def _hidden_changed(self) -> None:
         """Remember it, and redraw what shows it."""
         _cfgsave.save_soon(self)
-        chosen = GuideHidden.of(self.config).chosen
-        for check in self.__dict__.get("_show_hidden_checks", ()):
-            check.setVisible(chosen)
+        self._show_hidden_check.setVisible(GuideHidden.of(self.config).chosen)
         self._redraw_guide()
 
     # ── hiding ─────────────────────────────────────────────────────────────

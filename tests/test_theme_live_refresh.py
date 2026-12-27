@@ -251,11 +251,12 @@ class TestDiscoverViewFollowsThePalette:
 
 
 class TestEpgViewFollowsThePalette:
-    def test_the_stale_notice_and_browse_labels_restyle_on_a_switch(
+    def test_the_stale_notice_and_tab_labels_restyle_on_a_switch(
         self, qapp, tmp_path
     ):
         from streamselect.core.config import Config
         from streamselect.gui.epg_view import EpgView
+        from tests.conftest import destroy_widget
 
         config = Config(config_dir=tmp_path)
         view = EpgView(config, db=MagicMock(), epg_manager=MagicMock())
@@ -267,11 +268,12 @@ class TestEpgViewFollowsThePalette:
 
             assert view._stale_epg_notice.styleSheet() == theme.EPG_STALE_NOTICE
             assert view._stale_epg_notice.styleSheet() != midnight_notice
-            # A label built in epg_browse_mixin.py, a different module the view
+            # A label built in epg_whats_on_mixin.py, a different module the view
             # never enumerates — it registered itself where it was created.
-            assert view._anchor_label.styleSheet() == theme.LABEL_MUTED
+            assert view.on_now_stats.styleSheet() == theme.LABEL_MUTED
         finally:
             view._executor.shutdown(wait=False)
+            destroy_widget(view)
 
 
 class TestRecipeViewFollowsThePalette:

@@ -15,6 +15,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+from functools import lru_cache
 from typing import Callable, Iterable, Mapping, Optional
 
 from streamselect.core.content_labels import GUIDE_PLACEHOLDER_TITLES
@@ -31,6 +32,7 @@ _MARKS = re.compile(r"[ᴸᶦᵛᵉᴺʷ]+\s*$")
 _LIVE_HEAD = re.compile(r"^live\s*:\s*", re.IGNORECASE)
 
 
+@lru_cache(maxsize=1 << 16)             # a day of the guide is some 40,000 titles, asked often
 def show_key(title: str) -> str:
     """What makes two programmes the same show: the title without case, spacing, a
     "Live:" in front or the guide's small live/new marks behind."""
@@ -228,13 +230,37 @@ class Country:
         return len(self.shows) + len(self.nameless) + len(self.hidden)
 
 
-#: How On Now can order the shows of a region: name -> what a show is ordered by.
+#: How the guide can order the shows of a group: name -> what a show is ordered by.
 SORTS: dict[str, Callable[[Airing], tuple]] = {
     "name": lambda a: (a.key,),
     "ending": lambda a: (a.stop, a.key),
     "started": lambda a: (-a.start.timestamp(), a.key),
+    "channel": lambda a: (a.best.title.casefold(), a.key),
+    "quality": lambda a: (-quality_tier_rank(a.best.quality), not a.best.verified, a.key),
     "watched": lambda a: (-max(c.play_count for c in a.channels), a.key),
 }
+
+#: :func:`by_start`'s group for what is on now; every other is its half hour's isoformat.
+ON_NOW = ""
+HALF_HOUR = timedelta(minutes=30)
+
+
+def half_hour_of(t: datetime) -> datetime:
+    """The half hour *t* falls in."""
+    return t.replace(minute=t.minute // 30 * 30, second=0, microsecond=0)
+
+
+def by_start(programmes: Iterable, on_now_at: Optional[datetime], channel_of: Callable[[str], GuideChannel],
+             preferred: Mapping[str, str], wanted: Callable[[object], bool],
+             is_hidden: Callable[[object], bool] = lambda p: False, sort: str = "name") -> list[Country]:
+    """*programmes* as one row per show in each half hour, soonest first, in the same
+    groups :func:`by_country` makes. What started by *on_now_at* is one group ahead of them."""
+    def slot(p) -> str:
+        if on_now_at is not None and p.start_time <= on_now_at:
+            return ON_NOW
+        return half_hour_of(p.start_time).isoformat()
+    return sorted(by_country(programmes, slot, channel_of, preferred, wanted, {}, str, is_hidden, sort),
+                  key=lambda c: c.code)
 
 
 def by_country(programmes: Iterable, country_of: Callable[[object], str],

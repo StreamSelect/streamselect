@@ -96,13 +96,21 @@ class GuideArea:
         from streamselect.data.guide_pages import channel_titles
         return self._page(channel_titles, channel_ids)
 
-    def on_now_page(self, provider_ids, **filters) -> dict:
-        from streamselect.data.guide_pages import on_now_page
-        return self._page(on_now_page, provider_ids, **filters)
+    def whats_on_page(self, provider_ids, **filters) -> dict:
+        from streamselect.data.guide_pages import whats_on_page
+        return self._page(whats_on_page, provider_ids, **filters)
 
-    def browse_page(self, provider_ids, **query) -> dict:
-        from streamselect.data.guide_pages import browse_page
-        return self._page(browse_page, provider_ids, **query)
+    def later_page(self, provider_ids, channel_ids, **query) -> dict:
+        from streamselect.data.guide_pages import later_page
+        return self._page(later_page, provider_ids, channel_ids, **query)
+
+    def channels_saying(self, provider_ids, channel_ids, words, named) -> set:
+        from streamselect.data.guide_pages import channels_saying
+        return self._page(channels_saying, provider_ids, channel_ids, words, named)
+
+    def programmes_on(self, provider_ids, channel_ids, start, end, within) -> dict:
+        from streamselect.data.guide_pages import programmes_on
+        return self._page(programmes_on, provider_ids, channel_ids, start, end, within)
 
     def guide_sources(self) -> tuple[list, dict]:
         """``(guide-active source ids, readiness counts)``: the readiness says why

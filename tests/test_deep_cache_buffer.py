@@ -444,5 +444,5 @@ def test_play_deep_cache_listed_in_vod_surfaces_only():
         assert "play_deep_cache" in SURFACE_LAYOUTS[surface], surface
 
     # Live-only / non-VOD surfaces must never offer it.
-    for surface in ("alerts", "retry", "epg_on_now", "epg_browse"):
+    for surface in ("alerts", "retry", "epg_on_now"):
         assert "play_deep_cache" not in SURFACE_LAYOUTS[surface], surface

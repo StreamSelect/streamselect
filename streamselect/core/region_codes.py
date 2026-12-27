@@ -325,6 +325,12 @@ LANGUAGE_REGION_VARIANTS: dict[tuple[str, str], str] = {
     ("pt", "PT"): "Portuguese (Portugal)",
 }
 
+
+def language_family(name: str) -> str:
+    """The language *name* is a regional kind of ("Spanish (Mexico)" and "Latin American
+    Spanish" are Spanish), or *name* itself."""
+    return _LANGUAGE_FAMILIES.get(name) or name.split(" (")[0]
+
 ISO_639_1_LANGUAGE_NAMES: dict[str, str] = {
     "ar": "Arabic",
     "bg": "Bulgarian",
@@ -378,6 +384,8 @@ ISO_639_1_LANGUAGE_NAMES: dict[str, str] = {
     "vi": "Vietnamese",
     "zh": "Chinese",
 }
+
+_LANGUAGE_FAMILIES = {kind: ISO_639_1_LANGUAGE_NAMES[base] for (base, _region), kind in LANGUAGE_REGION_VARIANTS.items()}
 
 
 _FULL_NAME_TO_CODE: dict[str, str] = {

@@ -1,4 +1,4 @@
-"""On Now by region, and hiding: one rule for On Now and Browse, and a way back from each."""
+"""On Now by region, and hiding: one rule for the whole guide, and a way back."""
 
 from __future__ import annotations
 
@@ -53,7 +53,6 @@ def titles(host):
     return [r.title for r in host.on_now_list.rows if r.kind == SHOW_ROW]
 
 
-
 # ── regions ─────────────────────────────────────────────────────────────────
 
 def test_the_side_list_is_what_the_page_lists_with_other_last(host):
@@ -64,7 +63,7 @@ def test_the_side_list_is_what_the_page_lists_with_other_last(host):
 
 
 def test_a_region_is_found_by_name_or_code_and_a_click_opens_and_goes_to_it(host):
-    host._collapse_regions(True)
+    host._collapse_groups(True)
     assert titles(host) == []
     host.region_picker.search.setText("unit")
     host.region_picker._on_search("unit")
@@ -74,15 +73,20 @@ def test_a_region_is_found_by_name_or_code_and_a_click_opens_and_goes_to_it(host
     assert host.region_picker._current == ("region", "US")
 
 
-def test_expand_and_collapse_all_are_remembered_and_rest_while_searching(host):
-    host.collapse_all_btn.click()
+def test_collapse_all_is_on_the_headings_menu_and_remembered(host, monkeypatch):
+    chosen = []
+
+    def pick(menu, *_a):
+        next(a for a in menu.actions() if a.text() == chosen[-1]).trigger()
+    monkeypatch.setattr("PyQt6.QtWidgets.QMenu.exec", pick)
+    heading = host.on_now_list.rows[0]
+    chosen.append("Collapse all")
+    host._region_heading_menu(heading, None)
     assert titles(host) == [] and len(headings(host)) == 4
     assert set(host.config.epg_filter_state["on_now_group_collapsed"].values()) == {True}
-    host.expand_all_btn.click()
+    chosen.append("Expand all")
+    host._region_heading_menu(heading, None)
     assert len(titles(host)) == 5
-    host.on_now_search.setText("quiz")
-    host._on_now_searched()
-    assert titles(host) == ["Quiz"] and not host.collapse_all_btn.isEnabled()
 
 
 def test_editing_unticks_a_region_and_lists_it_still(host, qtbot):
@@ -94,7 +98,7 @@ def test_editing_unticks_a_region_and_lists_it_still(host, qtbot):
     assert picker.rows[("region", "TA")].box.checkState() == Qt.CheckState.Unchecked
     picker.none_button.click()
     qtbot.waitUntil(lambda: headings(host) == [])
-    assert "Show hidden" in host.on_now_stats.text()
+    assert "Show what I hid" in host.on_now_stats.text()
     picker.all_button.click()
     qtbot.waitUntil(lambda: len(headings(host)) == 4)
     picker.edit_button.click()
@@ -127,85 +131,73 @@ def test_a_country_with_two_codes_is_one_region(host):
 
 # ── order and quality ───────────────────────────────────────────────────────
 
-def test_a_regions_shows_are_ordered_as_asked_with_what_you_watch_for_first(host):
+def test_a_regions_shows_are_ordered_as_asked(host):
     def at(cid, title, began, left):
         p, now = prog(cid, title), now_utc()
         p.start_time, p.stop_time = now - timedelta(minutes=began), now + timedelta(minutes=left)
         return p
     host._render_on_now([at("us1", "Alpha", 50, 30), at("us2", "Beta", 5, 60), at("us1", "Gamma", 20, 10)])
-    combo = host.on_now_sort_combo
     seen = {}
-    for name in ("ending", "started", "name"):
-        combo.setCurrentIndex(combo.findData(name))
+    for name, label in (("ending", "Ends soonest"), ("started", "Just started"), ("channel", "Channel"), ("name", "A to Z")):
+        next(a for a in host._order_menu().actions()[4:] if a.text() == label).trigger()
         seen[name] = titles(host)
-        assert host.config.epg_filter_state["on_now_sort"] == name
+        assert host.order_btn.text() == f"Order: {label}"
     assert seen == {"ending": ["Gamma", "Alpha", "Beta"], "started": ["Beta", "Gamma", "Alpha"],
-                    "name": ["Alpha", "Beta", "Gamma"]}
+                    "channel": ["Alpha", "Gamma", "Beta"], "name": ["Alpha", "Beta", "Gamma"]}
 
 
 def test_the_quality_filter_keeps_the_channels_with_that_picture(host):
     add_guide_channel(host, "us1", "ONE", prefix="US", quality="FHD")
     host._render_on_now([prog("us1", "News"), prog("us2", "News"), prog("us2", "Quiz")])
-    drop = host.on_now_quality_dropdown
-    assert drop.groups == {"FHD": 1, "Not stated": 2}
-    drop.on_checkbox_changed("Not stated", 0)
+    host._on_filter_ticked("quality", "FHD", True)
     assert titles(host) == ["News"]
     assert host.on_now_list.rows[1].airing.others == 0, "only its FHD channel"
-    assert host.config.epg_filter_state["on_now_quality_filter"] == ["FHD"]
 
 
 def test_most_watched_channels_first_and_the_regions_order_can_be_changed(host):
-    """The channels you play most lead their region; the regions go by plays or A–Z."""
+    """The channels you play most lead their region; the regions go by plays or A to Z."""
     for cid, plays in (("us1", 2), ("us2", 9)):
         host._guide_channels[cid] = GuideChannel(cid, cid, play_count=plays)
     host._render_on_now([prog("us1", "Alpha"), prog("us2", "Beta"), prog("co", "Novela"), prog("ta", "Film")],
                         {"US": 11, "TA": 3})
     assert headings(host) == ["United States", "Tamil", "Colombia"]
-    combo = host.on_now_sort_combo
-    combo.setCurrentIndex(combo.findData("watched"))
+    host._set_show_order("watched")
     assert titles(host)[:2] == ["Beta", "Alpha"]
-    button = host.region_rank_btn
-    assert button.text() == "Regions: most watched"
-    button.click()
-    assert headings(host) == ["Colombia", "Tamil", "United States"] and button.text() == "Regions: A–Z"
-    assert host.config.epg_filter_state["on_now_regions_az"] is True
-    button.click()
+    host._set_region_order("name")
+    assert headings(host) == ["Colombia", "Tamil", "United States"]
+    host._set_region_order("watched")
     assert headings(host)[0] == "United States"
 
 
-def test_the_language_filter_narrows_on_now(host):
-    host._on_now_languages = {"us1": {"English", "Spanish"}, "co": {"Spanish"}}
-    host._render_on_now([prog("us1", "Live: Match"), prog("us2", "Quiz"), prog("co", "Novela")])
-    drop = host.on_now_language_dropdown
-    assert drop.groups == {"English": 1, "Spanish": 2, "Not stated": 1}
-    drop.on_checkbox_changed("English", 0)
-    drop.on_checkbox_changed("Not stated", 0)
-    assert sorted(titles(host)) == ["Live: Match", "Novela"]
-    assert host.config.epg_filter_state["on_now_language_filter"] == ["Spanish"]
-    host.on_now_search.setText("nowhere")
-    assert host.on_now_stats.text() == "Nothing on now matches"
+def test_a_language_brings_its_kinds_and_the_chip_takes_it_off(host):
+    host._on_now_languages = {"us1": {"English"}, "co": {"Latin American Spanish"}, "ta": {"Spanish (Spain)"}}
+    host._render_on_now([prog("us1", "Match"), prog("us2", "Quiz"), prog("co", "Novela"), prog("ta", "Cine")])
+    host._on_filter_ticked("language", "Spanish", True)
+    assert sorted(titles(host)) == ["Cine", "Novela"]
+    assert host.filters_btn.text() == "Filters  1" and not host.filter_chips.isHidden()
+    chip = next(b for b in host.filter_chips.findChildren(QPushButton) if b.text().startswith("Spanish"))
+    chip.click()
+    assert len(titles(host)) == 4 and host.filter_chips.isHidden()
 
 
-def test_the_filters_wrap_instead_of_being_cut_off_when_the_page_is_narrow(host, qtbot):
-    controls = [host.on_now_search, host.on_now_type_dropdown, host.on_now_quality_dropdown,
-                host.on_now_language_dropdown, host.on_now_sort_combo]
-    host.stack.resize(800, 600)
+def test_the_controls_wrap_instead_of_being_cut_off_when_the_page_is_narrow(host, qtbot):
+    controls = [host.on_now_search, host.list_chip.parentWidget(), host.on_now_chip.parentWidget(), host.filters_btn]
+    host.resize(640, 600)
+    host.stack.resize(640, 600)
     qtbot.waitUntil(lambda: len({c.y() for c in controls}) > 1)
-    assert all(c.geometry().right() <= c.parent().width() for c in controls)
-    assert max(c.geometry().bottom() for c in controls) <= controls[0].parent().height()
-    assert host.on_now_list.mapTo(host, host.on_now_list.rect().topLeft()).y() >= controls[0].parent().mapTo(
-        host, controls[0].parent().rect().bottomLeft()).y()
+    assert all(c.geometry().right() <= c.parentWidget().width() for c in controls)
+    assert max(c.geometry().bottom() for c in controls) <= controls[0].parentWidget().height()
 
 
 # ── hiding ──────────────────────────────────────────────────────────────────
 
-def test_every_kind_of_hiding_leaves_and_show_hidden_brings_all_of_it_back(host):
+def test_every_kind_of_hiding_leaves_and_show_what_i_hid_brings_it_back(host):
     host.config.epg_hidden_titles = ["news"]
     host.config.epg_hidden_channels = ["fox"]
     host.config.epg_hidden_prefixes = ["TA"]
     host._hidden_changed()
     assert titles(host) == ["Novela", "Quiz"]
-    assert host.on_now_hidden_check.text() == "Show hidden (3)"
+    assert host.on_now_hidden_check.text().startswith("Show what I hid")
 
     host.on_now_hidden_check.setChecked(True)
     rows = {r.title: r for r in host.on_now_list.rows if r.kind == SHOW_ROW}
@@ -291,22 +283,6 @@ def library(tmp_path):
     return db, ids
 
 
-def test_browse_pages_past_what_is_hidden_without_a_gap_or_a_repeat(library):
-    db, ids = library
-    hiding = GuideHidden(shows=frozenset({"news"}), regions=frozenset({"CO"}))
-    query = {"anchor": None, "search": "", "limit": 4, "max_age": None}
-    seen, cursor, exhausted, pages = [], None, False, 0
-    while not exhausted:
-        page = Data(db).guide.browse_page(["p"], hidden_by_you=hiding, after=cursor, first_page=not pages, **query)
-        seen += page["programs"]
-        cursor, exhausted, pages = page["cursor"], page["exhausted"], pages + 1
-        assert page["programs"] or exhausted, "a page is never empty while more follows"
-    assert len(seen) == 6 == len({p.id for p in seen})
-    assert {(p.title, p.channel_db_id) for p in seen} == {("Quiz", ids["A"])}
-    everything = Data(db).guide.browse_page(["p"], hidden_by_you=GuideHidden(), after=None, first_page=True, **query)
-    assert len(everything["programs"]) == 4
-
-
 # ── the channels you removed ────────────────────────────────────────────────
 
 def test_a_removed_channel_is_brought_back_on_my_channels(qtbot, library):
@@ -338,5 +314,6 @@ def test_a_channels_languages_come_from_its_tags(library):
     db, ids = library
     with db.session_scope() as s:
         RepositoryFactory(s).tags.set_content_tags(ids["A"], [("language", "English", "name_parse"), ("genre", "News", "genre")])
-    page = Data(db).guide.on_now_page(["p"], excluded_content_types=set(), exclusion_set=set())
+    page = Data(db).guide.whats_on_page(["p"], excluded_content_types=set(), exclusion_set=set())
     assert page["languages"] == {ids["A"]: {"English"}}
+    assert page["channels"] == set(ids.values()), "every channel with a guide, on now or later"

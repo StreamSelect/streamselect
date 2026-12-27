@@ -183,10 +183,10 @@ def test_record_programme_applies_only_with_programme_identity_live_single():
     assert action.applies(multi_select) is False
 
 
-def test_record_programme_listed_on_the_three_programme_row_surfaces():
+def test_record_programme_listed_on_both_programme_row_surfaces():
     from streamselect.gui.channel_menu import SURFACE_LAYOUTS
 
-    for surface in ("alerts", "epg_on_now", "epg_browse"):
+    for surface in ("alerts", "epg_on_now"):
         assert "record_programme" in SURFACE_LAYOUTS[surface], (
             f"record_programme missing from the {surface!r} layout"
         )

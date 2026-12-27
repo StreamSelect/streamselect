@@ -1,11 +1,11 @@
 """Whether a channel is recording or scheduled to record, for a guide row.
 
 Catch, Keep, Record (Feature 3, settled) puts a Record control on
-every guide row — Watch Alerts, On Now, Browse — and each of those three
+every guide row — Watch Alerts and What's On — and each of those
 needs the SAME answer to "is THIS row's channel, in THIS row's window,
 already being recorded or already scheduled?" from one
 ``RecordingManager.progress()`` snapshot. A pure helper (no Qt, no I/O) so it
-lives in one place rather than three copies of the same overlap test, one per
+lives in one place rather than a copy of the same overlap test, one per
 surface.
 """
 

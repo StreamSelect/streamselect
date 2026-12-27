@@ -11,16 +11,15 @@ different content?"
 One widget now, adopted at every site that census found:
 
     1.  gui/sidebar/queue.py               "Find in queue…"          (debounce 0)
-    2.  gui/epg_browse_mixin.py             "Search programmes…"      (debounce 0)
-    3.  gui/epg_on_now_mixin.py             "Search On Now…"          (debounce 0)
-    4.  gui/discover_view.py                "Filter shelves…"         (debounce 0)
-    5.  gui/discover_browse.py              "Filter…"                 (debounce 0)
-    6.  gui/filter_chip_bar.py              "Filter these results…"   (debounce 0)
-    7.  gui/weighted_tag_cloud.py           "Filter…"                 (debounce 0)
-    8.  gui/recipe_widgets.py               "Search tags across all facets…" (220ms)
-    9.  gui/log_viewer_window.py            "Filter…"                 (debounce 0)
-    10. gui/global_filter_dialog.py         "Search exclusions…"      (debounce 0)
-    11. gui/app_header.py                  "Search titles…"           (debounce 0;
+    2.  gui/epg_whats_on_mixin.py           "Search shows, channels and regions…" (debounce 0)
+    3.  gui/discover_view.py                "Filter shelves…"         (debounce 0)
+    4.  gui/discover_browse.py              "Filter…"                 (debounce 0)
+    5.  gui/filter_chip_bar.py              "Filter these results…"   (debounce 0)
+    6.  gui/weighted_tag_cloud.py           "Filter…"                 (debounce 0)
+    7.  gui/recipe_widgets.py               "Search tags across all facets…" (220ms)
+    8.  gui/log_viewer_window.py            "Filter…"                 (debounce 0)
+    9.  gui/global_filter_dialog.py         "Search exclusions…"      (debounce 0)
+    10. gui/app_header.py                  "Search titles…"           (debounce 0;
         keeps its own external debounce in main_window_channels.py — the
         ladder/wiring there is untouched, this box just replaces the plain
         QLineEdit it used to be)

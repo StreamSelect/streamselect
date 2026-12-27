@@ -18,7 +18,7 @@ from PyQt6.QtWidgets import (
     QSpinBox, QVBoxLayout, QWidget,
 )
 
-from streamselect.core.epg_utils import EPG_INTERVAL_CHOICES, EPG_SCRUBBER_INCREMENTS
+from streamselect.core.epg_utils import EPG_INTERVAL_CHOICES
 from streamselect.gui import icon_utils as _icon_utils
 from streamselect.gui import theme as _theme
 
@@ -160,27 +160,6 @@ class SettingsMetadataTabMixin:
         )
         epg_form.addRow("EPG refresh:", self._epg_interval_combo)
 
-        self._epg_hide_older_spin = QSpinBox()
-        self._epg_hide_older_spin.setRange(0, 168)  # 0 = no extra back-browse … 7 days
-        self._epg_hide_older_spin.setSuffix(" h")
-        self._epg_hide_older_spin.setToolTip(
-            "Browse opens at 'now' (currently-airing + upcoming) and its timeline\n"
-            "reaches back to the start of everything on right now. This setting lets\n"
-            "you scrub FURTHER back: drag the handle to browse up to this many hours\n"
-            "into the past. 0 (the default) keeps the timeline at the oldest show\n"
-            "currently airing — no further back."
-        )
-        epg_form.addRow("Allow browsing back:", self._epg_hide_older_spin)
-
-        self._epg_scrubber_increment_combo = QComboBox()
-        for _mins in EPG_SCRUBBER_INCREMENTS:
-            self._epg_scrubber_increment_combo.addItem(f"{_mins} minutes", _mins)
-        self._epg_scrubber_increment_combo.setToolTip(
-            "Granularity of the Browse timeline scrubber. Dragging the handle snaps to "
-            "this interval (and each scroll step of the handle is one interval)."
-        )
-        epg_form.addRow("Scrubber snap:", self._epg_scrubber_increment_combo)
-
         self._epg_notify_minutes_spin = QSpinBox()
         self._epg_notify_minutes_spin.setRange(5, 120)
         self._epg_notify_minutes_spin.setSuffix(" min")
@@ -206,7 +185,7 @@ class SettingsMetadataTabMixin:
         self._epg_phrases_edit.setClearButtonEnabled(True)
         self._epg_phrases_edit.setPlaceholderText("Off Air, No Game Today")
         self._epg_phrases_edit.setToolTip(
-            "Titles that mean nothing is on. On Now and Browse leave out a programme whose\n"
+            "Titles that mean nothing is on. What's On leaves out a programme whose\n"
             "title has any of these words. Separate them with commas.")
         epg_form.addRow("Hide titles containing:", self._epg_phrases_edit)
 

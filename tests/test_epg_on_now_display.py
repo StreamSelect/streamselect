@@ -1,8 +1,8 @@
-"""The Guide's On Now tab: one row per show under its country.
+"""The Guide's What's On tab, on now: one row per show under its country.
 
 Covers what the tab must keep doing: channel fields come from what ingestion
 stored (never parsed at draw time), countries collapse and stay collapsed, the
-"All Types" choice is remembered, hidden and excluded channels are left out,
+type choice is remembered, hidden and excluded channels are left out,
 and each row's buttons act on that row's own channel and window.
 """
 
@@ -16,7 +16,7 @@ import pytest
 from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QPainter, QPixmap
 from PyQt6.QtTest import QTest
-from PyQt6.QtWidgets import QStyle, QStyleOptionViewItem, QTreeWidget, QTreeWidgetItem
+from PyQt6.QtWidgets import QStyle, QStyleOptionViewItem
 
 from streamselect.core.epg_utils import now_utc
 from streamselect.gui import theme as _theme
@@ -164,7 +164,7 @@ def test_known_categories_are_codes_not_headings(make_host):
     assert "US" in known and "United States" not in known
 
 
-# ── the "All Types" dropdown ─────────────────────────────────────────────
+# ── the type filter ──────────────────────────────────────────────────────
 
 
 def _two_types(host):
@@ -172,38 +172,16 @@ def _two_types(host):
     host._render_on_now([_Prog("ch1", "Breaking News"), _Prog("ch2", "Cartoon Hour")])
 
 
-def test_the_type_dropdown_counts_each_channel_once(make_host):
-    host = make_host()
-    _us(host, ("ch1", "CNN International"), ("ch2", "Disney Junior"), ("ch3", "Local Access 12"))
-    host._render_on_now([_Prog("ch1", "A"), _Prog("ch2", "B"), _Prog("ch3", "C")])
-    assert host.on_now_type_dropdown.groups == {"News": 1, "Kids": 1, "Other": 1}
-
-
-def test_the_type_filter_composes_with_search(make_host):
+def test_the_type_choice_narrows_the_list_and_is_saved(make_host):
     host = make_host()
     _two_types(host)
-    host.on_now_type_dropdown.selected_groups = {"News"}
-    host._apply_on_now_filters()
+    host._on_filter_ticked("type", "News", True)
     assert [r.channel.title for r in _shows(host)] == ["CNN International"]
     assert _headings(host) == [("United States", 1)]
 
-    host.on_now_search.setText("cartoon")
-    host._apply_on_now_filters()
-    assert host.on_now_list.rows == [], "a country with nothing left has no heading"
-
-
-def test_the_type_choice_is_saved(make_host):
-    host = make_host()
-    _two_types(host)
-    host.on_now_type_dropdown.selected_groups = {"News"}
-    host.on_now_type_dropdown.filter_changed.emit()
-    assert host.config.epg_filter_state["on_now_type_filter"] == ["News"]
-
-
-def test_the_saved_type_choice_is_restored_on_first_load(make_host):
-    host = make_host(epg_filter_state={"on_now_type_filter": ["News"]})
-    _two_types(host)
-    assert host.on_now_type_dropdown.get_selected() == ["News"]
+    again = make_host(epg_filter_state=host.config.epg_filter_state)
+    _two_types(again)
+    assert [r.channel.title for r in _shows(again)] == ["CNN International"]
 
 
 # ── what a row does ──────────────────────────────────────────────────────
@@ -333,7 +311,7 @@ def test_the_rec_tick_skips_a_hidden_list_and_unchanged_recordings(make_host, qa
     _us(host, ("ch1", "CNN"))
     host._render_on_now([_Prog("ch1", "The Match")])
     view = host.on_now_list
-    view_host = SimpleNamespace(on_now_list=view, browse_list=QTreeWidget())
+    view_host = SimpleNamespace(on_now_list=view)
     recording = [_recording()]
 
     EpgView.refresh_recording_indicators(view_host, recording)
@@ -348,32 +326,6 @@ def test_the_rec_tick_skips_a_hidden_list_and_unchanged_recordings(make_host, qa
         assert redraw.call_count == 1, "nothing changed, nothing redrawn"
         EpgView.refresh_recording_indicators(view_host, [])
         assert redraw.call_count == 2
-    destroy_widget(view_host.browse_list)
-
-
-def test_the_browse_rec_tick_leaves_unchanged_rows_alone(qapp):
-    """Re-setting every row each tick held the UI thread at ~35%."""
-    from streamselect.gui.epg_widgets import _PROG_START_ROLE, _PROG_STOP_ROLE, refresh_rec_column
-
-    now = now_utc()
-    tree = QTreeWidget()
-    tree.setColumnCount(2)
-    item = QTreeWidgetItem(["x", ""])
-    item.setData(0, Qt.ItemDataRole.UserRole, "ch1")
-    item.setData(0, _PROG_START_ROLE, now - timedelta(minutes=10))
-    item.setData(0, _PROG_STOP_ROLE, now + timedelta(minutes=50))
-    tree.addTopLevelItem(item)
-    tree.show()
-    try:
-        refresh_rec_column(tree, 1, [_recording()], now)
-        changes = []
-        tree.model().dataChanged.connect(lambda *a: changes.append(a))
-        refresh_rec_column(tree, 1, [_recording()], now)
-        assert changes == []
-        refresh_rec_column(tree, 1, [], now)
-        assert changes
-    finally:
-        destroy_widget(tree)
 
 
 def test_a_code_that_names_no_place_is_under_other(qapp):

@@ -68,7 +68,7 @@ TIPS: dict[str, Tip] = {
         "EPG",
         "The TV guide for live channels: what's on now and what's coming up. "
         "My Channels shows the channels you like side by side, Watchlist the shows you "
-        "watch for, On Now every show on now by region, and Browse is the schedule.",
+        "watch for, and What's On every show on now or later, as a list or a guide.",
     ),
     # Sports: a short tour the first time it shows games (sports_tips), then these.
     "sports_channels": Tip(

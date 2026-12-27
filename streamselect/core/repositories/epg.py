@@ -2,42 +2,19 @@
 
 from __future__ import annotations
 
-from datetime import date, datetime, timedelta
+from datetime import datetime, timedelta
 
 from sqlalchemy import func, insert
 from sqlalchemy.orm import Session
 
 from streamselect.core import write_gate
 from streamselect.core.database import EpgProgramDB, ChannelDB
-from streamselect.core.epg_utils import now_utc as _now_utc, local_day_window as _local_day_window
+from streamselect.core.epg_utils import now_utc as _now_utc
 from streamselect.core.epg_utils import contiguous_guide_end as _contiguous_guide_end
-from streamselect.core.epg_utils import _local_tz  # re-exported so test patches still work
 from streamselect.core.repositories.guide_generation import guide_changed
 from streamselect.core.repositories.epg_watchlist import EpgWatchlistMixin, _scope_programmes
+from streamselect.core.sql_batching import fetch_in_chunks
 from streamselect.data.conditions.text import like_ci
-
-
-# Browse time-slot windows — SINGLE SOURCE OF TRUTH shared by ``get_schedule`` (the
-# window math) and the Browse-tab dropdown (its labels). Each tuple is
-# ``(key, label, hour_start, hour_end)`` where the hours are offsets from LOCAL
-# midnight; an offset >= 24 spills into the NEXT calendar day. Late Night therefore
-# spans 11 PM → 5 AM (23 → 29), Morning 5 AM → noon (5 → 12) — contiguous and
-# covering the previously-missing 3–5 AM window.
-SCHEDULE_TIME_SLOTS: list[tuple[str, str, int, int]] = [
-    ("all",       "All Day",         0,  24),
-    ("morning",   "Morning 5–12",    5,  12),
-    ("afternoon", "Afternoon 12–6",  12, 18),
-    ("primetime", "Prime Time 6–11", 18, 23),
-    ("latenight", "Late Night 11–5", 23, 29),
-]
-
-# key → (hour_start, hour_end) for the real slots ("all" is excluded so it falls
-# back to the full-day window in ``get_schedule``).
-SCHEDULE_SLOT_RANGES: dict[str, tuple[int, int]] = {
-    key: (h_start, h_end)
-    for key, _label, h_start, h_end in SCHEDULE_TIME_SLOTS
-    if key != "all"
-}
 
 
 #: Rows deleted per transaction by :func:`delete_programmes_chunked`.
@@ -117,6 +94,14 @@ def swap_programmes(session: Session, old_ids: list[int], rows: list[dict]) -> N
             session.commit()
 
 
+def _says(words: str, named, ids):
+    """The condition "its title or description has *words*, or it is on one of *named*"."""
+    like = f"%{words}%"
+    found = like_ci(EpgProgramDB.title, like, escaped=False) | like_ci(EpgProgramDB.description, like, escaped=False)
+    mine = [cid for cid in ids if cid in named]
+    return found | EpgProgramDB.channel_db_id.in_(mine) if mine else found
+
+
 class EpgRepository(EpgWatchlistMixin):
     """Repository for EPG programme data access."""
 
@@ -178,193 +163,37 @@ class EpgRepository(EpgWatchlistMixin):
         return query.order_by(EpgProgramDB.start_time).all()
 
     # ------------------------------------------------------------------
-    # Browse / schedule
+    # The schedule
     # ------------------------------------------------------------------
 
-    def get_schedule(
-        self,
-        target_date: date,
-        provider_ids: list[str],
-        search_query: str = "",
-        time_slot: str = "all",
-        lang_code: str = "",
-        excluded_channel_provider_ids: set[str] | list[str] | None = None,
-    ) -> list[EpgProgramDB]:
-        """All programmes on a given calendar date.
+    def get_starting_between(self, provider_ids: list[str], channel_db_ids: list[str], start: datetime,
+                             end: datetime, words: str = "", named=frozenset()) -> list[EpgProgramDB]:
+        """The programmes that start from *start* up to *end* (UTC-naive) on these channels,
+        by start time. With *words*, only those whose title or description has them, and
+        every one on the channels in *named*."""
+        def read(ids):
+            query = self.session.query(EpgProgramDB).filter(
+                EpgProgramDB.provider_id.in_(provider_ids), EpgProgramDB.channel_db_id.in_(ids),
+                EpgProgramDB.start_time >= start, EpgProgramDB.start_time < end)
+            return (query.filter(_says(words, named, ids)) if words else query).all()
+        return sorted(fetch_in_chunks(read, sorted(channel_db_ids)), key=lambda p: (p.start_time, p.id))
 
-        Args:
-            target_date: The date to fetch.
-            provider_ids: Providers to include.
-            search_query: Optional keyword filter on title + description.
-            time_slot: "all" | "morning" | "afternoon" | "primetime" | "latenight"
-            excluded_channel_provider_ids: When truthy, programmes whose matched
-                ChannelDB row belongs to one of these provider IDs are excluded —
-                the channel-side scoping complement to the feed-side ``provider_ids``
-                filter (mirrors ``get_current_programs``). Pass
-                ``ProviderRepository.get_hidden_provider_ids()`` so Browse honours
-                the global Exclusions / inactive-source scoping.
+    def channels_with_guide(self, provider_ids: list[str], channel_db_ids=None, words: str = "",
+                            named=frozenset(), excluded_channel_provider_ids=None,
+                            _now: datetime | None = None) -> set[str]:
+        """The channels something is on, now or later. *channel_db_ids* narrows which are
+        asked about, *words* and *named* as in :meth:`get_starting_between`."""
+        base = self.session.query(EpgProgramDB.channel_db_id).filter(
+            EpgProgramDB.provider_id.in_(provider_ids), EpgProgramDB.channel_db_id.isnot(None),
+            EpgProgramDB.stop_time > (_now or _now_utc()))
+        if channel_db_ids is None:
+            scoped = _scope_programmes(base, excluded_provider_ids=excluded_channel_provider_ids)
+            return {cid for (cid,) in scoped.distinct()}
 
-        Returns:
-            Programmes ordered by start_time.
-        """
-        # Convert the LOCAL calendar date chosen by the user into a UTC-naive window.
-        # target_date is a local date; EPG rows are stored as UTC-naive datetimes.
-        day_start, day_end = _local_day_window(target_date, tz=_local_tz())
-
-        # Resolve the query window. A specific time slot REPLACES the day window with
-        # its own [slot_start, slot_end) bounds (hour offsets from local midnight,
-        # i.e. day_start). Late Night ends at hour 29 (= 5 AM the NEXT calendar day),
-        # so the slot window must extend past day_end — applying the day cap here is
-        # the bug that clipped Late Night to 11 PM–midnight and made it look empty
-        # (and made date changes appear to "not reload" while on that slot).
-        slot_ranges = SCHEDULE_SLOT_RANGES
-        if time_slot in slot_ranges:
-            h_start, h_end = slot_ranges[time_slot]
-            window_start = day_start + timedelta(hours=h_start)
-            window_end   = day_start + timedelta(hours=h_end)
-        else:
-            window_start, window_end = day_start, day_end
-
-        query = self.session.query(EpgProgramDB).filter(
-            EpgProgramDB.provider_id.in_(provider_ids),
-            EpgProgramDB.start_time >= window_start,
-            EpgProgramDB.start_time <  window_end,
-            EpgProgramDB.channel_db_id.isnot(None),  # playable channels only
-        )
-
-        query = _scope_programmes(
-            query,
-            excluded_provider_ids=excluded_channel_provider_ids,
-            lang_code=lang_code,
-        )
-
-        if search_query:
-            like = f"%{search_query}%"
-            query = query.filter(
-                like_ci(EpgProgramDB.title, like, escaped=False) | like_ci(EpgProgramDB.description, like, escaped=False)
-            )
-
-        return query.order_by(EpgProgramDB.start_time).all()
-
-    def get_schedule_forward(
-        self,
-        provider_ids: list[str],
-        anchor: datetime | None = None,
-        search_query: str = "",
-        lang_code: str = "",
-        excluded_channel_provider_ids: set[str] | list[str] | None = None,
-        after: tuple[datetime, int] | None = None,
-        limit: int = 200,
-        max_age: timedelta | None = None,
-        floor_to_now: bool = True,
-        _now: datetime | None = None,
-    ) -> list[EpgProgramDB]:
-        """Forward-looking, chronological, keyset-paginated schedule.
-
-        The Browse-tab successor to :meth:`get_schedule`'s calendar-day ×
-        bounded-time-slot model. Returns programmes **airing at or after** the
-        *effective anchor* — the inclusion test is ``stop_time > anchor``, NOT
-        ``start_time >= anchor`` — so a show that started before the anchor but is
-        still on (e.g. a 4-hour film 2 h into its run at the "now" anchor) is
-        correctly included, mid-progress, with its real PAST start_time. Rows are
-        ordered ascending by ``(start_time, id)`` (currently-airing rows therefore
-        sort above the upcoming ones) and capped at ``limit``.
-
-        Pagination is keyset (cursor): pass the last ``(start_time, id)`` from the
-        previous page as ``after`` to fetch the next page. Keyset (vs OFFSET) keeps
-        each page O(log n) on the 100k+/day ``epg_programmes`` table.
-
-        Scoping/filter parity with :meth:`get_schedule` — ``provider_ids``,
-        ``excluded_channel_provider_ids`` (channel-side hidden-provider scoping),
-        ``search_query``, ``lang_code``, and
-        ``channel_db_id IS NOT NULL`` (playable channels only).
-
-        Args:
-            provider_ids: Feed-provider IDs whose XMLTV supplies the programmes.
-            anchor: Requested start instant (UTC-naive). Floored to ``now`` so a
-                past anchor never surfaces already-ended programmes (a programme
-                still airing at ``now`` is kept — it is ``stop_time > now``).
-                ``None`` = now.
-            search_query: Optional keyword filter on title + description.
-            lang_code: Restrict to channels whose epg id ends ``.<lang_code>``.
-            excluded_channel_provider_ids: Channel-side scoping — drop programmes
-                whose matched ChannelDB row belongs to a hidden provider (mirrors
-                :meth:`get_schedule`; pass ``get_hidden_provider_ids()``).
-            after: Keyset cursor — the ``(start_time, id)`` of the last row from
-                the previous page. ``None`` starts at the first page.
-            limit: Max rows returned (one page).
-            max_age: Left-bound guard ``start_time >= now - max_age``. With
-                ``floor_to_now`` True this is dominated by the ``>= now`` floor; with
-                it False (the Phase-2 scrubber seeking back) it becomes the real
-                hard left edge so the recent past is bounded, never unbounded. It
-                guards ``start_time`` (how far back a row may have STARTED), so a
-                currently-airing row whose start precedes the window is still
-                excluded — the inclusion test is on ``stop_time``, the bound on
-                ``start_time``.
-            floor_to_now: When True (default, Phase-1 forward browsing) a past anchor
-                is floored to ``now`` so already-ended programmes never surface (a
-                programme still airing at ``now`` is kept). When False (the Phase-2
-                scrubber seeking back to its left bound) the anchor is honoured
-                exactly — combine with ``max_age`` to bound how far back.
-            _now: Reference "now" (UTC-naive); defaults to :func:`now_utc`.
-
-        Returns:
-            Up to ``limit`` programmes ordered ascending by ``(start_time, id)``.
-        """
-        now = _now or _now_utc()
-        if floor_to_now:
-            # Never already-ended: a requested anchor only moves the window FORWARD.
-            effective_anchor = anchor if (anchor is not None and anchor > now) else now
-        else:
-            # Scrubber seek-back: honour the anchor as given (bounded by max_age).
-            effective_anchor = anchor if anchor is not None else now
-
-        # Inclusion is ``stop_time > anchor`` (currently-airing + upcoming), NOT
-        # ``start_time >= anchor``: a show 2 h into a 4 h run is on RIGHT NOW and must
-        # appear (mid-progress, with its real PAST start_time) instead of vanishing.
-        query = self.session.query(EpgProgramDB).filter(
-            EpgProgramDB.provider_id.in_(provider_ids),
-            EpgProgramDB.stop_time > effective_anchor,
-            EpgProgramDB.channel_db_id.isnot(None),  # playable channels only
-        )
-
-        # Max-age floor (Phase-2 left bound). Dominated by the >= effective_anchor
-        # filter in Phase-1 forward mode, but wired so it is honoured everywhere.
-        if max_age is not None:
-            query = query.filter(EpgProgramDB.start_time >= now - max_age)
-
-        query = _scope_programmes(
-            query,
-            excluded_provider_ids=excluded_channel_provider_ids,
-            lang_code=lang_code,
-        )
-
-        if search_query:
-            like = f"%{search_query}%"
-            query = query.filter(
-                like_ci(EpgProgramDB.title, like, escaped=False) | like_ci(EpgProgramDB.description, like, escaped=False)
-            )
-
-        if after is not None:
-            from sqlalchemy import and_, or_
-            after_start, after_id = after
-            # Keyset: rows strictly after (start_time, id) in the sort order.
-            query = query.filter(
-                or_(
-                    EpgProgramDB.start_time > after_start,
-                    and_(
-                        EpgProgramDB.start_time == after_start,
-                        EpgProgramDB.id > after_id,
-                    ),
-                )
-            )
-
-        return (
-            query
-            .order_by(EpgProgramDB.start_time, EpgProgramDB.id)
-            .limit(limit)
-            .all()
-        )
+        def read(ids):
+            query = base.filter(EpgProgramDB.channel_db_id.in_(ids))
+            return (query.filter(_says(words, named, ids)) if words else query).distinct().all()
+        return {cid for (cid,) in fetch_in_chunks(read, sorted(channel_db_ids))}
 
     def get_contiguous_guide_end(
         self,
@@ -377,8 +206,8 @@ class EpgRepository(EpgWatchlistMixin):
         Unlike ``ProviderDB.epg_data_end`` (the max stop_time anywhere — which a
         single deep channel inflates), this walks the actual matched programmes for
         the scoped sources and stops at the first coverage hole. So when a feed is
-        missing tonight's late-night block, the Browse empty-state honestly reports
-        coverage ending at the hole instead of claiming it "reaches tomorrow".
+        missing tonight's late-night block, What's On honestly offers times up to
+        the hole instead of claiming it "reaches tomorrow".
 
         Filler (multi-day placeholder) programmes are excluded so they can't bridge
         a real gap. Time math is delegated to ``epg_utils.contiguous_guide_end``.
@@ -416,12 +245,7 @@ class EpgRepository(EpgWatchlistMixin):
     ) -> tuple[datetime | None, datetime | None]:
         """Earliest and latest programme start for the scoped, playable sources.
 
-        Sizes the Phase-2 timeline scrubber track: the control layer turns this raw
-        ``(min_start, max_start)`` into the track's left/right bounds via
-        :func:`epg_utils.scrubber_bounds` (engine returns data, control applies the
-        now-floor / hide-older window — DR-0007).
-
-        Scoping mirrors :meth:`get_schedule_forward` / :meth:`get_schedule` —
+        Scoping mirrors :meth:`get_schedule` —
         ``provider_ids`` (feed side), ``channel_db_id IS NOT NULL`` (playable only),
         and ``excluded_channel_provider_ids`` (hidden-provider channel-side scoping).
 
@@ -447,82 +271,6 @@ class EpgRepository(EpgWatchlistMixin):
             for order in (EpgProgramDB.start_time.asc(), EpgProgramDB.start_time.desc()):
                 ends += [start for (start,) in query.order_by(order).limit(1)]
         return (min(ends), max(ends)) if ends else (None, None)
-
-    def get_oldest_airing_start(
-        self,
-        provider_ids: list[str],
-        excluded_channel_provider_ids: set[str] | list[str] | None = None,
-        _now: datetime | None = None,
-    ) -> datetime | None:
-        """Earliest ``start_time`` among programmes currently airing at ``now``.
-
-        "Currently airing" = ``start_time <= now < stop_time`` for the scoped,
-        playable sources. This is the Browse scrubber's DEFAULT left bound: it lets
-        the timeline reach back just far enough to show the BEGINNING of everything
-        that is on right now (a show 2 h into its run started before "now"), but no
-        further back by default. Scoping mirrors :meth:`get_guide_bounds` /
-        :meth:`get_schedule_forward` — ``provider_ids`` (feed side),
-        ``channel_db_id IS NOT NULL`` (playable only), and
-        ``excluded_channel_provider_ids`` (hidden-provider channel-side scoping).
-
-        Args:
-            provider_ids: Feed-provider IDs whose XMLTV supplies the programmes.
-            excluded_channel_provider_ids: Channel-side scoping — drop programmes
-                whose matched ChannelDB row belongs to a hidden provider.
-            _now: Reference "now" (UTC-naive); defaults to :func:`now_utc`.
-
-        Returns:
-            The min ``start_time`` (UTC-naive) of the currently-airing, playable,
-            scoped programmes, or ``None`` when nothing is airing right now.
-        """
-        if not provider_ids:
-            return None
-        now = _now or _now_utc()
-        query = self.session.query(func.min(EpgProgramDB.start_time)).filter(
-            EpgProgramDB.provider_id.in_(provider_ids),
-            EpgProgramDB.channel_db_id.isnot(None),
-            EpgProgramDB.start_time <= now,
-            EpgProgramDB.stop_time > now,
-        )
-        query = _scope_programmes(
-            query, excluded_provider_ids=excluded_channel_provider_ids
-        )
-        return query.scalar()
-
-    def search_programs(
-        self,
-        query_str: str,
-        provider_ids: list[str],
-        hours_ahead: int = 168,
-        lang_code: str = "",
-        excluded_channel_provider_ids: set[str] | list[str] | None = None,
-    ) -> list[EpgProgramDB]:
-        """Full-text search on title + description for upcoming programmes.
-
-        Args:
-            excluded_channel_provider_ids: When truthy, programmes whose matched
-                ChannelDB row belongs to one of these provider IDs are excluded
-                (Browse exclusion scoping — mirrors ``get_schedule``). Requires a
-                matched channel, so unmatched rows are dropped only when this is set.
-        """
-        now = _now_utc()
-        cutoff = now + timedelta(hours=hours_ahead)
-        like = f"%{query_str}%"
-        query = (
-            self.session.query(EpgProgramDB)
-            .filter(
-                EpgProgramDB.provider_id.in_(provider_ids),
-                EpgProgramDB.start_time >= now,
-                EpgProgramDB.start_time <= cutoff,
-                like_ci(EpgProgramDB.title, like, escaped=False) | like_ci(EpgProgramDB.description, like, escaped=False),
-            )
-        )
-        query = _scope_programmes(
-            query,
-            excluded_provider_ids=excluded_channel_provider_ids,
-            lang_code=lang_code,
-        )
-        return query.order_by(EpgProgramDB.start_time).limit(200).all()
 
     # ------------------------------------------------------------------
     # Recommendations
