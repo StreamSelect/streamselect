@@ -59,6 +59,7 @@ from streamselect.gui.sports_view_guide import SportsGuideMixin
 from streamselect.gui.sports_view_headers import SportsHeadersMixin
 from streamselect.gui.sports_view_picking import SportsPickingMixin
 from streamselect.gui.sports_view_recordings import SportsRecordingsMixin
+from streamselect.gui.sports_view_replays import SportsReplaysMixin
 from streamselect.gui.sports_view_broadcasts import SportsBroadcastsMixin
 from streamselect.gui.sports_view_events import SportsEventsMixin
 from streamselect.gui.tuned_timer import TunedTimer
@@ -101,7 +102,7 @@ def _games_list_name(label: str) -> str:
     return f"{name}'s games list" if name in _RELATIVE_DAYS else f"the games list for {name}"
 
 class SportsView(SportsGuideMixin, SportsPickingMixin, SportsRecordingsMixin, SportsBroadcastsMixin, SportsEventsMixin,
-                 SportsDaysMixin, SportsHeadersMixin, ContentView):
+                 SportsDaysMixin, SportsHeadersMixin, SportsReplaysMixin, ContentView):
     """Games on now as cards, later and finished games as rows; see the module docstring."""
 
     playRequested = pyqtSignal(str)           # channel id
@@ -326,8 +327,8 @@ class SportsView(SportsGuideMixin, SportsPickingMixin, SportsRecordingsMixin, Sp
             self.reload()
 
     def _on_games(self, result) -> None:
-        games, history, alerts, watch, broadcasts, records, teams, self._events, self._unlisted = (
-            tuple(result or ()) + ([], {}, [], {}, [], [], {}, [], [])[len(result or ()):])
+        games, history, alerts, watch, broadcasts, records, teams, self._events, self._unlisted, self._raw_replays = (
+            tuple(result or ()) + ([], {}, [], {}, [], [], {}, [], [], [])[len(result or ()):])
         self._teams = dict(teams or {})
         self._record_rules = list(records or [])
         self._broadcasts = list(broadcasts or [])
@@ -348,8 +349,12 @@ class SportsView(SportsGuideMixin, SportsPickingMixin, SportsRecordingsMixin, Sp
     # ── rendering ──────────────────────────────────────────────────────────
 
     def _games(self) -> list[GameDTO]:
+        return self._arranged(self._raw)
+
+    def _arranged(self, games: list) -> list[GameDTO]:
+        """*games* with their channels in your order; those left with none are dropped."""
         out = []
-        for g in self._raw:
+        for g in games:
             g = arrange_feeds(g, self._prefs(g.league_key), self._history, self._clock(),
                               self.sports.get(g.sport))
             if g.playable:
@@ -418,7 +423,8 @@ class SportsView(SportsGuideMixin, SportsPickingMixin, SportsRecordingsMixin, Sp
             self._message("No sport is set up yet", "")
             return
         now = self._clock()
-        watched = watched_game(games, self._playing, now)
+        self._read_replays(now)
+        watched = watched_game(games + [g for g, _state in self._replays_on()], self._playing, now)
         self._watched = _game_key(watched) if watched else None
         self._layout.addWidget(self._toolbar())
         row, self.listings_label, self.listings_refresh = build_freshness_row(
@@ -477,6 +483,7 @@ class SportsView(SportsGuideMixin, SportsPickingMixin, SportsRecordingsMixin, Sp
         # A league with only a broadcast on has no section, unless a search went to it.
         leagues += sorted({b.league for b in self._shown_broadcasts()
                            if b.sport == sport and b.league_key in self._revealed} - set(leagues))
+        leagues += sorted({g.league for g, _state in self._replays_on() if g.sport == sport} - set(leagues))
         for league in leagues:
             mine = [g for g in games if g.league == league]
             key = f"{sport}:league:{league}"
@@ -501,6 +508,7 @@ class SportsView(SportsGuideMixin, SportsPickingMixin, SportsRecordingsMixin, Sp
         """On now, the days to come and Finished for *games*; ``sub`` = how many
         levels in their headings sit (1 under a league's band)."""
         on_now, later, finished = self._split(games, now)
+        on_now += self._replays_on(prefix.replace(":", "/", 1))
         self._on_now_and_broadcasts(f"{prefix}:on_now", on_now, now, self._broadcasts_of(prefix.replace(":", "/", 1)),
                                     meta=lambda g: "", sub=sub)
         self._day_sections(prefix, later, now, folded, sub=sub, unlisted=self._unlisted_of(prefix.replace(":", "/", 1)))
@@ -509,6 +517,7 @@ class SportsView(SportsGuideMixin, SportsPickingMixin, SportsRecordingsMixin, Sp
     def _render_by_time(self, games: list, now: datetime, folded: set) -> None:
         """By time (SV-Q50): every sport in one list; rows and cards name sport · league."""
         on_now, later, finished = self._split(games, now)
+        on_now += self._replays_on()
         def label(g: GameDTO) -> str:
             return f"{sports_catalog.sport_label(g.sport)} · {g.league}"
         self._on_now_and_broadcasts(f"{ALL}:on_now", on_now, now, self._broadcasts_of(), meta=label,
@@ -526,7 +535,7 @@ class SportsView(SportsGuideMixin, SportsPickingMixin, SportsRecordingsMixin, Sp
         band = self._header(key, "On now", None, foldable=True, what="the list of games on now", sub=sub, controls=controls)
         self._layout.addWidget(band)
         if key in self._folded():
-            self._mark_alert_on(band, [g for g, _state in on_now])
+            self._mark_alert_on(band, [g for g, _state in on_now if not g.replay])
             return                           # folded like any other section (owner, 2026-11-13)
         opened = [gs for gs in on_now if _game_key(gs[0]) == self._open]
         for g, state in opened:              # the open game spans the full width, first (SV-Q17)
@@ -639,12 +648,14 @@ class SportsView(SportsGuideMixin, SportsPickingMixin, SportsRecordingsMixin, Sp
         return band
 
     def _toolbar(self) -> QWidget:
-        """View-wide controls (they apply to every sport): grouping, less certain games."""
-        box = QWidget()
-        h = QHBoxLayout(box)
-        h.setContentsMargins(0, 0, 0, 0)
-        h.setSpacing(6)
-        h.addStretch(1)
+        """View-wide controls (they apply to every sport): the orders, then what else to show."""
+        orders, shows = QWidget(), QWidget()
+        h = QHBoxLayout(orders)
+        more = QHBoxLayout(shows)
+        for row in (h, more):
+            row.setContentsMargins(0, 0, 0, 0)
+            row.setSpacing(6)
+            row.addStretch(1)
         by_time = self.ordering == ORDER_TIME
         self.order_button = QPushButton("By time" if by_time else "By sport")
         self.order_button.setFlat(True)
@@ -669,8 +680,9 @@ class SportsView(SportsGuideMixin, SportsPickingMixin, SportsRecordingsMixin, Sp
         self.less_certain_chip = ToggleChip("Less certain games", enabled=self.less_certain)
         self.less_certain_chip.setToolTip("Also show games only one collection lists (dashed outline)")
         self.less_certain_chip.toggled_changed.connect(self._toggle_less_certain)
-        h.addWidget(self.less_certain_chip)
-        self.toolbar = self._with_views(box)
+        more.addWidget(self.less_certain_chip)
+        more.addWidget(self._replays_chip())
+        self.toolbar = self._with_views(orders, shows)
         return self.toolbar
 
     def _card(self, g: GameDTO, state: str, now: datetime, *, expanded: bool = False,
@@ -788,10 +800,16 @@ class SportsView(SportsGuideMixin, SportsPickingMixin, SportsRecordingsMixin, Sp
             h.addWidget(on)
         if (tag := self._recording_tag(g, bell)) is not None:
             h.addWidget(tag)
+        replay = self._replay_of(g) if playable else None
+        row.replay_button = None if replay is None else self._replay_button(replay, self._clock())
+        if replay is not None:
+            h.addWidget(row.replay_button)
         h.addWidget(bell)
         row.bell = bell
         into.addWidget(line)
         self.rows.append(row)
+        if replay is not None and replay.start_utc > self._clock() and self._is_open(replay):
+            g, is_open = replay, True
         if is_open:
             # Under its game, starting where the game's title does: the channels read
             # as that game's, not as more lines of the time group (owner, 2026-11-23).

@@ -621,17 +621,19 @@ class GameCard(QFrame):
         self.state = state
         self.setObjectName("gameCard")
         self.setProperty("selected", "true" if expanded else "false")
-        self.setProperty("certain", "true" if game.level == 1 else "false")
+        self.setProperty("certain", "true" if game.level == 1 or game.replay else "false")
         self.setProperty("playing", "true" if playing_id and any(
             f.channel_id == playing_id for f in game.playable) else "false")
-        self.setProperty("alertOn", "true" if alerts and state in (ON_NOW, ENDING) else "false")
+        self.setProperty("alertOn", "true" if alerts and state in (ON_NOW, ENDING) and not game.replay else "false")
         _theme.style(self, "GAME_CARD")
         if expanded:
             self.setMinimumWidth(CARD_WIDTH)
             self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
         else:
             self.setFixedWidth(CARD_WIDTH)
-        if game.level != 1:
+        if game.replay:
+            self.setToolTip("A replay: this game has been played already")
+        elif game.level != 1:
             self.setToolTip("Only one collection lists this game, so it is less certain")
         lay = QVBoxLayout(self)
         lay.setContentsMargins(12, 10, 12, 10)
@@ -640,9 +642,10 @@ class GameCard(QFrame):
         top = QHBoxLayout()
         top.setContentsMargins(0, 0, 0, 0)
         live = state in (ON_NOW, ENDING)
-        self.tag = QLabel(f"{icons.status_dot_icon} LIVE" if state == ON_NOW
+        self.tag = QLabel("REPLAY" if live and game.replay
+                          else f"{icons.status_dot_icon} LIVE" if state == ON_NOW
                           else "LIKELY ENDING" if state == ENDING else fmt_time(game.start_utc))
-        _theme.style(self.tag, "GAME_LIVE_TAG" if state == ON_NOW else "TEXT_SM_MUTED")
+        _theme.style(self.tag, "GAME_LIVE_TAG" if state == ON_NOW and not game.replay else "TEXT_SM_MUTED")
         top.addWidget(self.tag)
         if live:
             started = QLabel(f"started {fmt_time(game.start_utc)}")
@@ -662,7 +665,7 @@ class GameCard(QFrame):
 
         self.title = MatchupTitle(game, alerted=self.bell.covering)
         lay.addWidget(self.title)
-        if live:
+        if live and not game.replay:       # how far a replay is along is no news
             stop = game.start_utc + usual_length
             self.bar = ProgressBar(elapsed_pct(game.start_utc, stop, now), height=6)
             self.bar.setToolTip(f"Started {fmt_time(game.start_utc)} · usually ends about {fmt_time(stop)}")

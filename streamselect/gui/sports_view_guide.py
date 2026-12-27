@@ -57,13 +57,14 @@ class SportsGuideMixin:
         self.guide_chip.clicked.connect(lambda: self._show_view(GUIDE))
         return chip_track(self.list_chip, self.guide_chip)
 
-    def _with_views(self, controls: QWidget) -> QWidget:
-        """The toolbar: List | Guide, then *controls*."""
+    def _with_views(self, orders: QWidget, shows: QWidget) -> QWidget:
+        """The toolbar: List | Guide, then its two groups of controls."""
         box = QWidget()
         row = QBoxLayout(QBoxLayout.Direction.LeftToRight, box)
         row.setContentsMargins(0, 0, 0, 0)
         row.addWidget(self._view_track(), 0, Qt.AlignmentFlag.AlignLeft)
-        row.addWidget(controls, 1)
+        row.addWidget(orders, 1)
+        row.addWidget(shows)
         self._fit_toolbar(row)
         return box
 

@@ -28,7 +28,7 @@ class SportsArea:
     def view_snapshot(self, sports, top: int, now: datetime) -> tuple:
         """Everything the Sports view renders: ``(games, watch history, alert rules,
         league watch, other broadcasts, record rules, known teams per league, events no
-        league claimed, games to come that nothing names)``."""
+        league claimed, games to come that nothing names, replays)``."""
         with self._db.session_scope(commit=False) as session:
             hidden = set(ProviderRepository(session).get_hidden_provider_ids())
             games = [g for sp in sports for g in load_games(session, sp, hidden, 1, top)]
@@ -37,7 +37,8 @@ class SportsArea:
                     load_alerts(session, RECORD), confirmed_teams(session),
                     load_other_events(session, hidden, now, length=event_duration(),
                                       ahead=app_tuning.span("events_ahead")),
-                    load_unlisted(session, sports, hidden, now))
+                    load_unlisted(session, sports, hidden, now),
+                    [g for sp in sports for g in load_games(session, sp, hidden, 3, 3) if g.replay])
 
     def waiting_alerts(self, settings, now: datetime) -> tuple:
         """Watch Alerts' Sports group: ``(alerted events still to come or on now, on
