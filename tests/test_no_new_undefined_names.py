@@ -36,7 +36,7 @@ from pathlib import Path
 
 #: Findings in the tree when this guard was written, all of them
 #: quoted annotations. Shrink-only: never raise this to make a red run green.
-BASELINE = 15
+BASELINE = 13
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -89,6 +89,9 @@ def test_no_new_undefined_names() -> None:
         "never execute, a new one may well be on a line that runs.\n\n"
         + "\n".join(found)
     )
+    # Slack hides the next one: at 15 against 13 a missing import shipped in 1.12.2 and
+    # stopped the Sports page drawing.
+    assert len(found) == BASELINE, f"only {len(found)} left: lower BASELINE to that"
 
 
 def test_the_ratchet_is_actually_measuring_something() -> None:

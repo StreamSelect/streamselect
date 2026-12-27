@@ -19,7 +19,7 @@ from PyQt6.QtWidgets import QLabel, QWidget
 from streamselect.core import sports_catalog
 from streamselect.gui import theme as _theme
 from streamselect.gui.broadcast_card import BroadcastCard
-from streamselect.gui.chips import ToggleChip
+from streamselect.gui.chips import ToggleChip, chip_track
 from streamselect.gui.flow_layout import FlowLayout
 
 #: The remembered choice in ``Config.sports_view_state``.
