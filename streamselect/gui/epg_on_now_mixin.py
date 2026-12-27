@@ -193,7 +193,7 @@ class _EpgOnNowMixin(_EpgFiltersMixin):
         self.on_now_list.set_recordings(self._recording_progress_rows())
         self.on_now_list.set_rows(build_rows(
             self._on_now_groups, {c.code: self._group_name(c.code) for c in self._on_now_groups},
-            shut=self._collapsed(), opened=self._on_now_opened, preferred=self.config.guide_channel_prefs,
+            shut=self._collapsed(), opened=self._on_now_opened, preferred=self.config.guide_channel_prefs, words=self._words,
             why=lambda title, cid: self._why_hidden(title, cid, hiding)) + self._end_rows)
         self.column_heads.place()
         self._draw_regions()

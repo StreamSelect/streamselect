@@ -20,7 +20,7 @@ from PyQt6.QtGui import QFontMetrics
 from PyQt6.QtWidgets import QStyle, QStyleOptionViewItem
 
 from streamselect.core.epg_utils import fmt_time, now_utc, remaining_str
-from streamselect.core.guide_shows import Airing, Country, GuideChannel
+from streamselect.core.guide_shows import Airing, Country, GuideChannel, said_where
 from streamselect.gui import channel_row_layout as _layout
 from streamselect.gui import icon_utils as _icon_utils
 from streamselect.gui import icons as _icons
@@ -68,6 +68,7 @@ class GuideRow:
     channel: Optional[GuideChannel] = None
     preferred: bool = False
     hidden: tuple[str, ...] = ()          # why, when you hid it (core/guide_hidden)
+    said: str = ""                        # what a search found in the description
 
     @property
     def clickable(self) -> bool:
@@ -92,7 +93,7 @@ class GuideRow:
 
 
 def build_rows(countries: Iterable[Country], names: dict, *, shut: set, opened: set, preferred: dict,
-               everything_open: bool = False,
+               everything_open: bool = False, words: str = "",
                why: Callable[[str, str], tuple[str, ...]] = lambda title, channel_id: ()) -> list[GuideRow]:
     """The lines to show.
 
@@ -100,7 +101,7 @@ def build_rows(countries: Iterable[Country], names: dict, *, shut: set, opened: 
     countries, *opened* the ``(code, show)`` keys whose channels are listed and
     ``(code,)`` for a country whose nameless listings are. *everything_open* (while
     searching) shows a match even in a collapsed country. *why* gives a hidden show's
-    reasons, from its title and channel id.
+    reasons, from its title and channel id. *words* is what was searched for.
     """
     rows: list[GuideRow] = []
 
@@ -112,7 +113,8 @@ def build_rows(countries: Iterable[Country], names: dict, *, shut: set, opened: 
         is_open = key in opened and airing.others > 0
         mine = preferred.get(airing.key, "")
         rows.append(GuideRow(SHOW, (SHOW, *key), count=airing.others, shut=not is_open, airing=airing,
-                             channel=airing.best, preferred=airing.best.id == mine, hidden=reasons(airing.best)))
+                             channel=airing.best, preferred=airing.best.id == mine, hidden=reasons(airing.best),
+                             said=said_where(airing, words)))
         if is_open:
             rows.extend(GuideRow(CHANNEL, (CHANNEL, *key, c.id), airing=airing, channel=c,
                                  preferred=c.id == mine, hidden=reasons(c)) for c in airing.channels)
@@ -167,7 +169,7 @@ class GuideRowsModel(QAbstractListModel):
         if role == TITLE_ROLE:
             return row.title
         if role == PLOT_ROLE and row.kind == SHOW:
-            return row.airing.description
+            return row.said or row.airing.description
         return None
 
     def set_rows(self, rows: list[GuideRow]) -> None:
@@ -279,6 +281,11 @@ class GuideRowDelegate(ChannelRowDelegate):
         return ""
 
     def _meta_text(self, row: GuideRow, index) -> str:
+        """The channel and the time, then what a search found where no line of its own shows it."""
+        said = f"  ·  “{row.said}”" if row.said and self._line_count(index) < 3 else ""
+        return self._channel_and_time(row, index) + said
+
+    def _channel_and_time(self, row: GuideRow, index) -> str:
         one_line = self._line_count(index) == 1
         if row.start > now_utc():
             return f"{row.channel.title}  ·  {fmt_time(row.start)} to {fmt_time(row.stop)}"
@@ -319,7 +326,7 @@ class GuideRowDelegate(ChannelRowDelegate):
             if not box.more.isEmpty():
                 self._draw_text(painter, box.more, more_text(row), _theme.COLOR_ACCENT, meta_font)
             if not box.about.isEmpty():
-                self._elided(painter, box.about, row.airing.description, _theme.COLOR_MUTED, meta_font)
+                self._elided(painter, box.about, row.said or row.airing.description, _theme.COLOR_MUTED, meta_font)
         else:
             name = row.channel.title + ("  ·  PREFERRED" if row.preferred else "")
             self._elided(painter, box.title, name, dim or _theme.COLOR_ROW_META, meta_font)

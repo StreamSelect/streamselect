@@ -243,6 +243,8 @@ SORTS: dict[str, Callable[[Airing], tuple]] = {
 #: :func:`by_start`'s group for what is on now; every other is its half hour's isoformat.
 ON_NOW = ""
 HALF_HOUR = timedelta(minutes=30)
+#: Words of a description kept ahead of the one searched for, so it is in view.
+_WORDS_BEFORE = 4
 
 
 def half_hour_of(t: datetime) -> datetime:
@@ -250,16 +252,33 @@ def half_hour_of(t: datetime) -> datetime:
     return t.replace(minute=t.minute // 30 * 30, second=0, microsecond=0)
 
 
+def says(text: str, words: str) -> bool:
+    return words.casefold() in text.casefold()
+
+
+def said_where(airing: Airing, words: str) -> str:
+    """The part of the description a search found; "" when the title says it, or neither does
+    (then the channel or its region was meant)."""
+    text = " ".join(airing.description.split())
+    if not words or says(airing.title, words) or not says(text, words):
+        return ""
+    start = text.casefold().index(words.casefold())
+    before = text[:start].split(" ")
+    cut = len(before) > _WORDS_BEFORE + 1
+    return ("…" if cut else "") + " ".join(before[-_WORDS_BEFORE - 1:]) + text[start:]
+
+
 def by_start(programmes: Iterable, on_now_at: Optional[datetime], channel_of: Callable[[str], GuideChannel],
              preferred: Mapping[str, str], wanted: Callable[[object], bool],
-             is_hidden: Callable[[object], bool] = lambda p: False, sort: str = "name") -> list[Country]:
+             is_hidden: Callable[[object], bool] = lambda p: False, sort: str = "name", words: str = "") -> list[Country]:
     """*programmes* as one row per show in each half hour, soonest first, in the same
-    groups :func:`by_country` makes. What started by *on_now_at* is one group ahead of them."""
+    groups :func:`by_country` makes. What started by *on_now_at* is one group ahead of them.
+    Titles with the *words* searched for lead their group."""
     def slot(p) -> str:
         if on_now_at is not None and p.start_time <= on_now_at:
             return ON_NOW
         return half_hour_of(p.start_time).isoformat()
-    return sorted(by_country(programmes, slot, channel_of, preferred, wanted, {}, str, is_hidden, sort),
+    return sorted(by_country(programmes, slot, channel_of, preferred, wanted, {}, str, is_hidden, sort, words),
                   key=lambda c: c.code)
 
 
@@ -267,7 +286,8 @@ def by_country(programmes: Iterable, country_of: Callable[[object], str],
                channel_of: Callable[[str], GuideChannel], preferred: Mapping[str, str],
                wanted: Callable[[object], bool], plays: Mapping[str, int],
                name_of: Callable[[str], str],
-               is_hidden: Callable[[object], bool] = lambda p: False, sort: str = "name") -> list[Country]:
+               is_hidden: Callable[[object], bool] = lambda p: False, sort: str = "name",
+               words: str = "") -> list[Country]:
     """On Now: *programmes* as one row per show in each region.
 
     The regions with the most *plays* come first, then the rest A to Z, :data:`OTHER` last; what
@@ -282,7 +302,7 @@ def by_country(programmes: Iterable, country_of: Callable[[object], str],
     for code, shows in found.items():
         rows = {gone: sorted((airing_of(progs, channel_of, preferred.get(key, ""), wanted=any(wanted(p) for p in progs))
                               for (key, hid), progs in shows.items() if hid is gone),
-                             key=lambda a: (not a.wanted, *order(a))) for gone in (False, True)}
+                             key=lambda a: (not says(a.title, words), not a.wanted, *order(a))) for gone in (False, True)}
         out.append(Country(code, tuple(a for a in rows[False] if not says_nothing(a.title)),
                            tuple(a for a in rows[False] if says_nothing(a.title)), tuple(rows[True])))
     out.sort(key=lambda c: (c.code == OTHER, -plays.get(c.code, 0), (name_of(c.code) or c.code).casefold()))

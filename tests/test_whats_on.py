@@ -12,7 +12,7 @@ from PyQt6.QtCore import Qt
 from streamselect.core.config import Config
 from streamselect.core.database import Database, EpgProgramDB
 from streamselect.core.epg_utils import later_times, now_utc
-from streamselect.core.guide_shows import half_hour_of
+from streamselect.core.guide_shows import GuideChannel, by_start, half_hour_of, said_where
 from streamselect.core.region_codes import language_family
 from streamselect.data.layer import Data
 from streamselect.gui.epg_view import WHATS_ON, EpgView
@@ -121,9 +121,41 @@ def test_a_search_lists_on_now_then_later_and_clearing_it_goes_back(view, qtbot)
     qtbot.waitUntil(lambda: view._reading.words == "curling")
     read_all(view, qtbot)
     assert titles(view) == ["ONE 5"], "a description counts"
+    row = next(i for i, r in enumerate(view.on_now_list.rows) if r.kind == SHOW)
+    index = view.on_now_list.model().index(row)
+    assert view.on_now_list.rows_delegate._meta_text(view.on_now_list.rows[row], index).endswith("“With curling”")
 
     view.on_now_search.setText("")
     qtbot.waitUntil(lambda: titles(view) == ["Hockey", "ONE 0"])
+
+
+def test_a_search_from_the_guide_is_a_list_and_clearing_it_brings_the_guide_back(view, qtbot):
+    view.guide_chip.click()
+    view.on_now_search.setText("hockey")
+    qtbot.waitUntil(lambda: view._reading is not None and view._reading.words == "hockey")
+    read_all(view, qtbot)
+    assert view.whats_on_views.currentIndex() == 0 and titles(view) == ["Hockey", "Hockey"]
+    assert not view.on_now_chip.isChecked() and not view.later_chip.isChecked(), "it covers both"
+    assert view.list_chip.isChecked() and not view.guide_chip.isEnabled()
+    view.on_now_search.setText("")
+    qtbot.waitUntil(lambda: view.whats_on_views.currentIndex() == 1)
+    assert view.guide_chip.isChecked() and view.on_now_chip.isChecked() and view.on_now_stats.text() == "2 channels"
+
+
+def test_title_matches_lead_their_half_hour_and_the_rest_say_what_matched():
+    from types import SimpleNamespace
+    at = datetime(2026, 12, 27, 5, 30)
+
+    def show(title, about):
+        return SimpleNamespace(channel_db_id=title, title=title, description=about, start_time=at,
+                               stop_time=at + timedelta(hours=1))
+    long = "One two three four five six swallows a fish hook at sea"
+    groups = by_start([show("Baggage", long), show("Zoo", "The hook"), show("Hook", "Peter Pan's hook")], None,
+                      lambda cid: GuideChannel(cid, cid), {}, lambda p: False, words="hook")
+    shows = groups[0].shows
+    assert [a.title for a in shows] == ["Hook", "Baggage", "Zoo"]
+    assert [said_where(a, "hook") for a in shows] == ["", "…six swallows a fish hook at sea", "The hook"]
+    assert said_where(shows[1], "") == ""
 
 
 def test_what_an_older_search_brings_is_dropped(view, qtbot):

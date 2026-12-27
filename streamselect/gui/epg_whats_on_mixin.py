@@ -124,9 +124,7 @@ class _EpgWhatsOnMixin(_EpgOnNowMixin):
         row.addWidget(self.on_now_search)
 
         self.list_chip = ToggleChip("List", segment="first")
-        self.list_chip.setToolTip("Every show once, with the channels it is on")
         self.guide_chip = ToggleChip("Guide", segment="last")
-        self.guide_chip.setToolTip("Every channel once, with its programmes along the hours")
         self.list_chip.clicked.connect(lambda: self._show_view(LIST))
         self.guide_chip.clicked.connect(lambda: self._show_view(GUIDE))
         row.addWidget(chip_track(self.list_chip, self.guide_chip))
@@ -194,7 +192,8 @@ class _EpgWhatsOnMixin(_EpgOnNowMixin):
 
     @property
     def _guide_shown(self) -> bool:
-        return self.config.epg_filter_state.get(_VIEW) == GUIDE
+        """A search is always a list, which says when; clearing it brings the guide back."""
+        return self.config.epg_filter_state.get(_VIEW) == GUIDE and not self._words
 
     @property
     def _by_time(self) -> bool:
@@ -219,15 +218,20 @@ class _EpgWhatsOnMixin(_EpgOnNowMixin):
         """Bring every control in line with what is shown."""
         guide, later, searching = self._guide_shown, self._later_from is not None, bool(self._words)
         for chip, on in ((self.list_chip, not guide), (self.guide_chip, guide),
-                         (self.on_now_chip, not later), (self.later_chip, later)):
+                         (self.on_now_chip, not later and not searching), (self.later_chip, later and not searching)):
             chip.setChecked(on)
-        self.later_combo.setVisible(later)
+        self.later_combo.setVisible(later and not searching)
         covers = "A search covers now and everything after it. Clear it to pick a time."
+        listed = "A search is shown as a list. Clear it to choose."
+        self.list_chip.setToolTip(listed if searching else "Every show once, with the channels it is on")
+        self.guide_chip.setToolTip(listed if searching else "Every channel once, with its programmes along the hours")
+        for chip in (self.list_chip, self.guide_chip):
+            chip.setEnabled(not searching)
         for control, tip in ((self.on_now_chip, "Only what is on now" if not guide else "Go to the current time"),
                              (self.later_chip, "What starts later, from a time you pick"),
                              (self.later_combo, "The time to start from")):
-            control.setEnabled(guide or not searching)
-            control.setToolTip(tip if guide or not searching else covers)
+            control.setEnabled(not searching)
+            control.setToolTip(covers if searching else tip)
         self.whats_on_views.setCurrentIndex(int(guide))
         order = dict(_SORT_LABELS)[self._show_order]
         self.order_btn.setText("Order: Start time" if self._by_time and not guide else f"Order: {order}")
@@ -326,11 +330,10 @@ class _EpgWhatsOnMixin(_EpgOnNowMixin):
             self._draw_on_now()
             return
         channels = self._listed_channels()
-        reading = self._want(channels)
         if self._guide_shown:
-            self._draw_guide(channels, reading)
+            self._draw_guide(channels)
         else:
-            self._draw_by_time(channels, reading)
+            self._draw_by_time(channels, self._want(channels))
             self._read_on()
 
     def _redraw_groups(self) -> None:
@@ -394,14 +397,11 @@ class _EpgWhatsOnMixin(_EpgOnNowMixin):
         else:
             reading.loading, reading.next = False, payload["got"]["next"]
             reading.programs += payload["got"]["programs"]
-        if self._on_now_only:
+        if self._guide_shown or self._on_now_only:
             return
-        if self._guide_shown:
-            self._draw_guide(self._listed_channels(), reading)
-        else:
-            fresh = payload["got"]["programs"] if payload["what"] == "page" and not payload.get("error") else None
-            self._draw_by_time(self._listed_channels(), reading, fresh)
-            QTimer.singleShot(0, self._read_on)   # what it brought may not fill the page
+        fresh = payload["got"]["programs"] if payload["what"] == "page" and not payload.get("error") else None
+        self._draw_by_time(self._listed_channels(), reading, fresh)
+        QTimer.singleShot(0, self._read_on)       # what it brought may not fill the page
 
     def _read_on(self, *_args) -> None:
         """Read the next page of a list by time when the end of it is near."""
@@ -439,7 +439,7 @@ class _EpgWhatsOnMixin(_EpgOnNowMixin):
             programmes = self._found_on_now(listed, reading.words) + programmes
         shown, hid, _placeholders = self._sift(programmes, hiding)
         groups = by_start(shown, self._read_at if reading.words else None, self._guide_channel,
-                          self.config.guide_channel_prefs, self._wanted(), lambda p: id(p) in hid, self._show_order)
+                          self.config.guide_channel_prefs, self._wanted(), lambda p: id(p) in hid, self._show_order, reading.words)
         self._on_now_groups = groups if fresh is None else self._on_now_groups + groups
         self._listed_regions = self._regions_of(
             channels if reading.matching is None else channels & reading.matching, hiding)
@@ -464,14 +464,9 @@ class _EpgWhatsOnMixin(_EpgOnNowMixin):
 
     # ── the guide ──────────────────────────────────────────────────────────
 
-    def _draw_guide(self, channels: set[str], reading: _Reading) -> None:
+    def _draw_guide(self, channels: set[str]) -> None:
         """Every channel left, by region; their programmes are read as they come into view."""
         hiding = GuideHidden.of(self.config)
-        if reading.words:
-            if reading.matching is None and not reading.failed:
-                self.on_now_stats.setText("Searching…")
-                return
-            channels = channels & (reading.matching or set())
         self._listed_regions = self._regions_of(channels, hiding)
         channels = self._narrowed(channels)
         grouped, regions = self._regions_grouped, {}
@@ -491,7 +486,7 @@ class _EpgWhatsOnMixin(_EpgOnNowMixin):
         self._draw_regions()
         self._mark_region(self.all_channels.group_at_top())
         said = f"{len(channels):,} channel{'' if len(channels) == 1 else 's'}"
-        self.on_now_stats.setText(f"{said} with “{reading.words}”, now or later" if reading.words else said)
+        self.on_now_stats.setText(said)
         self.status_message.emit(f"EPG: {said}")
 
     def _channel_order(self):
