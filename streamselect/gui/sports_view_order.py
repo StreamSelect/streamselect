@@ -11,16 +11,18 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Callable
 
-from PyQt6.QtCore import QPoint, QTimer
-from PyQt6.QtGui import QActionGroup
-from PyQt6.QtWidgets import QMenu, QPushButton
+from PyQt6.QtCore import QTimer
 
-from streamselect.gui import icon_utils as _icon_utils
-from streamselect.gui import theme as _theme
+from streamselect.gui.order_button import OrderButton, OrderPart
 
 #: The orders (owner, 2026-11-18, and 2026-12-26 for your own).
 RANK_WATCHED, RANK_AZ, RANK_OWN = "watched", "az", "own"
-_LABELS = {RANK_WATCHED: "Most watched first", RANK_AZ: "A to Z", RANK_OWN: "My order"}
+_TIPS = {
+    RANK_WATCHED: "Sports and leagues you watched on the most days in the last 30 come first, then the rest A to Z",
+    RANK_AZ: "Sports and leagues in A to Z order",
+    RANK_OWN: "Sports and leagues in the order you dragged them into. To drag one, click the sliders "
+              "button beside the search box and use its handle",
+}
 #: ``Config.sports_view_state``: every sport ("hockey") and league ("hockey/NHL") you placed.
 OWN_ORDER = "own_order"
 
@@ -91,30 +93,11 @@ class SportsOrderMixin:
 
     # ── choosing ───────────────────────────────────────────────────────────
 
-    def _make_rank_button(self) -> QPushButton:
-        button = self.rank_button = QPushButton(_LABELS[self.rank])
-        button.setFlat(True)
-        _icon_utils.set_button_icon(button, "dropdown_caret", trailing=True)
-        _theme.style(button, "LINK_BTN_SM")
-        button.setToolTip({
-            RANK_WATCHED: "Sports and leagues you watched on the most days in the last 30 come first, then the rest A to Z",
-            RANK_AZ: "Sports and leagues in A to Z order",
-            RANK_OWN: "Sports and leagues in the order you dragged them into",
-        }[self.rank] + ". Click to change")
-        button.clicked.connect(lambda: self._rank_menu().exec(button.mapToGlobal(QPoint(0, button.height()))))
+    def _make_rank_button(self) -> OrderButton:
+        button = self.rank_button = OrderButton(
+            lambda: [OrderPart("", tuple(_TIPS), self.rank, self._set_rank, _TIPS)], _TIPS[self.rank])
+        button.say(self.rank)
         return button
-
-    def _rank_menu(self) -> QMenu:
-        menu = QMenu(self)
-        menu.setToolTipsVisible(True)
-        group = QActionGroup(menu)
-        for rank, label in _LABELS.items():
-            act = menu.addAction(label, lambda r=rank: self._set_rank(r))
-            act.setCheckable(True)
-            act.setChecked(rank == self.rank)
-            group.addAction(act)
-        act.setToolTip("Click the sliders button beside the search box, then drag a sport or league by its handle")
-        return menu
 
     def _set_rank(self, rank: str) -> None:
         self._state()["rank"] = rank

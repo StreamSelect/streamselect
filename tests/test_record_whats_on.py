@@ -25,7 +25,7 @@ def _host(tmp_path, *, with_guide: bool):
             s.add(EpgProgramDB(provider_id="p1", channel_epg_id="news", channel_db_id="c1",
                                title="Evening News", start_time=now - timedelta(minutes=10),
                                stop_time=now + timedelta(minutes=20)))
-    host = SimpleNamespace(db=db, config=SimpleNamespace(recording_default_minutes=45), asked=[])
+    host = SimpleNamespace(db=db, config=SimpleNamespace(), asked=[])
     attach_data(host)
     host._schedule_and_announce = lambda ch, start, end, title, pad: host.asked.append(
         (ch.id, start, end, title, pad))
@@ -40,7 +40,8 @@ def test_the_guide_s_programme_sets_the_window(tmp_path):
     assert (start, end) == (now - timedelta(minutes=10), now + timedelta(minutes=20))
 
 
-def test_with_no_guide_the_default_length_is_used_and_a_gone_channel_is_skipped(tmp_path):
+def test_with_no_guide_the_default_length_is_used_and_a_gone_channel_is_skipped(tmp_path, tuned):
+    tuned({"record_minutes": [45, 120]})
     host, _now = _host(tmp_path, with_guide=False)
     _DownloadsMixin.record_channel_by_id(host, "c1")
     [(cid, start, end, title, pad)] = host.asked

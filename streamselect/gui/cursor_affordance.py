@@ -204,3 +204,13 @@ def install(app: QApplication) -> PointingHandFilter:
     app.installEventFilter(filt)
     logger.debug("Pointing-hand cursor affordance installed on QApplication")
     return filt
+
+
+class ClickedOnRelease:
+    """Mixed in before a widget class that has a ``clicked`` signal: emits it when the left
+    button is let go over the widget, as a button does."""
+
+    def mouseReleaseEvent(self, event) -> None:  # noqa: N802 (Qt API)
+        if event.button() == Qt.MouseButton.LeftButton and self.rect().contains(event.position().toPoint()):
+            self.clicked.emit()
+        super().mouseReleaseEvent(event)

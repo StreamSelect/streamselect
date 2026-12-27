@@ -45,7 +45,7 @@ def test_a_dragged_sport_goes_where_the_line_is_and_the_games_follow(games_db, q
     visible, line = _drag(qapp, view, last, top + 2)
     assert visible and abs(line.center().y() - top) <= 2 and line.width() > 150
     assert _keys(view, "sport") == [last, *before[:-1]]
-    assert view.rank == "own" and view.rank_button.text() == "My order"
+    assert view.rank == "own" and view.rank_button.text() == "Order: My order"
     assert not view.picker._drop_line.isVisible()
     view._set_hidden(set())
     _settle(qapp)
@@ -65,7 +65,7 @@ def test_other_orders_do_not_lose_yours(games_db, qapp, owned_widgets):  # noqa:
     view._set_rank("az")
     _settle(qapp)
     assert [k[1] for k in _keys(view, "sport")][:2] != ["soccer", "hockey"]
-    menu = view._rank_menu()
+    menu = view.rank_button.order_menu()
     assert [a.text() for a in menu.actions() if a.isChecked()] == ["A to Z"]
     menu.actions()[2].trigger()
     _settle(qapp)

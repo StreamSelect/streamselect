@@ -284,11 +284,13 @@ def when_text(start: datetime) -> str:
 
 def fmt_duration(start: datetime, stop: datetime) -> str:
     """Duration between two UTC-naive datetimes as a human string like '30m' or '1h 30m'."""
-    mins = max(0, int((stop - start).total_seconds() / 60))
-    if mins >= 60:
-        h, m = divmod(mins, 60)
-        return f"{h}h {m}m" if m else f"{h}h"
-    return f"{mins}m"
+    return fmt_minutes(int((stop - start).total_seconds() / 60))
+
+
+def fmt_minutes(minutes: int) -> str:
+    """Whole minutes as '2h 9m', '2h' or '48m'."""
+    h, m = divmod(max(0, int(minutes)), 60)
+    return f"{h}h {m}m" if h and m else f"{h}h" if h else f"{m}m"
 
 
 def remaining_str(stop: datetime, _now: datetime | None = None) -> str:

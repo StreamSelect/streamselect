@@ -6,6 +6,8 @@ from enum import Enum
 from typing import Optional, Callable
 from uuid import uuid4
 
+from streamselect.core import app_tuning
+
 try:
     from PyQt6.QtCore import QTimer
     QT_AVAILABLE = True
@@ -161,12 +163,17 @@ class NotificationManager:
         for callback in self.listeners:
             callback(self.get_visible_notifications())
 
-    def _setup_auto_dismiss(self, notification_id: str, seconds: int):
-        """Set up auto-dismiss timer for a notification"""
+    def _setup_auto_dismiss(self, notification_id: str, seconds: float):
+        """Set up auto-dismiss timer for a notification: *seconds* times the user's "Messages stay
+        on screen for", except an alert, whose time is a setting of its own."""
         if not QT_AVAILABLE:
             return
 
         from loguru import logger
+
+        shown = next((n for n in self.notifications if n.id == notification_id), None)
+        if shown is None or not shown.alert:
+            seconds = seconds * app_tuning.value("message_time") / 100
 
         # Cancel existing timer if any
         if notification_id in self.auto_dismiss_timers:

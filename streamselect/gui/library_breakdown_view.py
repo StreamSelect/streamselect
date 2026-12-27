@@ -25,7 +25,7 @@ these two is ``data/library_breakdown.py``'s.
 
 from __future__ import annotations
 
-from PyQt6.QtCore import Qt, pyqtSignal
+from PyQt6.QtCore import pyqtSignal
 from PyQt6.QtWidgets import QHBoxLayout, QScrollArea, QTabWidget, QVBoxLayout, QWidget
 
 from streamselect.data import library_breakdown as lb
@@ -44,7 +44,7 @@ SPORT_ROWS, LEAGUE_ROWS, COLLECTION_ROWS, NOT_GAME_ROWS = 12, 8, 16, 8
 TEAMS_ACROSS, UNCONFIRMED_SHOWN = 3, 6
 
 
-class _Tile(FigureTile):
+class _Tile(cursor_affordance.ClickedOnRelease, FigureTile):
     """A figure tile that opens its channels when clicked (BV-Q4)."""
 
     clicked = pyqtSignal()
@@ -53,12 +53,6 @@ class _Tile(FigureTile):
         super().__init__()
         self.setToolTip(tooltip)
         cursor_affordance.set_clickable(self)
-
-    def mouseReleaseEvent(self, event) -> None:  # noqa: N802 — Qt override
-        if event.button() == Qt.MouseButton.LeftButton and self.rect().contains(event.position().toPoint()):
-            self.clicked.emit()
-        super().mouseReleaseEvent(event)
-
 
 def _scrolled(body: QWidget) -> QScrollArea:
     area = QScrollArea()

@@ -135,7 +135,7 @@ class MetadataCacheMixin:
             current_year = now.year
             is_old_content = (current_year - metadata.year) > 2
         
-        ttl_days = self.OLD_CONTENT_CACHE_TTL_DAYS if is_old_content else self.DEFAULT_CACHE_TTL_DAYS
+        ttl_days = self._keep_days(is_old_content)
         
         return age_days > ttl_days
     

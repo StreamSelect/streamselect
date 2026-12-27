@@ -15,9 +15,9 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Optional
 
-from PyQt6.QtCore import QEvent, QPoint, QRect, Qt, pyqtSignal
+from PyQt6.QtCore import QPoint, QRect, Qt, pyqtSignal
 from PyQt6.QtGui import QFontMetrics, QPainter, QPen
-from PyQt6.QtWidgets import QScrollBar, QSizePolicy, QToolTip, QWidget
+from PyQt6.QtWidgets import QScrollBar, QSizePolicy, QWidget
 
 from streamselect.core import sports_catalog
 from streamselect.core.epg_utils import fmt_time, local_weekday, to_local, when_text
@@ -317,13 +317,6 @@ class SportsGuide(HoursAxis, QWidget):
         box = self.box_at(event.pos())
         if box is not None:
             self.menuRequested.emit(box.game, event.globalPos())
-
-    def event(self, event) -> bool:
-        if event.type() == QEvent.Type.ToolTip:
-            text = self.tip(event.pos())
-            QToolTip.showText(event.globalPos(), text, self) if text else QToolTip.hideText()
-            return True
-        return super().event(event)
 
     def tip(self, pos: QPoint) -> str:
         """What the pointer is over, in words."""

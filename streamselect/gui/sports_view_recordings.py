@@ -11,11 +11,11 @@ menu ("Record this game", ``sports_game_record``).
 
 from __future__ import annotations
 
-from datetime import timedelta
 
 from PyQt6.QtCore import QPoint
 from PyQt6.QtWidgets import QLabel, QMenu, QPushButton
 
+from streamselect.core.games.auto_record import length_of
 from streamselect.gui import icon_utils as _icon_utils
 from streamselect.gui import theme as _theme
 from streamselect.gui.cursor_affordance import set_clickable
@@ -40,9 +40,8 @@ class SportsRecordingsMixin:
             self._render()
 
     def _recording_of(self, game):
-        length = getattr(self.sports.get(game.sport), "usual_length", None) or timedelta(hours=3)
         return game_recording((f.channel_id for f in game.feeds), game.start_utc,
-                              game.start_utc + length, list(self._recordings))
+                              game.start_utc + length_of(game, self.sports), list(self._recordings))
 
     def _recording_tag(self, game, bell=None):
         """The tag for *game*'s recording, or None. RECORD ON / ● REC open the game's menu

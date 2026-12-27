@@ -23,6 +23,7 @@ wearing a user-state name.
 """
 
 from __future__ import annotations
+from streamselect.core.repositories import watch_state
 from streamselect.data.conditions.user_state import favorite, has_user_category, hidden, in_user_categories, in_user_category, not_hidden, rec_suppressed, state_of
 
 from datetime import datetime
@@ -123,66 +124,18 @@ class ChannelUserStateMixin:
         return False
 
     def mark_watched(self, channel_id: str, watched: bool = True) -> bool:
-        """Mark a channel (movie/series) as watched/unwatched, setting all watch fields coherently.
-
-        ChannelDB uses ``watch_completed`` as the "finished" flag (there is no
-        ``is_watched`` column on channels — that is episode-only).  The field
-        semantics parallel :meth:`EpisodeRepository.mark_watched` so the two
-        paths never drift:
-
-        watched=True  → watch_completed=True,  watch_percent=100,
-                         last_played_via="manual"
-                         (manual mark = deliberate → renders SOLID, not muted).
-        watched=False → watch_completed=False, watch_percent=0,
-                         watch_progress=0  (clear resume; item is truly unwatched).
-
-        Returns True if the channel was found and updated, False if not found.
-        """
-        channel = self.get_by_id(channel_id)
-        if channel is None:
-            return False
-        if watched:
-            channel.watch_completed = True
-            channel.watch_percent = 100
-            channel.last_played_via = "manual"
-        else:
-            channel.watch_completed = False
-            channel.watch_percent = 0
-            channel.watch_progress = 0
-            channel.furthest_position = 0
-        channel.updated_at = datetime.now()
-        self.session.commit()
-        logger.info(f"Marked channel {channel.name} as {'watched' if watched else 'unwatched'}")
-        return True
+        """Mark one movie or series watched or not (``watch_state.set_watched``). False when it is gone."""
+        return self.mark_watched_bulk([channel_id], watched) > 0
 
     def mark_watched_bulk(self, channel_ids: "List[str]", watched: bool = True) -> int:
-        """Mark multiple channels as watched/unwatched atomically.
-
-        Same field semantics as :meth:`mark_watched`. Commits once for the batch.
-        Returns the number of channels actually updated.
-        """
-        if not channel_ids:
-            return 0
-        updated = 0
-        for channel_id in channel_ids:
-            channel = self.get_by_id(channel_id)
-            if channel is None:
-                continue
-            if watched:
-                channel.watch_completed = True
-                channel.watch_percent = 100
-                channel.last_played_via = "manual"
-            else:
-                channel.watch_completed = False
-                channel.watch_percent = 0
-                channel.watch_progress = 0
-                channel.furthest_position = 0
-            channel.updated_at = datetime.now()
-            updated += 1
-        if updated:
+        """Mark several, in one commit; returns how many there were."""
+        rows = [row for row in map(self.get_by_id, channel_ids) if row is not None]
+        for row in rows:
+            watch_state.set_watched(row, watched)
+        if rows:
             self.session.commit()
-        logger.info(f"Bulk marked {updated} channel(s) as {'watched' if watched else 'unwatched'}")
-        return updated
+            logger.info(f"Marked {len(rows)} channel(s) as {'watched' if watched else 'unwatched'}")
+        return len(rows)
 
     def record_watch_progress(
         self,
@@ -192,42 +145,12 @@ class ChannelUserStateMixin:
         threshold: float = 0.9,
         played_via: str = "manual",
     ) -> bool:
-        """Record VOD watch progress: resume point + completion.
-
-        Sets ``watch_progress`` (resume seconds), ``last_played``, and
-        ``last_played_via``. When ``position_s / duration_s >= threshold`` the item
-        is marked ``watch_completed`` and the resume point is cleared so a finished
-        movie never resurfaces in "continue watching" at 99%. On a partial watch
-        (below threshold) the resume point is saved; a title already finished STAYS
-        watched, so a rewatch you stop halfway keeps its mark and its place in History
-        and gains a resume point (owner, 2026-11-23). ``play_count`` is
-        owned by ``mark_played`` (at play start) — this method never touches it, so
-        progress capture can't double-count a play.
-
-        Returns True if this call marked the item complete.
-        """
-        channel = self.get_by_id(channel_id)
-        if channel is None:
+        """Where a play of this movie or series stopped (``watch_state.set_progress``); True when that
+        finished it. ``mark_played`` alone counts plays."""
+        row = self.get_by_id(channel_id)
+        if row is None:
             return False
-        completed = bool(duration_s and duration_s > 0 and (position_s / duration_s) >= threshold)
-        pct = (
-            min(100, max(0, round(position_s / duration_s * 100)))
-            if duration_s and duration_s > 0
-            else 0
-        )
-        channel.last_played = datetime.now()
-        channel.last_played_via = played_via
-        channel.furthest_position = max(int(channel.furthest_position or 0), int(position_s))
-        if completed:
-            channel.watch_completed = True
-            channel.watch_percent = 100
-            channel.watch_progress = 0
-        else:
-            # A rewatch of a finished title keeps it watched (see docstring);
-            # the percentage is how far into this play you are.
-            channel.watch_percent = pct
-            channel.watch_progress = max(0, int(position_s))
-        channel.updated_at = datetime.now()
+        completed = watch_state.set_progress(row, position_s, duration_s, threshold, played_via)
         self.session.commit()
         return completed
 

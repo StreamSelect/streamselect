@@ -21,6 +21,7 @@ from loguru import logger
 
 from streamselect.gui import icon_utils as _icon_utils
 from streamselect.gui import theme as _theme
+from streamselect.gui.notification_widget import sit_in_corner
 
 # Auto-hide delay after all_finished fires (ms)
 _HIDE_DELAY_MS = 2_000
@@ -250,15 +251,8 @@ class MigrationProgressWidget(QFrame):
     # ── Positioning (mirrors NotificationWidget.reposition) ─────────────────
 
     def reposition(self) -> None:
-        """Resize to content, then reposition in the parent's bottom-right corner."""
+        """Resize to content, then sit in the parent's bottom-right corner. A notification
+        shown at the same time may overlap it: migrations are rare."""
         if self.parent():
-            parent_rect = self.parent().rect()
             self._resize_to_content()
-            # Sit just above the bottom edge, same 20 px margin as notifications.
-            # If a NotificationWidget is also showing, they may overlap — that is
-            # acceptable given migrations are infrequent.  A future enhancement
-            # could stack them, but that requires coordination between the two widgets.
-            x = parent_rect.width() - self.width() - 20
-            y = parent_rect.height() - self.height() - 20
-            self.move(x, max(0, y))
-            self.raise_()
+            sit_in_corner(self)

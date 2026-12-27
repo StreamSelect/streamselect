@@ -263,6 +263,13 @@ class SettingsTabsMixin:
             "empty — the channel list says when that is why."
         )
         adult_form.addRow("Adult content:", self._adult_mode_combo)
+        self._adult_words_edit = QLineEdit()
+        self._adult_words_edit.setClearButtonEnabled(True)
+        self._adult_words_edit.setPlaceholderText("Words, separated by commas")
+        self._adult_words_edit.setToolTip(
+            "A title or channel with any of these in its name counts as adult content too.\n"
+            "Each source's titles are checked again the next time it refreshes.")
+        adult_form.addRow("Also count names with:", self._adult_words_edit)
 
         layout.addWidget(adult_group)
 

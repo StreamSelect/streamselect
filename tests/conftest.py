@@ -1638,6 +1638,9 @@ def mock_settings_playback_widgets(dlg) -> None:
         return m
 
     dlg._recheck_failed_on_refresh_check = _stub("isChecked", True)
+    dlg._streams_at_once_combo = _stub("currentData", 1)
+    dlg._streams_at_once_combo.findData.return_value = 0
+    dlg._tmdb_background_check = _stub("isChecked", True)
     dlg._stream_retry_checks_check = _stub("isChecked", False)
     dlg._normalize_volume_check = _stub("isChecked", False)
     dlg._live_subtitles_off_check = _stub("isChecked", False)
@@ -1739,6 +1742,10 @@ def wire_settings_playback_widgets(dlg) -> None:
     """
     from PyQt6.QtWidgets import QCheckBox, QComboBox
 
+    from streamselect.gui.settings_network_group import streams_at_once_combo
+
+    dlg._streams_at_once_combo = streams_at_once_combo()
+    dlg._tmdb_background_check = QCheckBox()
     dlg._recheck_failed_on_refresh_check = QCheckBox()
     dlg._recheck_failed_on_refresh_check.setChecked(True)
     dlg._stream_retry_checks_check = QCheckBox()
@@ -1786,6 +1793,8 @@ def wire_settings_content_widgets(dlg) -> None:
     """
     from PyQt6.QtWidgets import QComboBox, QSpinBox
 
+    from PyQt6.QtWidgets import QLineEdit
+    dlg._adult_words_edit = QLineEdit()
     dlg._adult_mode_combo = QComboBox()
     dlg._adult_mode_combo.addItem("Show everything", userData="all")
     dlg._adult_mode_combo.addItem("Hide adult content", userData="hide")

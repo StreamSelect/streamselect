@@ -33,6 +33,7 @@ from PyQt6.QtWidgets import (
 if TYPE_CHECKING:
     pass
 
+from streamselect.core.epg_utils import fmt_minutes
 from streamselect.gui import icon_utils as _icon_utils
 from streamselect.gui import icons as _icons
 from streamselect.gui import theme as _theme
@@ -59,18 +60,6 @@ _VERSIONS_COL_W = 240
 # overlay's 0.9×window cap. A sensible floor means it never collapses.
 CARD_MIN_W = 760
 CARD_MAX_W = 1150
-
-
-def _fmt_runtime(minutes: int | None) -> str:
-    """Return a human runtime like ``2h 9m`` / ``48m`` from whole minutes."""
-    if not minutes or minutes <= 0:
-        return ""
-    h, m = divmod(int(minutes), 60)
-    if h and m:
-        return f"{h}h {m}m"
-    if h:
-        return f"{h}h"
-    return f"{m}m"
 
 
 #: Media type → icon role (drawn inline in the meta line).
@@ -742,7 +731,7 @@ class _LightboxCard(QFrame):
             star = QLabel(f"{_icon_utils.role_html('rating_star')} {rating}")
             _theme.style(star, "LIGHTBOX_STAR")
             parts.append(star)
-        runtime = _fmt_runtime(data.get("runtime"))
+        runtime = fmt_minutes(data.get("runtime")) if (data.get("runtime") or 0) > 0 else ""
         if runtime:
             parts.append(self._meta_text(runtime))
         mt = data.get("media_type") or ""

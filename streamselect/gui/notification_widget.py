@@ -46,6 +46,13 @@ def _step_color() -> dict[StepStatus, str]:
     }
 
 
+def sit_in_corner(widget: QWidget) -> None:
+    """Put *widget*, at its own size, in its parent's bottom-right corner, on top."""
+    room = widget.parent().rect()
+    widget.move(room.width() - widget.width() - 20, max(0, room.height() - widget.height() - 20))
+    widget.raise_()
+
+
 class _StepRow(QWidget):
     """Single step row: ``[glyph]  label``."""
 
@@ -348,12 +355,8 @@ class NotificationWidget(QWidget):
     def reposition(self):
         """Reposition widget in bottom-right corner based on actual content size."""
         if self.parent():
-            parent_rect = self.parent().rect()
             self.adjustSize()
-            x = parent_rect.width() - self.width() - 20
-            y = parent_rect.height() - self.height() - 20
-            self.move(x, max(0, y))
-            self.raise_()
+            sit_in_corner(self)
 
     def update_notifications(self, notifications):
         """Update displayed notifications"""

@@ -9,16 +9,15 @@ from __future__ import annotations
 
 from loguru import logger
 from PyQt6.QtCore import QTimer
-from PyQt6.QtGui import QActionGroup
-from PyQt6.QtWidgets import QHBoxLayout, QLabel, QMenu, QPushButton, QVBoxLayout, QWidget
+from PyQt6.QtWidgets import QHBoxLayout, QLabel, QMenu, QVBoxLayout, QWidget
 
 from streamselect.core.always_on import EVERY, NAME, NOT_GROUPED, RECENT, SIZE, WATCHED, arrange, by_group
 from streamselect.core.guide_hidden import GuideHidden
 from streamselect.core.search_history import GUIDE as _GUIDE_SEARCHES
 from streamselect.gui import deferred_config_save as _cfgsave
-from streamselect.gui import icon_utils as _icon_utils
 from streamselect.gui import search_history_list as _search_history
 from streamselect.gui import theme as _theme
+from streamselect.gui.order_button import OrderButton, OrderPart
 from streamselect.gui.always_on_list import AlwaysOnList, GroupPicker, loop_rows
 from streamselect.gui.epg_regions_mixin import NARROW_PX
 from streamselect.gui.guide_rows import HEADER, GuideRow
@@ -28,9 +27,8 @@ from streamselect.gui.scoped_filter_box import ScopedFilterBox
 _ORDER, _GROUPS = "always_on_sort", "always_on_groups"
 _HIDDEN, _SHUT = "always_on_hidden_groups", "always_on_collapsed_groups"
 _LIST_COLLAPSED = "always_on_list_collapsed"
-_ORDER_LABELS = ((WATCHED, "Most watched"), (RECENT, "Last watched"), (NAME, "A to Z"))
-_GROUP_LABELS = ((WATCHED, "Most watched first"), (SIZE, "Biggest first"), (NAME, "A to Z"),
-                 (NOT_GROUPED, "Not grouped"))
+_ORDERS = (WATCHED, RECENT, NAME)
+_GROUP_ORDERS = (WATCHED, SIZE, NAME, NOT_GROUPED)
 
 
 class _EpgAlwaysOnMixin:
@@ -52,12 +50,8 @@ class _EpgAlwaysOnMixin:
         history = _search_history.attach(box, self, _GUIDE_SEARCHES)
         top.addWidget(box)
         top.addStretch(1)
-        self.always_on_order_btn = QPushButton("")
-        self.always_on_order_btn.setToolTip("The order of the groups, and of what is in each")
-        _theme.style(self.always_on_order_btn, "FILTER_CONTROL_BTN")
-        _icon_utils.set_button_icon(self.always_on_order_btn, "dropdown_caret", trailing=True)
-        self.always_on_order_btn.clicked.connect(lambda: self._always_on_order_menu().exec(
-            self.always_on_order_btn.mapToGlobal(self.always_on_order_btn.rect().bottomLeft())))
+        self.always_on_order_btn = OrderButton(
+            self._always_on_order_parts, "The order of the groups, and of what is in each")
         top.addWidget(self.always_on_order_btn)
         layout.addLayout(top)
 
@@ -186,20 +180,12 @@ class _EpgAlwaysOnMixin:
         self.always_on_list.scrollToTop()
 
     def _say_always_on_order(self) -> None:
-        self.always_on_order_btn.setText(f"Order: {dict(_ORDER_LABELS)[self._always_on(_ORDER, WATCHED)]}")
+        self.always_on_order_btn.say(self._always_on(_ORDER, WATCHED))
 
-    def _always_on_order_menu(self) -> QMenu:
-        menu = QMenu(self)
-        for heading, choices, name, now in (("Groups", _GROUP_LABELS, _GROUPS, self._always_on(_GROUPS, WATCHED)),
-                                            ("In each", _ORDER_LABELS, _ORDER, self._always_on(_ORDER, WATCHED))):
-            menu.addSection(heading)
-            group = QActionGroup(menu)
-            for value, label in choices:
-                action = menu.addAction(label, lambda v=value, n=name: self._order_always_on(n, v))
-                action.setCheckable(True)
-                action.setChecked(value == now)
-                group.addAction(action)
-        return menu
+    def _always_on_order_parts(self) -> list[OrderPart]:
+        return [OrderPart(heading, choices, self._always_on(name, WATCHED),
+                          lambda value, n=name: self._order_always_on(n, value))
+                for heading, choices, name in (("Groups", _GROUP_ORDERS, _GROUPS), ("In each", _ORDERS, _ORDER))]
 
     def _order_always_on(self, name: str, value: str) -> None:
         self._keep_always_on(name, value)

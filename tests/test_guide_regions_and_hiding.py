@@ -139,7 +139,7 @@ def test_a_regions_shows_are_ordered_as_asked(host):
     host._render_on_now([at("us1", "Alpha", 50, 30), at("us2", "Beta", 5, 60), at("us1", "Gamma", 20, 10)])
     seen = {}
     for name, label in (("ending", "Ends soonest"), ("started", "Just started"), ("channel", "Channel"), ("name", "A to Z")):
-        next(a for a in host._order_menu().actions()[4:] if a.text() == label).trigger()
+        next(a for a in host.order_btn.order_menu().actions()[4:] if a.text() == label).trigger()
         seen[name] = titles(host)
         assert host.order_btn.text() == f"Order: {label}"
     assert seen == {"ending": ["Gamma", "Alpha", "Beta"], "started": ["Beta", "Gamma", "Alpha"],

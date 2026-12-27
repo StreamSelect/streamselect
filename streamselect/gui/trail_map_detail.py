@@ -22,6 +22,7 @@ from PyQt6.QtWidgets import (
     QFrame, QHBoxLayout, QLabel, QPushButton, QSizePolicy, QVBoxLayout, QWidget,
 )
 
+from streamselect.core.epg_utils import fmt_minutes
 from streamselect.gui import icon_utils as _icon_utils
 from streamselect.gui import theme as _theme
 from streamselect.gui.cursor_affordance import set_clickable
@@ -29,15 +30,6 @@ from streamselect.gui.sentiment_bar import SentimentBar
 from streamselect.data.explore_rows import TrailRowDTO
 
 _DPOSTER_W, _DPOSTER_H = 104, 156
-
-
-def _fmt_runtime(minutes: int | None) -> str:
-    if not minutes or minutes <= 0:
-        return ""
-    h, m = divmod(int(minutes), 60)
-    if h and m:
-        return f"{h}h {m}m"
-    return f"{h}h" if h else f"{m}m"
 
 
 def _fmt_resume(seconds: int) -> str:
@@ -350,7 +342,7 @@ class TrailDetailStrip(QWidget):
             parts.append(self._meta_text(
                 f"{_icon_utils.role_html('rating_star')} {rating}", _theme.TRAILMAP_DETAIL_STAR
             ))
-        runtime = _fmt_runtime(detail.get("runtime"))
+        runtime = fmt_minutes(detail.get("runtime")) if (detail.get("runtime") or 0) > 0 else ""
         if runtime:
             parts.append(self._meta_text(runtime))
         if row.lang:

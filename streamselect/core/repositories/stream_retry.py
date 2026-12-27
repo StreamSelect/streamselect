@@ -5,6 +5,7 @@ from datetime import datetime, timedelta
 from uuid import uuid4
 
 
+from streamselect.core import app_tuning
 from streamselect.core.database import StreamRetryDB
 
 # Backoff delays by attempt count
@@ -26,18 +27,14 @@ def _next_check_delay(attempt_count: int) -> timedelta:
 # Graduated play-failure ledger thresholds (roadmap S3) — play_fail_count is the
 # count of USER-INITIATED play failures (distinct from attempt_count, the
 # background checker's own re-probe counter). 1st failure → "flagged" (also the
-# point a row first enters the retry checker); 3rd+ → "degraded" (rendered
-# grayed-but-clickable in the channel list); 6th+ → "dead" (excluded from
+# point a row first enters the retry checker); ``fails_dim``+ → "degraded" (rendered
+# grayed-but-clickable in the channel list); ``fails_hide``+ → "dead" (excluded from
 # forward-looking list queries — see ChannelRepository._apply_channel_filters).
-_DEGRADED_AT = 3
-_DEAD_AT = 6
-
-
 def _reliability_state_for(play_fail_count: int) -> str:
     """Map a play_fail_count to its graduated reliability_state."""
-    if play_fail_count >= _DEAD_AT:
+    if play_fail_count >= app_tuning.value("fails_hide"):
         return "dead"
-    if play_fail_count >= _DEGRADED_AT:
+    if play_fail_count >= app_tuning.value("fails_dim"):
         return "degraded"
     if play_fail_count >= 1:
         return "flagged"

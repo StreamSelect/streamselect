@@ -39,6 +39,7 @@ from typing import TYPE_CHECKING, Optional
 
 from loguru import logger
 
+from streamselect.core import app_tuning
 from streamselect.core.epg_utils import now_utc
 from streamselect.data.areas.live_checks import LiveChecksArea
 from streamselect.core.event_datetime import event_duration
@@ -52,9 +53,6 @@ if TYPE_CHECKING:                                    # pragma: no cover
 #: A probe evicts nobody. Stated as a constant so the asymmetry is greppable
 #: rather than implied by an omitted argument.
 PROBE_PREEMPTS: tuple[str, ...] = ()
-
-#: How long a verdict stands before the channel is worth re-checking.
-RECHECK_AFTER = timedelta(minutes=30)
 
 #: Idle poll. Slow on purpose — nothing here is urgent, and every wake-up is a
 #: chance to take a connection the user wants.
@@ -149,7 +147,8 @@ class SignalCheckManager:
         column. The candidate set is small — events currently airing — not the
         whole catalogue.
         """
-        return self._checks.next_candidate(now_utc(), RECHECK_AFTER, event_duration())
+        return self._checks.next_candidate(
+            now_utc(), timedelta(minutes=app_tuning.value("signal_again")), event_duration())
 
     def _probe(self, row: dict) -> bool:
         """Take the slot if it is free, probe, record. False if we could not."""

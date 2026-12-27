@@ -49,14 +49,16 @@ class SettingsMetadataTabMixin:
         self._cache_ttl_spin = QSpinBox()
         self._cache_ttl_spin.setRange(1, 365)
         self._cache_ttl_spin.setSuffix(" days")
-        meta_form.addRow("Cache TTL (fresh content):", self._cache_ttl_spin)
+        self._cache_ttl_spin.setToolTip("The same, for titles from the last two years, whose ratings "
+            "and pictures still change.")
+        meta_form.addRow("Look a recent title up again after:", self._cache_ttl_spin)
 
         self._cache_old_ttl_spin = QSpinBox()
         self._cache_old_ttl_spin.setRange(1, 365)
         self._cache_old_ttl_spin.setSuffix(" days")
         self._cache_old_ttl_spin.setToolTip("The background lookup fetches a title's details again "
             "once the stored ones are this old.")
-        meta_form.addRow("Cache TTL (old content >2yr):", self._cache_old_ttl_spin)
+        meta_form.addRow("Look an older title up again after:", self._cache_old_ttl_spin)
 
         layout.addWidget(meta_group)
 
@@ -103,6 +105,12 @@ class SettingsMetadataTabMixin:
         self._tmdb_lang_input.setToolTip("The language TMDb answers in, as a code such as en-US, "
             "fr-FR or es-MX. Titles and plots come back in it where TMDb has a translation.")
         tmdb_form.addRow("Language:", self._tmdb_lang_input)
+
+        self._tmdb_background_check = QCheckBox("Match titles with TMDb in the background")
+        self._tmdb_background_check.setToolTip("Finds the TMDb entry of titles as you come across them, "
+            "so copies of one title are grouped and similar titles are found. Off: a title is "
+            "matched only when you open it.")
+        tmdb_form.addRow(self._tmdb_background_check)
 
         layout.addWidget(tmdb_group)
 

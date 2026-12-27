@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, NamedTuple
 
-from PyQt6.QtCore import QEasingCurve, QPropertyAnimation, QRect, Qt, pyqtSignal
+from PyQt6.QtCore import QEasingCurve, QPropertyAnimation, QRect, Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import QContextMenuEvent, QPixmap
 from PyQt6.QtWidgets import (
     QFrame, QGraphicsOpacityEffect, QLabel, QProgressBar, QSlider, QVBoxLayout, QWidget,
@@ -74,6 +74,19 @@ def card_metrics(zoom: float) -> CardMetrics:
         card_h=round(_CARD_H * z),
         poster_h=round(_POSTER_H * z),
     )
+
+
+def request_images_in_view(scroll, cards, again) -> None:
+    """Ask for the posters of the *cards* now within the row *scroll* shows; before the row
+    has a width, *again* is called a moment later."""
+    width = scroll.viewport().width()
+    if width == 0:
+        QTimer.singleShot(80, again)
+        return
+    x = scroll.horizontalScrollBar().value()
+    for card in cards:
+        if card.x() + card.width() >= x and card.x() <= x + width:
+            card.request_image()
 
 
 class UniformCardGrid:

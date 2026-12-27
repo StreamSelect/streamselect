@@ -15,9 +15,9 @@ from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from typing import NamedTuple, Optional
 
-from PyQt6.QtCore import QEvent, QPoint, QRect, QSize, Qt, QTimer, pyqtSignal
+from PyQt6.QtCore import QPoint, QRect, QSize, Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import QFontMetrics, QPainter
-from PyQt6.QtWidgets import QFrame, QScrollArea, QScrollBar, QSizePolicy, QToolTip, QVBoxLayout, QWidget
+from PyQt6.QtWidgets import QFrame, QScrollArea, QScrollBar, QSizePolicy, QVBoxLayout, QWidget
 
 from streamselect.core.epg_utils import fmt_time, now_utc, remaining_str, when_text
 from streamselect.core.guide_cuts import cuts_around
@@ -442,13 +442,6 @@ class GuideTimeline(HoursAxis, QWidget):
         elif key == Qt.Key.Key_Delete and at >= 0 and self._removable:
             return self.removeRequested.emit(self.current)
         super().keyPressEvent(event)
-
-    def event(self, event) -> bool:
-        if event.type() == QEvent.Type.ToolTip:
-            text = self.tip(event.pos())
-            QToolTip.showText(event.globalPos(), text, self) if text else QToolTip.hideText()
-            return True
-        return super().event(event)
 
     def tip(self, pos: QPoint) -> str:
         """What the pointer is over, in words."""

@@ -140,7 +140,7 @@ def stat_grid(section: AnalyticsCard, stats) -> None:
     section.body.addLayout(grid)
 
 
-class LinkLabel(MiddleElideLabel):
+class LinkLabel(cursor_affordance.ClickedOnRelease, MiddleElideLabel):
     """A middle-eliding label that is clicked like a link (region names, Q18)."""
 
     clicked = pyqtSignal()
@@ -149,12 +149,6 @@ class LinkLabel(MiddleElideLabel):
         super().__init__(text, color_token="COLOR_LINK")
         self.setToolTip(tooltip)
         cursor_affordance.set_clickable(self)
-
-    def mouseReleaseEvent(self, event) -> None:  # noqa: N802 — Qt override
-        if event.button() == Qt.MouseButton.LeftButton and self.rect().contains(event.position().toPoint()):
-            self.clicked.emit()
-        super().mouseReleaseEvent(event)
-
 
 def short_bar(fraction: float | None, width: int = BAR_PX) -> ProgressBar:
     return ProgressBar((fraction or 0.0) * 100.0, width=width, height=6, warn_at=None)

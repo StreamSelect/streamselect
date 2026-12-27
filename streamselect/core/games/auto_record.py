@@ -18,11 +18,17 @@ from streamselect.data.games_read import GameDTO
 
 #: How far ahead games are scheduled: far enough to show RECORD ON early.
 HORIZON = timedelta(days=2)
+#: A sport with no settings: long enough for most games; the recording can be extended.
 _FALLBACK_LENGTH = timedelta(hours=3)
 
 
+def usual_length(sport_settings) -> timedelta:
+    """How long a game of a sport with *sport_settings* (or None) usually lasts."""
+    return getattr(sport_settings, "usual_length", None) or _FALLBACK_LENGTH
+
+
 def length_of(game: GameDTO, settings: Mapping) -> timedelta:
-    return getattr(settings.get(game.sport), "usual_length", None) or _FALLBACK_LENGTH
+    return usual_length(settings.get(game.sport))
 
 
 def games_to_record(games: Iterable[GameDTO], rules: Iterable[EventAlert], recordings: list,

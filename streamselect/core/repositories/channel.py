@@ -1,5 +1,6 @@
 """Channel repository for data access"""
 
+from streamselect.core.repositories import watch_state
 from streamselect.data.conditions.user_state import finished, hidden, in_progress, in_user_categories, not_hidden, unfinished
 import inspect
 import re
@@ -1040,12 +1041,10 @@ class ChannelRepository(ChannelIngestionMixin, ChannelEnrichmentMixin,
         return q.filter(~is_adult_expr) if adult_mode == "hide" else q.filter(is_adult_expr)
 
     def mark_played(self, channel_id: str):
-        """Mark channel as played - updates last_played and increments play_count"""
+        """One more play of the channel, now."""
         channel = self.get_by_id(channel_id)
         if channel:
-            channel.last_played = datetime.now()
-            channel.play_count = (channel.play_count or 0) + 1
-            channel.updated_at = datetime.now()
+            watch_state.set_played(channel)
             self.session.commit()
             logger.info(f"Marked channel as played: {channel.name} (count: {channel.play_count})")
 

@@ -54,9 +54,7 @@ from streamselect.core.quality_vocab import QUALITY_TOKENS, quality_from_name_wo
 from streamselect.core.category_headings import collection_group_key, read_category
 from streamselect.data.category_headings import headings_by_provider
 from streamselect.core.collection_quality import collection_quality_text
-from streamselect.core.region_codes import (
-    AUDIO_LANG_WORD_MAP, CODE_FACETS, exclusion_code, normalize_region_code,
-)
+from streamselect.core.region_codes import AUDIO_LANG_WORD_MAP, CODE_FACETS, exclusion_code, normalize_region_code
 from streamselect.core.content_identity import added_from_raw, content_key_for, valid_tmdb_id
 from streamselect.core.title_years import ingest_years
 from streamselect.data.title_years import share_ranges_among_copies

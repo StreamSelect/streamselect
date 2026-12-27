@@ -31,6 +31,7 @@ from streamselect.core.quality_vocab import quality_display
 from streamselect.gui.empty_state import EmptyState
 from streamselect.gui import deferred_config_save as _cfgsave
 from streamselect.gui import icon_utils as _icon_utils
+from streamselect.gui import icons as _icons
 from streamselect.gui import downloaded_scope as _dl_scope
 from streamselect.gui import ui_phase as _phase
 from streamselect.gui import channel_transparency as _transparency
@@ -397,7 +398,7 @@ class _ChannelListMixin:
             # has_any_provider are added in the worker by with_provider_scope.
         }
 
-        _default_icon = self.config.provider_icon
+        _default_icon = _icons.provider_icon
         # Run the heavy query off the UI thread via the async seam; stale results
         # are dropped by the seam's token_ref. _on_channels_loaded receives the
         # (dtos, params) tuple the query_fn returns and renders on the main thread.

@@ -35,6 +35,7 @@ from streamselect.gui.recipe_widgets import (
     _facet_color,
     _facet_role,
 )
+from streamselect.gui.discover_card import request_images_in_view
 from streamselect.gui.flow_layout import FlowContainer
 
 if TYPE_CHECKING:
@@ -373,17 +374,8 @@ class _MatchingShelf(QWidget):
 
     def _load_visible(self) -> None:
         """Request poster images for cards in the current horizontal viewport."""
-        if self._scroll is None:
-            return
-        vp_w = self._scroll.viewport().width()
-        if vp_w == 0:
-            QTimer.singleShot(80, self._load_visible)
-            return
-        scroll_x = self._scroll.horizontalScrollBar().value()
-        for card in self._card_widgets:
-            left = card.x()
-            if left + card.width() >= scroll_x and left <= scroll_x + vp_w:
-                card.request_image()
+        if self._scroll is not None:
+            request_images_in_view(self._scroll, self._card_widgets, self._load_visible)
 
     def _build_ui(self) -> None:
         from streamselect.gui.discover_card import card_metrics

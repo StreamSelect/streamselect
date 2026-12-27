@@ -25,6 +25,7 @@ from PyQt6.QtWidgets import (
     QVBoxLayout,
 )
 
+from streamselect.core import app_tuning
 from streamselect.core.epg_utils import to_utc_naive
 from streamselect.gui.dialog_chrome import dialog_buttons
 from streamselect.gui import theme as _theme
@@ -78,7 +79,7 @@ class RecordWindowDialog(QDialog):
         form.setSpacing(8)
 
         default_start = _round_up_to_5_minutes(self._now)
-        default_end = default_start + timedelta(hours=2)
+        default_end = default_start + timedelta(minutes=app_tuning.value("record_minutes"))
 
         self._start_edit = QDateTimeEdit(QDateTime(default_start))
         self._start_edit.setCalendarPopup(True)

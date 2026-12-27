@@ -100,7 +100,7 @@ class _FakeRefreshAllWindow:
     def refresh_all_providers(self):
         # Import and call the real method — bound to this stub instance
         from streamselect.gui.main_window_providers import _ProviderMixin
-        with patch("streamselect.data.areas.sources.RepositoryFactory", self._factory):
+        with patch("streamselect.data.areas.base.RepositoryFactory", self._factory):
             _ProviderMixin.refresh_all_providers(self)
 
 

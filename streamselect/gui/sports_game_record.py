@@ -11,18 +11,16 @@ notice exist once.
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta
+from datetime import datetime
 from typing import Optional
 
 from PyQt6.QtWidgets import QMenu
 
 from streamselect.core.epg_utils import to_local
+from streamselect.core.games.auto_record import usual_length
 from streamselect.core.time_display import clock_text
 from streamselect.data.games_read import GameDTO, best_feed
 from streamselect.gui.game_card import preferred_feed_id
-
-#: A sport with no settings: long enough for most games; the recording can be extended.
-_FALLBACK_LENGTH = timedelta(hours=3)
 
 
 def record_choice(game: GameDTO, preferred_key: Optional[str]):
@@ -34,8 +32,7 @@ def record_choice(game: GameDTO, preferred_key: Optional[str]):
 
 def record_window(game: GameDTO, settings) -> tuple[datetime, datetime]:
     """The game's window (UTC-naive, unpadded): its start to start + the usual length."""
-    length = getattr(settings, "usual_length", None) or _FALLBACK_LENGTH
-    return game.start_utc, game.start_utc + length
+    return game.start_utc, game.start_utc + usual_length(settings)
 
 
 def add_record_action(menu: QMenu, view, game: GameDTO) -> None:

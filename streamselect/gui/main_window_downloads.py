@@ -19,7 +19,7 @@ from loguru import logger
 from PyQt6.QtCore import QTimer
 from PyQt6.QtWidgets import QMenu, QMessageBox
 
-from streamselect.core import file_ops
+from streamselect.core import app_tuning, file_ops
 from streamselect.core.download_manager import DownloadManager, library_dir
 from streamselect.core.epg_utils import now_utc, to_local, to_utc_naive
 from streamselect.core.history_buckets import BUCKETS_BY_KEY, bucket_range
@@ -578,7 +578,7 @@ class _DownloadsMixin(_TransferRefreshMixin):
         that is the whole reason to prefer it over a fixed duration: "record
         what's on" should end when the programme ends, not after an arbitrary
         hour. With no EPG (and a third of this catalogue has none) it falls back
-        to ``config.recording_default_minutes``, which is a guess the user can
+        to the ``record_minutes`` setting, which is a guess the user can
         see and cancel rather than a silent failure.
 
         Args:
@@ -598,7 +598,7 @@ class _DownloadsMixin(_TransferRefreshMixin):
             starts_at, ends_at, title = airing
             pad = True
         else:
-            minutes = int(self.config.recording_default_minutes)
+            minutes = app_tuning.value("record_minutes")
             starts_at, ends_at, title, pad = (
                 now, now + timedelta(minutes=minutes), "", False)
 

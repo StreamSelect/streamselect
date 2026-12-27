@@ -25,6 +25,7 @@ from streamselect.gui.settings_downloads_tab import SettingsDownloadsTabMixin
 from streamselect.gui.settings_tray_tab import SettingsTrayTabMixin
 from streamselect.gui.settings_recording_tab import SettingsRecordingTabMixin
 from streamselect.gui.settings_app_tuning import AppTuningRows
+from streamselect.gui.settings_network_group import load_streams_at_once
 from streamselect.gui.settings_sports_tab import SPORTS_HELP, SportsSettingsPage
 from streamselect.gui.settings_help import SettingsHelp
 from streamselect.gui.three_panel_section_nav import ThreePanelSectionNav
@@ -313,6 +314,11 @@ def _dial_or_none(value: float, default: float):
     return None if abs(float(value) - float(default)) < 1e-9 else value
 
 
+def _comma_list(text: str) -> list[str]:
+    """The entries of a "separated by commas" box, each once, in the order typed."""
+    return list(dict.fromkeys(p for p in map(str.strip, text.split(",")) if p))
+
+
 class SettingsDialog(SettingsTabsMixin, SettingsMetadataTabMixin, SettingsDownloadsTabMixin, SettingsRecordingTabMixin,
                      SettingsTrayTabMixin, QDialog):
     """Modal settings dialog: side menu, every section on one long page, explanations.
@@ -505,6 +511,7 @@ class SettingsDialog(SettingsTabsMixin, SettingsMetadataTabMixin, SettingsDownlo
 
         # Interaction
         resume_mode = getattr(c, "playback_resume_mode", "resume")
+        self._adult_words_edit.setText(", ".join(c.restricted_keywords or []))
         adult_idx = self._adult_mode_combo.findData(
             getattr(self.config, "filter_adult_mode", "hide")
         )
@@ -570,8 +577,7 @@ class SettingsDialog(SettingsTabsMixin, SettingsMetadataTabMixin, SettingsDownlo
             int(round(getattr(c, "watch_partial_threshold", 0.10) * 100))
         )
         self._close_player_check.setChecked(c.close_player_when_finished)
-        self._timeout_spin.setValue(c.network_timeout)
-        self._reconnect_spin.setValue(c.reconnect_attempts)
+        load_streams_at_once(self, c)
         retry_on = bool(getattr(c, "stream_retry_checks_enabled", False))
         self._stream_retry_checks_check.setChecked(retry_on)
         self._recheck_failed_on_refresh_check.setEnabled(retry_on)
@@ -688,6 +694,7 @@ class SettingsDialog(SettingsTabsMixin, SettingsMetadataTabMixin, SettingsDownlo
         self._meta_autofetch_check.setChecked(c.metadata_auto_fetch)
         self._cache_ttl_spin.setValue(c.metadata_cache_ttl_days)
         self._cache_old_ttl_spin.setValue(c.metadata_old_content_ttl_days)
+        self._tmdb_background_check.setChecked(c.tmdb_enrichment_enabled)
         self._tmdb_key_input.setText(c.metadata_tmdb_api_key)
         self._tmdb_lang_input.setText(c.metadata_tmdb_language)
         self._omdb_key_input.setText(c.metadata_omdb_api_key)
@@ -782,8 +789,7 @@ class SettingsDialog(SettingsTabsMixin, SettingsMetadataTabMixin, SettingsDownlo
         c.watch_complete_threshold = self._watch_threshold_spin.value() / 100.0
         c.watch_partial_threshold = self._watch_partial_spin.value() / 100.0
         c.close_player_when_finished = self._close_player_check.isChecked()
-        c.network_timeout = self._timeout_spin.value()
-        c.reconnect_attempts = self._reconnect_spin.value()
+        c.max_player_instances = self._streams_at_once_combo.currentData()
         c.recheck_failed_on_refresh = self._recheck_failed_on_refresh_check.isChecked()
         c.stream_retry_checks_enabled = self._stream_retry_checks_check.isChecked()
 
@@ -812,6 +818,7 @@ class SettingsDialog(SettingsTabsMixin, SettingsMetadataTabMixin, SettingsDownlo
         # Interaction
         c.playback_resume_mode = self._resume_mode_combo.currentData() or "resume"
         c.filter_adult_mode = self._adult_mode_combo.currentData() or "hide"
+        c.restricted_keywords = _comma_list(self._adult_words_edit.text())
         c.live_refresh_mode = self._live_refresh_mode_combo.currentData() or "manual"
         c.event_alert_lead_minutes = self._event_alert_lead_spin.value()
         self._sports_page.save(c)
@@ -883,14 +890,14 @@ class SettingsDialog(SettingsTabsMixin, SettingsMetadataTabMixin, SettingsDownlo
         c.epg_notification_minutes_before = self._epg_notify_minutes_spin.value()
         c.epg_refresh_before_runout_minutes = self._epg_runout_spin.value()
         c.epg_auto_refresh = self._epg_auto_refresh_check.isChecked()
-        phrases = (p.strip() for p in self._epg_phrases_edit.text().split(","))
-        c.epg_filler_patterns = list(dict.fromkeys(p for p in phrases if p))
+        c.epg_filler_patterns = _comma_list(self._epg_phrases_edit.text())
 
         # Metadata
         c.metadata_enabled = self._meta_enabled_check.isChecked()
         c.metadata_auto_fetch = self._meta_autofetch_check.isChecked()
         c.metadata_cache_ttl_days = self._cache_ttl_spin.value()
         c.metadata_old_content_ttl_days = self._cache_old_ttl_spin.value()
+        c.tmdb_enrichment_enabled = self._tmdb_background_check.isChecked()
         c.metadata_tmdb_api_key = self._tmdb_key_input.text().strip()
         c.metadata_tmdb_language = self._tmdb_lang_input.text().strip()
         c.metadata_omdb_api_key = self._omdb_key_input.text().strip()

@@ -162,24 +162,30 @@ class MetadataManager(MetadataCacheMixin):
     - Cache staleness detection
     """
     
-    # Default cache TTL
-    DEFAULT_CACHE_TTL_DAYS = 30  # Fresh content
-    OLD_CONTENT_CACHE_TTL_DAYS = 90  # Content older than 2 years
-    
-    def __init__(self, registry: MetadataProviderRegistry, database):
+    def __init__(self, registry: MetadataProviderRegistry, database, config=None):
         """Initialize metadata manager
         
         Args:
             registry: MetadataProviderRegistry with registered providers
             database: Database instance
+            config: The app's ``Config``; without one, its defaults
         """
         self.registry = registry
+        self._config = config
         self.db = database
         self.rate_limiters: Dict[str, RateLimiter] = {}
         
         # Create rate limiters for each provider
         self._init_rate_limiters()
     
+    def _keep_days(self, old_title: bool) -> int:
+        """Days a title's stored details last before they are looked up again
+        (Settings, Metadata); *old_title*: more than two years old."""
+        if self._config is None:
+            return 90 if old_title else 30
+        return int(self._config.metadata_old_content_ttl_days if old_title
+                   else self._config.metadata_cache_ttl_days)
+
     def _init_rate_limiters(self):
         """Initialize rate limiters for all providers"""
         for provider in self.registry.get_all():

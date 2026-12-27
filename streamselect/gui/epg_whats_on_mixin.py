@@ -15,8 +15,7 @@ from datetime import datetime
 
 from loguru import logger
 from PyQt6.QtCore import Qt, QTimer
-from PyQt6.QtGui import QActionGroup
-from PyQt6.QtWidgets import QComboBox, QHBoxLayout, QLabel, QMenu, QPushButton, QStackedWidget, QVBoxLayout, QWidget
+from PyQt6.QtWidgets import QComboBox, QHBoxLayout, QLabel, QPushButton, QStackedWidget, QVBoxLayout, QWidget
 
 from streamselect.core import app_tuning
 from streamselect.core.epg_utils import later_times, now_utc, when_text
@@ -25,7 +24,6 @@ from streamselect.core.guide_shows import ON_NOW, WholeWords, by_start, says
 from streamselect.core.quality_vocab import quality_tier_rank
 from streamselect.core.search_history import GUIDE as _GUIDE_SEARCHES
 from streamselect.gui import deferred_config_save as _cfgsave
-from streamselect.gui import icon_utils as _icon_utils
 from streamselect.gui import search_history_list as _search_history
 from streamselect.gui import theme as _theme
 from streamselect.gui.channel_list_delegate import DENSITY_COMPACT
@@ -33,6 +31,7 @@ from streamselect.gui.channel_list_section_band import ALL, WORD
 from streamselect.gui.chips import ToggleChip, chip_track
 from streamselect.gui.epg_channels_mixin import TIMELINE_BACK
 from streamselect.gui.epg_on_now_mixin import _EpgOnNowMixin
+from streamselect.gui.order_button import WORDS, OrderButton, OrderPart
 from streamselect.gui.epg_regions_mixin import _COLLAPSED, BY_NAME, BY_PLAYS, NOT_GROUPED
 from streamselect.gui.epg_widgets import ProgrammeRef
 from streamselect.gui.flow_layout import FlowLayout
@@ -48,9 +47,8 @@ LIST, GUIDE = "list", "guide"
 _WHOLE_WORDS = "whats_on_whole_words"
 _SORT = {LIST: "on_now_sort", GUIDE: "whats_on_guide_sort"}
 _FIRST_SORT = {LIST: "name", GUIDE: "watched"}
-_SORT_LABELS = (("name", "A to Z"), ("ending", "Ends soonest"), ("started", "Just started"),
-                ("channel", "Channel"), ("quality", "Quality"), ("watched", "Channels you watch most"))
-_REGION_LABELS = ((BY_PLAYS, "Most watched first"), (BY_NAME, "A to Z"), (NOT_GROUPED, "Not grouped"))
+_SHOW_ORDERS = ("name", "ending", "started", "channel", "quality", "watched")
+_REGION_ORDERS = (BY_PLAYS, BY_NAME, NOT_GROUPED)
 #: Programmes read at once for Later: a page is the half hours it takes to have this many.
 _PAGE_SIZE = 300
 
@@ -167,11 +165,7 @@ class _EpgWhatsOnMixin(_EpgOnNowMixin):
         row.addWidget(self.how_found)                 # last, so nothing moves when a search shows it
         self.later_combo.setMinimumHeight(self.filters_btn.sizeHint().height())
 
-        self.order_btn = QPushButton("")
-        _theme.style(self.order_btn, "FILTER_CONTROL_BTN")
-        _icon_utils.set_button_icon(self.order_btn, "dropdown_caret", trailing=True)
-        self.order_btn.clicked.connect(
-            lambda: self._order_menu().exec(self.order_btn.mapToGlobal(self.order_btn.rect().bottomLeft())))
+        self.order_btn = OrderButton(self._order_parts)
         top.addWidget(self.order_btn)
         return top
 
@@ -284,30 +278,23 @@ class _EpgWhatsOnMixin(_EpgOnNowMixin):
         self.later_chip.setToolTip((any_time if later else "Only matches that start later, from a time you pick")
                                    if searching else "What starts later, from a time you pick")
         self.whats_on_views.setCurrentIndex(int(guide))
-        order = dict(_SORT_LABELS)[self._show_order]
-        self.order_btn.setText("Order: Start time" if self._by_time and not guide else f"Order: {order}")
-        self.order_btn.setToolTip(f"By half hour, and in each: {order}" if self._by_time and not guide else
+        by_start = self._by_time and not guide
+        self.order_btn.say("start" if by_start else self._show_order)
+        self.order_btn.setToolTip(f"By half hour, and in each: {WORDS[self._show_order]}" if by_start else
                                   "The order of the regions, and of what is in each.\n"
                                   "What you watch for always comes first in the list.")
         self.column_heads.setVisible(not guide and self.config.channel_list_density == DENSITY_COMPACT)
         self.column_heads.show_order(self._show_order)
         self._show_filters()
 
-    def _order_menu(self) -> QMenu:
-        menu = QMenu(self)
-        for heading, choices, now, pick in (
-                ("Regions", _REGION_LABELS, self._region_order, self._set_region_order),
-                ("Channels" if self._guide_shown else "Shows", _SORT_LABELS, self._show_order, self._set_show_order)):
-            menu.addSection(heading)
-            group = QActionGroup(menu)
-            for name, label in choices:
-                if name == "channel" and self._guide_shown:
-                    continue                      # there, A to Z is by channel
-                action = menu.addAction(label, lambda n=name, p=pick: p(n))
-                action.setCheckable(True)
-                action.setChecked(name == now)
-                group.addAction(action)
-        return menu
+    def _order_parts(self) -> list[OrderPart]:
+        mine = {"watched": "On the channels you watch most"}
+        # In the guide, A to Z is by channel already.
+        shows = [o for o in _SHOW_ORDERS if o != "channel" or not self._guide_shown]
+        return [OrderPart("Regions", _REGION_ORDERS, self._region_order, self._set_region_order,
+                          {"watched": "Regions whose channels you watch most"}),
+                OrderPart("Channels" if self._guide_shown else "Shows", shows, self._show_order,
+                          self._set_show_order, mine)]
 
     # ── what the controls do ───────────────────────────────────────────────
 

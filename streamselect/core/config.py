@@ -21,7 +21,6 @@ from streamselect.core.config_storage import (
 # Base lookup tables — shipped with the app, never written to config.yaml.
 # Users extend these via user_prefix_overrides / user_quality_overrides /
 # user_platform_overrides (prefix/code → group name).
-# Providers can add per-provider overrides via provider_prefix_overrides.
 # ---------------------------------------------------------------------------
 
 BASE_PREFIX_GROUPS: dict[str, list[str]] = {
@@ -558,11 +557,6 @@ class Config(_WatchStateMixin, _ConfigMigrationsMixin, BaseModel):
     # UI Settings
     max_stacked_notifications: int = 3
     
-    # UI Icons/Indicators
-    episode_icon: str = "▶"  # Episode indicator
-    
-    # UI Control Icons
-    provider_icon: str = "📡"          # Provider / source section
     # Graduated play-failure ledger (roadmap S3): on a source refresh, re-probe
     # that source's flagged/degraded/dead retry-checker rows immediately
     # (instead of waiting for the next backoff-scheduled check) and restore
@@ -575,7 +569,6 @@ class Config(_WatchStateMixin, _ConfigMigrationsMixin, BaseModel):
     #: and a lock-out at worst. Failures are still COUNTED either way — that
     #: feeds the dead-stream gate; only the re-checking is switched off.
     stream_retry_checks_enabled: bool = Field(default=False, json_schema_extra=PROFILE)
-    watched_icon: str = "✓"            # Watched / completed indicator
     #: Guided tour and just-in-time tips already shown (gui/just_in_time_tips.py),
     #: by key — each appears once per profile.
     tips_seen: list = Field(default_factory=list, json_schema_extra=PROFILE)
@@ -663,7 +656,6 @@ class Config(_WatchStateMixin, _ConfigMigrationsMixin, BaseModel):
     
     # Theme & Appearance (for future theming system)
     theme: str = "auto"  # "light", "dark", "auto" (follows system)
-    accent_color: str = "#4488ff"  # Primary accent color
     
     # Sidebar Configuration
     # "sources" retired from this list (Wave 6, #<pending>) — Sources moved out of
@@ -690,16 +682,11 @@ class Config(_WatchStateMixin, _ConfigMigrationsMixin, BaseModel):
     # init), never a setting value — same convention as settings_dialog_section.
     provider_editor_selected_tab: int = 0
 
-    recipe_more_facets_expanded: bool = False
-
     # Saved recipes — the user's personal facet "recipes" (Saved tab).  Each entry
     # is ``{"name": str, "includes": {facet: [values]}, "excludes": {facet: [values]}}``.
     # Persisted so a saved recipe survives restarts and reloads back into the builder.
     saved_recipes: list = Field(default_factory=list, json_schema_extra=PROFILE)
 
-    # Performance
-    chunk_size: int = 1000  # Channels to process at once
-    
     # External players
     player_mode: str = "single-instance"  # "single-instance" or "multiple-instances"
     close_player_when_finished: bool = True  # Close player when stream finishes (mpv --keep-open=no)
@@ -754,10 +741,6 @@ class Config(_WatchStateMixin, _ConfigMigrationsMixin, BaseModel):
     #: can be extended, so the stop time has to stay computable.
     recording_pad_start_seconds: int = -120
     recording_pad_end_seconds: int = 900
-    #: Fallback window for "record what's on" when the channel has no EPG.
-    #: A third of this catalogue has no guide data, and a recording that
-    #: silently does not happen is worse than one the user can see and cancel.
-    recording_default_minutes: int = 120
     #: Seconds a recording's channel may send nothing before the recording moves
     #: to the next channel carrying the same game or guide channel
     #: (data/recording_fallback.py; owner, 2026-12-03). 0 = never switch.
@@ -765,9 +748,6 @@ class Config(_WatchStateMixin, _ConfigMigrationsMixin, BaseModel):
     #: Two recordings on one source at once (one connection): False keeps the one
     #: set first; True lets a sports game replace one that isn't (owner, 2026-12-09).
     recording_clash_prefer_games: bool = Field(default=False, json_schema_extra=PROFILE)
-    deep_cache_max_gb: int = 20  # soft cap; oldest files purged before it's exceeded
-    network_timeout: int = 30  # seconds
-    reconnect_attempts: int = 3
     # ── URL ranking tunables (Provider.ordered_urls(), core/models.py) ───────
     # A provider's alternate host URLs are ranked on recency-weighted health + latency, not
     # a lifetime success ratio (a slow-but-working host could stay on top forever otherwise).
@@ -836,13 +816,10 @@ class Config(_WatchStateMixin, _ConfigMigrationsMixin, BaseModel):
     
     # Filtering settings
     filter_section_visible: bool = True  # Whether filter section is expanded/collapsed
-    filter_default_mode: str = "include_all"  # "include_all" or "exclude_all"
-    filter_media_types: list = Field(default_factory=lambda: ["live", "movies", "series"])  # Which media types to show
     filter_enabled_media_types: list = Field(default_factory=lambda: ["live", "movie", "series"])  # User's current selection
     # User-level overrides for the base lookup tables.
     # Structure: {code: group_name} — assigns a specific prefix/code to a group,
-    # overriding (or extending) the base. Provider-level overrides are keyed by
-    # provider UUID: {provider_uuid: {code: group_name}}.
+    # overriding (or extending) the base.
     user_prefix_overrides: dict = Field(default_factory=dict)
 
     # Words/phrases the USER considers restricted, matched case-insensitively
@@ -852,7 +829,6 @@ class Config(_WatchStateMixin, _ConfigMigrationsMixin, BaseModel):
     # "xXx", both legitimate). Restricted-by-prefix uses the "Adult" prefix
     # group instead, which the user can edit.
     restricted_keywords: list = Field(default_factory=list)
-    provider_prefix_overrides: dict = Field(default_factory=dict)
     user_quality_overrides: dict = Field(default_factory=dict)
     user_platform_overrides: dict = Field(default_factory=dict)
     # Extra separator strings the user has added beyond the built-in set.
@@ -910,9 +886,6 @@ class Config(_WatchStateMixin, _ConfigMigrationsMixin, BaseModel):
     # window to hide. Note what it costs: the header surfaces only Tools, so
     # Layout, Style, Buffer, View, File and Help all go behind the Alt press.
     menu_bar_auto_hide: bool = False
-    filter_include_untagged: bool = True   # Show channels with no detected_prefix
-    filter_untagged_selected: list = Field(
-        default_factory=lambda: ["no_prefix", "no_quality"])        # legacy "Unknown" section (retired an earlier change)
     # Facets whose per-section "Untagged" footer row the user has switched OFF.
     # Stores the EXCEPTIONS, not the inclusions: absent means "shown", so the
     # default is inclusive and any facet added later starts inclusive too
@@ -1241,8 +1214,6 @@ class Config(_WatchStateMixin, _ConfigMigrationsMixin, BaseModel):
     title_year_backfill_version: int = 0
     feeder_codes_compact_version: int = 0
     person_aliases_version: int = 0
-    #: UserStateSeedTask (removed): user state copied into user_channel_state / user_episode_state.
-    user_state_seed_version: int = 0
     #: UserStateColumnsDropTask: the old user-state columns dropped from channels/episodes.
     user_state_columns_version: int = 0
     # ── Signal checking ─────────────────────────────────────────────────

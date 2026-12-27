@@ -1,11 +1,34 @@
-"""Settings → Playback → Network: timeouts, reconnects and stream re-checking.
+"""Settings → Playback → Network: streams at once and stream re-checking.
 
 Its own module because it is one cohesive group — how hard StreamSelect keeps trying a
 source — and the tabs module was at its size pin when the re-check switch joined it.
 """
 from __future__ import annotations
 
-from PyQt6.QtWidgets import QCheckBox, QFormLayout, QGroupBox, QSpinBox
+from PyQt6.QtWidgets import QCheckBox, QComboBox, QFormLayout, QGroupBox
+
+#: ``(what it says, Config.max_player_instances)``.
+_AT_ONCE = (("One", 1), ("Two", 2), ("Three", 3), ("Four", 4),
+            ("As many as the source says it allows", 0), ("No limit", -1))
+
+
+def streams_at_once_combo() -> QComboBox:
+    """How many streams the app opens from one source at the same time."""
+    combo = QComboBox()
+    for says, count in _AT_ONCE:
+        combo.addItem(says, count)
+    combo.setToolTip(
+        "How many streams StreamSelect opens from one source at the same time: watching, "
+        "recording and downloading all count. A source refuses more than your account allows.")
+    return combo
+
+
+def load_streams_at_once(dlg, config) -> None:
+    """Show the stored number, adding one the list doesn't have rather than changing it."""
+    combo, count = dlg._streams_at_once_combo, int(config.max_player_instances)
+    if combo.findData(count) < 0:
+        combo.addItem(str(count), count)
+    combo.setCurrentIndex(combo.findData(count))
 
 
 def build_network_group(dlg) -> QGroupBox:
@@ -14,14 +37,8 @@ def build_network_group(dlg) -> QGroupBox:
     net_form = QFormLayout(net_group)
     net_form.setSpacing(8)
 
-    dlg._timeout_spin = QSpinBox()
-    dlg._timeout_spin.setRange(1, 60)
-    dlg._timeout_spin.setSuffix(" s")
-    net_form.addRow("Network timeout:", dlg._timeout_spin)
-
-    dlg._reconnect_spin = QSpinBox()
-    dlg._reconnect_spin.setRange(0, 10)
-    net_form.addRow("Reconnect attempts:", dlg._reconnect_spin)
+    dlg._streams_at_once_combo = streams_at_once_combo()
+    net_form.addRow("Streams at once from one source:", dlg._streams_at_once_combo)
 
     dlg._stream_retry_checks_check = QCheckBox(
         "Re-check streams that failed to play"

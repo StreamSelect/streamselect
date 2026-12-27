@@ -338,7 +338,7 @@ class MainWindow(_HistoryMixin, _ProviderMixin, _SourceAddMixin, _EmptyStateMixi
         self.metadata_registry.register(OMDbProvider(config, self.db))
 
         # Initialize metadata manager
-        self.metadata_manager = MetadataManager(self.metadata_registry, self.db)
+        self.metadata_manager = MetadataManager(self.metadata_registry, self.db, self.config)
 
         # Stream retry manager — must exist before setup_ui() which wires sidebar signals
         from streamselect.core.stream_retry_manager import StreamRetryManager

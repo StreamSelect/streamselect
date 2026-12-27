@@ -9,7 +9,7 @@ Covers (per the wave5/deep-cache slice brief):
 3. The recording file is purged on the owning instance's stop() / relaunch() /
    cleanup() — symmetric with the existing socket-unlink teardown — and any
    leftover file is swept at MPVPlayer construction (startup).
-4. The deep_cache_max_gb soft cap evicts the oldest .ts files first when the
+4. The deep_cache_gb soft cap evicts the oldest .ts files first when the
    cache dir already exceeds it; a too-low free-disk-space preflight refuses
    the launch and surfaces a message via last_deep_cache_message.
 5. The "play_deep_cache" context-menu action is registered, applies to VOD
@@ -51,7 +51,6 @@ class _FakeConfig:
     prebuffer_wait_secs: int = 10
     mpv_args_override_all: bool = False
     deep_cache_dir: str = "/tmp/streamselect-test-deepcache-unused"
-    deep_cache_max_gb: int = 1
 
 
 def _player(cache_dir: Path, **overrides) -> MPVPlayer:
@@ -285,7 +284,7 @@ def test_init_safe_without_deep_cache_config_fields():
 
 
 # ---------------------------------------------------------------------------
-# 4. Soft cap (deep_cache_max_gb) + free-disk refusal
+# 4. Soft cap (deep_cache_gb) + free-disk refusal
 # ---------------------------------------------------------------------------
 
 def test_cap_sweep_evicts_oldest_files_first(tmp_path):
@@ -318,8 +317,9 @@ def test_cap_sweep_noop_when_under_cap(tmp_path):
     assert f.exists()
 
 
-def test_preflight_refuses_when_free_disk_below_2x_cap(tmp_path):
-    p = _player(tmp_path, deep_cache_max_gb=10)
+def test_preflight_refuses_when_free_disk_below_2x_cap(tmp_path, tuned):
+    p = _player(tmp_path)
+    tuned({'deep_cache_gb': [10, 20]})
     tiny_free = 5 * (1024 ** 3)  # 5 GiB < 2 * 10 GiB cap
     with patch("streamselect.core.players.mpv.shutil.disk_usage", return_value=_disk_usage(tiny_free)):
         ok, message = p._deep_cache_preflight()
@@ -329,8 +329,9 @@ def test_preflight_refuses_when_free_disk_below_2x_cap(tmp_path):
     assert "disk" in message.lower() or "space" in message.lower()
 
 
-def test_play_deep_buffer_refused_sets_last_deep_cache_message(tmp_path):
-    p = _player(tmp_path, deep_cache_max_gb=10)
+def test_play_deep_buffer_refused_sets_last_deep_cache_message(tmp_path, tuned):
+    p = _player(tmp_path)
+    tuned({'deep_cache_gb': [10, 20]})
     tiny_free = 5 * (1024 ** 3)
     with patch("streamselect.core.players.mpv.shutil.disk_usage", return_value=_disk_usage(tiny_free)):
         result = p.play("http://x/s", "Movie", deep_buffer=True, channel_id="m1")
@@ -339,8 +340,9 @@ def test_play_deep_buffer_refused_sets_last_deep_cache_message(tmp_path):
     assert p.last_deep_cache_message
 
 
-def test_preflight_passes_with_ample_free_disk(tmp_path):
-    p = _player(tmp_path, deep_cache_max_gb=1)
+def test_preflight_passes_with_ample_free_disk(tmp_path, tuned):
+    p = _player(tmp_path)
+    tuned({'deep_cache_gb': [1, 20]})
     with _plenty_disk():
         ok, message = p._deep_cache_preflight()
     assert ok is True

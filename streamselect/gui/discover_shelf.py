@@ -15,7 +15,7 @@ from PyQt6.QtWidgets import (
 from streamselect.core.config import Config
 from streamselect.core.discovery_engine import ContentCard
 from streamselect.gui.chunked_construction import ChunkHandle, build_chunked
-from streamselect.gui.discover_card import _ContentCard, card_metrics
+from streamselect.gui.discover_card import _ContentCard, card_metrics, request_images_in_view
 from streamselect.data.discover_shelves import _RECIPE_PREFIX
 from streamselect.core.region_codes import REGION_FULL_NAMES
 from streamselect.gui import cursor_affordance
@@ -507,17 +507,8 @@ class _Shelf(QWidget):
 
     def _load_visible(self) -> None:
         """Request images for cards currently visible in the scroll viewport."""
-        if self._collapsed or self._scroll_area is None:
-            return
-        vp_w = self._scroll_area.viewport().width()
-        if vp_w == 0:
-            QTimer.singleShot(80, self._load_visible)
-            return
-        scroll_x = self._scroll_area.horizontalScrollBar().value()
-        for card in self._cards_widgets:
-            left = card.x()
-            if left + card.width() >= scroll_x and left <= scroll_x + vp_w:
-                card.request_image()
+        if not self._collapsed and self._scroll_area is not None:
+            request_images_in_view(self._scroll_area, self._cards_widgets, self._load_visible)
 
     def _clear_placeholder(self) -> None:
         """Remove any loading/error placeholder row from the card row."""

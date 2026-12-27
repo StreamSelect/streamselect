@@ -20,6 +20,7 @@ from streamselect.core.guide_shows import Airing, GuideChannel, WatchedShow, sho
 from streamselect.gui import cursor_affordance, icons
 from streamselect.gui import icon_utils as _icon_utils
 from streamselect.gui import theme as _theme
+from streamselect.gui.analytics_parts import text_label as _label
 from streamselect.gui.badge_utils import make_region_chip
 from streamselect.gui.chip_row import MiddleElideLabel
 from streamselect.gui.detail_chips import make_chip
@@ -34,12 +35,6 @@ CARD_SPACING = 10
 OPEN_WIDTH = 2 * CARD_WIDTH + CARD_SPACING
 #: The key, in a card's opened set, of the shows past :data:`SHOWS_LISTED`.
 MORE_SHOWS = "*"
-
-
-def _label(text: str, role: str) -> QLabel:
-    label = QLabel(text)
-    _theme.style(label, role)
-    return label
 
 
 def _name(text: str, *, bright: bool) -> MiddleElideLabel:

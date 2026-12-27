@@ -28,6 +28,7 @@ from streamselect.core.stream_diagnostics import _redact, explain_stream_error, 
 from streamselect.data.stream_url_derivation import derive_channel_stream_url
 from streamselect.core.url_cycle import UrlCycler, rebase_stream_url
 from streamselect.gui import icon_utils as _icon_utils
+from streamselect.gui import icons as _icons
 from streamselect.gui import playback_start_watch as _startwatch
 from streamselect.gui import stream_capture as _stream_capture
 from streamselect.gui import stream_switch as _stream_switch
@@ -804,7 +805,7 @@ class _StreamingMixin(_WatchCaptureMixin):
         try:
             card = self.data.sources.card(provider_id)
             if card is not None:
-                return card["icon"] or self.config.provider_icon
+                return card["icon"] or _icons.provider_icon
         except Exception as e:
             logger.debug(f"provider-icon lookup failed for {provider_id}: {e}")
         return ""

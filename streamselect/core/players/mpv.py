@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Optional
 from loguru import logger
 
-from streamselect.core import app_paths, file_ops
+from streamselect.core import app_paths, app_tuning, file_ops
 from streamselect.core.child_process import NO_WINDOW
 from streamselect.core.players import mpv_ipc
 from streamselect.core.players.base import PlayerPlugin, QueueMode
@@ -1100,7 +1100,7 @@ class MPVPlayer(PlayerPlugin):
         """Evict the oldest deep-cache files until *cache_dir* is back under *max_bytes*.
 
         Oldest-first by mtime — the soft cap described in the deep-cache design
-        (``config.deep_cache_max_gb``). A no-op when the dir is already under cap
+        (the ``deep_cache_gb`` setting). A no-op when the dir is already under cap
         or empty.
 
         Args:
@@ -1143,7 +1143,7 @@ class MPVPlayer(PlayerPlugin):
         """Pre-flight check run before every deep-cache launch.
 
         1. Ensures the cache dir exists (creates it if missing).
-        2. Soft cap: if the dir already exceeds ``config.deep_cache_max_gb``,
+        2. Soft cap: if the dir already exceeds the ``deep_cache_gb`` setting,
            evicts the oldest files (:meth:`_purge_deep_cache_over_cap`) until
            it's back under the cap.
         3. Hard refusal: if free disk space is less than 2x the cap, refuses
@@ -1160,7 +1160,7 @@ class MPVPlayer(PlayerPlugin):
         except OSError as e:
             return False, f"Could not create deep-cache directory: {e}"
 
-        max_gb = getattr(self.config, "deep_cache_max_gb", 20)
+        max_gb = app_tuning.value("deep_cache_gb")
         max_bytes = max_gb * (1024 ** 3)
 
         self._purge_deep_cache_over_cap(cache_dir, max_bytes)

@@ -4,15 +4,17 @@ are left out, and the line at the time it is now.
 :class:`HoursAxis` is mixed into a painted widget: the channels' timeline
 (``guide_timeline``) and the games' (``sports_guide``). The widget has ``bar`` (the
 horizontal scroll bar), ``cuts``, ``_back`` / ``_ahead`` (how far the hours reach from
-now), ``_clock``, ``_cells`` (the delegate whose fonts are used) and ``_small``, set as it paints.
+now), ``_clock``, ``_cells`` (the delegate whose fonts are used) and ``_small``, set as it paints, and ``tip(pos)``: what the
+pointer is over, in words.
 """
 
 from __future__ import annotations
 
 from datetime import datetime, timedelta
 
-from PyQt6.QtCore import QRect, Qt
+from PyQt6.QtCore import QEvent, QRect, Qt
 from PyQt6.QtGui import QFontMetrics, QPen
+from PyQt6.QtWidgets import QToolTip
 
 from streamselect.core.epg_utils import fmt_time, to_local, when_text
 from streamselect.gui import theme as _theme
@@ -139,3 +141,10 @@ class HoursAxis:
             event.accept()
         else:
             super().wheelEvent(event)
+
+    def event(self, event) -> bool:
+        if event.type() == QEvent.Type.ToolTip:
+            text = self.tip(event.pos())
+            QToolTip.showText(event.globalPos(), text, self) if text else QToolTip.hideText()
+            return True
+        return super().event(event)

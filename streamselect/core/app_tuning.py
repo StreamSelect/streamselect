@@ -81,6 +81,22 @@ SPECS: tuple[AppSpec, ...] = (
     _s("stream_read_again", "Measure a stream again after:", "playback", "s", 5, 300, 30, " s",
        "Picture and sound details are read when a stream starts, and once more after this long, "
        "when the bitrate has settled", True),
+    _s("fails_dim", "Dim a channel after:", "playback", "n", 1, 50, 3, " failed plays",
+       "A channel you tried this many times without it playing is dimmed in the lists. Playing it "
+       "once clears the count. Counts from the next failed play."),
+    _s("fails_hide", "Hide a channel after:", "playback", "n", 2, 100, 6, " failed plays",
+       "After this many failed plays a channel is left out of the lists until it plays again. "
+       "Counts from the next failed play."),
+    _s("deep_cache_gb", "Deep buffering keeps at most:", "playback", "n", 1, 500, 20, " GB",
+       "Room on disk for titles played with deep buffering. The oldest go first, and it needs "
+       "twice this much free to start.", True),
+    # Recording
+    _s("record_minutes", "Without a guide, record for:", "recording", "hm", 5, 720, 120, "",
+       "How long a recording runs when the channel's guide doesn't say when the programme ends, "
+       "and what the time window starts out as"),
+    # Signal checking
+    _s("signal_again", "Check a channel again after:", "signal", "min", 5, 1440, 30, " min",
+       "How long the result of a check stands"),
     # Content
     _s("event_length", "An event with no end time lasts:", "content", "hm", 30, 720, 240, "",
        "How long a live event counts as on when the source gives only its start"),
@@ -128,6 +144,9 @@ SPECS: tuple[AppSpec, ...] = (
        "The first search for games waits this long after the channel list shows. Applies at "
        "the next start.", True),
     # Interface
+    _s("message_time", "Messages stay on screen for:", "interface", "n", 25, 500, 100, " % of the usual",
+       "Most messages go away after 5 to 12 seconds. 200 % keeps each one twice as long. Alerts "
+       "for programmes and games have their own time."),
     _s("search_recent", "Latest searches on top:", "interface", "n", 1, 20, 5, " searches",
        "How many of your latest searches head the list under a search box. While you type, up "
        "to this many that match are offered."),

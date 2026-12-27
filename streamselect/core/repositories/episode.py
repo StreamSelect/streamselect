@@ -1,5 +1,6 @@
 """Episode repository for data access"""
 
+from streamselect.core.repositories import watch_state
 from streamselect.data.conditions.user_state import counts_in_history, favorite, newest_played_first, played, played_via
 from typing import Optional, List, Dict
 from datetime import datetime
@@ -375,87 +376,27 @@ class EpisodeRepository:
         return out
     
     def mark_played(self, episode_id: str):
-        """Mark episode as played"""
+        """One more play of the episode, now."""
         episode = self.get_by_id(episode_id)
         if episode:
-            episode.last_played = datetime.now()
-            episode.play_count = (episode.play_count or 0) + 1
-            episode.updated_at = datetime.now()
+            watch_state.set_played(episode)
             self.session.commit()
             logger.info(f"Marked episode as played: {episode.title}")
     
     def mark_watched(self, episode_id: str, watched: bool = True) -> bool:
-        """Mark episode as watched/unwatched, setting all watch fields coherently.
-
-        watched=True  → is_watched=True,  watch_completed=True,  watch_percent=100,
-                         last_played_via="manual" (manual mark = deliberate → SOLID icon).
-        watched=False → is_watched=False, watch_completed=False, watch_percent=0,
-                         watch_progress=0  (clear resume point — item is truly unwatched).
-
-        Returns True if the episode was found and updated, False if not found.
-        """
-        episode = self.get_by_id(episode_id)
-        if episode is None:
-            return False
-        if watched:
-            episode.is_watched = True
-            episode.watch_completed = True
-            episode.watch_percent = 100
-            episode.last_played_via = "manual"
-        else:
-            episode.is_watched = False
-            episode.watch_completed = False
-            episode.watch_percent = 0
-            episode.watch_progress = 0
-            episode.furthest_position = 0
-        episode.updated_at = datetime.now()
-        self.session.commit()
-        logger.info(f"Marked episode {episode.title} as {'watched' if watched else 'unwatched'}")
-        return True
+        """Mark one episode watched or not (``watch_state.set_watched``). False when it is gone."""
+        return self.mark_watched_bulk([episode_id], watched) > 0
 
     def mark_watched_bulk(self, episode_ids: "List[str]", watched: bool = True,
                           forget_play: bool = False) -> int:
-        """Mark multiple episodes as watched/unwatched atomically.
-
-        Sets all watch fields coherently (same semantics as :meth:`mark_watched`,
-        including ``last_played_via="manual"`` so manually-marked items render SOLID).
-        Commits once for the whole batch. ``forget_play`` (unwatching only) also
-        clears ``last_played``: the answer "I didn't watch them" means the episode
-        was never seen, so History must not list it (owner, 2026-11-22).
-
-        Returns the number of episodes actually updated.
-        """
-        if not episode_ids:
-            return 0
-        updated = 0
-        for episode_id in episode_ids:
-            episode = self.get_by_id(episode_id)
-            if episode is None:
-                continue
-            if watched:
-                episode.is_watched = True
-                episode.watch_completed = True
-                episode.watch_percent = 100
-                episode.last_played_via = "manual"
-            else:
-                episode.is_watched = False
-                episode.watch_completed = False
-                episode.watch_percent = 0
-                episode.watch_progress = 0
-                episode.furthest_position = 0
-                # Provenance goes with the watch: leaving a stale "manual"/"queue"
-                # here made the row disagree with the DTO the series tree builds
-                # for an unwatched episode (which has always been None), so the
-                # glyph changed the next time the tree was repopulated.
-                episode.last_played_via = None
-                if forget_play:
-                    episode.last_played = None
-            episode.updated_at = datetime.now()
-            updated += 1
-        if updated:
+        """Mark several, in one commit; returns how many there were."""
+        rows = [row for row in map(self.get_by_id, episode_ids) if row is not None]
+        for row in rows:
+            watch_state.set_watched(row, watched, forget_play=forget_play)
+        if rows:
             self.session.commit()
-        logger.info(f"Bulk marked {updated} episode(s) as {'watched' if watched else 'unwatched'}")
-        return updated
+            logger.info(f"Marked {len(rows)} episode(s) as {'watched' if watched else 'unwatched'}")
+        return len(rows)
 
     def update_progress(self, episode_id: str, progress_seconds: int):
         """Update watch progress"""
@@ -473,42 +414,11 @@ class EpisodeRepository:
         threshold: float = 0.9,
         played_via: str = "manual",
     ) -> bool:
-        """Record episode watch progress: resume point + completion.
-
-        Mirror of :meth:`ChannelRepository.record_watch_progress` for episodes:
-        sets ``watch_progress`` (resume seconds), ``last_played``, and
-        ``last_played_via``; at ``>= threshold`` marks ``is_watched`` and
-        ``watch_completed``, clearing the resume point. On a partial watch (below
-        threshold) the resume point is saved; an episode already finished STAYS
-        watched — a rewatch you stop halfway keeps its watched mark and its place in
-        History, and gains a resume point (owner, 2026-11-23). Only "Mark unwatched"
-        or answering No to "Did you watch them?" takes the mark back.
-        ``play_count`` is owned by ``mark_played``.
-
-        Returns True if this call marked the episode watched.
-        """
-        episode = self.get_by_id(episode_id)
-        if episode is None:
+        """Where a play of this episode stopped (``watch_state.set_progress``); True when that
+        finished it. ``mark_played`` alone counts plays."""
+        row = self.get_by_id(episode_id)
+        if row is None:
             return False
-        completed = bool(duration_s and duration_s > 0 and (position_s / duration_s) >= threshold)
-        pct = (
-            min(100, max(0, round(position_s / duration_s * 100)))
-            if duration_s and duration_s > 0
-            else 0
-        )
-        episode.last_played = datetime.now()
-        episode.last_played_via = played_via
-        episode.furthest_position = max(int(episode.furthest_position or 0), int(position_s))
-        if completed:
-            episode.is_watched = True
-            episode.watch_completed = True
-            episode.watch_percent = 100
-            episode.watch_progress = 0
-        else:
-            # A rewatch of a finished episode keeps it watched (see docstring);
-            # the percentage is how far into this play you are.
-            episode.watch_percent = pct
-            episode.watch_progress = max(0, int(position_s))
-        episode.updated_at = datetime.now()
+        completed = watch_state.set_progress(row, position_s, duration_s, threshold, played_via)
         self.session.commit()
         return completed
