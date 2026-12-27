@@ -218,10 +218,14 @@ def later_page(session, provider_ids, channel_ids, *, start: datetime, end: date
     return {"programs": programs, "next": more if more <= end else None}
 
 
-def channels_saying(session, provider_ids, channel_ids, words: str, named, starting: datetime | None = None) -> set:
-    """Which of these channels have something matching a search, now or later, or only from
-    *starting* on."""
-    return RepositoryFactory(session).epg.channels_with_guide(provider_ids, channel_ids, words, named, starting=starting)
+def channels_saying(session, provider_ids, channel_ids, words: str, named, starting: datetime | None = None) -> dict:
+    """``channels``: those with something matching a search, now or later, or only from
+    *starting* on. ``times``: when the matches are, ``None`` when a channel itself is one
+    (*named*), since everything on it counts then."""
+    epg = RepositoryFactory(session).epg
+    channels = epg.channels_with_guide(provider_ids, channel_ids, words, named, starting=starting)
+    return {"channels": channels,
+            "times": None if channels & set(named) else epg.times_saying(provider_ids, channels, words, starting)}
 
 
 def programmes_on(session, provider_ids, channel_ids, start: datetime, end: datetime, within: timedelta) -> dict:

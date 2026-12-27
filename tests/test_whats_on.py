@@ -7,17 +7,18 @@ from datetime import datetime, timedelta, timezone
 from unittest.mock import MagicMock
 
 import pytest
-from PyQt6.QtCore import Qt
+from PyQt6.QtCore import QPoint, Qt
 
 from streamselect.core.config import Config
 from streamselect.core.database import Database, EpgProgramDB
 from streamselect.core.epg_utils import later_times, now_utc
-from streamselect.core.guide_shows import GuideChannel, by_start, half_hour_of, said_where
+from streamselect.core.guide_cuts import cuts_around
+from streamselect.core.guide_shows import EXACT, IN_ABOUT, IN_TITLE, NO_MATCH, match_of, GuideChannel, by_start, half_hour_of, said_where
 from streamselect.core.region_codes import language_family
 from streamselect.data.layer import Data
 from streamselect.gui.epg_view import WHATS_ON, EpgView
 from streamselect.gui.guide_rows import END, HEADER, SHOW
-from streamselect.gui.guide_timeline import NAME_W
+from streamselect.gui.guide_timeline import NAME_W, Block, GuideTimeline, TimelineGroup, TimelineRow
 from tests.library_builder import seed
 
 HOURS = 40
@@ -203,6 +204,68 @@ def test_what_a_search_found_stands_out_and_the_rest_is_an_outline(view, qtbot, 
     view.on_now_search.setText("two")
     qtbot.waitUntil(lambda: "“two”" in view.on_now_stats.text())
     assert {"Hockey", "TWO 1"} <= set(drawn()[0]), "the channel is what was found: all it shows is there"
+
+
+def test_hours_without_a_match_are_left_out_with_a_break_in_their_place(view, qtbot):
+    guide = view.all_channels
+    view.guide_chip.click()
+    qtbot.waitUntil(lambda: len(view._guide_blocks) == 2)
+    full = guide._hours_width()
+    view.on_now_search.setText("hockey")                  # on now, and 30 hours later
+    qtbot.waitUntil(lambda: "hockey" in view.on_now_stats.text())
+    top, row = guide.placed[0]
+    first, second = (guide.block_rect(top, b) for b in row.blocks if b.title == "Hockey")
+    (area, start, stop), = guide.cut_rects()
+    assert first.right() < area.left() < area.right() < second.left() + 40, "the break is between them"
+    assert guide._hours_width() < full / 5, "the hours between take no room"
+    assert area.width() >= 20 and stop - start > timedelta(hours=26)
+    assert all(first.width() >= 60 for first in (first, second)), "still to scale"
+    assert guide.tip(QPoint(area.center().x(), top + 5)).startswith("No matches from ")
+    between = [b for b in row.blocks if b.start >= start and b.stop <= stop]
+    assert len(between) > 20 and all(guide.block_rect(top, b).width() < 4 for b in between)
+    view.on_now_search.setText("two")
+    qtbot.waitUntil(lambda: "“two”" in view.on_now_stats.text())
+    assert guide.cuts == () and guide._hours_width() == full, "a whole channel was found: all its hours count"
+    view.on_now_search.clear()
+    assert guide.cuts == () and guide._hours_width() == full
+
+
+def test_the_better_the_match_the_stronger_it_is_painted(qtbot):
+    now = datetime(2026, 12, 27, 2)
+    guide = GuideTimeline(timedelta(0), timedelta(hours=2), clock=lambda: now)
+    qtbot.addWidget(guide)
+    guide.resize(1400, 200)
+    shows = [("Hook", ""), ("Hooked on Utah", ""), ("P-Valley", "Off the hook"), ("News", "")]
+    blocks = tuple(Block(title, now + timedelta(minutes=30 * n), now + timedelta(minutes=30 * n + 30), about=about)
+                   for n, (title, about) in enumerate(shows))
+    guide.set_groups([TimelineGroup("All", (TimelineRow(GuideChannel("c", "ONE"), blocks),))], "hook")
+    top, image = guide.placed[0][0], guide.grab().toImage()
+
+    def gold(x, y):
+        colour = image.pixelColor(x, y)
+        return min(colour.red(), colour.green()) - colour.blue()
+    boxes = [guide.block_rect(top, b) for b in blocks]
+    exact, partly, about, nothing = (gold(box.right() - 6, box.bottom() - 4) for box in boxes)
+    assert exact > partly + 20 and partly > about + 20 and about < nothing + 10, "how solid the box is"
+    solid, tint = (image.pixelColor(box.right() - 6, box.bottom() - 4).lightness() for box in boxes[:2])
+    assert solid > tint + 60, "and how bright"
+    edges = [max(gold(box.center().x(), box.bottom() + d) for d in (0, 1)) for box in boxes]
+    assert edges[2] > edges[3] + 30, "a match in the description has a gold outline"
+
+
+def test_how_well_a_search_fits():
+    assert [match_of(title, "Captain Hook", "hook") for title in
+            ("Hook", "Live: HOOK", "Hook (1991)", "Hooked on Utah", "News")] == [EXACT] * 3 + [IN_TITLE, IN_ABOUT]
+    assert match_of("News", "", "hook") == match_of("Hook", "", "") == NO_MATCH
+
+
+def test_what_is_cut_and_what_is_not():
+    def at(hour, minute=0):
+        return datetime(2026, 12, 27) + timedelta(hours=hour, minutes=minute)
+    assert cuts_around([(at(5, 10), at(6, 5)), (at(7), at(8)), (at(20), at(21))], at(0), at(30)) == (
+        (at(0), at(5)), (at(8), at(20)), (at(21), at(30)))
+    assert cuts_around([(at(0), at(30))], at(1), at(24)) == ()
+    assert cuts_around([], at(0), at(9)) == ()
 
 
 def test_a_search_can_be_of_what_is_on_now_or_of_later_alone(view, qtbot):

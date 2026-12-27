@@ -19,15 +19,16 @@ from PyQt6.QtCore import QEvent, QPoint, QRect, QSize, Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import QFontMetrics, QPainter, QPen
 from PyQt6.QtWidgets import QFrame, QScrollArea, QScrollBar, QSizePolicy, QToolTip, QVBoxLayout, QWidget
 
-from streamselect.core.epg_utils import fmt_time, now_utc, remaining_str, to_local
-from streamselect.core.guide_shows import GuideChannel, said_where, says
+from streamselect.core.epg_utils import fmt_time, now_utc, remaining_str, to_local, when_text
+from streamselect.core.guide_cuts import cuts_around
+from streamselect.core.guide_shows import EXACT, IN_ABOUT, IN_TITLE, GuideChannel, match_of, said_where
 from streamselect.gui import cursor_affordance, icons
 from streamselect.gui import icon_utils as _icon_utils
 from streamselect.gui import theme as _theme
 from streamselect.gui.channel_list_delegate import ChannelRowDelegate
 from streamselect.gui.channel_list_section_band import CARET_OPEN, CARET_SHUT
 from streamselect.gui.channel_row_cells import _quality_cell
-from streamselect.gui.guide_rows import paint_marks
+from streamselect.gui.guide_rows import on_gold, paint_marks
 from streamselect.gui.token_color import to_qcolor
 
 CLOCK_H, HEADING_H, ROW_H = 26, 28, 40
@@ -39,6 +40,8 @@ _BLOCK_GAP, _TEXT_PAD, _RADIUS = 2, 6, 5
 _HALF_HOUR_CHARS = 16
 #: A programme narrower than this has no box: only the sliver at either edge gets here.
 _NARROWEST = 4
+#: The break shown where hours without a match are left out.
+_CUT_W = 26
 #: Characters of a description a tooltip quotes.
 _TIP_CHARS = 90
 
@@ -62,7 +65,10 @@ class Block(NamedTuple):
 
     def says(self, words: str) -> bool:
         """Whether a search for *words* found this programme."""
-        return bool(words) and (says(self.title, words) or says(self.about, words))
+        return self.match(words) > 0
+
+    def match(self, words: str) -> int:
+        return match_of(self.title, self.about, words)
 
 
 @dataclass(frozen=True)
@@ -127,6 +133,7 @@ class GuideTimeline(QWidget):
         super().__init__(parent)
         self._back, self._ahead, self._clock = back, ahead, clock
         self.groups: list[TimelineGroup] = []
+        self.cuts: tuple = ()                         # (start, stop) of the hours left out
         self.words = ""                               # what was searched for
         #: (top, row) per channel and (top, group) per heading, filled by set_groups.
         self.placed: list[tuple[int, TimelineRow]] = []
@@ -148,9 +155,12 @@ class GuideTimeline(QWidget):
         self._removable = removable                   # whether rows carry a remove button
         self._asked: set[str] = set()                 # painted without their programmes, to be read
 
-    def set_groups(self, groups: list[TimelineGroup], words: str = "") -> None:
-        """Show *groups*, with what a search for *words* found marked."""
+    def set_groups(self, groups: list[TimelineGroup], words: str = "", times: Optional[list] = None) -> None:
+        """Show *groups*, with what a search for *words* found marked. *times* is when the
+        matches are: the hours without any are left out."""
         self.words = words
+        self.cuts = cuts_around(times, *self.span()) if times and groups else ()
+        self._fit_bar()
         self.groups = [g for g in groups if g.rows]
         self.placed, self.headings, y = [], [], CLOCK_H
         for group in self.groups:
@@ -210,19 +220,30 @@ class GuideTimeline(QWidget):
 
     def x_of(self, t: datetime) -> int:
         first, last = self.span()
-        share = (t - first).total_seconds() / (last - first).total_seconds()
-        return NAME_W + round(max(0.0, min(1.0, share)) * self._hours_width()) - self.bar.value()
+        t = max(first, min(last, t))
+        passed = [(start, stop) for start, stop in self.cuts if start < t]
+        breaks = _CUT_W * sum(stop <= t for _start, stop in passed)
+        shown = t - first - self._left_out(passed, first, t)
+        whole = last - first - self._left_out(self.cuts, first, last)
+        return NAME_W + breaks + round(shown / whole * (self._hours_width() - _CUT_W * len(self.cuts))) - self.bar.value()
+
+    @staticmethod
+    def _left_out(cuts, first: datetime, last: datetime) -> timedelta:
+        return sum((max(timedelta(), min(stop, last) - max(start, first)) for start, stop in cuts), timedelta())
 
     def _hours_width(self) -> int:
         """How wide every hour together is: the room there is, or more to keep titles readable."""
         fm = QFontMetrics(self._cells._meta_font(self.font()))
         half_hour = fm.averageCharWidth() * _HALF_HOUR_CHARS + 2 * _TEXT_PAD + _BLOCK_GAP
+        if self.cuts:                             # to scale, however little is left
+            kept = self._back + self._ahead - self._left_out(self.cuts, *self.span())
+            return round(half_hour * (kept / timedelta(minutes=30))) + _CUT_W * len(self.cuts)
         halves = (self._back + self._ahead) / timedelta(minutes=30)
         return max(self.width() - NAME_W, round(half_hour * halves))
 
     def _fit_bar(self) -> None:
         room = max(1, self.width() - NAME_W)
-        self.bar.setRange(0, self._hours_width() - room if self.width() > NAME_W else 0)
+        self.bar.setRange(0, max(0, self._hours_width() - room) if self.width() > NAME_W else 0)
         self.bar.setPageStep(room)
         self.bar.setSingleStep(max(1, room // 8))
         self.bar.setVisible(self.bar.maximum() > 0)
@@ -235,6 +256,13 @@ class GuideTimeline(QWidget):
         # Cut at the names, so a title scrolled partly under them still starts in view.
         left, right = max(NAME_W, self.x_of(block.start)), self.x_of(block.stop)
         return QRect(left + _BLOCK_GAP // 2, top, max(0, right - left - _BLOCK_GAP), ROW_H - 5)
+
+    def cut_rects(self) -> list[tuple[QRect, datetime, datetime]]:
+        """The breaks in view, each with the time it leaves out. The end of the guide is
+        left out without one."""
+        last = self.span()[1]
+        return [(QRect(x, 0, _CUT_W, self.height()), start, stop) for start, stop in self.cuts
+                if stop < last and (x := self.x_of(stop) - _CUT_W) + _CUT_W > NAME_W and x < self.width()]
 
     def button_rects(self, top: int) -> tuple[QRect, QRect]:
         """Where a row's pin and remove buttons are, on the row you point at."""
@@ -264,6 +292,8 @@ class GuideTimeline(QWidget):
                 return i, "remove", None
             if pos.x() < NAME_W:
                 return i, "name", None
+            if any(area.contains(pos) for area, _start, _stop in self.cut_rects()):
+                return i, "", None
             block = next((b for b in row.blocks if self.block_rect(top, b).contains(pos)), None)
             return i, "block" if block else "", block
         return None, "", None
@@ -285,11 +315,12 @@ class GuideTimeline(QWidget):
                 self._paint_row(painter, i, top, row, now)
                 if row.state == "reading":
                     self._ask(row.channel.id)
+        self._paint_cuts(painter)
         if sky > 0:
             painter.fillRect(QRect(0, sky, self.width(), CLOCK_H), self.palette().window())
         self._paint_clock(painter, sky)
         x = self.x_of(now)
-        if self.placed and x >= NAME_W:
+        if self.placed and x >= NAME_W and not any(start <= now < stop for start, stop in self.cuts):
             painter.setPen(QPen(to_qcolor(_theme.COLOR_OK), 2))
             painter.drawLine(x, sky + CLOCK_H - 6, x, self.height())
         painter.end()
@@ -320,7 +351,7 @@ class GuideTimeline(QWidget):
         local = to_local(first)
         t = first + timedelta(minutes=60 - local.minute, seconds=-local.second, microseconds=-local.microsecond)
         while t < last:
-            if NAME_W <= (x := self.x_of(t)) <= self.width():
+            if NAME_W <= (x := self.x_of(t)) <= self.width() and not any(a <= t < b for a, b in self.cuts):
                 yield x, t
             t += timedelta(hours=1)
 
@@ -333,13 +364,30 @@ class GuideTimeline(QWidget):
     def _paint_clock(self, painter, y: int) -> None:
         """The hours along the top of what is in view."""
         fm = QFontMetrics(self._small)
+        breaks = self.cut_rects()
+        # Where the guide goes on after a break, with its day; then each hour there is room for.
+        marks = [(area.right() + 1, when_text(stop)) for area, _start, stop in breaks]
+        taken = [(x, x + 12 + fm.horizontalAdvance(text)) for x, text in marks] + [
+            (area.left(), area.right()) for area, _start, _stop in breaks]
         for x, t in self._hours():
             text = fmt_time(t)
+            end = x + 12 + fm.horizontalAdvance(text)
+            if not any(x < stop and end > start for start, stop in taken):
+                marks.append((x, text))
+        for x, text in marks:
             if x + 6 + fm.horizontalAdvance(text) <= self.width():
                 painter.setFont(self._small)
                 painter.setPen(to_qcolor(_theme.COLOR_MUTED))
-                painter.drawText(QRect(x + 5, y, 90, CLOCK_H - 4),
+                painter.drawText(QRect(x + 5, y, 140, CLOCK_H - 4),
                                  Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft, text)
+
+    def _paint_cuts(self, painter) -> None:
+        """Each break: a gap down the page with a dashed line in it."""
+        for area, _start, _stop in self.cut_rects():
+            painter.fillRect(area.intersected(QRect(NAME_W, 0, self.width(), self.height())), self.palette().window())
+            if (x := area.center().x()) > NAME_W:
+                painter.setPen(QPen(to_qcolor(_theme.COLOR_MUTED_2), 1, Qt.PenStyle.DashLine))
+                painter.drawLine(x, CLOCK_H, x, self.height())
 
     def _paint_row(self, painter, i: int, top: int, row: TimelineRow, now: datetime) -> None:
         pointed = i == self._over or (self.hasFocus() and row.channel.id == self.current)
@@ -356,26 +404,30 @@ class GuideTimeline(QWidget):
             if box.width() < _NARROWEST:
                 continue
             on = block.start <= now < block.stop
-            found = block.says(self.words)
+            found = block.match(self.words)
             if self.words and not (found or row.named):   # its place in time, and no more
                 painter.setPen(to_qcolor(_theme.COLOR_LINE))
                 painter.setBrush(Qt.BrushStyle.NoBrush)
                 painter.drawRoundedRect(box, _RADIUS, _RADIUS)
                 continue
+            # Solid gold: the show searched for. A tint: its title says the words. An outline: its description does.
             painter.setPen(to_qcolor(_theme.COLOR_OK if block.wanted else
+                                     _theme.COLOR_GOLD if found == IN_ABOUT else
                                      _theme.COLOR_ACCENT if on else _theme.COLOR_LINE))
             painter.setBrush(to_qcolor(_theme.COLOR_BG_SECTION))
             painter.drawRoundedRect(box, _RADIUS, _RADIUS)
-            if found:
-                painter.setBrush(to_qcolor(_theme.OVERLAY_GOLD_28))
+            if found >= IN_TITLE:
+                painter.setBrush(to_qcolor(_theme.COLOR_GOLD if found == EXACT else _theme.OVERLAY_GOLD_28))
                 painter.drawRoundedRect(box, _RADIUS, _RADIUS)
             room = box.width() - 2 * _TEXT_PAD
             if room > fm.horizontalAdvance("…"):
                 lines = two_lines(block.title, fm, room)
+                ink = (on_gold() if found == EXACT else
+                       _theme.COLOR_TEXT_HI if on or found else _theme.COLOR_TEXT)
                 y = box.top() + (box.height() - fm.height() * len(lines)) // 2
                 for n, line in enumerate(lines):
                     self._cells._draw_text(painter, QRect(box.left() + _TEXT_PAD, y + n * fm.height(), room, fm.height()),
-                                           line, _theme.COLOR_TEXT_HI if on or found else _theme.COLOR_TEXT, self._small)
+                                           line, ink, self._small)
         if not row.blocks:
             left = max(NAME_W, self.x_of(now)) + _TEXT_PAD          # past the now line, not under it
             self._cells._draw_text(painter, QRect(left, top, self.width() - left, height),
@@ -499,6 +551,9 @@ class GuideTimeline(QWidget):
 
     def tip(self, pos: QPoint) -> str:
         """What the pointer is over, in words."""
+        for area, start, stop in self.cut_rects():
+            if area.contains(pos) and pos.x() >= NAME_W:
+                return f"No matches from {when_text(start)} to {when_text(stop)}"
         i, part, block = self._at(pos)
         if i is None:
             group = self._group_at(pos)

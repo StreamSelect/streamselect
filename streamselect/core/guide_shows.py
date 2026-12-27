@@ -256,6 +256,21 @@ def says(text: str, words: str) -> bool:
     return words.casefold() in text.casefold()
 
 
+#: How well a search fits a programme: not at all, only its description, part of its title, or all of it.
+NO_MATCH, IN_ABOUT, IN_TITLE, EXACT = range(4)
+_YEAR_TAIL = re.compile(r"\s*\((?:19|20)\d\d\)$")
+
+
+def match_of(title: str, about: str, words: str) -> int:
+    """How well *words* fit a programme. "Live: Hook" and "Hook (1991)" are both exactly "hook"."""
+    if not words:
+        return NO_MATCH
+    key = show_key(title)
+    if show_key(words) in (key, _YEAR_TAIL.sub("", key)):
+        return EXACT
+    return IN_TITLE if says(title, words) else IN_ABOUT if says(about, words) else NO_MATCH
+
+
 def said_where(title: str, about: str, words: str) -> str:
     """The part of the description (*about*) a search found; "" when the title says it, or neither does
     (then the channel or its region was meant)."""
@@ -273,7 +288,7 @@ def by_start(programmes: Iterable, on_now_at: Optional[datetime], channel_of: Ca
              is_hidden: Callable[[object], bool] = lambda p: False, sort: str = "name", words: str = "") -> list[Country]:
     """*programmes* as one row per show in each half hour, soonest first, in the same
     groups :func:`by_country` makes. What started by *on_now_at* is one group ahead of them.
-    Titles with the *words* searched for lead their group."""
+    Titles that are the *words* searched for lead their group, then those with the words in them."""
     def slot(p) -> str:
         if on_now_at is not None and p.start_time <= on_now_at:
             return ON_NOW
@@ -302,7 +317,7 @@ def by_country(programmes: Iterable, country_of: Callable[[object], str],
     for code, shows in found.items():
         rows = {gone: sorted((airing_of(progs, channel_of, preferred.get(key, ""), wanted=any(wanted(p) for p in progs))
                               for (key, hid), progs in shows.items() if hid is gone),
-                             key=lambda a: (not says(a.title, words), not a.wanted, *order(a))) for gone in (False, True)}
+                             key=lambda a: (-match_of(a.title, "", words), not a.wanted, *order(a))) for gone in (False, True)}
         out.append(Country(code, tuple(a for a in rows[False] if not says_nothing(a.title)),
                            tuple(a for a in rows[False] if says_nothing(a.title)), tuple(rows[True])))
     out.sort(key=lambda c: (c.code == OTHER, -plays.get(c.code, 0), (name_of(c.code) or c.code).casefold()))

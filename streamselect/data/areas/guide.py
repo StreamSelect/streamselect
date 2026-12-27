@@ -104,7 +104,7 @@ class GuideArea:
         from streamselect.data.guide_pages import later_page
         return self._page(later_page, provider_ids, channel_ids, **query)
 
-    def channels_saying(self, provider_ids, channel_ids, words, named, starting=None) -> set:
+    def channels_saying(self, provider_ids, channel_ids, words, named, starting=None) -> dict:
         from streamselect.data.guide_pages import channels_saying
         return self._page(channels_saying, provider_ids, channel_ids, words, named, starting)
 

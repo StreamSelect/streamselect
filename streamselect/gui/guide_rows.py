@@ -20,7 +20,7 @@ from PyQt6.QtGui import QFontMetrics
 from PyQt6.QtWidgets import QStyle, QStyleOptionViewItem
 
 from streamselect.core.epg_utils import fmt_time, now_utc, remaining_str
-from streamselect.core.guide_shows import Airing, Country, GuideChannel, said_where, says
+from streamselect.core.guide_shows import EXACT, Airing, Country, GuideChannel, match_of, said_where, says
 from streamselect.gui import channel_row_layout as _layout
 from streamselect.gui import icon_utils as _icon_utils
 from streamselect.gui import icons as _icons
@@ -334,7 +334,8 @@ class GuideRowDelegate(ChannelRowDelegate):
             if row.start <= now_utc():
                 paint_progress(painter, box.bar, elapsed_pct(row.start, row.stop, now_utc()))
             self._elided(painter, box.title, row.title,
-                         dim or (_theme.COLOR_OK if row.airing.wanted else _theme.COLOR_ROW_TITLE), title_font, row.words)
+                         dim or (_theme.COLOR_OK if row.airing.wanted else _theme.COLOR_ROW_TITLE), title_font, row.words,
+                         exact=match_of(row.title, "", row.words) == EXACT)
             self._elided(painter, box.meta, self._meta_text(row, index), dim or _theme.COLOR_ROW_META, meta_font,
                          row.words, but=self._when(row))
             if not box.more.isEmpty():
@@ -350,12 +351,20 @@ class GuideRowDelegate(ChannelRowDelegate):
         self._paint_buttons(painter, box, row, index, pointed)
         painter.restore()
 
-    def _elided(self, painter, rect: QRect, text: str, colour, font, words: str = "", but: str = "") -> None:
+    def _elided(self, painter, rect: QRect, text: str, colour, font, words: str = "", but: str = "",
+                exact: bool = False) -> None:
         """*text*, cut to fit, with the *words* searched for marked wherever it says them
-        except in *but* (the time, which no search looks at)."""
+        except in *but* (the time, which no search looks at). *exact*: the text is what was searched for, so all of it
+        is on solid gold."""
         fitted = QFontMetrics(font).elidedText(" ".join(text.split()) if "\n" in text else text,
                                                Qt.TextElideMode.ElideRight, rect.width())
-        paint_marks(painter, rect, fitted, font, words, but)
+        if exact:
+            fm = QFontMetrics(font)
+            painter.fillRect(QRect(rect.left(), rect.center().y() - fm.height() // 2,
+                                   fm.horizontalAdvance(fitted), fm.height()), to_qcolor(_theme.COLOR_GOLD))
+            colour = on_gold()
+        else:
+            paint_marks(painter, rect, fitted, font, words, but)
         self._draw_text(painter, rect, fitted, colour, font)
 
     def _paint_quality(self, painter, box: GuideBox, channel: GuideChannel, font) -> None:
@@ -390,6 +399,11 @@ class GuideRowDelegate(ChannelRowDelegate):
         if not pixmap.isNull():
             painter.drawPixmap(QRect(area.center().x() - BUTTON_ICON // 2, area.center().y() - BUTTON_ICON // 2,
                                      BUTTON_ICON, BUTTON_ICON), pixmap)
+
+
+def on_gold() -> str:
+    """The colour of text on the solid gold an exact match is given."""
+    return _theme.on_fill(to_qcolor(_theme.COLOR_GOLD).name())
 
 
 def paint_marks(painter, rect: QRect, text: str, font, words: str, but: str = "") -> None:

@@ -178,6 +178,17 @@ class EpgRepository(EpgWatchlistMixin):
             return (query.filter(_says(words, named, ids)) if words else query).all()
         return sorted(fetch_in_chunks(read, sorted(channel_db_ids)), key=lambda p: (p.start_time, p.id))
 
+    def times_saying(self, provider_ids: list[str], channel_db_ids, words: str,
+                     starting: datetime | None = None, _now: datetime | None = None) -> list[tuple[datetime, datetime]]:
+        """When each programme with *words* in its title or description is on, now or later
+        (from *starting* on when given), on these channels."""
+        def read(ids):
+            query = self.session.query(EpgProgramDB.start_time, EpgProgramDB.stop_time).filter(
+                EpgProgramDB.provider_id.in_(provider_ids), EpgProgramDB.channel_db_id.in_(ids),
+                EpgProgramDB.stop_time > (_now or _now_utc()), _says(words, frozenset(), ids))
+            return (query.filter(EpgProgramDB.start_time >= starting) if starting else query).distinct().all()
+        return [(start, stop) for start, stop in fetch_in_chunks(read, sorted(channel_db_ids))]
+
     def channels_with_guide(self, provider_ids: list[str], channel_db_ids=None, words: str = "",
                             named=frozenset(), excluded_channel_provider_ids=None,
                             starting: datetime | None = None, _now: datetime | None = None) -> set[str]:

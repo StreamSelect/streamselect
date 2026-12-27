@@ -67,6 +67,7 @@ class _Reading:
     programs: list = field(default_factory=list)
     loading: bool = False
     failed: bool = False
+    times: list | None = None                     # when the matches are; None = all of the guide counts
     jumped: bool = False                          # the guide was moved to its first match
     matching: set | None = None                   # the channels a search found something on
 
@@ -337,6 +338,9 @@ class _EpgWhatsOnMixin(_EpgOnNowMixin):
         reading = self._reading
         if not self._words or reading is None or not self._guide_shown:
             return
+        if self.all_channels.cuts:                # it starts at the first match
+            self.all_channels.bar.setValue(0)
+            return
         if self._start is None and self._found_on_now(reading.channels, reading.words):
             self.all_channels.show_from(now_utc() - TIMELINE_BACK)
             return
@@ -444,7 +448,7 @@ class _EpgWhatsOnMixin(_EpgOnNowMixin):
         if payload.get("error"):
             reading.loading, reading.failed, reading.next = False, True, None
         elif payload["what"] == "matching":
-            reading.matching = payload["got"]
+            reading.matching, reading.times = payload["got"]["channels"], payload["got"]["times"]
         else:
             reading.loading, reading.next = False, payload["got"]["next"]
             reading.programs += payload["got"]["programs"]
@@ -557,7 +561,7 @@ class _EpgWhatsOnMixin(_EpgOnNowMixin):
             TimelineGroup(self._country_name(code) if grouped else "Every channel",
                           tuple(row(cid) for cid in sorted(regions[code], key=order)), name=code,
                           shut=grouped and bool(shut.get(code)))
-            for code in self._in_region_order(regions)], words)
+            for code in self._in_region_order(regions)], words, reading.times if reading else None)
         self._draw_regions()
         self._mark_region(self.all_channels.group_at_top())
         said = f"{len(channels):,} channel{'' if len(channels) == 1 else 's'}"
