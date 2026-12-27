@@ -320,3 +320,52 @@ def test_shared_exact_id_never_goes_to_an_expired_source(db, manager):
     finally:
         session.close()
     assert result["bbc1.uk"] == cedar, "an active source, never the expired one"
+
+
+# ---------------------------------------------------------------------------
+# Several channels of one name: the country decides
+# ---------------------------------------------------------------------------
+
+def _match_named(db, manager, channels, feed):
+    """The name of the channel *feed* ``(epg_id, display_name)`` is matched to, given
+    *channels* ``(name, detected_prefix, detected_region)`` in the order they are listed."""
+    with db.session_scope() as session:
+        _add_provider(session, "prov-a")
+        ids = {}
+        for i, (name, prefix, region) in enumerate(channels):
+            cid = _add_channel(session, channel_id=f"c{i}", provider_id="prov-a", name=name)
+            row = session.get(ChannelDB, cid)
+            row.detected_prefix, row.detected_region = prefix, region
+            ids[cid] = name
+    got = manager._data.epg_store.match_map(
+        [XmltvChannel(epg_id=feed[0], display_name=feed[1])], "prov-a", manager.config)
+    return ids.get(got.get(feed[0]))
+
+
+@pytest.mark.parametrize("feed, channels, expected", [
+    # The last one listed used to win, whatever its country.
+    (("Wildlife.dk", "DK| WILDLIFE FHD"),
+     [("DNK| WILDLIFE HD", "DNK", "DEN"), ("VN| WILDLIFE HD", "VN", "VN")], "DNK| WILDLIFE HD"),
+    # ... and when that one was refused, the right one was never looked at.
+    (("Canal9.dk", "DK| CANAL 9 FHD"),
+     [("DNK| CANAL 9 HD", "DNK", "DEN"), ("ARG| CANAL 9", "ARG", "ARG")], "DNK| CANAL 9 HD"),
+    # The feed's name says more than its id: a Canadian channel sharing a US guide id.
+    (("CNBC.us", "CA| MONEY HD"),
+     [("CA| MONEY HD", "CA", "CA"), ("US| MONEY HD", "US", "US")], "CA| MONEY HD"),
+    # No channel of that country: one that shares the language will do.
+    (("MTV.ca", "CA| MUSIC HD"),
+     [("US| MUSIC HD", "US", "US"), ("VO| MUSIC", "VO", None)], "US| MUSIC HD"),
+    # A channel of unknown country, before one of another country.
+    (("Kids.no", "NO| KIDS"),
+     [("ZZZ| KIDS", "ZZZ", None), ("SWE| KIDS", "SWE", "SWE")], "ZZZ| KIDS"),
+    # Only channels from other countries: no guide rather than a wrong one.
+    (("Golf.no", "NO| GOLF"),
+     [("SWE| GOLF", "SWE", "SWE"), ("LAT| GOLF", "LAT", "LAT")], None),
+])
+def test_country_decides_between_channels_of_one_name(db, manager, feed, channels, expected):
+    assert _match_named(db, manager, channels, feed) == expected
+
+
+def test_iceland_feed_id_is_not_read_as_israel(db, manager):
+    assert _match_named(db, manager, [("ISL| SPORT HD", "ISL", "ISL"), ("IL| SPORT HD", "IL", "IL")],
+                        ("Sport.is", "SPORT HD")) is not None

@@ -116,6 +116,7 @@ REGION_TLD_COMPATIBILITY: dict[str, frozenset[str]] = {
     "ES": _EPG_TLD_ES, "ESP": _EPG_TLD_ES, "MX": _EPG_TLD_ES, "MEX": _EPG_TLD_ES,
     "ARG": _EPG_TLD_ES, "CL": _EPG_TLD_ES, "CHL": _EPG_TLD_ES,
     "CO": _EPG_TLD_ES, "COL": _EPG_TLD_ES,
+    "LAT": _EPG_TLD_ES | {"br"},      # Latin America as a whole
     # German-language broadcast regions (Switzerland is multilingual — also
     # compatible with the French/Italian TLD groups)
     "DE": _EPG_TLD_DE, "GER": _EPG_TLD_DE, "AT": _EPG_TLD_DE, "AUT": _EPG_TLD_DE,

@@ -17,8 +17,10 @@ import re
 
 from loguru import logger
 
-from streamselect.core.epg_channel_classify import epg_tld_compatible
+from streamselect.core.epg_channel_classify import REGION_TLD_COMPATIBILITY, epg_tld_compatible
+from streamselect.core.channel_name_utils import parse_channel_name
 from streamselect.core.database import ChannelDB
+from streamselect.core.region_codes import is_country_code, one_code_per_place
 from streamselect.core.repositories import RepositoryFactory
 from streamselect.core.xmltv_parser import normalize_channel_name
 
@@ -35,6 +37,48 @@ def _epg_id_tld(epg_id: str) -> str | None:
         return None
     m = _EPG_ID_TLD_RE.search(epg_id)
     return m.group(1).lower() if m else None
+
+
+#: (channel id, detected_prefix, detected_region) of a channel with the feed's name.
+_Candidate = tuple[str, "str | None", "str | None"]
+
+_WRONG_COUNTRY, _NOT_KNOWN, _SAME_LANGUAGE, _FEED_ID_COUNTRY, _FEED_NAME_COUNTRY = range(-1, 4)
+#: The "is" of a feed id is Iceland; as a prefix the same letters are read as Israel.
+_NOT_AS_PREFIX = frozenset({"is"})
+
+
+def _country(code: str | None) -> str | None:
+    """The one code of the country *code* names ("DNK" and "DEN" are "DK"); None when it
+    names a language, a package or nothing known."""
+    return one_code_per_place(code) if code and is_country_code(code) else None
+
+
+def _fit(candidate: _Candidate, named: str | None, tld: str | None) -> int:
+    """How well a same-named channel fits a feed channel whose name says it is from the
+    country *named* and whose id ends in *tld*."""
+    codes = candidate[1:]
+    if not epg_tld_compatible(codes, tld):
+        return _WRONG_COUNTRY
+    of_feed = [c for c in (named, _country(tld) if tld not in _NOT_AS_PREFIX else None) if c]
+    of_channel = {c for c in map(_country, codes) if c}
+    if not of_feed or not of_channel:
+        return _NOT_KNOWN
+    if named in of_channel:
+        return _FEED_NAME_COUNTRY
+    if of_channel & set(of_feed):
+        return _FEED_ID_COUNTRY
+    mapped = any((c or "").strip().upper() in REGION_TLD_COMPATIBILITY for c in codes)
+    return _SAME_LANGUAGE if mapped and any(epg_tld_compatible(codes, c.lower()) for c in of_feed) else _WRONG_COUNTRY
+
+
+def _best_fit(candidates: list[_Candidate], xch) -> str | None:
+    """The channel that fits best, the last listed among equals; None when each is from
+    another country."""
+    if not candidates:
+        return None
+    named, tld = _country(parse_channel_name(xch.display_name).region), _epg_id_tld(xch.epg_id)
+    fit, _place, cid = max((_fit(c, named, tld), i, c[0]) for i, c in enumerate(candidates))
+    return None if fit == _WRONG_COUNTRY else cid
 
 
 def build_match_map(
@@ -63,10 +107,9 @@ def build_match_map(
       "24/7") that denote show-loop/rotation feeds, not real broadcasts.
       Excluded from tiers 2/3 only; tier-1 exact ids still apply.
 
-    Tiers 2/3 are additionally region-gated: a candidate's ``detected_prefix``/
-    ``detected_region`` is checked against the EPG feed's TLD (parsed from its
-    epg_id) via ``epg_channel_classify.epg_tld_compatible`` — an unrecognized
-    code/TLD abstains (matches as before); a recognized mismatch is rejected.
+    In tiers 2/3 the country decides between channels of one name (:func:`_fit`): the
+    country the feed's name or id gives, then one that shares its language, then a channel
+    whose country is not known. One from another country is never matched.
     """
     repos = RepositoryFactory(session)
     hidden_ids: set[str] = set(repos.providers.get_hidden_provider_ids())
@@ -101,12 +144,14 @@ def build_match_map(
             if own:
                 exact_is_own.add(epg_id)
 
-    # ── Tiers 2 & 3: fuzzy name candidates, excluding hidden providers ──
-    # Build two separate dicts so same-provider always beats cross-provider.
-    # Last-writer-wins within each dict is fine: duplicate normalized names
-    # are rare and either candidate would be acceptable. Values carry
-    # (channel_db_id, detected_prefix, detected_region) so the region gate
-    # below can consult them without a second query.
+    # ── Tiers 2 & 3: same-named channels, excluding hidden sources ──────
+    # A name like "Animal Planet" is carried once per country, so every one of them is a
+    # candidate and the best fit is picked below. Only names the feed asks for are held.
+    by_name = {xch.epg_id: normalize_channel_name(xch.display_name)
+               for xch in xmltv_channels if xch.epg_id not in exact}
+    asked = set(by_name.values()) - {""}      # placeholders ('HD', blanks) would all share ""
+    own: dict[str, list[_Candidate]] = {}
+    others: dict[str, list[_Candidate]] = {}
     # yield_per streams results in fixed-size buffers to avoid materialising
     # the full channel table (240k–1M rows) into memory at once.
     all_live = session.query(
@@ -116,10 +161,6 @@ def build_match_map(
         ChannelDB.media_type == "live",
         not_hidden(ChannelDB),
     ).yield_per(10000)
-
-    same_provider: dict[str, tuple[str, str | None, str | None]] = {}
-    cross_provider: dict[str, tuple[str, str | None, str | None]] = {}
-
     for cid, name, prov_id, prefix, region in all_live:
         if prov_id in hidden_ids:
             continue  # never attach guide data to a disabled/expired source
@@ -128,16 +169,9 @@ def build_match_map(
         if prefix and prefix.strip().upper() in fuzzy_prefix_blocklist:
             continue  # show-loop/rotation feed — fuzzy name matching is unreliable
         norm = normalize_channel_name(name)
-        if not norm:
-            # Placeholder/separator names ('HD', blanks) normalize to "" and
-            # would all collide on the same key (last-writer-wins), attaching a
-            # guide to an unrelated channel. Never key the fuzzy pool on "".
-            continue
-        candidate = (cid, prefix, region)
-        if prov_id == provider_id:
-            same_provider[norm] = candidate
-        else:
-            cross_provider[norm] = candidate
+        if norm in asked:
+            pool = own if prov_id == provider_id else others
+            pool.setdefault(norm, []).append((cid, prefix, region))
 
     result: dict[str, str] = {}
     for xch in xmltv_channels:
@@ -145,32 +179,19 @@ def build_match_map(
             # Tier 1 — exact epg_channel_id (never region-gated)
             result[xch.epg_id] = exact[xch.epg_id]
             continue
-
-        norm = normalize_channel_name(xch.display_name)
-        epg_tld = _epg_id_tld(xch.epg_id)
-
-        if norm in same_provider:
-            # Tier 2 — same-provider fuzzy
-            cid, prefix, region = same_provider[norm]
-            if epg_tld_compatible((prefix, region), epg_tld):
-                result[xch.epg_id] = cid
-            else:
-                logger.debug(
-                    f"EPG region gate: rejected same-provider fuzzy match "
-                    f"{xch.display_name!r} (epg_id={xch.epg_id!r}, tld={epg_tld!r}) "
-                    f"against channel prefix={prefix!r} region={region!r}"
-                )
-        elif norm in cross_provider:
-            # Tier 3 — cross-provider fuzzy
-            cid, prefix, region = cross_provider[norm]
-            if epg_tld_compatible((prefix, region), epg_tld):
-                result[xch.epg_id] = cid
-            else:
-                logger.debug(
-                    f"EPG region gate: rejected cross-provider fuzzy match "
-                    f"{xch.display_name!r} (epg_id={xch.epg_id!r}, tld={epg_tld!r}) "
-                    f"against channel prefix={prefix!r} region={region!r}"
-                )
+        norm = by_name[xch.epg_id]
+        named = own.get(norm, []) + others.get(norm, [])
+        if not named:
+            continue
+        # Tier 2, the feed's own source, before tier 3, any other.
+        cid = _best_fit(own.get(norm, []), xch) or _best_fit(others.get(norm, []), xch)
+        if cid:
+            result[xch.epg_id] = cid
+        else:
+            logger.debug(
+                f"EPG region gate: rejected {len(named)} fuzzy match(es) for "
+                f"{xch.display_name!r} (epg_id={xch.epg_id!r}): from other countries"
+            )
 
     matched = len(result)
     logger.info(
