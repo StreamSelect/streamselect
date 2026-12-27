@@ -16,7 +16,7 @@ def test_the_launch_timer_does_not_queue_a_second_run_behind_one_in_flight(qapp)
         release.wait(5)
         return {}
 
-    with mock.patch.object(gt, "refresh_games", slow_refresh):
+    with mock.patch.object(gt, "refresh_games_apart", slow_refresh):
         tracker = gt.GameTracker(db=None)
         try:
             tracker.request()                 # the Sports view, open at launch
@@ -31,7 +31,7 @@ def test_the_launch_timer_does_not_queue_a_second_run_behind_one_in_flight(qapp)
 
 def test_the_launch_run_happens_when_nothing_ran_and_not_again_after(qapp):
     calls = []
-    with mock.patch.object(gt, "refresh_games", lambda _db, **_kw: calls.append(1) or {}):
+    with mock.patch.object(gt, "refresh_games_apart", lambda _db, **_kw: calls.append(1) or {}):
         tracker = gt.GameTracker(db=None)
         try:
             tracker.request_first()
@@ -51,7 +51,7 @@ def test_a_real_change_still_runs_again_after_a_run_in_flight(qapp):
         release.wait(5)
         return {}
 
-    with mock.patch.object(gt, "refresh_games", slow_refresh):
+    with mock.patch.object(gt, "refresh_games_apart", slow_refresh):
         tracker = gt.GameTracker(db=None)
         try:
             tracker.request()
@@ -72,7 +72,7 @@ def test_a_run_that_finishes_after_shutdown_tells_nobody(qapp):
         release.wait(5)
         return {"hockey/NHL": 1}
 
-    with mock.patch.object(gt, "refresh_games", slow_refresh):
+    with mock.patch.object(gt, "refresh_games_apart", slow_refresh):
         tracker = gt.GameTracker(db=None)
         tracker.games_updated.connect(emitted.append)
         tracker.request()
@@ -91,7 +91,7 @@ def test_a_run_that_fails_because_the_database_closed_says_nothing(qapp):
         release.wait(5)
         raise RuntimeError("database closed")
 
-    with mock.patch.object(gt, "refresh_games", failing_refresh):
+    with mock.patch.object(gt, "refresh_games_apart", failing_refresh):
         tracker = gt.GameTracker(db=None)
         tracker.games_updated.connect(emitted.append)
         tracker.request()

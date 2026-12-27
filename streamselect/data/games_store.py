@@ -50,46 +50,35 @@ def load_league_watch(session) -> dict[str, tuple[frozenset[str], int]]:
     return out
 
 
-def _could_name_a_game(session, settings: SportSettings):
-    """SQL for the live channels the finder can use: one in a category naming the
-    league, or one whose name names the league or states a matchup. Every other
+def _always_read():
+    """SQL for the channels every league reads: a name that states a matchup, or one LIKE
+    cannot judge (anything beyond printable ASCII)."""
+    return or_(ChannelDB.name.op("GLOB")(NOT_PLAIN_GLOB), *(ChannelDB.name.like(p) for p in MATCHUP_LIKE_PATTERNS))
+
+
+def _could_name_a_game(leagues, categories: dict[str, set[str]]):
+    """SQL for the live channels the finder can use: one in a category naming one of
+    *leagues*, or one whose name names a league or states a matchup. Every other
     channel is dropped by the finder unread, so leaving it in the database
     changes no game; it was 60% of 54,000 rows read and normalised on every run,
     under a UI thread building widgets (2026-11-17).
 
-    Categories are few (hundreds), so the finder's own whole-word rule runs on
-    each distinct one here. Names are not, so for them this is only a necessary
-    condition: LIKE is a substring test the finder narrows again, and a name LIKE
-    cannot judge (anything beyond printable ASCII) is kept. Returns None (read
-    every live channel) when a league word is itself beyond plain ASCII.
+    *categories* (finder key -> the categories naming that league) went through the
+    finder's own whole-word rule. For names this is only a necessary condition: LIKE is
+    a substring test the finder narrows again. Returns None (read every live channel)
+    when a league word is itself beyond plain ASCII.
     """
-    words = list(settings.words)
+    words = sorted({w for settings in leagues for w in settings.words})
     if not all(w.isascii() and w.isprintable() for w in words):
         return None
-    league = league_matcher(words)
-    categories = [c for (c,) in session.execute(
-        select(ChannelDB.category).where(ChannelDB.media_type == "live").distinct())
-        if c and league.search(norm(c))]
-
-    return or_(
-        ChannelDB.category.in_(categories),
-        ChannelDB.name.op("GLOB")(NOT_PLAIN_GLOB),
-        *(ChannelDB.name.like(p) for p in MATCHUP_LIKE_PATTERNS),
-        *(_name_like(w) for w in words),
-    )
+    return or_(ChannelDB.category.in_(sorted(set().union(*categories.values()))), _always_read(),
+               *(_name_like(w) for w in words))
 
 
 def _name_like(word: str):
     """A channel name containing *word* (LIKE, so a substring the finder narrows again)."""
     escaped = word.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
     return ChannelDB.name.like(f"%{escaped}%", escape="\\")
-
-
-def _guide_in_window(settings: SportSettings, now: datetime):
-    """Guide programmes in the league's window naming one of its words."""
-    return (EpgProgramDB.start_time.between(now - max(settings.window_back, settings.replay_within),
-                                            now + settings.window_ahead),
-            or_(*(like_ci(EpgProgramDB.title, f"%{w}%", escaped=False) for w in settings.words)))
 
 
 def _leagues_named(session, leagues, now: datetime, plays) -> set[str]:
@@ -125,26 +114,55 @@ def _leagues_named(session, leagues, now: datetime, plays) -> set[str]:
     return named
 
 
-def _read_listings(session, settings: SportSettings, now: datetime, hidden: set[str]) -> list[ListingIn]:
-    """The live channels of the visible sources that could name a game, plus the
-    guide programmes naming the league."""
-    query = (select(ChannelDB.id, ChannelDB.provider_id, ChannelDB.category, ChannelDB.name)
-             .where(ChannelDB.media_type == "live"))
-    narrow = _could_name_a_game(session, settings)
-    rows = session.execute(query if narrow is None else query.where(narrow)).all()
-    listings = [ListingIn(pid, cat or "", name or "", cid)
-                for cid, pid, cat, name in rows if pid not in hidden]
-    # SQL narrows by substring; the finder applies the whole-word rule itself.
-    guide = session.execute(
-        select(EpgProgramDB.provider_id, EpgProgramDB.channel_db_id, EpgProgramDB.channel_epg_id,
-               EpgProgramDB.channel_name, EpgProgramDB.title, EpgProgramDB.start_time,
-               EpgProgramDB.stop_time)
+class Listings:
+    """What one finder run reads, once: the live channels of the visible sources that
+    could name a game of any of *leagues*, and the guide programmes naming one. Each
+    league then takes its own share (:meth:`of`) without asking the library again."""
+
+    def __init__(self, session, leagues, now: datetime, hidden: set[str]):
+        self._now = now
+        categories = [(c, norm(c)) for (c,) in session.execute(
+            select(ChannelDB.category).where(ChannelDB.media_type == "live").distinct()) if c]
+        self._categories = {finder_key(s): {c for c, text in categories if league_matcher(s.words).search(text)}
+                            for s in leagues}
+        query = (select(ChannelDB.id, ChannelDB.provider_id, ChannelDB.category, ChannelDB.name, _always_read())
+                 .where(ChannelDB.media_type == "live"))
+        narrow = _could_name_a_game(leagues, self._categories)
+        #: Read by every league, and the rest, which only the league they name reads.
+        self._shared: list[ListingIn] = []
+        self._others: list[ListingIn] = []
+        for cid, pid, cat, name, shared in session.execute(query if narrow is None else query.where(narrow)):
+            if pid not in hidden:
+                (self._shared if shared or narrow is None else self._others).append(
+                    ListingIn(pid, cat or "", name or "", cid))
+        # SQL narrows by substring; the finder applies the whole-word rule itself.
         # Back as far as the replay rule looks (as much as the guide keeps): the
         # original of a rerun is then found even on a league's first run (finder).
-        .where(*_guide_in_window(settings, now))).all()
-    listings += [ListingIn(GUIDE, cname or epg_id or "", title or "", cdb, start, guide_stop_utc=stop)
-                 for pid, cdb, epg_id, cname, title, start, stop in guide if pid not in hidden]
-    return listings
+        words = sorted({w for s in leagues for w in s.words})
+        self._guide = [
+            (title.casefold(), ListingIn(GUIDE, cname or epg_id or "", title, cdb, start, guide_stop_utc=stop))
+            for pid, cdb, epg_id, cname, title, start, stop in session.execute(
+                select(EpgProgramDB.provider_id, EpgProgramDB.channel_db_id, EpgProgramDB.channel_epg_id,
+                       EpgProgramDB.channel_name, EpgProgramDB.title, EpgProgramDB.start_time,
+                       EpgProgramDB.stop_time)
+                .where(EpgProgramDB.start_time.between(now - max(map(_back, leagues)),
+                                                       now + max(s.window_ahead for s in leagues)),
+                       or_(*(like_ci(EpgProgramDB.title, f"%{w}%", escaped=False) for w in words))))
+            if pid not in hidden]
+
+    def of(self, settings: SportSettings) -> list[ListingIn]:
+        """The listings *settings*' league reads."""
+        league, mine = league_matcher(settings.words), self._categories[finder_key(settings)]
+        words = [w.casefold() for w in settings.words]
+        first, last = self._now - _back(settings), self._now + settings.window_ahead
+        return (self._shared
+                + [li for li in self._others if li.collection in mine or league.search(norm(li.name))]
+                + [li for title, li in self._guide
+                   if first <= li.guide_utc <= last and any(w in title for w in words)])
+
+
+def _back(settings: SportSettings) -> timedelta:
+    return max(settings.window_back, settings.replay_within)
 
 
 def _keep_broadcasts(session, settings: SportSettings, broadcasts: list, now: datetime) -> None:

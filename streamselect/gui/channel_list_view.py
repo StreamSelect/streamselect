@@ -25,6 +25,7 @@ fast scroll through many misses would otherwise trigger a repaint per poster.
 Reached via the hydrator's ``image_cache`` property, since the hydrator is the
 one object this view already holds that has the shared cache.
 """
+import weakref
 from typing import Optional
 
 from PyQt6.QtCore import QEvent, Qt, QModelIndex, QPoint, QTimer, pyqtSignal
@@ -32,6 +33,7 @@ from PyQt6.QtGui import QMouseEvent, QResizeEvent
 from PyQt6.QtWidgets import QListView, QToolTip
 
 from streamselect.gui import cursor_affordance
+from streamselect.gui.channel_list_model import ChannelListModel
 from streamselect.gui.channel_list_thumbnails import ChannelThumbnailHydrator
 
 #: Coalesce window for the thumbnail-arrival repaint — see
@@ -269,7 +271,20 @@ class ChannelListView(QListView):
             # a hydration pass, not just user-driven scroll/resize.
             model.modelReset.connect(self._request_hydration)
             model.rowsInserted.connect(self._on_rows_inserted)
+            if isinstance(model, ChannelListModel):
+                view = weakref.ref(self)        # the model must not keep a closed list alive
+                model.on_screen = lambda: (shown := view()) is None or shown.isVisible()
         self._request_hydration()
+
+    def showEvent(self, event) -> None:  # noqa: N802 (Qt API)
+        super().showEvent(event)
+        # What was not fetched while hidden (ChannelListModel.canFetchMore), if it is in reach.
+        QTimer.singleShot(0, self._fetch_if_at_end)
+
+    def _fetch_if_at_end(self) -> None:
+        bar, model = self.verticalScrollBar(), self.model()
+        if model is not None and bar.value() >= bar.maximum() and model.canFetchMore(self.rootIndex()):
+            model.fetchMore(self.rootIndex())
 
     def _on_rows_inserted(self, *_args) -> None:
         self._request_hydration()

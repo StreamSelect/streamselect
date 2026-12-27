@@ -201,9 +201,9 @@ def test_the_read_leaves_out_only_channels_that_cannot_name_a_game(db):
             s.add(ChannelDB(id=cid, source_id=cid, provider_id="p1", name=name, category=coll,
                             media_type="live"))
     with db.session_scope(commit=False) as s:
-        narrowed = {li.channel_id for li in store._read_listings(s, NHL, NOW, set())}
+        narrowed = {li.channel_id for li in store.Listings(s, [NHL], NOW, set()).of(NHL)}
         with mock.patch.object(store, "_could_name_a_game", lambda *_: None):
-            everything = {li.channel_id for li in store._read_listings(s, NHL, NOW, set())}
+            everything = {li.channel_id for li in store.Listings(s, [NHL], NOW, set()).of(NHL)}
     assert "n1" in everything and "n1" not in narrowed
     assert "n4" not in narrowed, "a category that does not name the league after folding"
     assert {"n2", "n3", "n5"} <= narrowed
@@ -463,14 +463,14 @@ def test_a_past_game_behind_the_window_is_remembered_for_the_replay_rule():
 
 
 def test_the_guide_is_read_back_as_far_as_the_replay_rule_looks(db):
-    from streamselect.data.games_store import _read_listings
+    from streamselect.data.games_store import Listings
     _seed_db(db)
     with db.session_scope() as s:
         s.add(EpgProgramDB(provider_id="p1", channel_epg_id="g7", channel_db_id="a1", channel_name="Guide 7",
                            title="NHL: Boston Bruins - Montreal Canadiens",
                            start_time=NOW - timedelta(hours=30), stop_time=NOW - timedelta(hours=27)))
     with db.session_scope(commit=False) as s:
-        names = [li.name for li in _read_listings(s, NHL, NOW, set()) if li.source == GUIDE]
+        names = [li.name for li in Listings(s, [NHL], NOW, set()).of(NHL) if li.source == GUIDE]
     assert "NHL: Boston Bruins - Montreal Canadiens" in names, "30 h back: inside the 72 h replay look-back"
 
 

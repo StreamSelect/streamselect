@@ -182,6 +182,11 @@ def use(overrides: Optional[Mapping]) -> None:
     _chosen = chosen(overrides)
 
 
+def in_use() -> dict[str, list]:
+    """The choices :func:`use` took, for handing to a child process."""
+    return chosen(_chosen)
+
+
 def value(key: str) -> int:
     """What *key* is now: the user's choice, else the shipped default."""
     mine = _chosen.get(key)

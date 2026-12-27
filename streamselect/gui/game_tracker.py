@@ -1,6 +1,6 @@
 """Re-find stored games after the catalog or the guide changes, off the UI thread.
 
-One worker (the finder writes, and SQLite has one writer); a request that
+The run has its own process, waited for on one thread (the finder writes, and SQLite has one writer); a request that
 arrives while a run is in flight sets a flag and runs once more afterwards, so
 a burst of refreshes costs at most two runs and the last one sees everything.
 """
@@ -13,7 +13,7 @@ from concurrent.futures import ThreadPoolExecutor
 from PyQt6.QtCore import QObject, pyqtSignal
 from loguru import logger
 
-from streamselect.core.games.store import refresh_games
+from streamselect.core.games.worker import refresh_games_apart
 
 
 class GameTracker(QObject):
@@ -35,6 +35,7 @@ class GameTracker(QObject):
         self._running = False
         self._again = False
         self._closed = False
+        self._process = None        # the run in flight (core/games/worker.py)
         self.has_run = False        # a run has finished this session
 
     @property
@@ -67,10 +68,17 @@ class GameTracker(QObject):
                 return
         self.request()
 
+    def _hold(self, process) -> None:
+        with self._lock:
+            self._process = process
+            closed = self._closed
+        if closed:                  # shut down while it was starting
+            process.terminate()
+
     def _run(self) -> None:
         while True:
             try:
-                counts = refresh_games(self._db, overrides=self._overrides())
+                counts = refresh_games_apart(self._db, overrides=self._overrides(), started=self._hold)
                 self.has_run = True
                 if not self._closed:          # shut down mid-run: nobody left to tell
                     self.games_updated.emit(counts)
@@ -88,4 +96,7 @@ class GameTracker(QObject):
     def shutdown(self) -> None:
         with self._lock:
             self._closed = True
+            process = self._process
+        if process is not None:
+            process.terminate()     # nothing to wait for: the next launch finds the games again
         self._pool.shutdown(wait=False, cancel_futures=True)

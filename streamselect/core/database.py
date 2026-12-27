@@ -512,7 +512,7 @@ class EpgProgramDB(Base):
     stop_time      = Column(DateTime, nullable=False, index=True)
     is_live        = Column(Boolean, default=False)  # ᴸᶦᵛᵉ badge stripped from title
     is_new         = Column(Boolean, default=False)  # ᴺᵉʷ badge stripped from title
-
+    __table_args__ = (Index("ix_epg_programmes_airing", "provider_id", "start_time", "stop_time", "channel_db_id"),)
 
 class UserRatingDB(Base):
     """User rating for a movie or series — +1 (like) or -1 (dislike)."""

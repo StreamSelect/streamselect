@@ -427,7 +427,8 @@ class EpgRepository(EpgWatchlistMixin):
         query = _scope_programmes(
             query, excluded_provider_ids=excluded_channel_provider_ids
         )
-        spans = [(row.start_time, row.stop_time) for row in query.all()]
+        # Most channels change over on the hour or the half: a tenth as many pairs.
+        spans = [(row.start_time, row.stop_time) for row in query.distinct()]
         return _contiguous_guide_end(spans, _now=now)
 
     def get_guide_bounds(
@@ -440,7 +441,7 @@ class EpgRepository(EpgWatchlistMixin):
         Sizes the Phase-2 timeline scrubber track: the control layer turns this raw
         ``(min_start, max_start)`` into the track's left/right bounds via
         :func:`epg_utils.scrubber_bounds` (engine returns data, control applies the
-        now-floor / hide-older window — DR-0007). One aggregate query, no row loads.
+        now-floor / hide-older window — DR-0007).
 
         Scoping mirrors :meth:`get_schedule_forward` / :meth:`get_schedule` —
         ``provider_ids`` (feed side), ``channel_db_id IS NOT NULL`` (playable only),
@@ -457,18 +458,17 @@ class EpgRepository(EpgWatchlistMixin):
         """
         if not provider_ids:
             return None, None
-        query = self.session.query(
-            func.min(EpgProgramDB.start_time),
-            func.max(EpgProgramDB.start_time),
-        ).filter(
-            EpgProgramDB.provider_id.in_(provider_ids),
-            EpgProgramDB.channel_db_id.isnot(None),
-        )
-        query = _scope_programmes(
-            query, excluded_provider_ids=excluded_channel_provider_ids
-        )
-        min_start, max_start = query.one()
-        return min_start, max_start
+        # Each source's two ends, read from the ends of ix_epg_programmes_airing: a
+        # min()/max() over the whole guide looked at every programme (2026-12-26).
+        ends = []
+        for provider_id in provider_ids:
+            query = _scope_programmes(
+                self.session.query(EpgProgramDB.start_time).filter(
+                    EpgProgramDB.provider_id == provider_id, EpgProgramDB.channel_db_id.isnot(None)),
+                excluded_provider_ids=excluded_channel_provider_ids)
+            for order in (EpgProgramDB.start_time.asc(), EpgProgramDB.start_time.desc()):
+                ends += [start for (start,) in query.order_by(order).limit(1)]
+        return (min(ends), max(ends)) if ends else (None, None)
 
     def get_oldest_airing_start(
         self,

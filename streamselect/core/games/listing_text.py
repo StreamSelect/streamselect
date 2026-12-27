@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import re
 import unicodedata
+from functools import lru_cache
 from datetime import datetime, timedelta
 from typing import NamedTuple, Optional
 
@@ -91,6 +92,13 @@ class StatedTime(NamedTuple):
 Side = tuple[str, ...]
 
 
+#: How many cleaned texts one finder run keeps. Every league reads the same channel
+#: names (20,000 of them, 21 leagues on 2026-12-26: 24 s of the same work over again).
+#: The run has a process of its own (``games/worker.py``), which gives this back.
+_KEEP = 65_536
+
+
+@lru_cache(maxsize=_KEEP)
 def norm(text: Optional[str]) -> str:
     """Upper case with accents folded, so "Montréal" and "MONTREAL" are one word.
 
@@ -238,8 +246,12 @@ def segments(u: str) -> list[str]:
 
 def clean_side(part: str, league: re.Pattern[str]) -> Optional[Side]:
     """The words of one side, without clock times, league words, dates and zone labels."""
-    p = _CLOCK_IN_SIDE_RE.sub(" ", part)
-    p = league.sub(" ", p)
+    return _clean_words(league.sub(" ", _CLOCK_IN_SIDE_RE.sub(" ", part)))
+
+
+@lru_cache(maxsize=_KEEP)
+def _clean_words(p: str) -> Optional[Side]:
+    """:func:`clean_side` past the league's own words: the same for every league."""
     # A dot between two words separates them ("SYDNEY.S V BRISBANE.H" is not
     # "SYDNEYS"); in initials it goes ("N.Y.", "ST.LOUIS").
     p = re.sub(r"(?<=[A-Z]{3})\.(?=[A-Z])", " ", p)
@@ -272,12 +284,18 @@ def matchups(u: str, league: re.Pattern[str]) -> list[tuple[Side, Side]]:
     return [(a, b) for a, b, _sep in matchups_with_separator(u, league)]
 
 
+@lru_cache(maxsize=_KEEP)
+def _split_sides(u: str) -> tuple[tuple[str, ...], ...]:
+    """Each segment of a name that has a separator, as (side, separator, side, …)."""
+    split = (tuple(_SIDE_SPLIT_RE.split(" " + seg + " ")) for seg in segments(u))
+    return tuple(parts for parts in split if len(parts) > 1)
+
+
 def matchups_with_separator(u: str, league: re.Pattern[str]) -> list[tuple[Side, Side, str]]:
     """:func:`matchups`, each with the word that joined it ("VS", "@", "AT"…): an
     "@" or "AT" says the second side is at home (:data:`HOME_SECOND`)."""
     out: list[tuple[Side, Side, str]] = []
-    for seg in segments(u):
-        parts = _SIDE_SPLIT_RE.split(" " + seg + " ")
+    for parts in _split_sides(u):
         for sep in _SEPARATORS:
             hit = None
             for i in range(1, len(parts), 2):

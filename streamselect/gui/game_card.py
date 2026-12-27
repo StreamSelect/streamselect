@@ -20,10 +20,11 @@ already draws.
 from __future__ import annotations
 
 from datetime import datetime
+from functools import lru_cache
 from typing import Callable, Optional
 
 from PyQt6.QtCore import QPoint, Qt, pyqtSignal
-from PyQt6.QtGui import QPainter, QPixmap
+from PyQt6.QtGui import QFont, QFontMetrics, QPainter, QPixmap
 from PyQt6.QtWidgets import (
     QFrame, QGraphicsOpacityEffect, QHBoxLayout, QLabel, QMenu, QPushButton, QSizePolicy,
     QVBoxLayout, QWidget,
@@ -500,8 +501,15 @@ def time_column_width(label: QLabel, times: Optional[list] = None) -> int:
     the widest of those (a list under a sub-heading, whose times line up under the
     heading's words)."""
     label.ensurePolished()
-    fm = label.fontMetrics()
-    texts = times or [fmt_time(datetime(2026, 1, 1, h, 55)) for h in range(24)]
+    return _widest(label.font().toString(), tuple(times or (fmt_time(datetime(2026, 1, 1, h, 55)) for h in range(24))))
+
+
+@lru_cache(maxsize=64)
+def _widest(font_key: str, texts: tuple[str, ...]) -> int:
+    """Every line of a list asks for the same width: a measured one is kept."""
+    font = QFont()
+    font.fromString(font_key)
+    fm = QFontMetrics(font)
     return max(fm.horizontalAdvance(t) for t in texts) + 4
 
 

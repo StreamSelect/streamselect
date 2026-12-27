@@ -142,12 +142,20 @@ class TeamBook:
                 self._short[s] = gapped[0]
                 continue
             self.teams.append(s)
+        #: What each side read so far means: the same names come round in every source.
+        self._resolved: dict[tuple[Side, bool], tuple[list[Side], Resolution]] = {}
 
     def _unlabel(self, side: Side) -> Side:
         return side[2:] if len(side) > 2 and side[:2] in self._labels else side
 
     def resolve(self, side: Side, allow_abbrev: bool = True) -> tuple[list[Side], Resolution]:
         """The team(s) a side can mean, and how sure that is."""
+        known = self._resolved.get((side, allow_abbrev))
+        if known is None:
+            known = self._resolved[side, allow_abbrev] = self._resolve(side, allow_abbrev)
+        return list(known[0]), known[1]
+
+    def _resolve(self, side: Side, allow_abbrev: bool) -> tuple[list[Side], Resolution]:
         side = self._unlabel(side)
         side = self._renamed.get(side, side)
         if side in self._short:

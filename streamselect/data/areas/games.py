@@ -1,8 +1,8 @@
 """Games: what the game finder reads and stores (``data/games_store.py``).
 
 The finder's run (``core/games/store.py``) has three database phases, each its
-own method here: one read before any league runs (``start``), one read per
-league (``league_inputs``) and one gated write per league (``replace_league``).
+own method here: the reads before any league runs (``start``, ``listings``), each
+league's memory, and one gated write per league (``replace_league``).
 The finder itself runs between them and never touches the database.
 """
 
@@ -33,14 +33,17 @@ class GamesArea:
                       session.execute(select(GameDB.sport, GameDB.league).distinct())}
             return memories, plays, named, stored
 
-    def league_inputs(self, settings, key: str, now: datetime) -> tuple[list, dict | None]:
-        """``(the listings of visible sources that could name the league's games,
-        its stored memory JSON)``."""
+    def listings(self, leagues, now: datetime) -> store.Listings:
+        """What the run reads for every league, in one read."""
         with self._db.session_scope(commit=False) as session:
-            hidden = set(ProviderRepository(session).get_hidden_provider_ids())
-            listings = store._read_listings(session, settings, now, hidden)
+            return store.Listings(session, leagues, now,
+                                  set(ProviderRepository(session).get_hidden_provider_ids()))
+
+    def memory(self, key: str) -> dict | None:
+        """The league's stored memory JSON."""
+        with self._db.session_scope(commit=False) as session:
             row = session.get(GameFinderMemoryDB, key)
-            return listings, (row.memory if row else None)
+            return row.memory if row else None
 
     def replace_league(self, settings, key: str, games, broadcasts, memory: dict,
                        now: datetime, team_names: list[str], former: frozenset[str],

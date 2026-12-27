@@ -129,6 +129,8 @@ class ChannelListModel(ChannelListGroupingMixin, QAbstractListModel):
 
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
+        #: Whether the list showing these rows is on screen (ChannelListView sets it).
+        self.on_screen: Callable[[], bool] = lambda: True
 
         # Core data store
         self._channels: list[ChannelListDTO] = []
@@ -356,7 +358,10 @@ class ChannelListModel(ChannelListGroupingMixin, QAbstractListModel):
     def canFetchMore(self, parent: QModelIndex = QModelIndex()) -> bool:  # type: ignore[override]
         if parent.isValid():
             return False
-        return self._has_more and not self._fetching
+        # Qt asks whenever the last row is in reach, and in a list that is not on screen
+        # it always is: opening on Discover read page after page behind it, 1.1 s of
+        # database each, for as long as the list stayed hidden (2026-12-26).
+        return self._has_more and not self._fetching and self.on_screen()
 
     def fetchMore(self, parent: QModelIndex = QModelIndex()) -> None:  # type: ignore[override]
         if parent.isValid() or not self._has_more or self._fetching:

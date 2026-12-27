@@ -2,8 +2,8 @@
 
 The one entry point is :func:`refresh_games`: read the live channels of the
 visible sources and the guide programmes in the window, find each enabled
-league's games, and replace that league's stored games. Runs off the UI
-thread (the caller's executor); the finder itself never touches the database,
+league's games, and replace that league's stored games. The app runs it in a
+process of its own (``games/worker.py``); the finder itself never touches the database,
 and the reads and writes go through the data layer (``data.games``).
 """
 
@@ -69,7 +69,6 @@ def refresh_games(db: Database, now: datetime | None = None,
     """
     games_data = Data(db).games
     now = now or now_utc()
-    counts: dict[str, int] = {}
     leagues = enabled_leagues(overrides)
     memories, plays, named, stored = games_data.start(
         leagues, now, max((s.most_watched_days for s in leagues), default=0))
@@ -78,14 +77,15 @@ def refresh_games(db: Database, now: datetime | None = None,
     # stored samples: a clock is a property of the collection, not the league.
     known = tuple(c for m in memories
                   for c in _learn_clocks(memory_from_json(m).clock_samples).values())
+    # A league nothing names and nothing of which is stored has no change to make.
+    counts = {finder_key(s): 0 for s in leagues}
+    leagues = [s for s in leagues if finder_key(s) in named or finder_key(s) in stored]
+    everything = games_data.listings(leagues, now) if leagues else None
     for settings in leagues:
         t0 = time.monotonic()
         key = finder_key(settings)
-        if key not in named and key not in stored:
-            counts[key] = 0         # nothing names it and nothing of it is stored: no change
-            continue
-        listings, stored_memory = games_data.league_inputs(settings, key, now)
-        memory = memory_from_json(stored_memory)
+        listings = everything.of(settings)
+        memory = memory_from_json(games_data.memory(key))
         book = learn_teams(listings, settings)
         broadcasts: list = []
         games, memory, clocks = find_games(listings, settings, now, memory, known, plays, book, broadcasts)
