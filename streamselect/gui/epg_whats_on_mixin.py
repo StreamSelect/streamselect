@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 
 from loguru import logger
-from PyQt6.QtCore import QTimer
+from PyQt6.QtCore import Qt, QTimer
 from PyQt6.QtGui import QActionGroup
 from PyQt6.QtWidgets import QComboBox, QHBoxLayout, QLabel, QMenu, QPushButton, QStackedWidget, QVBoxLayout, QWidget
 
@@ -67,6 +67,7 @@ class _Reading:
     programs: list = field(default_factory=list)
     loading: bool = False
     failed: bool = False
+    jumped: bool = False                          # the guide was moved to its first match
     matching: set | None = None                   # the channels a search found something on
 
 
@@ -132,6 +133,8 @@ class _EpgWhatsOnMixin(_EpgOnNowMixin):
 
         self.list_chip = ToggleChip("List", segment="first")
         self.guide_chip = ToggleChip("Guide", segment="last")
+        self.list_chip.setToolTip("Every show once, with the channels it is on")
+        self.guide_chip.setToolTip("Every channel once, with its programmes along the hours")
         self.list_chip.clicked.connect(lambda: self._show_view(LIST))
         self.guide_chip.clicked.connect(lambda: self._show_view(GUIDE))
         row.addWidget(chip_track(self.list_chip, self.guide_chip))
@@ -183,6 +186,12 @@ class _EpgWhatsOnMixin(_EpgOnNowMixin):
         self.guide_scroll = self.all_channels.scroller()
         self.guide_scroll.verticalScrollBar().valueChanged.connect(
             lambda _v: self._mark_region(self.all_channels.group_at_top()))
+        self.guide_empty = QPushButton("")
+        self.guide_empty.setFlat(True)
+        _theme.style(self.guide_empty, "LINK_BTN_SM")
+        self.guide_empty.clicked.connect(lambda: self._show_later(True))
+        self.guide_empty.hide()
+        column.addWidget(self.guide_empty, 0, Qt.AlignmentFlag.AlignLeft)
         column.addWidget(self.guide_scroll, 1)
         column.addWidget(self.all_channels.bar)   # below the page, so it is always in reach
 
@@ -206,8 +215,7 @@ class _EpgWhatsOnMixin(_EpgOnNowMixin):
 
     @property
     def _guide_shown(self) -> bool:
-        """A search is always a list, which says when; clearing it brings the guide back."""
-        return self.config.epg_filter_state.get(_VIEW) == GUIDE and not self._words
+        return self.config.epg_filter_state.get(_VIEW) == GUIDE
 
     @property
     def _by_time(self) -> bool:
@@ -237,11 +245,6 @@ class _EpgWhatsOnMixin(_EpgOnNowMixin):
                          (self.on_now_chip, now), (self.later_chip, later)):
             chip.setChecked(on)
         self.later_combo.setVisible(later)
-        self.list_chip.setEnabled(not searching)  # what a search is already shown as
-        self.list_chip.setToolTip("A search is shown as a list" if searching
-                                  else "Every show once, with the channels it is on")
-        self.guide_chip.setToolTip(("Clear the search. " if searching else "")
-                                   + "Every channel once, with its programmes along the hours")
         any_time = "Show matches at any time again"
         self.on_now_chip.setToolTip((any_time if now else "Only matches on now") if searching else
                                     "Go to the current time" if guide else "Only what is on now")
@@ -282,7 +285,6 @@ class _EpgWhatsOnMixin(_EpgOnNowMixin):
         self.on_now_list.scrollToTop()
 
     def _show_view(self, view: str) -> None:
-        self.on_now_search.clear()
         self.config.epg_filter_state[_VIEW] = view
         _cfgsave.save_soon(self)
         self._draw_whats_on()
@@ -326,7 +328,23 @@ class _EpgWhatsOnMixin(_EpgOnNowMixin):
 
     def _to_chosen_time(self) -> None:
         if self._guide_shown:
-            self.all_channels.show_from(self._later_from or now_utc() - TIMELINE_BACK)
+            self.all_channels.show_from(self._start or now_utc() - TIMELINE_BACK)
+            self._to_first_match()
+
+    def _to_first_match(self) -> None:
+        """Bring what a search found into view: now, when some of it is on, else the first
+        of it among the channels read."""
+        reading = self._reading
+        if not self._words or reading is None or not self._guide_shown:
+            return
+        if self._start is None and self._found_on_now(reading.channels, reading.words):
+            self.all_channels.show_from(now_utc() - TIMELINE_BACK)
+            return
+        since = self._start or self._read_at
+        starts = [b.start for _top, row in self.all_channels.placed for b in row.blocks
+                  if b.start >= since and b.says(reading.words)]
+        if starts:
+            self.all_channels.show_from(min(starts))
 
     def _on_now_searched(self, *_args) -> None:
         if not self._words:
@@ -361,7 +379,7 @@ class _EpgWhatsOnMixin(_EpgOnNowMixin):
             return
         channels = self._listed_channels()
         if self._guide_shown:
-            self._draw_guide(channels)
+            self._draw_guide(channels, self._want(channels) if self._words else None)
         else:
             self._draw_by_time(channels, self._want(channels))
             self._read_on()
@@ -430,7 +448,12 @@ class _EpgWhatsOnMixin(_EpgOnNowMixin):
         else:
             reading.loading, reading.next = False, payload["got"]["next"]
             reading.programs += payload["got"]["programs"]
-        if self._guide_shown or self._on_now_only:
+        if self._on_now_only:
+            return
+        if self._guide_shown:
+            if self._words:
+                self._draw_guide(self._listed_channels(), reading)
+                self._to_first_match()
             return
         fresh = payload["got"]["programs"] if payload["what"] == "page" and not payload.get("error") else None
         self._draw_by_time(self._listed_channels(), reading, fresh)
@@ -501,29 +524,45 @@ class _EpgWhatsOnMixin(_EpgOnNowMixin):
 
     # ── the guide ──────────────────────────────────────────────────────────
 
-    def _draw_guide(self, channels: set[str]) -> None:
-        """Every channel left, by region; their programmes are read as they come into view."""
+    def _draw_guide(self, channels: set[str], reading: _Reading | None = None) -> None:
+        """Every channel left, or those a search (*reading*) found, by region; their
+        programmes are read as they come into view."""
         hiding = GuideHidden.of(self.config)
+        words = reading.words if reading else ""
+        if reading:
+            if reading.matching is None and not reading.failed:
+                self.on_now_stats.setText("Searching…")
+                return
+            channels = channels & (reading.matching or set())
+        self.guide_empty.setVisible(not channels and bool(words))
+        if words and not channels:
+            self.guide_empty.setText("The search could not be read. Open the guide again to retry." if reading.failed else
+                                     f"Nothing matches “{words}” on now. See later matches" if reading.only_now else
+                                     f"Nothing matches “{words}”" + (", now or later" if self._start is None else " from then on"))
+            self.guide_empty.setEnabled(reading.only_now)
         self._listed_regions = self._regions_of(channels, hiding)
         channels = self._narrowed(channels)
         grouped, regions = self._regions_grouped, {}
         for cid in channels:
             regions.setdefault(self._country_code(cid, hiding) if grouped else ON_NOW, []).append(cid)
+        named = self._named(channels, words) if words else ()
         pinned, shut = set(self.config.epg_watchlist_channels), self.config.epg_filter_state.get(_COLLAPSED, {})
         order = self._channel_order()
 
         def row(cid: str) -> TimelineRow:
             blocks = self._guide_blocks.get(cid)
-            return TimelineRow(self._guide_channel(cid), blocks or (), "reading" if blocks is None else "ok", cid in pinned)
+            return TimelineRow(self._guide_channel(cid), blocks or (), "reading" if blocks is None else "ok", cid in pinned,
+                               named=cid in named)
         self.all_channels.set_groups([
             TimelineGroup(self._country_name(code) if grouped else "Every channel",
                           tuple(row(cid) for cid in sorted(regions[code], key=order)), name=code,
                           shut=grouped and bool(shut.get(code)))
-            for code in self._in_region_order(regions)])
+            for code in self._in_region_order(regions)], words)
         self._draw_regions()
         self._mark_region(self.all_channels.group_at_top())
         said = f"{len(channels):,} channel{'' if len(channels) == 1 else 's'}"
-        self.on_now_stats.setText(said)
+        where = " on now" if reading and reading.only_now else " later" if self._start else ", now or later"
+        self.on_now_stats.setText(f"{said} with “{words}”{where}" if words else said)
         self.status_message.emit(f"EPG: {said}")
 
     def _channel_order(self):
@@ -572,6 +611,9 @@ class _EpgWhatsOnMixin(_EpgOnNowMixin):
                   for cid, programmes in payload["programmes"].items()}
         self._guide_blocks.update(blocks)
         self.all_channels.fill(blocks)
+        if self._reading is not None and self._words and not self._reading.jumped:
+            self._reading.jumped = True           # once: later reads come from scrolling down
+            self._to_first_match()
 
     def _pin_from_guide(self, channel_id: str, on: bool) -> None:
         (self._watch_channel if on else self._unwatch_channel)(channel_id)

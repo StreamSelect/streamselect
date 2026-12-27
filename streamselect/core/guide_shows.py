@@ -256,11 +256,11 @@ def says(text: str, words: str) -> bool:
     return words.casefold() in text.casefold()
 
 
-def said_where(airing: Airing, words: str) -> str:
-    """The part of the description a search found; "" when the title says it, or neither does
+def said_where(title: str, about: str, words: str) -> str:
+    """The part of the description (*about*) a search found; "" when the title says it, or neither does
     (then the channel or its region was meant)."""
-    text = " ".join(airing.description.split())
-    if not words or says(airing.title, words) or not says(text, words):
+    text = " ".join(about.split())
+    if not words or says(title, words) or not says(text, words):
         return ""
     start = text.casefold().index(words.casefold())
     before = text[:start].split(" ")

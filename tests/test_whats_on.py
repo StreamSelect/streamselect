@@ -8,7 +8,6 @@ from unittest.mock import MagicMock
 
 import pytest
 from PyQt6.QtCore import Qt
-from PyQt6.QtWidgets import QToolButton
 
 from streamselect.core.config import Config
 from streamselect.core.database import Database, EpgProgramDB
@@ -18,6 +17,7 @@ from streamselect.core.region_codes import language_family
 from streamselect.data.layer import Data
 from streamselect.gui.epg_view import WHATS_ON, EpgView
 from streamselect.gui.guide_rows import END, HEADER, SHOW
+from streamselect.gui.guide_timeline import NAME_W
 from tests.library_builder import seed
 
 HOURS = 40
@@ -129,34 +129,80 @@ def test_a_search_lists_on_now_then_later_and_clearing_it_goes_back(view, qtbot)
     qtbot.waitUntil(lambda: titles(view) == ["Hockey", "ONE 0"])
 
 
-def test_a_search_from_the_guide_is_a_list_and_clearing_it_brings_the_guide_back(view, qtbot):
-    view.guide_chip.click()
-    view.on_now_search.setText("hockey")
-    qtbot.waitUntil(lambda: view._reading is not None and view._reading.words == "hockey")
-    read_all(view, qtbot)
-    assert view.whats_on_views.currentIndex() == 0 and titles(view) == ["Hockey", "Hockey"]
-    assert not view.on_now_chip.isChecked() and not view.later_chip.isChecked(), "it covers both"
-    assert view.list_chip.isChecked()
-    view.on_now_search.setText("")
-    qtbot.waitUntil(lambda: view.whats_on_views.currentIndex() == 1)
-    assert view.guide_chip.isChecked() and view.on_now_chip.isChecked() and view.on_now_stats.text() == "2 channels"
-
-
 def search(view, qtbot, words):
     view.on_now_search.setText(words)
     qtbot.waitUntil(lambda: words in view.on_now_stats.text() and view._reading.words == words)
     read_all(view, qtbot)
 
 
-def test_one_click_on_guide_leaves_a_search(view, qtbot):
-    search(view, qtbot, "hockey")
-    assert view.guide_chip.toolTip().startswith("Clear the search. ")
-    qtbot.mouseClick(view.guide_chip, Qt.MouseButton.LeftButton)
-    assert view.on_now_search.text() == "" and view.guide_chip.isChecked() and view.whats_on_views.currentIndex() == 1
-    qtbot.wait(400)                                       # nothing late brings the search back
-    assert view._words == "" and view.guide_chip.isChecked()
-    cross = view.on_now_search.findChild(QToolButton)
-    assert cross.property("opacity") in (0, 0.0, None) or not cross.isVisible(), "no × on an empty box"
+def test_the_guide_can_be_searched_by_channel_or_by_show(view, qtbot):
+    def channels():
+        return [row.channel.title for _top, row in view.all_channels.placed]
+
+    def found():
+        return [b.title for _top, row in view.all_channels.placed for b in row.blocks if b.says(view.all_channels.words)]
+    view.guide_chip.click()
+    qtbot.waitUntil(lambda: len(view._guide_blocks) == 2)
+    for words, left in (("two", ["TWO"]), ("hockey", ["TWO"]), ("united sta", ["ONE", "TWO"])):
+        view.on_now_search.setText(words)
+        qtbot.waitUntil(lambda: words in view.on_now_stats.text())
+        assert channels() == left and view.whats_on_views.currentIndex() == 1
+        assert all(row.named for _top, row in view.all_channels.placed) is (words != "hockey")
+    view.on_now_search.setText("curling")
+    qtbot.waitUntil(lambda: "curling" in view.on_now_stats.text())
+    assert channels() == ["ONE"] and found() == ["ONE 5"], "the whole guide is searched"
+    assert not view.on_now_chip.isChecked() and not view.later_chip.isChecked()
+    view.on_now_chip.click()
+    assert channels() == [] and view.guide_empty.isVisible()
+    assert view.guide_empty.text() == "Nothing matches “curling” on now. See later matches"
+    view.guide_empty.click()
+    qtbot.waitUntil(lambda: channels() == ["ONE"])
+    assert view.later_chip.isChecked() and not view.guide_empty.isVisible()
+    view.later_chip.click()
+    qtbot.waitUntil(lambda: channels() == ["ONE"] and view.on_now_stats.text().endswith("now or later"))
+    top, row = view.all_channels.placed[0]
+    box = view.all_channels.block_rect(top, next(b for b in row.blocks if b.title == "ONE 5"))
+    assert NAME_W <= box.left() < view.all_channels.width(), "the guide went to it"
+    assert "“With curling”" in view.all_channels.tip(box.center()), "and says why"
+    view.on_now_search.setText("hockey")
+    qtbot.waitUntil(lambda: "hockey" in view.on_now_stats.text())
+    assert view.all_channels.bar.value() == 0, "what is on now is back in view"
+    view.on_now_search.setText("curling")
+    qtbot.waitUntil(lambda: "curling" in view.on_now_stats.text())
+
+    view.list_chip.click()
+    read_all(view, qtbot)
+    assert view._words == "curling" and titles(view) == ["ONE 5"], "the same search, as a list"
+    view.guide_chip.click()
+    assert channels() == ["ONE"]
+    view.on_now_search.clear()
+    assert channels() == ["ONE", "TWO"]
+
+
+def test_what_a_search_found_stands_out_and_the_rest_is_an_outline(view, qtbot, monkeypatch):
+    guide = view.all_channels
+    view.guide_chip.click()
+    qtbot.waitUntil(lambda: len(view._guide_blocks) == 2)
+
+    def drawn():
+        """What is written on the rows, and the colour inside the box of what is on now."""
+        written = []
+        with monkeypatch.context() as patched:
+            patched.setattr(guide._cells, "_draw_text", lambda _p, _r, text, *_a: written.append(text))
+            image = guide.grab().toImage()
+        top, row = next((t, r) for t, r in guide.placed if r.channel.title == "TWO")
+        box = guide.block_rect(top, next(b for b in row.blocks if b.title == "Hockey"))
+        return written, image.pixelColor(box.right() - 5, box.bottom() - 4)
+    before, plain = drawn()
+    assert {"Hockey", "TWO 1", "ONE 0"} <= set(before)
+    view.on_now_search.setText("hockey")
+    qtbot.waitUntil(lambda: "hockey" in view.on_now_stats.text())
+    after, lit = drawn()
+    assert "Hockey" in after and "TWO" in after and "TWO 1" not in after
+    assert lit.red() - lit.blue() > plain.red() - plain.blue() + 20
+    view.on_now_search.setText("two")
+    qtbot.waitUntil(lambda: "“two”" in view.on_now_stats.text())
+    assert {"Hockey", "TWO 1"} <= set(drawn()[0]), "the channel is what was found: all it shows is there"
 
 
 def test_a_search_can_be_of_what_is_on_now_or_of_later_alone(view, qtbot):
@@ -237,8 +283,8 @@ def test_title_matches_lead_their_half_hour_and_the_rest_say_what_matched():
                       lambda cid: GuideChannel(cid, cid), {}, lambda p: False, words="hook")
     shows = groups[0].shows
     assert [a.title for a in shows] == ["Hook", "Baggage", "Zoo"]
-    assert [said_where(a, "hook") for a in shows] == ["", "…six swallows a fish hook at sea", "The hook"]
-    assert said_where(shows[1], "") == ""
+    assert [said_where(a.title, a.description, "hook") for a in shows] == ["", "…six swallows a fish hook at sea", "The hook"]
+    assert said_where("Baggage", long, "") == ""
 
 
 def test_what_an_older_search_brings_is_dropped(view, qtbot):

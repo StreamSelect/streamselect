@@ -10,6 +10,7 @@ room there is: ``GuideTimeline.bar`` scrolls them sideways, past names that stay
 
 from __future__ import annotations
 
+import textwrap
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from typing import NamedTuple, Optional
@@ -19,13 +20,14 @@ from PyQt6.QtGui import QFontMetrics, QPainter, QPen
 from PyQt6.QtWidgets import QFrame, QScrollArea, QScrollBar, QSizePolicy, QToolTip, QVBoxLayout, QWidget
 
 from streamselect.core.epg_utils import fmt_time, now_utc, remaining_str, to_local
-from streamselect.core.guide_shows import GuideChannel
+from streamselect.core.guide_shows import GuideChannel, said_where, says
 from streamselect.gui import cursor_affordance, icons
 from streamselect.gui import icon_utils as _icon_utils
 from streamselect.gui import theme as _theme
 from streamselect.gui.channel_list_delegate import ChannelRowDelegate
 from streamselect.gui.channel_list_section_band import CARET_OPEN, CARET_SHUT
 from streamselect.gui.channel_row_cells import _quality_cell
+from streamselect.gui.guide_rows import paint_marks
 from streamselect.gui.token_color import to_qcolor
 
 CLOCK_H, HEADING_H, ROW_H = 26, 28, 40
@@ -37,6 +39,8 @@ _BLOCK_GAP, _TEXT_PAD, _RADIUS = 2, 6, 5
 _HALF_HOUR_CHARS = 16
 #: A programme narrower than this has no box: only the sliver at either edge gets here.
 _NARROWEST = 4
+#: Characters of a description a tooltip quotes.
+_TIP_CHARS = 90
 
 #: Why a channel has no programmes: (what its row says, what to do about it).
 NO_GUIDE = {
@@ -54,6 +58,11 @@ class Block(NamedTuple):
     start: datetime
     stop: datetime
     wanted: bool = False
+    about: str = ""
+
+    def says(self, words: str) -> bool:
+        """Whether a search for *words* found this programme."""
+        return bool(words) and (says(self.title, words) or says(self.about, words))
 
 
 @dataclass(frozen=True)
@@ -63,6 +72,7 @@ class TimelineRow:
     state: str = "ok"
     pinned: bool = False
     note: str = ""                        # a second line for the name's tooltip
+    named: bool = False                   # a search found the channel itself, so all it shows counts
 
 
 @dataclass(frozen=True)
@@ -83,7 +93,8 @@ def blocks_of(programmes, wanted) -> tuple[Block, ...]:
             if p.start_time <= out[-1].start:
                 continue
             out[-1] = out[-1]._replace(stop=p.start_time)
-        out.append(Block(p.title or "", p.start_time, p.stop_time, bool(wanted(p))))
+        out.append(Block(p.title or "", p.start_time, p.stop_time, bool(wanted(p)),
+                         getattr(p, "description", None) or ""))
     return tuple(out)
 
 
@@ -116,6 +127,7 @@ class GuideTimeline(QWidget):
         super().__init__(parent)
         self._back, self._ahead, self._clock = back, ahead, clock
         self.groups: list[TimelineGroup] = []
+        self.words = ""                               # what was searched for
         #: (top, row) per channel and (top, group) per heading, filled by set_groups.
         self.placed: list[tuple[int, TimelineRow]] = []
         self.headings: list[tuple[int, TimelineGroup]] = []
@@ -136,7 +148,9 @@ class GuideTimeline(QWidget):
         self._removable = removable                   # whether rows carry a remove button
         self._asked: set[str] = set()                 # painted without their programmes, to be read
 
-    def set_groups(self, groups: list[TimelineGroup]) -> None:
+    def set_groups(self, groups: list[TimelineGroup], words: str = "") -> None:
+        """Show *groups*, with what a search for *words* found marked."""
+        self.words = words
         self.groups = [g for g in groups if g.rows]
         self.placed, self.headings, y = [], [], CLOCK_H
         for group in self.groups:
@@ -342,17 +356,26 @@ class GuideTimeline(QWidget):
             if box.width() < _NARROWEST:
                 continue
             on = block.start <= now < block.stop
+            found = block.says(self.words)
+            if self.words and not (found or row.named):   # its place in time, and no more
+                painter.setPen(to_qcolor(_theme.COLOR_LINE))
+                painter.setBrush(Qt.BrushStyle.NoBrush)
+                painter.drawRoundedRect(box, _RADIUS, _RADIUS)
+                continue
             painter.setPen(to_qcolor(_theme.COLOR_OK if block.wanted else
                                      _theme.COLOR_ACCENT if on else _theme.COLOR_LINE))
             painter.setBrush(to_qcolor(_theme.COLOR_BG_SECTION))
             painter.drawRoundedRect(box, _RADIUS, _RADIUS)
+            if found:
+                painter.setBrush(to_qcolor(_theme.OVERLAY_GOLD_28))
+                painter.drawRoundedRect(box, _RADIUS, _RADIUS)
             room = box.width() - 2 * _TEXT_PAD
             if room > fm.horizontalAdvance("…"):
                 lines = two_lines(block.title, fm, room)
                 y = box.top() + (box.height() - fm.height() * len(lines)) // 2
                 for n, line in enumerate(lines):
                     self._cells._draw_text(painter, QRect(box.left() + _TEXT_PAD, y + n * fm.height(), room, fm.height()),
-                                           line, _theme.COLOR_TEXT_HI if on else _theme.COLOR_TEXT, self._small)
+                                           line, _theme.COLOR_TEXT_HI if on or found else _theme.COLOR_TEXT, self._small)
         if not row.blocks:
             left = max(NAME_W, self.x_of(now)) + _TEXT_PAD          # past the now line, not under it
             self._cells._draw_text(painter, QRect(left, top, self.width() - left, height),
@@ -377,6 +400,7 @@ class GuideTimeline(QWidget):
         bold = QFontMetrics(self._bold)
         room = max(0, right - x - (chip_w + 7 if chip_w else 0))
         name = bold.elidedText(channel.title, Qt.TextElideMode.ElideRight, room)
+        paint_marks(painter, QRect(x, top, room, height), name, self._bold, self.words)
         self._cells._draw_text(painter, QRect(x, top, room, height), name, _theme.COLOR_ROW_TITLE, self._bold)
         if chip_w:
             self._cells._paint_cell(painter, QRect(x + bold.horizontalAdvance(name) + 7,
@@ -490,7 +514,9 @@ class GuideTimeline(QWidget):
         if block is not None:
             now = self._clock()
             left = f" · {remaining_str(block.stop, now)}" if block.start <= now else ""
-            return f"{block.title}\n{fmt_time(block.start)}–{fmt_time(block.stop)}{left}\nDouble-click to play"
+            why = textwrap.shorten(said_where(block.title, block.about, self.words), _TIP_CHARS, placeholder="…")
+            why = f"“{why}”\n" if why else ""
+            return f"{block.title}\n{fmt_time(block.start)}–{fmt_time(block.stop)}{left}\n{why}Double-click to play"
         if part != "name":
             return NO_GUIDE[row.state][1] if not row.blocks else ""
         lines = [row.channel.name or row.channel.title, row.channel.quality_tip, row.note,

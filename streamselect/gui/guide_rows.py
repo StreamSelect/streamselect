@@ -116,7 +116,7 @@ def build_rows(countries: Iterable[Country], names: dict, *, shut: set, opened: 
         def reasons(channel: GuideChannel) -> tuple[str, ...]:
             return why(airing.title, channel.id) if hidden else ()
         is_open = key in opened and airing.others > 0
-        mine, said = preferred.get(airing.key, ""), said_where(airing, words)
+        mine, said = preferred.get(airing.key, ""), said_where(airing.title, airing.description, words)
         unsaid = bool(words) and not (said or says(airing.title, words) or says(airing.best.title, words))
         rows.append(GuideRow(SHOW, (SHOW, *key), count=airing.others, shut=not is_open, airing=airing,
                              channel=airing.best, preferred=airing.best.id == mine, hidden=reasons(airing.best),
@@ -355,22 +355,8 @@ class GuideRowDelegate(ChannelRowDelegate):
         except in *but* (the time, which no search looks at)."""
         fitted = QFontMetrics(font).elidedText(" ".join(text.split()) if "\n" in text else text,
                                                Qt.TextElideMode.ElideRight, rect.width())
-        self._mark(painter, rect, fitted, font, words, but)
+        paint_marks(painter, rect, fitted, font, words, but)
         self._draw_text(painter, rect, fitted, colour, font)
-
-    def _mark(self, painter, rect: QRect, text: str, font, words: str, but: str) -> None:
-        """A tint behind each place *text* says *words*."""
-        fm, low = QFontMetrics(font), text.casefold()
-        if not words or len(low) != len(text):    # a letter that folds to two: places would be off
-            return
-        skip = range(text.index(but), text.index(but) + len(but)) if but and but in text else range(0)
-        at = low.find(words.casefold())
-        while at >= 0:
-            if at not in skip:
-                left, right = fm.horizontalAdvance(text[:at]), fm.horizontalAdvance(text[:at + len(words)])
-                painter.fillRect(QRect(rect.left() + left, rect.center().y() - fm.height() // 2, right - left, fm.height()),
-                                 to_qcolor(_theme.OVERLAY_GOLD_28))
-            at = low.find(words.casefold(), at + len(words))
 
     def _paint_quality(self, painter, box: GuideBox, channel: GuideChannel, font) -> None:
         """The picture and the frame rate, each in its own column."""
@@ -404,6 +390,22 @@ class GuideRowDelegate(ChannelRowDelegate):
         if not pixmap.isNull():
             painter.drawPixmap(QRect(area.center().x() - BUTTON_ICON // 2, area.center().y() - BUTTON_ICON // 2,
                                      BUTTON_ICON, BUTTON_ICON), pixmap)
+
+
+def paint_marks(painter, rect: QRect, text: str, font, words: str, but: str = "") -> None:
+    """A tint behind each place *text*, drawn from the left of *rect*, says the *words*
+    searched for, except in *but*."""
+    fm, low = QFontMetrics(font), text.casefold()
+    if not words or len(low) != len(text):        # a letter that folds to two: places would be off
+        return
+    skip = range(text.index(but), text.index(but) + len(but)) if but and but in text else range(0)
+    at = low.find(words.casefold())
+    while at >= 0:
+        if at not in skip:
+            left, right = fm.horizontalAdvance(text[:at]), fm.horizontalAdvance(text[:at + len(words)])
+            painter.fillRect(QRect(rect.left() + left, rect.center().y() - fm.height() // 2, right - left, fm.height()),
+                             to_qcolor(_theme.OVERLAY_GOLD_28))
+        at = low.find(words.casefold(), at + len(words))
 
 
 def more_text(row: GuideRow) -> str:
