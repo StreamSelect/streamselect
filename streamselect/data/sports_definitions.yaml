@@ -30,6 +30,8 @@
 #         nicknames: [..]  its clubs are known by the last word of their name
 #                          ("Dallas Stars"); listed are the nicknames of two words. The
 #                          Sports guide uses them where a whole name does not fit.
+#         not_words: [..]  the same name beside one of these is another country's league
+#                          ("Premier League - Sierra Leone"): the finder skips the listing.
 #         finder:          listed | trial | off (default off). Only listed and trial
 #                          leagues have games found (core/games/). A league is
 #                          listed only after the method's test: zero false Level 1
@@ -107,8 +109,11 @@ sports:
         words: [QMJHL, Quebec Hockey League, Quebec Junior Hockey League, Quebec Major Junior]
       WHL:
         words: [WHL, Western Hockey League]
+      # TRIAL (owner, 2026-12-26). Not "Svensk Hockey": that package is junior and lower
+      # division games, 40 of them on one day beside the SHL's own six.
       SHL:
-        words: [SHL, Svensk Hockey]
+        words: [SHL]
+        finder: trial
       ECHL:
         words: [ECHL]
       KHL:
@@ -223,11 +228,27 @@ sports:
     words: [soccer, football, fifa, flosoccer, flofc, superliga]
     leagues:
       # Shared: Mauritania and Sierra Leone have Premier Leagues, and cricket's
-      # Indian Premier League contains the words (measured 2026-11-18).
+      # Indian Premier League contains the words (measured 2026-11-18). On trial since a
+      # match day (2026-12-26) gave ten games at the right days, and Sierra Leone's.
       Premier League:
-        words: [Premier League, EPL]
+        words: [Premier League, English Premier League, EPL]
         gates: true
         shared: true
+        rest_days: 2
+        not_words: [Sierra Leone, Mauritania, Mauritanian, Mauritius, Indian, India, Egypt, Egyptian, Russia, Russian,
+                    Ukraine, Ukrainian, Ghana, Kenya, Tanzania, Uganda, Zambia, Zimbabwe, Ethiopia, Ethiopian,
+                    Nigeria, Rwanda, Malawi, Gambia, Lesotho, Botswana, South Africa, Kazakhstan, Belarus,
+                    Belarusian, Armenia, Armenian, Azerbaijan, Lebanon, Lebanese, Kuwait, Iraq, Syria, Syrian,
+                    Bahrain, Malta, Maltese, Welsh, Scottish, Bosnia, Iceland, Bangladesh, Pakistan, Sri Lanka,
+                    Lanka, Nepal, Singapore, Malaysia, Thai, Hong Kong, Myanmar, Canadian, Caribbean, Jamaica,
+                    Belize, Cricket, Darts, Snooker, U18, U21, Women, Womens]
+        finder: trial
+      # TRIAL (owner, 2026-12-26). Three divisions: listings name the league, not which.
+      EFL:
+        words: [EFL Championship, English Football League]
+        gates: true
+        rest_days: 2
+        finder: trial
       # Shared: handball has a Champions League too (measured 2026-11-18).
       Champions League:
         words: [Champions League, UCL]

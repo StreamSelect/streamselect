@@ -82,6 +82,8 @@ class League:
     #: nicknames of two words, from the list's ``nicknames:``.
     nicknamed: bool = False
     long_nicknames: tuple[str, ...] = ()
+    #: Words that make the same name another country's league, from ``not_words:``.
+    not_words: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -189,7 +191,7 @@ def _parse(data: dict) -> Catalog:
                 raise ValueError(f"sports.{key}.leagues.{name}: renamed needs a former and a current name")
             leagues.append(League(key, str(name), _strs(lb.get("words")), bool(lb.get("gates")),
                                   bool(lb.get("shared")), finder, renamed, bool(lb.get("capitals")), int(lb.get("rest_days") or 0),
-                                  "nicknames" in lb, tuple(map(str, lb.get("nicknames") or ()))))
+                                  "nicknames" in lb, tuple(map(str, lb.get("nicknames") or ())), _strs(lb.get("not_words"))))
         sports.append(Sport(str(key), str(body.get("name") or key), words, tuple(leagues)))
         for w in words:
             by_word.setdefault(w, []).append(_Entry(order, key, None))

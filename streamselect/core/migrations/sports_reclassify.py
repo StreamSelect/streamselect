@@ -227,7 +227,8 @@ if TYPE_CHECKING:                                    # pragma: no cover
 #: and figure skating in German, Spanish and French (owner, 2026-11-27).
 #: v20: college football is a league of American football (NCAAF, owner, 2026-12-25).
 #: v21: A-League (soccer) and Big Bash (cricket) are leagues (owner, 2026-12-25).
-CURRENT_VERSION = 21
+#: v22: SHL no longer takes the "Svensk Hockey" junior package; EFL is a league (2026-12-26).
+CURRENT_VERSION = 22
 
 #: Fields the classifier owns end-to-end. Cleared before each recompute so a row
 #: that stops matching loses its stale label instead of keeping it.

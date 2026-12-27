@@ -267,8 +267,11 @@ def _clean_words(p: str) -> Optional[Side]:
     p = " ".join(w if _NAME_NUMBER_RE.fullmatch(w) else re.sub(r"[0-9]", " ", w) for w in p.split())
     words: list[str] = []
     prev_single = False
-    for w in p.split():
-        if w in _STRIP_WORDS:
+    parts = p.split()
+    for i, w in enumerate(parts):
+        # WEST is a time zone after a time and a word of a name before another: "West Ham"
+        # was stored "Ham", and "West Virginia" as Virginia (2026-12-26).
+        if w in _STRIP_WORDS and not (w == "WEST" and i + 1 < len(parts) and parts[i + 1] not in _STRIP_WORDS):
             prev_single = False
             continue
         if len(w) == 1 and prev_single:

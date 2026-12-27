@@ -42,7 +42,7 @@ def enabled_leagues(overrides: Optional[Mapping] = None) -> tuple[SportSettings,
     per_sport = {lg.sport: tuning.settings_kwargs(tuning.values(lg.sport, overrides))
                  for lg in _league_words()}
     return tuple(SportSettings(lg.sport, lg.name, lg.words, **per_sport[lg.sport], renamed=lg.renamed,
-                                capitals=lg.capitals, rest=timedelta(days=lg.rest_days))
+                                capitals=lg.capitals, rest=timedelta(days=lg.rest_days), not_words=lg.not_words)
                  for lg in _league_words())
 
 

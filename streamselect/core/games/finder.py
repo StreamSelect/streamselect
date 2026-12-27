@@ -101,6 +101,8 @@ class SportSettings:
     #: The league's ``rest_days``: no team plays twice this close together. Zero when
     #: the league states none (hockey and basketball teams play on back-to-back days).
     rest: timedelta = timedelta(0)
+    #: The league's ``not_words``: beside one, its name is another country's league.
+    not_words: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -536,11 +538,16 @@ def _broadcasts(work: list[_L], groups: list[dict], league: re.Pattern[str]) -> 
     return out
 
 
-def _split(listings: list[ListingIn], league: re.Pattern[str],
-           acronyms: frozenset[str] = frozenset()) -> tuple[list[ListingIn], list[ListingIn]]:
-    """(listings naming the league in their name or collection: the seed, the rest)."""
+def _split(listings: list[ListingIn], settings: SportSettings,
+           league: re.Pattern[str]) -> tuple[list[ListingIn], list[ListingIn]]:
+    """(listings naming the league in their name or collection: the seed, the rest).
+    One naming the league beside a word of ``not_words`` is another country's, and in neither."""
     seeded, others = [], []
+    acronyms = acronyms_of(settings.words) if settings.capitals else frozenset()
+    elsewhere = league_matcher(settings.not_words) if settings.not_words else None
     for li in listings:
+        if elsewhere is not None and league.search(u := norm(li.name)) and elsewhere.search(u):
+            continue
         hit = (names_league(li.name, league, acronyms)
                or (li.source != GUIDE and names_league(li.collection, league, acronyms)))
         (seeded if hit else others).append(li)
@@ -554,7 +561,7 @@ def learn_teams(listings: list[ListingIn], settings: SportSettings) -> TeamBook:
     book's teams (``sport_teams``), so one run builds it once and passes it in.
     """
     league = league_matcher(settings.words)
-    seeded, _ = _split(listings, league, acronyms_of(settings.words) if settings.capitals else frozenset())
+    seeded, _ = _split(listings, settings, league)
     names = [(li.source == GUIDE, u) for li in seeded if not SHOW_RE.search(u := norm(li.name))]
     return TeamBook((u for guide, u in names if not guide), (u for guide, u in names if guide),
                     league, settings.renamed)
@@ -587,7 +594,7 @@ def find_games(listings: list[ListingIn], settings: SportSettings, now: datetime
     """
     memory = memory or Memory()
     league = league_matcher(settings.words)
-    seeded, others = _split(listings, league, acronyms_of(settings.words) if settings.capitals else frozenset())
+    seeded, others = _split(listings, settings, league)
     book = book if book is not None else learn_teams(listings, settings)
     seeded = [ListingIn(**{**li.__dict__, "seeded": True}) for li in seeded]
     # Past the seed: only channels whose BOTH sides are exactly known teams.
