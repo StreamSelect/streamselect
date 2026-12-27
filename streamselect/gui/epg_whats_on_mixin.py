@@ -221,17 +221,15 @@ class _EpgWhatsOnMixin(_EpgOnNowMixin):
                          (self.on_now_chip, not later and not searching), (self.later_chip, later and not searching)):
             chip.setChecked(on)
         self.later_combo.setVisible(later and not searching)
-        covers = "A search covers now and everything after it. Clear it to pick a time."
-        listed = "A search is shown as a list. Clear it to choose."
-        self.list_chip.setToolTip(listed if searching else "Every show once, with the channels it is on")
-        self.guide_chip.setToolTip(listed if searching else "Every channel once, with its programmes along the hours")
-        for chip in (self.list_chip, self.guide_chip):
-            chip.setEnabled(not searching)
-        for control, tip in ((self.on_now_chip, "Only what is on now" if not guide else "Go to the current time"),
-                             (self.later_chip, "What starts later, from a time you pick"),
-                             (self.later_combo, "The time to start from")):
-            control.setEnabled(not searching)
-            control.setToolTip(covers if searching else tip)
+        self.list_chip.setEnabled(not searching)  # what a search is already shown as
+        clears = "Clear the search. " if searching else ""
+        for control, tip in (
+                (self.list_chip, "A search is shown as a list" if searching
+                 else "Every show once, with the channels it is on"),
+                (self.guide_chip, "Every channel once, with its programmes along the hours"),
+                (self.on_now_chip, "Go to the current time" if guide else "Only what is on now"),
+                (self.later_chip, "What starts later, from a time you pick")):
+            control.setToolTip(tip if control is self.list_chip else clears + tip)
         self.whats_on_views.setCurrentIndex(int(guide))
         order = dict(_SORT_LABELS)[self._show_order]
         self.order_btn.setText("Order: Start time" if self._by_time and not guide else f"Order: {order}")
@@ -267,13 +265,19 @@ class _EpgWhatsOnMixin(_EpgOnNowMixin):
         self.on_now_list.scrollToTop()
 
     def _show_view(self, view: str) -> None:
+        self.on_now_search.clear()
         self.config.epg_filter_state[_VIEW] = view
         _cfgsave.save_soon(self)
         self._draw_whats_on()
         self._to_chosen_time()
 
     def _show_later(self, later: bool) -> None:
-        """On now, or later: from the time last picked while it is still to come."""
+        """On now, or later: from the time last picked while it is still to come. From a
+        search, as the list it was shown as."""
+        if self._words:
+            self.on_now_search.clear()
+            self.config.epg_filter_state[_VIEW] = LIST
+            _cfgsave.save_soon(self)
         if later:
             self._fill_times()
             self._later_from = self.later_combo.currentData()

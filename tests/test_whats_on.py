@@ -8,6 +8,7 @@ from unittest.mock import MagicMock
 
 import pytest
 from PyQt6.QtCore import Qt
+from PyQt6.QtWidgets import QToolButton
 
 from streamselect.core.config import Config
 from streamselect.core.database import Database, EpgProgramDB
@@ -115,7 +116,6 @@ def test_a_search_lists_on_now_then_later_and_clearing_it_goes_back(view, qtbot)
     read_all(view, qtbot)
     assert titles(view) == ["Hockey", "Hockey"] and headings(view)[0].casefold() == "on now"
     assert view.on_now_stats.text() == "2 showings of “hockey”"
-    assert not view.later_chip.isEnabled()
 
     view.on_now_search.setText("curling")
     qtbot.waitUntil(lambda: view._reading.words == "curling")
@@ -136,10 +136,29 @@ def test_a_search_from_the_guide_is_a_list_and_clearing_it_brings_the_guide_back
     read_all(view, qtbot)
     assert view.whats_on_views.currentIndex() == 0 and titles(view) == ["Hockey", "Hockey"]
     assert not view.on_now_chip.isChecked() and not view.later_chip.isChecked(), "it covers both"
-    assert view.list_chip.isChecked() and not view.guide_chip.isEnabled()
+    assert view.list_chip.isChecked()
     view.on_now_search.setText("")
     qtbot.waitUntil(lambda: view.whats_on_views.currentIndex() == 1)
     assert view.guide_chip.isChecked() and view.on_now_chip.isChecked() and view.on_now_stats.text() == "2 channels"
+
+
+@pytest.mark.parametrize("chip, page", [("guide_chip", 1), ("on_now_chip", 0), ("later_chip", 0)])
+def test_one_click_leaves_a_search_for_what_was_clicked(view, qtbot, chip, page):
+    view.on_now_search.setText("hockey")
+    qtbot.waitUntil(lambda: view._reading is not None and view._reading.words == "hockey")
+    read_all(view, qtbot)
+    button = getattr(view, chip)
+    assert not button.isChecked() and button.toolTip().startswith("Clear the search. ")
+    qtbot.mouseClick(button, Qt.MouseButton.LeftButton)
+    assert view.on_now_search.text() == "" and button.isChecked() and view.whats_on_views.currentIndex() == page
+    qtbot.wait(400)                                       # nothing late brings the search back
+    assert view._words == "" and button.isChecked()
+    cross = view.on_now_search.findChild(QToolButton)
+    assert cross.property("opacity") in (0, 0.0, None) or not cross.isVisible(), "no × on an empty box"
+    if chip == "on_now_chip":
+        assert titles(view) == ["Hockey", "ONE 0"]
+    if chip == "later_chip":
+        qtbot.waitUntil(lambda: len(titles(view)) > 2)
 
 
 def test_title_matches_lead_their_half_hour_and_the_rest_say_what_matched():
