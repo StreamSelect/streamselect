@@ -48,6 +48,20 @@ def _mpv_without_own_network_code(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _theme_as_it_was():
+    """Put back the theme a test switched. One left on Daylight, and tests that measure
+    painted colours failed on the v1.15.0 macOS run and nowhere else."""
+    import sys
+
+    def loaded():                       # a test without any GUI never imports it
+        return sys.modules.get("streamselect.gui.theme")
+    before = loaded().current_theme() if loaded() else "Midnight"
+    yield
+    if loaded() and loaded().current_theme() != before:
+        loaded().apply_theme(before)
+
+
+@pytest.fixture(autouse=True)
 def _clear_tag_id_cache():
     """Clear the process-level tag-id cache around every test.
 

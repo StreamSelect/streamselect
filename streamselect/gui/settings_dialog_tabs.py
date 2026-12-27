@@ -649,7 +649,7 @@ class SettingsTabsMixin:
         """Build the Interface tab containing Search and Sidebar settings."""
         tab = QWidget()
         layout = QVBoxLayout(tab)
-        layout.setSpacing(16)
+        layout.setSpacing(14)          # the tallest page; a Mac draws it taller still
         layout.setContentsMargins(12, 12, 12, 12)
 
         search_group = QGroupBox("Search")
