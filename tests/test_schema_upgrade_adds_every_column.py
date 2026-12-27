@@ -177,7 +177,7 @@ ORIGINAL_COLUMNS: dict[str, frozenset[str]] = {
     "providers": frozenset({
         "added_at", "id", "is_active", "last_error", "last_refresh",
         "last_sync", "name", "password", "refresh_schedule",
-        "total_categories", "total_channels", "type", "updated_at", "url",
+        "total_channels", "type", "updated_at", "url",
         "urls", "username",
     }),
     "recordings": frozenset({

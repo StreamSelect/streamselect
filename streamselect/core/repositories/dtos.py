@@ -839,7 +839,6 @@ class SpecialContentDTO:
     special_view: str | None
     sport_type: str | None
     league_name: str | None
-    team_name: str | None
     detected_title: str | None
     detected_quality: str | None
     is_favorite: bool = False
@@ -875,7 +874,6 @@ class SpecialContentDTO:
             special_view=channel.special_view,
             sport_type=channel.sport_type,
             league_name=channel.league_name,
-            team_name=channel.team_name,
             detected_title=channel.detected_title,
             detected_quality=channel.detected_quality,
             is_favorite=bool(channel.is_favorite),

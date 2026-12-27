@@ -168,7 +168,7 @@ def test_every_axis_is_resolved_where_the_surfaces_share_it():
     from streamselect.data.preference_scoring import recommendation_scope
 
     source = inspect.getsource(recommendation_scope)
-    for name in ("build_adult_filter", "excluded_tag_content_types",
+    for name in ("build_adult_filter", "excluded_tags",
                  "get_excluded_prefixes"):
         assert name in source, (
             f"recommendation_scope never calls {name}, so that axis reaches "

@@ -78,6 +78,8 @@ def main():
 
     # Create Qt application
     app = QApplication(sys.argv)
+    from streamselect.gui import unexpected_errors
+    unexpected_errors.install()       # an error in a click or a timer no longer ends the app
     # The window and task-switcher icon. There was none earlier —
     # packaging/streamselect.spec carried `icon=None, # placeholder omitted for the
     # MVP`, and nothing called setWindowIcon, so every surface fell back to
@@ -129,6 +131,7 @@ def main():
     _phase_marks.install()
     with _phase.phase("startup.MainWindow"):
         window = MainWindow(config, config_recovered=recovered_from_backup)
+    unexpected_errors.tell_through(window.notification_manager)
     with _phase.phase("startup.show"):
         window.show()
     logger.info("startup: window shown {:.1f}s after launch", _phase.since_launch_s())

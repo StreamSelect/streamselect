@@ -23,7 +23,7 @@ from streamselect.core.event_datetime import placeholder_slot_start
 from streamselect.core.special_content import update_channel_special_content
 from streamselect.data.tag_exclusions import (
     excluded_channel_ids,
-    excluded_tag_content_types,
+    excluded_tags,
     tag_content_type_exclusion_criterion,
 )
 
@@ -79,7 +79,7 @@ def test_on_by_default_with_each_sources_refresh_cycle(slots):
     ids, db = slots
     cfg = Config()
     assert cfg.hide_upcoming_events and cfg.upcoming_events_unit == "refresh"
-    slugs = excluded_tag_content_types(cfg)
+    slugs = excluded_tags(cfg)
     visible = _visible(db, slugs)
     assert {ids["soon"], ids["in3d"], ids["rack"], ids["manual_3h"]} <= visible, \
         "within the weekly cycle / the 24h manual fallback, and undated channels, stay"
@@ -106,7 +106,7 @@ def test_threshold_is_the_sources_next_scheduled_refresh(file_db):
             s.add(ChannelDB(id=cid, source_id=cid, provider_id="w", name=key, media_type="live",
                             event_start_time=now + ahead))
             ids[key] = cid
-    visible = _visible(file_db, excluded_tag_content_types(Config()))
+    visible = _visible(file_db, excluded_tags(Config()))
     assert ids["in1d"] in visible and ids["in3d"] not in visible
     with file_db.session_scope() as s:
         ((name, nxt),) = next_refresh_times(s, now)
@@ -115,14 +115,14 @@ def test_threshold_is_the_sources_next_scheduled_refresh(file_db):
 
 def test_a_fixed_threshold_overrides_the_cycle(slots):
     ids, db = slots
-    visible = _visible(db, excluded_tag_content_types(
+    visible = _visible(db, excluded_tags(
         Config(upcoming_events_amount=24, upcoming_events_unit="hours")))
     assert ids["in3d"] not in visible and ids["soon"] in visible
 
 
 def test_unchecked_hides_nothing_upcoming(slots):
     ids, db = slots
-    assert set(ids.values()) <= _visible(db, excluded_tag_content_types(Config(hide_upcoming_events=False)))
+    assert set(ids.values()) <= _visible(db, excluded_tags(Config(hide_upcoming_events=False)))
 
 
 # ── (c) Dialog row ────────────────────────────────────────────────────────────

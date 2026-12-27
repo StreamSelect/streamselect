@@ -280,7 +280,6 @@ class Provider:
     
     # Statistics
     total_channels: int = 0
-    total_categories: int = 0
     
     # Timestamps
     added_at: datetime = field(default_factory=datetime.now)

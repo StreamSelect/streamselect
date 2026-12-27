@@ -28,7 +28,7 @@ from streamselect.core.database import ChannelDB, ProviderDB
 from streamselect.core.repositories import RepositoryFactory
 from streamselect.data.tag_exclusions import (
     excluded_channel_ids,
-    excluded_tag_content_types,
+    excluded_tags,
     tag_content_type_exclusion_criterion,
 )
 
@@ -67,7 +67,7 @@ def _visible(db, slugs):
 
 def test_excluding_a_collection_hides_only_that_source(seeded):
     ids, db = seeded
-    slugs = excluded_tag_content_types(Config(global_filter_excluded_collections=[["pA", "Au Espn Play"]]))
+    slugs = excluded_tags(Config(global_filter_excluded_collections=[["pA", "Au Espn Play"]]))
     visible = _visible(db, slugs)
     assert ids["a_espn"] not in visible and ids["a_espn2"] not in visible
     assert ids["b_espn"] in visible, "the same collection name on another source stays"

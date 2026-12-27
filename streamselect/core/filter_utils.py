@@ -293,7 +293,7 @@ def global_exclusion_sets(config) -> "tuple[set[str], set[str], set[str], set[st
     if getattr(config, "global_filter_paused", False):
         return set(), set(), set(), set()
 
-    from streamselect.data.tag_exclusions import excluded_tag_content_types
+    from streamselect.data.tag_exclusions import excluded_tags
 
     excluded_prefixes = global_exclusion_set(config)
     excluded_categories = set(
@@ -302,7 +302,7 @@ def global_exclusion_sets(config) -> "tuple[set[str], set[str], set[str], set[st
     return (
         excluded_prefixes,
         excluded_categories,
-        excluded_tag_content_types(config),
+        excluded_tags(config),
         set(keyword_exclusion_list(config)),
     )
 
@@ -319,7 +319,7 @@ def tag_query_scope(config) -> dict:
 
     prefixes, categories, content_types, keywords = global_exclusion_sets(config)
     return {"excluded_prefixes": prefixes or None, "excluded_categories": categories or None,
-            "excluded_tag_content_types": content_types or None,
+            "excluded_tags": content_types or None,
             "excluded_keywords": keywords or None,
             "dead_signal_streak_floor": dead_signal_streak_floor(config)}
 
@@ -328,7 +328,7 @@ def keyword_exclusion_list(config) -> list[str]:
     """Return the user's active keyword Global Exclusions.
 
     Paused-aware (mirrors :func:`global_exclusion_set` /
-    :func:`excluded_tag_content_types`): empty when
+    :func:`excluded_tags`): empty when
     ``config.global_filter_paused`` is set, otherwise the cleaned
     (stripped, blank-dropped) contents of ``config.global_excluded_keywords``.
 

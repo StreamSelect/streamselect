@@ -36,7 +36,7 @@ class FacetQueryMixin:
         excluded_provider_ids: Optional[List[str]] = None,
         excluded_prefixes: Optional[Set[str]] = None,
         excluded_categories: Optional[Set[str]] = None,
-        excluded_tag_content_types: Optional[Set[str]] = None,
+        excluded_tags: Optional[Set[str]] = None,
         excluded_keywords: Optional[Set[str]] = None,
         dead_signal_streak_floor: Optional[int] = None,
         anchor_on_channels: bool = False,
@@ -165,11 +165,11 @@ class FacetQueryMixin:
         # scope on (ledger F25): gating it on excluded_provider_ids alone meant a
         # caller passing exclusions without provider ids lost every one.
         if excluded_provider_ids is not None or any((
-                excluded_prefixes, excluded_categories, excluded_tag_content_types,
+                excluded_prefixes, excluded_categories, excluded_tags,
                 excluded_keywords, dead_signal_streak_floor is not None)):
             query = self._scope_to_visible_channels(
                 query, outer.channel_key, excluded_provider_ids,
-                excluded_prefixes, excluded_categories, excluded_tag_content_types,
+                excluded_prefixes, excluded_categories, excluded_tags,
                 excluded_keywords=excluded_keywords,
                 dead_signal_streak_floor=dead_signal_streak_floor,
             )
@@ -232,7 +232,7 @@ class FacetQueryMixin:
         excluded_provider_ids: Optional[List[str]] = None,
         excluded_prefixes: Optional[Set[str]] = None,
         excluded_categories: Optional[Set[str]] = None,
-        excluded_tag_content_types: Optional[Set[str]] = None,
+        excluded_tags: Optional[Set[str]] = None,
         excluded_keywords: Optional[Set[str]] = None,
         dead_signal_streak_floor: Optional[int] = None,
     ) -> set[str]:
@@ -253,7 +253,7 @@ class FacetQueryMixin:
             excluded_provider_ids=excluded_provider_ids,
             excluded_prefixes=excluded_prefixes,
             excluded_categories=excluded_categories,
-            excluded_tag_content_types=excluded_tag_content_types,
+            excluded_tags=excluded_tags,
             excluded_keywords=excluded_keywords,
             dead_signal_streak_floor=dead_signal_streak_floor,
         )
@@ -274,7 +274,7 @@ class FacetQueryMixin:
         excluded_provider_ids: Optional[List[str]] = None,
         excluded_prefixes: Optional[Set[str]] = None,
         excluded_categories: Optional[Set[str]] = None,
-        excluded_tag_content_types: Optional[Set[str]] = None,
+        excluded_tags: Optional[Set[str]] = None,
         excluded_keywords: Optional[Set[str]] = None,
         dead_signal_streak_floor: Optional[int] = None,
         collapse_variants: bool = False,
@@ -302,7 +302,7 @@ class FacetQueryMixin:
             excluded_provider_ids=excluded_provider_ids,
             excluded_prefixes=excluded_prefixes,
             excluded_categories=excluded_categories,
-            excluded_tag_content_types=excluded_tag_content_types,
+            excluded_tags=excluded_tags,
             excluded_keywords=excluded_keywords,
             dead_signal_streak_floor=dead_signal_streak_floor,
         )
@@ -331,7 +331,7 @@ class FacetQueryMixin:
         excluded_provider_ids: Optional[List[str]] = None,
         excluded_prefixes: Optional[Set[str]] = None,
         excluded_categories: Optional[Set[str]] = None,
-        excluded_tag_content_types: Optional[Set[str]] = None,
+        excluded_tags: Optional[Set[str]] = None,
         excluded_keywords: Optional[Set[str]] = None,
         dead_signal_streak_floor: Optional[int] = None,
         limit: int = 20,
@@ -350,7 +350,7 @@ class FacetQueryMixin:
             excluded_provider_ids=excluded_provider_ids,
             excluded_prefixes=excluded_prefixes,
             excluded_categories=excluded_categories,
-            excluded_tag_content_types=excluded_tag_content_types,
+            excluded_tags=excluded_tags,
             excluded_keywords=excluded_keywords,
             dead_signal_streak_floor=dead_signal_streak_floor,
         )
@@ -517,7 +517,7 @@ class FacetQueryMixin:
         excluded_provider_ids: Optional[List[str]] = None,
         excluded_prefixes: Optional[Set[str]] = None,
         excluded_categories: Optional[Set[str]] = None,
-        excluded_tag_content_types: Optional[Set[str]] = None,
+        excluded_tags: Optional[Set[str]] = None,
         excluded_keywords: Optional[Set[str]] = None,
         dead_signal_streak_floor: Optional[int] = None,
         limit: int = 24,
@@ -605,7 +605,7 @@ class FacetQueryMixin:
             excluded_provider_ids=excluded_provider_ids,
             excluded_prefixes=excluded_prefixes,
             excluded_categories=excluded_categories,
-            excluded_tag_content_types=excluded_tag_content_types,
+            excluded_tags=excluded_tags,
             excluded_keywords=excluded_keywords,
             dead_signal_streak_floor=dead_signal_streak_floor,
             anchor_on_channels=bool(search_text or category),

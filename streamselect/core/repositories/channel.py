@@ -325,8 +325,6 @@ class ChannelRepository(ChannelIngestionMixin, ChannelEnrichmentMixin,
                 include_untagged_quality: bool = True,
                 adult_mode: str = "all",
                 force_adult_provider_ids: Optional[List[str]] = None,
-                source_categories: Optional[List[str]] = None,
-                include_uncategorized_content_types: bool = True,
                 search_query: Optional[str] = None,
                 strict_genre_filter: Optional[str] = None,
                 person_filter: Optional[str] = None,
@@ -363,10 +361,6 @@ class ChannelRepository(ChannelIngestionMixin, ChannelEnrichmentMixin,
             downloaded_only: DL-5 record view — see channel_downloads.py.
             invert_prefix_filters: If True, show only items NOT matching the identity pool.
             include_untagged: When False, exclude channels with no detected_prefix.
-            source_categories: Raw source_category labels to include (live channels only).
-                None = no filter (show all). Only meaningful when querying live channels.
-            include_uncategorized_content_types: When source_categories is set, also
-                include live channels with no source_category (True by default).
             tag_includes: Faceted tag filter — ``{facet_type: set(values)}``.  A channel
                 must carry at least one value in *each* constrained facet (AND across
                 facets, OR within).  An empty or None set for a facet key is ignored.
@@ -471,8 +465,6 @@ class ChannelRepository(ChannelIngestionMixin, ChannelEnrichmentMixin,
             include_untagged_quality=include_untagged_quality,
             adult_mode=adult_mode,
             force_adult_provider_ids=force_adult_provider_ids,
-            source_categories=source_categories,
-            include_uncategorized_content_types=include_uncategorized_content_types,
             search_query=search_query,
             strict_genre_filter=strict_genre_filter,
             person_filter=person_filter,
@@ -736,8 +728,6 @@ class ChannelRepository(ChannelIngestionMixin, ChannelEnrichmentMixin,
         include_untagged_quality: bool = True,
         adult_mode: str = "all",
         force_adult_provider_ids: Optional[List[str]] = None,
-        source_categories: Optional[List[str]] = None,
-        include_uncategorized_content_types: bool = True,
         search_query: Optional[str] = None,
         strict_genre_filter: Optional[str] = None,
         person_filter: Optional[str] = None,
@@ -910,13 +900,6 @@ class ChannelRepository(ChannelIngestionMixin, ChannelEnrichmentMixin,
                 ))
             else:
                 query = query.filter(ChannelDB.detected_quality.in_(quality_prefixes))
-
-        # Content-type filter (source_category — live channels only)
-        if source_categories is not None:
-            cond = ChannelDB.source_category.in_(source_categories)
-            if include_uncategorized_content_types:
-                cond = or_(cond, ChannelDB.source_category.is_(None))
-            query = query.filter(cond)
 
         # Genre filter — OR across selected genres; channels with no genre always pass.
         # genre_filters is a list of individual genre strings (already split from compound).

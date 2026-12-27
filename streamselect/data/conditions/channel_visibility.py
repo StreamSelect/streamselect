@@ -47,7 +47,7 @@ call sites move):
   but an excluded ``detected_region`` is now ALSO hidden on those two
   surfaces, where it previously was not. ``TagRepository.
   get_facet_value_counts`` additionally gained the ``excluded_prefixes``/
-  ``excluded_categories``/``excluded_tag_content_types`` parameters it was
+  ``excluded_categories``/``excluded_tags`` parameters it was
   missing (What's New an earlier change), closing the gap where the filter panel's counts
   disagreed with its list on those three axes. The three single-axis siblings
   ``_apply_content_type_exclusion``/``_apply_keyword_exclusion``/
@@ -107,7 +107,7 @@ class VisibilityScope:
         excluded_content_types: ``content_type`` tag values to drop (e.g.
             ``{"ai_generated"}``) via the canonical
             ``filter_utils.tag_content_type_exclusion_criterion``. Build with
-            ``filter_utils.excluded_tag_content_types(config)``.
+            ``filter_utils.excluded_tags(config)``.
         excluded_keywords: Free-text keywords matched case-insensitively
             against ``detected_title``/``name`` via the canonical
             ``conditions.exclusions.keyword_exclusion_criterion``. Build with

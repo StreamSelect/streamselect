@@ -337,7 +337,7 @@ def _press(button: Qt.MouseButton) -> QMouseEvent:
 def test_clicking_the_playback_health_readout_reaches_its_slot(window):
     """A left click on the health readout emits ``clicked``; a right click does not.
 
-    ``_ClickableNavLabel.mousePressEvent`` reads ``Qt.MouseButton.LeftButton``
+    ``ClickableLabel.mousePressEvent`` reads ``Qt.MouseButton.LeftButton``
     in its BODY, and ``Qt`` was never imported in that module — so every click
     raised ``NameError``, Qt swallowed it at the event boundary, and the
     readout silently stopped cycling player windows. ``from __future__ import
@@ -347,11 +347,11 @@ def test_clicking_the_playback_health_readout_reaches_its_slot(window):
     The right-click half matters: without it the test passes on a handler that
     emits unconditionally, which is a different bug wearing the same green.
     """
-    from streamselect.gui.app_header import _ClickableNavLabel
+    from streamselect.gui.clickable import ClickableLabel
 
-    assert isinstance(window._playback_health_label, _ClickableNavLabel)
+    assert isinstance(window._playback_health_label, ClickableLabel)
 
-    label = _ClickableNavLabel("")
+    label = ClickableLabel("")
     fired: list[int] = []
     label.clicked.connect(lambda: fired.append(1))
 

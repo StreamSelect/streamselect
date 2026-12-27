@@ -7,10 +7,11 @@ from PyQt6.QtWidgets import (
 from typing import Callable, NamedTuple
 
 from PyQt6.QtCore import Qt, QSize, pyqtSignal
-from PyQt6.QtGui import QFont, QMouseEvent
+from PyQt6.QtGui import QFont
 from loguru import logger
 
 from streamselect.core.channel_name_utils import parse_channel_name
+from streamselect.gui.clickable import Clickable
 from streamselect.gui import cursor_affordance
 from streamselect.gui import icon_utils as _icon_utils
 from streamselect.gui import theme as _theme
@@ -282,7 +283,7 @@ def _floor_of(widget) -> int:
     return fn() if callable(fn) else _MIN_EXPANDED
 
 
-class _ClickableHeader(QWidget):
+class _ClickableHeader(Clickable, QWidget):
     """A QWidget header that emits ``clicked`` on any mouse-press not consumed by a child.
 
     Child ``QPushButton`` widgets (action buttons, toggle arrow) intercept their own
@@ -291,11 +292,8 @@ class _ClickableHeader(QWidget):
     and fire ``clicked``, allowing the full header area to act as a collapse/expand toggle.
     """
 
-    clicked = pyqtSignal()
-
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
-        cursor_affordance.set_clickable(self)
         # Tint the header container ONLY: an unscoped background-color cascades onto
         # the title label + link buttons, stacking the overlay into a darker box.
         # The objectName lets SECTION_HEADER_TINT's ``#sectionHeader`` selector pin
@@ -307,11 +305,6 @@ class _ClickableHeader(QWidget):
         # header just bleeds through the entire thing."
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         _theme.style(self, "SECTION_HEADER_TINT")
-
-    def mousePressEvent(self, event: QMouseEvent) -> None:  # type: ignore[override]
-        if event.button() == Qt.MouseButton.LeftButton:  # right-click opens the menu below
-            self.clicked.emit()
-        super().mousePressEvent(event)
 
 
 def _fmt_channel_name(

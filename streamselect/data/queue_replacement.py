@@ -32,6 +32,7 @@ from dataclasses import dataclass
 from streamselect.core.database import ChannelDB, ProviderDB, WatchQueueDB
 from streamselect.core.repositories.channel_live_copy import live_siblings
 from streamselect.core.repositories.queue import is_reused
+from streamselect.core.repositories.watch_state import WATCH_STATE, clear_state
 from streamselect.data.conditions.text import equals_ci
 
 #: Which unusable sources a scan covers.
@@ -41,11 +42,6 @@ SCOPE_ALL = "all"            # expired, switched off, or removed
 #: How a copy on a deleted source names it: its provider row, and name, are gone,
 #: and the bare id is a meaningless code (seen on a real queue, 2026-11-17).
 REMOVED_SOURCE = "a removed source"
-#: The watch-history columns that move with an item (``ChannelDB``).
-HISTORY_FIELDS = ("last_played", "play_count", "watch_progress", "watch_percent",
-                  "watch_completed", "last_played_via", "furthest_position")
-_CLEARED = {"last_played": None, "play_count": 0, "watch_progress": 0, "watch_percent": 0,
-            "watch_completed": False, "last_played_via": None, "furthest_position": 0}
 _QUEUE_FIELDS = ("channel_id", "channel_name", "media_type", "source_id")
 
 
@@ -206,7 +202,7 @@ def _row_fields(row: WatchQueueDB) -> dict:
 
 
 def _history(ch: ChannelDB) -> dict:
-    return {f: getattr(ch, f) for f in HISTORY_FIELDS}
+    return {f: getattr(ch, f) for f in WATCH_STATE}
 
 
 def _merge_history(old: dict, new: dict) -> dict:
@@ -276,8 +272,7 @@ def replace(session, choices: list[tuple[int, str]], removals: list[int] = ()) -
             merged = _merge_history(_history(old), _history(new))
             for f, v in merged.items():
                 setattr(new, f, v)
-            for f, v in _CLEARED.items():
-                setattr(old, f, v)
+            clear_state(old)
         queued.discard(row.channel_id)
         queued.add(new_id)
         row.channel_id, row.channel_name = new.id, new.name or ""

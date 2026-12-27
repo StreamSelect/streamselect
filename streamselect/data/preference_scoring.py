@@ -296,7 +296,7 @@ def recommendation_scope(session, config) -> dict:
         dead_signal_streak_floor as _dead_signal_streak_floor,
     )
     from streamselect.data.discover_queries import build_adult_filter
-    from streamselect.data.tag_exclusions import excluded_tag_content_types
+    from streamselect.data.tag_exclusions import excluded_tags
 
     adult_mode, force_adult_ids = build_adult_filter(session, config)
     # The prefix-CODE blacklist (get_active_category_filter — confusingly
@@ -325,7 +325,7 @@ def recommendation_scope(session, config) -> dict:
             RepositoryFactory(session).providers.get_hidden_provider_ids() or None
         ),
         "excluded_categories": excluded_categories or None,
-        "excluded_content_types": excluded_tag_content_types(config) or None,
+        "excluded_content_types": excluded_tags(config) or None,
         "adult_mode": adult_mode,
         "force_adult_provider_ids": force_adult_ids or None,
         "dead_signal_streak_floor": _dead_signal_streak_floor(config),  # VE-1

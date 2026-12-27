@@ -12,7 +12,7 @@ from streamselect.core.players.live_playback import LivePlayback, live_playback_
 from streamselect.gui import deferred_config_save, playback_menu
 from streamselect.core.database import EpisodeDB
 from streamselect.core.repositories import RepositoryFactory
-from streamselect.gui.app_header import _ClickableNavLabel
+from streamselect.gui.clickable import ClickableLabel
 from streamselect.gui.playback_watch_queue import queue_place, reveal_queue_row
 from tests.conftest import wire_episode_watch_signal
 
@@ -117,7 +117,7 @@ def test_menu_renders_every_entry_in_order_with_room_for_its_text(host):
 
 
 def test_clicking_the_readout_emits_clicked(qtbot):
-    label = _ClickableNavLabel("3600s buffer")
+    label = ClickableLabel("3600s buffer")
     qtbot.addWidget(label)
     seen = []
     label.clicked.connect(lambda: seen.append(True))

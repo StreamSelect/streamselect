@@ -241,13 +241,13 @@ class TestStripCardRendering:
 
     def test_poster_click_still_dives_in(self, qapp):
         """Clicking anywhere on the poster still emits dive_requested with the id."""
-        from streamselect.gui.similar_lightbox_card import _ClickableFrame
+        from streamselect.gui.clickable import ClickableFrame
 
         card = self._card_with({"id": "c9", "name": "X", "year": 2000, "poster_url": None})
         emitted: list[str] = []
         card.dive_requested.connect(lambda cid: emitted.append(cid))
         strip_card = _first_strip_card(card)
-        poster = strip_card.findChild(_ClickableFrame)
+        poster = strip_card.findChild(ClickableFrame)
         assert poster is not None
         poster.clicked.emit()
         assert emitted == ["c9"]

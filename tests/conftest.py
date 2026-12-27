@@ -1099,7 +1099,7 @@ def channel_query_params(**overrides) -> dict:
       ``False`` via ``self.__dict__.get('_bypass_dead_gate', False)``).
     - ``bypass_keyword_exclusions``, ``collapse_variants``,
       ``dead_signal_streak_floor``, ``downloaded_only``, ``excluded_keywords``,
-      ``excluded_tag_content_types``, ``facets_hiding_untagged`` and
+      ``excluded_tags``, ``facets_hiding_untagged`` and
       ``raw_fetched`` are read by ``_query_channels`` (via ``params[...]`` /
       ``params.get(...)``) but were in NONE of the four copies — each copy's
       docstring claimed "a full params dict shaped like load_channels builds"
@@ -1133,7 +1133,6 @@ def channel_query_params(**overrides) -> dict:
         "adult_mode": "all",
         "force_adult_ids": [],
         "tag_includes": None,
-        "source_categories": None,
         "excluded_prefixes": set(),
         "excluded_user_categories": set(),
         "bypass_global_exclusions": False,
@@ -1158,7 +1157,7 @@ def channel_query_params(**overrides) -> dict:
         "dead_signal_streak_floor": None,
         "downloaded_only": False,
         "excluded_keywords": [],
-        "excluded_tag_content_types": set(),
+        "excluded_tags": set(),
         "facets_hiding_untagged": None,
         "raw_fetched": 0,
     }

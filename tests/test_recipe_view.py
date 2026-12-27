@@ -39,7 +39,7 @@ def _sets(view):
     s = view._tag_scope()
     return tuple(s[k] or set() for k in (
         "excluded_prefixes", "excluded_categories",
-        "excluded_tag_content_types", "excluded_keywords"))
+        "excluded_tags", "excluded_keywords"))
 
 
 @pytest.fixture(scope="module")

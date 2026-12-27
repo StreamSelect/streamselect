@@ -27,6 +27,7 @@ if TYPE_CHECKING:                                    # pragma: no cover
     from datetime import datetime
 
 from streamselect.core import feature_gates as _gates
+from streamselect.core.playback_resume import has_saved_place
 from streamselect.gui import icon_utils as _icon_utils
 from streamselect.gui import theme as _theme
 from streamselect.gui.channel_menu_layouts import SURFACE_LAYOUTS
@@ -36,6 +37,7 @@ __all__ = [
     "ChannelAction",
     "ACTIONS",
     "SURFACE_LAYOUTS",
+    "add_channel_action",
     "build_channel_menu",
 ]
 
@@ -243,7 +245,7 @@ def _is_resumable_vod(c: ChannelMenuContext) -> bool:
         and c.channel_found
         and not c.is_hidden
         and c.media_type in ("movie", "series")
-        and c.watch_progress > 0
+        and has_saved_place(c.watch_progress)
     )
 
 
@@ -631,7 +633,8 @@ ACTIONS: dict[str, ChannelAction] = {
     ),
     "hide": ChannelAction(
         id="hide",
-        label=lambda c: "Hide",
+        # On a game's channel row the hides beside it are for that league only.
+        label=lambda c: "Hide this channel everywhere\u2026" if c.surface == "game" else "Hide",
         icon="hide",
         tooltip="Hide this channel from the channel list",
         applies=lambda c: c.is_single and c.channel_found and not c.is_hidden,
@@ -895,6 +898,39 @@ def _resolve_menu_icon(
 # Composer
 # ---------------------------------------------------------------------------
 
+def add_channel_action(menu: QMenu, token: str, ctx: ChannelMenuContext, handler: Callable) -> QAction:
+    """Put one registry action in *menu*: its label, tip, icon and state all come from
+    ``ACTIONS``. For a menu about something else (a game's channel row) that offers one."""
+    action_def = ACTIONS[token]
+    # Parent the QAction to the menu (not to parent widget) so Qt owns
+    # the object and it is not garbage-collected while the menu is open.
+    act = QAction(action_def.label(ctx), menu)
+    act.setToolTip(action_def.tooltip(ctx) if callable(action_def.tooltip) else action_def.tooltip)
+
+    # QAction.setIcon() reserves a uniform icon column: frequent actions
+    # get a rendered glyph (monochrome, gray except orange resume), rare/
+    # admin rows get none — the blank column signals a different tier.
+    glyph, glyph_color = _resolve_menu_icon(action_def, ctx)
+    if glyph:
+        # An mdi6 role, monochrome like the glyphs it replaced: muted grey,
+        # the one accent only where icon_color asks for it (resume).
+        act.setIcon(_icon_utils.role_icon(glyph, glyph_color or _theme.COLOR_MUTED))
+
+    if action_def.checkable:
+        act.setCheckable(True)
+        act.setChecked(action_def.checked(ctx))
+
+    is_enabled = action_def.enabled(ctx)
+    act.setEnabled(is_enabled)
+    if not is_enabled and action_def.disabled_tooltip:
+        act.setToolTip(action_def.disabled_tooltip)
+
+    # Absorb optional checkable bool so handlers are uniformly no-arg.
+    act.triggered.connect(lambda *_a, h=handler: h())
+    menu.addAction(act)
+    return act
+
+
 def build_channel_menu(
     ctx: ChannelMenuContext,
     handlers: dict[str, Callable[[], None]],
@@ -955,40 +991,8 @@ def build_channel_menu(
             menu.addSeparator()
             pending_sep = False
 
-        # Parent the QAction to the menu (not to parent widget) so Qt owns
-        # the object and it is not garbage-collected while the menu is open.
-        label_text = action_def.label(ctx)
-        act = QAction(label_text, menu)
-        tooltip_text = (
-            action_def.tooltip(ctx)
-            if callable(action_def.tooltip)
-            else action_def.tooltip
-        )
-        act.setToolTip(tooltip_text)
+        add_channel_action(menu, token, ctx, handlers[token])
 
-        # QAction.setIcon() reserves a uniform icon column: frequent actions
-        # get a rendered glyph (monochrome, gray except orange resume), rare/
-        # admin rows get none — the blank column signals a different tier.
-        glyph, glyph_color = _resolve_menu_icon(action_def, ctx)
-        if glyph:
-            # An mdi6 role, monochrome like the glyphs it replaced: muted grey,
-            # the one accent only where icon_color asks for it (resume).
-            act.setIcon(_icon_utils.role_icon(glyph, glyph_color or _theme.COLOR_MUTED))
-
-        if action_def.checkable:
-            act.setCheckable(True)
-            act.setChecked(action_def.checked(ctx))
-
-        is_enabled = action_def.enabled(ctx)
-        act.setEnabled(is_enabled)
-        if not is_enabled and action_def.disabled_tooltip:
-            act.setToolTip(action_def.disabled_tooltip)
-
-        handler = handlers[token]
-        # Absorb optional checkable bool so handlers are uniformly no-arg.
-        act.triggered.connect(lambda *_a, h=handler: h())
-
-        menu.addAction(act)
         added_any = True
 
     return menu

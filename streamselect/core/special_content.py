@@ -14,11 +14,8 @@ if TYPE_CHECKING:                                    # pragma: no cover
     from streamselect.core.database import ChannelDB
 
 
-_VS_PATTERN = re.compile(r'\s+(?:vs\.?|v\.?)\s+', re.IGNORECASE)
-_TRAILING_JUNK = re.compile(r'[\[\(].*$')  # Strip trailing "[EVENT]", "(HD)", etc.
-
 def parse_sports_channel(channel: ChannelDB) -> Dict[str, Any]:
-    """The sport, league, provenance and matchup of one sports listing.
+    """The sport, league and provenance of one sports listing.
 
     The sport and league come from the one sports list
     (:func:`sports_catalog.classify`); a channel nothing identifies is stored as
@@ -26,25 +23,12 @@ def parse_sports_channel(channel: ChannelDB) -> Dict[str, Any]:
     view rather than being dropped.
 
     Returns:
-        Dict with keys: sport_type, league_name, sport_from, team_name.
+        Dict with keys: sport_type, league_name, sport_from.
     """
     name = channel.name or ''
-    team_name = None
-    # Split on " | " to get pipe-delimited segments, then scan from the end for
-    # a segment containing a "vs" matchup: "EN | NHL | Panthers vs Bruins".
-    for segment in reversed([s.strip() for s in name.split(' | ')]):
-        vs_match = _VS_PATTERN.search(segment)
-        if vs_match:
-            left = segment[:vs_match.start()].strip()
-            right = _TRAILING_JUNK.sub('', segment[vs_match.end():]).strip()
-            if left and right:
-                team_name = f"{left} vs {right}"
-            break
 
     tag = sports_catalog.classify(
         name, channel.category or '',
-        # The fixture chokepoint (SPORT-4), not the "vs" split above: that one
-        # reads "4k| V SPORT UHD" as a matchup.
         names_a_matchup=parse_fixture_opponents(name)[0] is not None)
     # An empty slot written as a sentinel date ("(Victory+ 002) |  (2098-…)").
     if tag.sport_type == sports_catalog.UNKNOWN and placeholder_slot_start(name) is not None:
@@ -53,7 +37,6 @@ def parse_sports_channel(channel: ChannelDB) -> Dict[str, Any]:
         'sport_type': tag.sport_type,
         'league_name': tag.league_name,
         'sport_from': tag.sport_from,
-        'team_name': team_name,
     }
 
 
@@ -312,14 +295,12 @@ def update_channel_special_content(channel: ChannelDB) -> bool:
             channel.sport_type = sports_data['sport_type']
             channel.league_name = sports_data['league_name']
             channel.sport_from = sports_data['sport_from']
-            channel.team_name = sports_data['team_name']
 
     elif special_view == 'sports':
         sports_data = parse_sports_channel(channel)
         channel.sport_type = sports_data['sport_type']
         channel.league_name = sports_data['league_name']
         channel.sport_from = sports_data['sport_from']
-        channel.team_name = sports_data['team_name']
         # A dated fixture can classify as 'sports' rather than 'ppv' — 927 of them
         # do — and this branch extracted no time at all, so the schedule column and
         # the Q19 staleness cross-check had nothing to read. Same chokepoint as the

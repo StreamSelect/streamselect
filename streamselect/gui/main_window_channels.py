@@ -312,7 +312,7 @@ class _ChannelListMixin:
         excluded_ids = set(filter_state.get('excluded_provider_ids', []))
 
         from streamselect.core.filter_utils import global_exclusion_set, keyword_exclusion_list
-        from streamselect.data.tag_exclusions import excluded_tag_content_types
+        from streamselect.data.tag_exclusions import excluded_tags
         from streamselect.core.visibility_resolver import dead_signal_streak_floor as _resolve_dead_signal_streak_floor
         _filter_paused = self.config.global_filter_paused
         # Canonical paused-aware builder: category blacklist (group→leaf) ∪ "Block [PREFIX]".
@@ -320,7 +320,7 @@ class _ChannelListMixin:
         # Content-provenance layer (paused-aware slugs) → the worker resolves an excluded
         # channel-id set so the Python exclusion pass drops channels
         # carrying an excluded content_type tag (e.g. AI Generated / AI Voiceover).
-        _excluded_ct_slugs = excluded_tag_content_types(self.config)
+        _excluded_ct_slugs = excluded_tags(self.config)
         # Keyword axis (paused-aware): applied entirely in SQL inside get_all()/
         # _apply_channel_filters — unlike the prefix/content-type layers above,
         # it never needs a Python id-set resolve.
@@ -351,7 +351,7 @@ class _ChannelListMixin:
             'excluded_prefixes': _global_excluded_prefixes,
             'excluded_user_categories': set() if _filter_paused else set(self.config.global_filter_excluded_user_categories),
             # content_type tag slugs to hide (paused-aware); worker resolves the id-set.
-            'excluded_tag_content_types': _excluded_ct_slugs,
+            'excluded_tags': _excluded_ct_slugs,
             # View-scoped reveal: skip the Python-side Global Exclusions for this one
             # load so the user can see exactly what those exclusions hide (mirror-not-
             # cage). Never mutates the stored settings; reset on next search/filter change.

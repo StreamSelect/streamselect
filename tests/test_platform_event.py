@@ -85,7 +85,7 @@ def _chan(name: str) -> SimpleNamespace:
     return SimpleNamespace(
         name=name, stream_url="http://x", category="",
         special_view=None, event_start_time=None, event_metadata=None,
-        sport_type=None, league_name=None, team_name=None,
+        sport_type=None, league_name=None,
     )
 
 

@@ -72,7 +72,7 @@ class _EpgOnNowMixin(_EpgFiltersMixin):
             logger.warning("EpgView what's on: no EPG provider IDs — is EPG loaded?")
             self._data_loaded.emit({"tab": "on_now", "programs": [], "channels": set()})
             return
-        from streamselect.data.tag_exclusions import excluded_tag_content_types
+        from streamselect.data.tag_exclusions import excluded_tags
         from streamselect.data.layer import Data
         try:
             read_at = now_utc()
@@ -80,7 +80,7 @@ class _EpgOnNowMixin(_EpgFiltersMixin):
                 provider_ids,
                 # Content-provenance Global Exclusion (paused-aware): AI content
                 # leaves the guide like the channel list; membership-checked in the render.
-                excluded_content_types=excluded_tag_content_types(self.config),
+                excluded_content_types=excluded_tags(self.config),
                 # Measured audio contradicting an excluded prefix outranks it
                 # (ledger D69), the exemption the channel list honours.
                 exclusion_set=global_exclusion_set(self.config))

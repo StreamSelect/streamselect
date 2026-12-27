@@ -13,3 +13,9 @@ def default_start_seconds(watch_progress: int | None, resume_mode: str) -> int:
     """The position a plain play starts from: the saved one when the user resumes
     (``playback_resume_mode == "resume"``, the default), else the beginning."""
     return max(0, int(watch_progress or 0)) if resume_mode == "resume" else 0
+
+
+def has_saved_place(watch_progress: int | None) -> bool:
+    """Is there a place to resume from? The one rule. A finished title being rewatched keeps
+    its watched mark and has a place too (owner, 2026-11-23), so "watched" is not asked."""
+    return int(watch_progress or 0) > 0

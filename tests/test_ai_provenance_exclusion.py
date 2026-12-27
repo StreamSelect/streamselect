@@ -131,7 +131,7 @@ def test_tag_count_scope_drops_ai_generated(seeded):
         excluded = {
             d.value: d.channel_count
             for d in repos.tags.get_tag_counts_for_facet(
-                "content_type", excluded_tag_content_types={"ai_generated"}
+                "content_type", excluded_tags={"ai_generated"}
             )
         }
         assert "ai_generated" not in excluded, "excluded value no longer counted"
@@ -148,7 +148,7 @@ def test_faceted_query_scope_excludes_ai_channel(seeded):
         got = repos.tags.get_channel_ids_by_tag_facets(
             {"genre": {"Music"}},
             excluded_provider_ids=[],            # opt into visible-channel scope
-            excluded_tag_content_types={"ai_generated"},
+            excluded_tags={"ai_generated"},
         )
         assert ai_gen not in got, "ai_generated dropped from the scoped facet query"
 

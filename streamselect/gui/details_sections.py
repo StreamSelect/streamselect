@@ -10,6 +10,7 @@ from PyQt6.QtCore import QEvent, Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import QPixmap
 
 from streamselect.core.region_codes import normalize_region_code
+from streamselect.gui.clickable import ClickableLabel
 from streamselect.gui import cursor_affordance
 from streamselect.gui import icon_utils as _icon_utils
 from streamselect.gui import theme as _theme
@@ -46,21 +47,19 @@ def _is_stale_polluted_title(clean_title: str, metadata_title: str) -> bool:
     return False
 
 
-class _ClickableLabel(QLabel):
-    """QLabel that copies its stored channel_id to clipboard on click."""
-    clicked = pyqtSignal()
+class _ClickableLabel(ClickableLabel):
+    """Copies its stored channel_id to the clipboard on click."""
 
     def __init__(self, parent=None):
         super().__init__(parent)
         self.channel_id = None
-        cursor_affordance.set_clickable(self)
 
     def mousePressEvent(self, event):
         if self.channel_id and event.button() == Qt.MouseButton.LeftButton:
-            clipboard = QApplication.clipboard()
-            clipboard.setText(self.channel_id)
-            self.clicked.emit()
-        super().mousePressEvent(event)
+            QApplication.clipboard().setText(self.channel_id)
+            super().mousePressEvent(event)
+        else:
+            QLabel.mousePressEvent(self, event)
 
 
 class _PosterLabel(QLabel):

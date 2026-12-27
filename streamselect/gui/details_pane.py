@@ -12,6 +12,7 @@ from PyQt6.QtGui import QPixmap
 
 from streamselect.core import watchlist
 from streamselect.core.models import MediaType
+from streamselect.core.playback_resume import has_saved_place
 from streamselect.core.stream_info import summarize
 from streamselect.gui.epg_agenda_widget import EpgAgendaWidget
 from streamselect.metadata_providers.base import MetadataResult
@@ -270,7 +271,7 @@ class DetailsPaneWidget(QWidget):
         ):
             return  # stale response — user already moved on, or left episode mode
         self._action_bar.set_episode_queue_favorite(in_queue, is_favorite)
-        self._action_bar.set_resume(watch_progress > 0, watch_progress, watch_percent)
+        self._action_bar.set_resume(has_saved_place(watch_progress), watch_progress, watch_percent)
 
     def apply_channel_tags(self, channel_id: str, tags: list) -> None:
         """Called from main_window when the async tag load completes.
@@ -284,10 +285,9 @@ class DetailsPaneWidget(QWidget):
         self._details.load_tags(tags)
         # Title block: genre-facet tags fold into the genre row (dashed when
         # guessed); the first collection-facet tag's value feeds the source
-        # row's collection chip.
+        # row's collection chip (a channel has at most one).
         self._meta.set_genre_tags([t for t in tags if t.facet_type == "genre"])
-        collection_tags = [t for t in tags if t.facet_type == "collection"]
-        self._meta.set_collection(collection_tags[0].value if collection_tags else None)
+        self._meta.set_collection(next((t.value for t in tags if t.facet_type == "collection"), None))
 
     def apply_stream_info(self, channel_id: str, record: "dict | None") -> None:
         """Called from main_window when the channel's stored stream record
@@ -570,7 +570,7 @@ class DetailsPaneWidget(QWidget):
         # series'. MUST come after show_channel() and enter_episode_mode(), which both
         # hide it. A finished episode being rewatched has a position too (2026-11-23).
         _ep_progress = int(getattr(episode, "watch_progress", 0) or 0)
-        self._action_bar.set_resume(_ep_progress > 0, _ep_progress, int(getattr(episode, "watch_percent", 0) or 0))
+        self._action_bar.set_resume(has_saved_place(_ep_progress), _ep_progress, int(getattr(episode, "watch_percent", 0) or 0))
         self._apply_playing_indicator()     # the live timer, if this episode is the one playing
 
     # ------------------------------------------------------------------ #

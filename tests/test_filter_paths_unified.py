@@ -375,7 +375,7 @@ def test_facet_value_counts_gap_closed_matches_list(seeded):
     ``get_channel_ids_by_tag_facets`` (the actual list) for the SAME scope.
 
     On the pre-fix tree ``get_facet_value_counts`` does not accept
-    ``excluded_prefixes`` / ``excluded_categories`` / ``excluded_tag_content_types``
+    ``excluded_prefixes`` / ``excluded_categories`` / ``excluded_tags``
     at all, so this call raises ``TypeError`` there — the sharpest possible
     'fails on the pre-fix tree' signal.
     """
@@ -395,14 +395,14 @@ def test_facet_value_counts_gap_closed_matches_list(seeded):
             excluded_provider_ids=hidden_provider_ids,
             excluded_prefixes={"XX"},
             excluded_categories={"Sports"},
-            excluded_tag_content_types={"ai_generated"},
+            excluded_tags={"ai_generated"},
         )
         scoped_list = repos.tags.get_channel_ids_by_tag_facets(
             includes={"genre": {"Action"}},
             excluded_provider_ids=hidden_provider_ids,
             excluded_prefixes={"XX"},
             excluded_categories={"Sports"},
-            excluded_tag_content_types={"ai_generated"},
+            excluded_tags={"ai_generated"},
         )
 
     action_count = scoped_counts.get("genre", {}).get("Action", 0)
@@ -416,7 +416,7 @@ def test_facet_value_counts_gap_closed_matches_list(seeded):
     [
         ({"excluded_prefixes": {"XX"}}, "excl_prefix"),
         ({"excluded_categories": {"Sports"}}, "excl_category"),
-        ({"excluded_tag_content_types": {"ai_generated"}}, "excl_content_type"),
+        ({"excluded_tags": {"ai_generated"}}, "excl_content_type"),
     ],
 )
 def test_facet_value_counts_each_axis_drops_only_its_own_channel(seeded, axis_kwargs, dropped_key):

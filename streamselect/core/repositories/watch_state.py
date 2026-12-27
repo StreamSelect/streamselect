@@ -9,6 +9,24 @@ from __future__ import annotations
 from datetime import datetime
 
 
+#: Everything watching writes on a channel, and what "never watched" is for each. Read by
+#: whatever moves or clears a history, so a new column is in all of them at once
+#: (guard: tests/test_watch_state_is_listed_once.py).
+WATCH_STATE = {"last_played": None, "last_played_via": None, "play_count": 0, "watch_progress": 0,
+               "watch_percent": 0, "watch_completed": False, "furthest_position": 0}
+
+
+def read_state(row) -> dict:
+    """The row's watch state; an unset field reads as never watched."""
+    return {f: getattr(row, f) or never for f, never in WATCH_STATE.items()}
+
+
+def clear_state(row) -> None:
+    """As if it had never been watched."""
+    for f, never in WATCH_STATE.items():
+        setattr(row, f, never)
+
+
 def _finish(row, watched: bool) -> None:
     row.watch_completed = watched
     if hasattr(type(row), "is_watched"):

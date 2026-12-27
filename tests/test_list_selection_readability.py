@@ -45,6 +45,9 @@ restoring the fix turns it GREEN.
 
 from __future__ import annotations
 
+import ast
+from pathlib import Path
+
 import pytest
 from PyQt6.QtGui import QPalette
 from PyQt6.QtWidgets import QApplication, QListWidget, QTreeWidget
@@ -229,3 +232,51 @@ def test_make_seamless_survives_a_theme_switch_without_stacking(qapp):
         "make_seamless()'s own seamless-sheet colour went stale after a theme "
         "switch — apply_list_selection must re-read it fresh, not freeze it"
     )
+
+
+@pytest.mark.parametrize("pin", [_theme.apply_list_selection, _sidebar_base.make_seamless])
+def test_the_selected_rows_text_follows_every_theme_change(qapp, pin):
+    """From the SECOND change on, Qt kept the first theme's near-white text: unreadable on
+    Daylight's pale selection (ledger F36). Drawn text is measured, not just the palette."""
+    from tests.conftest import destroy_widget
+    _theme.apply_theme("Midnight")
+    view = QListWidget()
+    view.addItems(["one", "HHHHHH", "three"])
+    pin(view)
+    view.resize(200, 120)
+    view.show()
+    view.setCurrentItem(view.item(1))
+    try:
+        for name in ("Daylight", "Midnight", "Daylight"):
+            _theme.apply_theme(name)
+            qapp.processEvents()
+            row = view.visualItemRect(view.item(1))
+            image = view.viewport().grab().toImage()
+            shades = [image.pixelColor(x, y).lightness() for x in range(row.left() + 4, row.left() + 70)
+                      for y in range(row.top() + 2, row.bottom() - 2)]
+            assert (min(shades) < 60) if name == "Daylight" else (max(shades) > 200), (name, min(shades), max(shades))
+    finally:
+        destroy_widget(view)
+        _theme.apply_theme("Midnight")
+
+
+def test_a_list_with_the_shared_selection_has_no_other_sheet():
+    """A second sheet on the same list throws the selection colours away (ledger F6)."""
+    pins, others = {"apply_list_selection", "make_seamless"}, {"style", "style_fn", "setStyleSheet"}
+    found, pinned_lists = [], 0
+    for path in sorted(Path("streamselect/gui").rglob("*.py")):
+        pinned, styled = set(), {}
+        for n in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if not isinstance(n, ast.Call):
+                continue
+            name = getattr(n.func, "attr", getattr(n.func, "id", ""))
+            if name in pins and n.args:
+                pinned.add(ast.unparse(n.args[0]))
+            elif name == "setStyleSheet":
+                styled[ast.unparse(n.func.value)] = n.lineno
+            elif name in others and n.args:
+                styled[ast.unparse(n.args[0])] = n.lineno
+        pinned -= {"view", "target"}               # the shared routines themselves
+        pinned_lists += len(pinned)
+        found += [f"{path}:{styled[v]} {v}" for v in pinned & set(styled)]
+    assert pinned_lists >= 8 and not found, found

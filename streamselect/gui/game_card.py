@@ -41,6 +41,7 @@ from streamselect.gui import cursor_affordance, icons
 from streamselect.gui import icon_utils as _icon_utils
 from streamselect.gui import theme as _theme
 from streamselect.gui.badge_utils import make_region_chip
+from streamselect.gui.channel_menu import ChannelMenuContext, add_channel_action
 from streamselect.gui.chip_row import CHIP_LANG, measured_chip, quality_badge
 from streamselect.gui.detail_chips import make_chip
 from streamselect.gui.progress_paint import ProgressBar, elapsed_pct
@@ -197,8 +198,8 @@ class ChannelRow(QWidget):
                              (f"Hide \u201c{self.feed.station}\u201d from {league} games", HIDE_COLLECTION)):
             menu.addAction(label).triggered.connect(lambda _=False, s=scope: self.hideRequested.emit(self.feed, s))
         menu.addSeparator()
-        menu.addAction("Hide this channel everywhere\u2026").triggered.connect(
-            lambda: self.hideRequested.emit(self.feed, HIDE_EVERYWHERE))
+        add_channel_action(menu, "hide", ChannelMenuContext([self.feed.channel_id], surface="game"),
+                           lambda: self.hideRequested.emit(self.feed, HIDE_EVERYWHERE))
 
     def _hide_menu(self, league: str) -> None:
         menu = QMenu(self)

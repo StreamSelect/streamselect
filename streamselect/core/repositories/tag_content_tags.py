@@ -604,7 +604,7 @@ class ContentTagCrudMixin:
         """Return the ids of channels the tag Global Exclusions hide.
 
         *values* is the encoded set from
-        ``tag_exclusions.excluded_tag_content_types`` (content type, channel
+        ``tag_exclusions.excluded_tags`` (content type, channel
         category, genre); the rule itself lives in
         ``tag_exclusions.excluded_channel_ids`` — this is its session-bound entry
         point for the row-by-row surfaces (channel list, EPG On-Now, details

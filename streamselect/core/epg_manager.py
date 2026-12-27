@@ -17,6 +17,7 @@ from PyQt6.QtCore import QObject, QTimer, pyqtSignal
 from loguru import logger
 
 from streamselect.core import watchlist
+from streamselect.core.time_display import countdown_text
 from streamselect.core.watchlist_matching import matches_any
 from streamselect.core.config import Config
 from streamselect.core.epg_fetch import GUIDE_STEPS, _EpgFetchMixin, guide_stage, guide_steps
@@ -815,9 +816,7 @@ class EpgManager(_EpgFetchMixin, QObject):
             pending = []
             for prog in matched:
                 channel_name = names.get(prog.channel_db_id) or prog.channel_epg_id
-                mins_away = max(
-                    0, int((prog.start_time - now_utc()).total_seconds() / 60))
-                time_str = f"in {mins_away} min" if mins_away > 0 else "now"
+                time_str = countdown_text(int((prog.start_time - now_utc()).total_seconds() / 60))
                 pending.append((prog.title, channel_name, time_str))
 
             if not self._shutting_down and pending:

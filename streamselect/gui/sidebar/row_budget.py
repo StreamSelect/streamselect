@@ -202,7 +202,7 @@ class RowBudgetMixin:
         if lst is not None:
             self.apply_row_budget(lst)
         for extra in self.extra_budgeted_lists():
-            if extra is not None and extra.isVisible():
+            if extra is not None:       # hidden too, or it opens at the height it had before
                 self.apply_row_budget(extra)
         tree = self.budgeted_tree()
         if tree is not None:

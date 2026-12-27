@@ -35,6 +35,7 @@ from loguru import logger
 from streamselect.core.quality_vocab import quality_tier_rank
 from streamselect.core.database import ChannelDB, ProviderDB, WatchQueueDB
 from streamselect.data.conditions.user_state import ratings_map
+from streamselect.core.repositories.watch_state import clear_state, read_state
 from streamselect.core.repositories.dtos import ReconnectCandidateDTO, ReconnectMatchDTO
 
 
@@ -243,26 +244,9 @@ class ChannelProviderOpsMixin:
 
         # Snapshot every relevant scalar BEFORE any mutation — the merge below
         # reads both sides together, so nothing may be overwritten mid-read.
-        live_snap = {
-            "is_favorite": bool(live.is_favorite),
-            "last_played": live.last_played,
-            "last_played_via": live.last_played_via,
-            "play_count": int(live.play_count or 0),
-            "watch_progress": int(live.watch_progress or 0),
-            "watch_percent": int(live.watch_percent or 0),
-            "watch_completed": bool(live.watch_completed),
-        }
-        orphan_snap = {
-            "is_favorite": bool(orphan.is_favorite),
-            "last_played": orphan.last_played,
-            "last_played_via": orphan.last_played_via,
-            "play_count": int(orphan.play_count or 0),
-            "watch_progress": int(orphan.watch_progress or 0),
-            "watch_percent": int(orphan.watch_percent or 0),
-            "watch_completed": bool(orphan.watch_completed),
-        }
+        live_snap, orphan_snap = read_state(live), read_state(orphan)
 
-        merged_is_favorite = live_snap["is_favorite"] or orphan_snap["is_favorite"]
+        merged_is_favorite = bool(live.is_favorite or orphan.is_favorite)
         merged_play_count = live_snap["play_count"] + orphan_snap["play_count"]
 
         # last_played + last_played_via move together — None loses to any real
@@ -301,17 +285,11 @@ class ChannelProviderOpsMixin:
         live.watch_progress = merged_watch_progress
         live.watch_percent = merged_watch_percent
         live.watch_completed = merged_watch_completed
-        live.furthest_position = max(int(live.furthest_position or 0), int(orphan.furthest_position or 0))
+        live.furthest_position = max(live_snap["furthest_position"], orphan_snap["furthest_position"])
         live.updated_at = now
 
         orphan.is_favorite = False
-        orphan.last_played = None
-        orphan.play_count = 0
-        orphan.watch_progress = 0
-        orphan.watch_completed = False
-        orphan.watch_percent = 0
-        orphan.furthest_position = 0
-        orphan.last_played_via = None
+        clear_state(orphan)
         orphan.updated_at = now
 
         # Rating: an explicit rating already on the live channel is kept as-is;

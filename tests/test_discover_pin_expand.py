@@ -499,12 +499,7 @@ class TestManageDialogTransferToPinned:
         dlg = owned_widgets.own(make_discover_manage_dialog(config, zones={"genre:Action": "collapsed"}))
         assert config.discover_collapsed_shelves == [], "opening the dialog stores nothing"
 
-        dlg._transfer(
-            "genre:Action",
-            dlg._collapsed, dlg._collapsed_list,
-            dlg._pinned,    dlg._pinned_list,
-            dlg._build_pinned_row,
-        )
+        dlg._transfer("genre:Action", "collapsed", "pinned")
 
         assert "genre:Action" in dlg._pinned, "key must be in pinned after transfer"
         assert "genre:Action" not in dlg._collapsed, (
@@ -522,14 +517,7 @@ class TestManageDialogTransferToPinned:
 
         dlg = self._build_dialog(config, owned_widgets)
 
-        # The row widget the dialog is tracking is the collapsed one (built
-        # last); the expanded section still holds a stale one for the same key.
-        dlg._transfer(
-            "recently_added",
-            dlg._expanded, dlg._expanded_list,
-            dlg._pinned,   dlg._pinned_list,
-            dlg._build_pinned_row,
-        )
+        dlg._transfer("recently_added", "expanded", "pinned")
 
         assert "recently_added" in dlg._pinned
         assert "recently_added" not in dlg._expanded

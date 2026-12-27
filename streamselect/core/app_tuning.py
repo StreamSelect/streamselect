@@ -119,6 +119,9 @@ SPECS: tuple[AppSpec, ...] = (
        "Some guides list a show twice on one channel, a few minutes apart. Within this, it "
        "counts as one.", True),
     # Watch Alerts
+    _s("starts_soon", "Count down when it starts within:", "alerts", "hm", 5, 720, 60, "",
+       "In Watch Alerts, something starting this soon says \"in 5 min\". Further away it shows "
+       "the time it starts"),
     _s("alert_stays", "An alert stays on screen:", "alerts", "s", 3, 120, 10, " s",
        "How long the notification for one programme stays up"),
     _s("alert_burst_stays", "Several at once stay:", "alerts", "s", 3, 120, 15, " s",

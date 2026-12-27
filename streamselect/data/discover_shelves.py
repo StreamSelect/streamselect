@@ -273,14 +273,14 @@ def scope_kwargs(session, config) -> tuple[dict, dict, dict]:
         get_active_category_filter, get_excluded_prefixes, keyword_exclusion_list, global_exclusion_sets,
     )
     from streamselect.core.repositories import RepositoryFactory
-    from streamselect.data.tag_exclusions import excluded_tag_content_types
+    from streamselect.data.tag_exclusions import excluded_tags
     cat_excluded, include_uncategorized = get_active_category_filter(config)
     all_excl = list(set(cat_excluded or []) | get_excluded_prefixes(config))
     _, excluded_user_categories, _, _ = global_exclusion_sets(config)
     fk = {"excluded_prefixes": all_excl or None,
           "excluded_categories": excluded_user_categories or None,
           "include_uncategorized": include_uncategorized,
-          "excluded_content_types": excluded_tag_content_types(config) or None,
+          "excluded_content_types": excluded_tags(config) or None,
           "excluded_keywords": keyword_exclusion_list(config) or None}
     adult_mode, force_adult_ids = build_adult_filter(session, config)
     af = {"adult_mode": adult_mode, "force_adult_provider_ids": force_adult_ids or None}

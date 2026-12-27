@@ -238,7 +238,7 @@ def test_load_rows_upcoming_programme_lands_in_upcoming_only(tmp_path):
     # Channel display resolved from batched lookup
     assert "CNN" in ch_display
     # ~30 minutes ahead → "in NNm" (exact minute may shift by ±1 due to test timing)
-    assert time_str.startswith("in ") and time_str.endswith("m")
+    assert time_str.startswith("in ") and time_str.endswith(" min")
     db.close()
 
 

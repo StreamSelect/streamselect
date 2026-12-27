@@ -238,7 +238,7 @@ class TagRepository(ContentTagCrudMixin, FacetQueryMixin):
                                    excluded_provider_ids: Optional[List[str]] = None,
                                    excluded_prefixes: Optional[Set[str]] = None,
                                    excluded_categories: Optional[Set[str]] = None,
-                                   excluded_tag_content_types: Optional[Set[str]] = None,
+                                   excluded_tags: Optional[Set[str]] = None,
                                    excluded_keywords: Optional[Set[str]] = None,
                                    dead_signal_streak_floor: Optional[int] = None,
                                    *, join_channel: bool = True, wide: bool = False):
@@ -300,7 +300,7 @@ class TagRepository(ContentTagCrudMixin, FacetQueryMixin):
             excluded_categories: Global-exclusion user-category labels
                 (``global_filter_excluded_user_categories``) matched against
                 ``user_category``.  ``None``/empty → no category scope.
-            excluded_tag_content_types: Global-exclusion ``content_type`` tag values
+            excluded_tags: Global-exclusion ``content_type`` tag values
                 (``global_filter_excluded_tag_content_types``) — drop channels
                 carrying any of these via
                 ``filter_utils.tag_content_type_exclusion_criterion`` (NOT EXISTS).
@@ -333,7 +333,7 @@ class TagRepository(ContentTagCrudMixin, FacetQueryMixin):
             excluded_provider_ids=list(excluded_provider_ids or []),
             excluded_prefixes=set(excluded_prefixes or []),
             excluded_categories=set(excluded_categories or []),
-            excluded_content_types=set(excluded_tag_content_types or []),
+            excluded_content_types=set(excluded_tags or []),
             excluded_keywords=set(excluded_keywords or []),
             dead_signal_streak_floor=dead_signal_streak_floor,
         )
@@ -366,7 +366,7 @@ class TagRepository(ContentTagCrudMixin, FacetQueryMixin):
         dead_signal_streak_floor: Optional[int] = None,
         excluded_prefixes: Optional[Set[str]] = None,
         excluded_categories: Optional[Set[str]] = None,
-        excluded_tag_content_types: Optional[Set[str]] = None,
+        excluded_tags: Optional[Set[str]] = None,
     ) -> dict[str, dict[str, int]]:
         """Return per-facet value counts for the filter panel.
 
@@ -386,7 +386,7 @@ class TagRepository(ContentTagCrudMixin, FacetQueryMixin):
             excluded_categories: Global-exclusion ``user_category`` labels (see
                 :meth:`_scope_to_visible_channels`).  ``None``/empty → no
                 category scope.  Same gap-close as *excluded_prefixes*.
-            excluded_tag_content_types: Global-exclusion ``content_type`` tag
+            excluded_tags: Global-exclusion ``content_type`` tag
                 values (see :meth:`_scope_to_visible_channels`).  ``None``/empty
                 → no content-type scope.  Same gap-close as *excluded_prefixes*.
 
@@ -402,7 +402,7 @@ class TagRepository(ContentTagCrudMixin, FacetQueryMixin):
             dead_signal_streak_floor=dead_signal_streak_floor,
             excluded_prefixes=excluded_prefixes,
             excluded_categories=excluded_categories,
-            excluded_tag_content_types=excluded_tag_content_types)[0]
+            excluded_tags=excluded_tags)[0]
 
     def get_facet_stats(
         self, excluded_provider_ids: Optional[List[str]] = None, **exclusions,
@@ -457,7 +457,7 @@ class TagRepository(ContentTagCrudMixin, FacetQueryMixin):
         dead_signal_streak_floor: Optional[int] = None,
         excluded_prefixes: Optional[Set[str]] = None,
         excluded_categories: Optional[Set[str]] = None,
-        excluded_tag_content_types: Optional[Set[str]] = None,
+        excluded_tags: Optional[Set[str]] = None,
     ) -> dict[str, int]:
         """How many visible channels carry NO tag at all, per facet.
 
@@ -482,7 +482,7 @@ class TagRepository(ContentTagCrudMixin, FacetQueryMixin):
             excluded_keywords: Global-exclusion keyword axis.
             excluded_prefixes: Global-exclusion prefix/region codes.
             excluded_categories: Global-exclusion user categories.
-            excluded_tag_content_types: Global-exclusion content-type slugs.
+            excluded_tags: Global-exclusion content-type slugs.
 
         Returns:
             ``{facet_type: untagged_channel_count}``, omitting facets where
@@ -494,7 +494,7 @@ class TagRepository(ContentTagCrudMixin, FacetQueryMixin):
             dead_signal_streak_floor=dead_signal_streak_floor,
             excluded_prefixes=excluded_prefixes,
             excluded_categories=excluded_categories,
-            excluded_tag_content_types=excluded_tag_content_types)[1]
+            excluded_tags=excluded_tags)[1]
 
     # ---------------------------------------------------------------------------
     # Canonical facet display order for the Recipe builder pantry sidebar
@@ -530,7 +530,7 @@ class TagRepository(ContentTagCrudMixin, FacetQueryMixin):
         excluded_provider_ids: Optional[List[str]] = None,
         excluded_prefixes: Optional[Set[str]] = None,
         excluded_categories: Optional[Set[str]] = None,
-        excluded_tag_content_types: Optional[Set[str]] = None,
+        excluded_tags: Optional[Set[str]] = None,
         excluded_keywords: Optional[Set[str]] = None,
         dead_signal_streak_floor: Optional[int] = None,
     ) -> list:
@@ -571,7 +571,7 @@ class TagRepository(ContentTagCrudMixin, FacetQueryMixin):
         )
         q = self._scope_to_visible_channels(
             q, ContentTagDB.channel_key, excluded_provider_ids,
-            excluded_prefixes, excluded_categories, excluded_tag_content_types,
+            excluded_prefixes, excluded_categories, excluded_tags,
             excluded_keywords=excluded_keywords,
             dead_signal_streak_floor=dead_signal_streak_floor,
             wide=True,
@@ -601,7 +601,7 @@ class TagRepository(ContentTagCrudMixin, FacetQueryMixin):
         limit: Optional[int] = None,
         excluded_prefixes: Optional[Set[str]] = None,
         excluded_categories: Optional[Set[str]] = None,
-        excluded_tag_content_types: Optional[Set[str]] = None,
+        excluded_tags: Optional[Set[str]] = None,
         excluded_keywords: Optional[Set[str]] = None,
         dead_signal_streak_floor: Optional[int] = None,
     ) -> list:
@@ -645,7 +645,7 @@ class TagRepository(ContentTagCrudMixin, FacetQueryMixin):
         )
         q = self._scope_to_visible_channels(
             q, ContentTagDB.channel_key, excluded_provider_ids,
-            excluded_prefixes, excluded_categories, excluded_tag_content_types,
+            excluded_prefixes, excluded_categories, excluded_tags,
             excluded_keywords=excluded_keywords,
             dead_signal_streak_floor=dead_signal_streak_floor,
             wide=facet_type in ROLE_BITS,   # people: millions of links, like a wide query
@@ -671,7 +671,7 @@ class TagRepository(ContentTagCrudMixin, FacetQueryMixin):
         excluded_provider_ids: Optional[List[str]] = None,
         excluded_prefixes: Optional[Set[str]] = None,
         excluded_categories: Optional[Set[str]] = None,
-        excluded_tag_content_types: Optional[Set[str]] = None,
+        excluded_tags: Optional[Set[str]] = None,
         excluded_keywords: Optional[Set[str]] = None,
         dead_signal_streak_floor: Optional[int] = None,
     ) -> dict[str, list]:
@@ -695,7 +695,7 @@ class TagRepository(ContentTagCrudMixin, FacetQueryMixin):
             excluded_prefixes: Global-exclusion prefix/region codes to drop (see
                 :meth:`_scope_to_visible_channels`).
             excluded_categories: Global-exclusion ``user_category`` labels to drop.
-            excluded_tag_content_types: Global-exclusion ``content_type`` tag values
+            excluded_tags: Global-exclusion ``content_type`` tag values
                 to drop.
 
         Returns:
@@ -713,7 +713,7 @@ class TagRepository(ContentTagCrudMixin, FacetQueryMixin):
         scope = {"excluded_provider_ids": excluded_provider_ids,
                  "excluded_prefixes": excluded_prefixes,
                  "excluded_categories": excluded_categories,
-                 "excluded_tag_content_types": excluded_tag_content_types,
+                 "excluded_tags": excluded_tags,
                  "excluded_keywords": excluded_keywords,
                  "dead_signal_streak_floor": dead_signal_streak_floor}
         roles = {f: self.get_tag_counts_for_facet(f, limit=limit_per_facet, **scope)
@@ -735,7 +735,7 @@ class TagRepository(ContentTagCrudMixin, FacetQueryMixin):
         )
         inner_q = self._scope_to_visible_channels(
             inner_q, ContentTagDB.channel_key, excluded_provider_ids,
-            excluded_prefixes, excluded_categories, excluded_tag_content_types,
+            excluded_prefixes, excluded_categories, excluded_tags,
             excluded_keywords=excluded_keywords,
             dead_signal_streak_floor=dead_signal_streak_floor,
             wide=True,
@@ -775,7 +775,7 @@ class TagRepository(ContentTagCrudMixin, FacetQueryMixin):
         excluded_provider_ids: Optional[List[str]] = None,
         excluded_prefixes: Optional[Set[str]] = None,
         excluded_categories: Optional[Set[str]] = None,
-        excluded_tag_content_types: Optional[Set[str]] = None,
+        excluded_tags: Optional[Set[str]] = None,
         excluded_keywords: Optional[Set[str]] = None,
         dead_signal_streak_floor: Optional[int] = None,
         limit: int = 300,
@@ -826,7 +826,7 @@ class TagRepository(ContentTagCrudMixin, FacetQueryMixin):
                                for f in facet_types]))
         q = self._scope_to_visible_channels(
             q, ContentTagDB.channel_key, excluded_provider_ids,
-            excluded_prefixes, excluded_categories, excluded_tag_content_types,
+            excluded_prefixes, excluded_categories, excluded_tags,
             excluded_keywords=excluded_keywords,
             dead_signal_streak_floor=dead_signal_streak_floor,
         ).group_by(TagDB.type, TagDB.value).order_by(

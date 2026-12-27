@@ -24,30 +24,12 @@ import html
 from PyQt6.QtCore import QObject, pyqtSignal
 from PyQt6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QWidget
 
+from streamselect.gui.clickable import ClickableLabel
 from streamselect.gui import theme as _theme
 from streamselect.gui.cursor_affordance import set_clickable
 
 
-class ClickableChip(QLabel):
-    """A chip label that emits :attr:`clicked` — the genre-lens trigger.
-
-    A real subclass, not an instance-level ``mousePressEvent`` assignment:
-    that does NOT override Qt's virtual dispatch (the trap the lightbox's
-    poster slot documents).
-    """
-
-    clicked = pyqtSignal()
-
-    def __init__(self, text: str, parent: QWidget | None = None) -> None:
-        super().__init__(text, parent)
-        set_clickable(self)
-
-    def mousePressEvent(self, event) -> None:  # noqa: N802 (Qt override)
-        self.clicked.emit()
-        super().mousePressEvent(event)
-
-
-def genre_chips(genres, on_click) -> list[ClickableChip]:
+def genre_chips(genres, on_click) -> list[ClickableLabel]:
     """Build a title's clickable genre chips.
 
     Args:
@@ -57,12 +39,12 @@ def genre_chips(genres, on_click) -> list[ClickableChip]:
     Returns:
         The chips, in order — the caller adds them to its own flow layout.
     """
-    chips: list[ClickableChip] = []
+    chips: list[ClickableLabel] = []
     for genre in genres or []:
         genre = (genre or "").strip()
         if not genre:
             continue
-        chip = ClickableChip(genre)
+        chip = ClickableLabel(genre)
         _theme.style(chip, "LIGHTBOX_GENRE_CHIP")
         chip.setToolTip(f"Show {genre} titles")
         chip.clicked.connect(lambda name=genre: on_click(name))

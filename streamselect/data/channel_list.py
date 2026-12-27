@@ -84,7 +84,7 @@ def _resolve_exclusions(repos, params: dict) -> tuple[tuple, dict]:
     keeps — heard-keep included (ledger D69). Page 1 and page N share it."""
     prefixes = params.get('excluded_prefixes', set())
     user_cats = params.get('excluded_user_categories', set())
-    ct_slugs = params.get('excluded_tag_content_types') or set()
+    ct_slugs = params.get('excluded_tags') or set()
     ct_ids = repos.tags.channel_ids_for_content_types(ct_slugs) if ct_slugs else set()
     heard_keep = repos.stream_info.prefix_exempt_ids(prefixes)
     rank = {'excluded_prefixes': prefixes or None, 'excluded_user_categories': user_cats or None,
@@ -250,7 +250,6 @@ def query_channels(repos, params: dict, *, counts_later: bool = False) -> tuple[
         include_untagged_quality=params.get('include_untagged_quality', True),
         adult_mode=params['adult_mode'],
         force_adult_provider_ids=force_adult_ids or None,
-        include_uncategorized_content_types=True,
         hidden_only=False,
         include_hidden=False,
         include_dead=bypass_dead_gate,
@@ -491,7 +490,6 @@ def query_channels_page(repos, query_params: dict, offset: int, page_size: int):
             include_untagged_quality=query_params.get('include_untagged_quality', True),
             adult_mode=query_params.get('adult_mode', 'hide'),
             force_adult_provider_ids=force_adult_ids or None,
-            include_uncategorized_content_types=True,
             hidden_only=False,
             include_hidden=False,
             # Keep page N consistent with page 1: a revealed dead-stream gate

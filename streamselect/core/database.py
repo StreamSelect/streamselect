@@ -91,7 +91,6 @@ class ChannelDB(Base):
     #: When the last probe ran. UTC-naive, like every other stored time.
     signal_checked_at = Column(DateTime)  # partial index, see __table_args__
     league_name = Column(String)  # 'Premier League', 'NBA', 'NFL', etc. — partial index, see __table_args__
-    team_name = Column(String)  # 'Manchester United', 'Lakers', etc. — partial index, see __table_args__
     sport_from = Column(String)  # where sport_type came from (sports_catalog FROM_*), NULL for a non-sport kind
     event_team_a = Column(String)  # fixture opponents (SPORT-4, core/fixture_titles.py); @ fixtures: a=away, b=home
     event_team_b = Column(String)  # NULL for racks/races/racing-venue events
@@ -315,7 +314,6 @@ class ProviderDB(Base):
     last_error = Column(Text)
     
     total_channels = Column(Integer, default=0)
-    total_categories = Column(Integer, default=0)
     max_connections = Column(Integer, default=1)  # Maximum simultaneous streams allowed by provider
 
     # Customization

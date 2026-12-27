@@ -81,7 +81,6 @@ CHANNEL_PARTIAL_INDEX_SPECS: tuple[tuple[str, str], ...] = (
     ("signal_verdict", "signal_verdict IS NOT NULL"),
     ("signal_checked_at", "signal_checked_at IS NOT NULL"),
     ("league_name", "league_name IS NOT NULL"),
-    ("team_name", "team_name IS NOT NULL"),
     ("tmdb_enrich_state", "tmdb_enrich_state IS NOT NULL"),
     ("metadata_enrich_state", "metadata_enrich_state IS NOT NULL"),
     ("detected_restricted", "detected_restricted = 1"),

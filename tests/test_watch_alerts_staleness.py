@@ -33,11 +33,11 @@ def test_remaining_counts_down_and_bottoms_out_at_ending():
 
 
 def test_until_switches_from_countdown_to_a_clock_time():
-    assert humanize_until(NOW + timedelta(minutes=13), NOW) == "in 13m"
+    assert humanize_until(NOW + timedelta(minutes=13), NOW) == "in 13 min"
     # Past the hour a countdown stops being readable, so the ladder switches —
     # but only when the caller supplied the localisation helpers.
     later = NOW + timedelta(hours=3)
-    assert humanize_until(later, NOW) == "in 180m"
+    assert humanize_until(later, NOW) == "in 3 h"
     assert humanize_until(
         later, NOW, to_local=lambda d: d, is_local_today=lambda d: True
     ) == "3:00 PM"
@@ -61,10 +61,10 @@ def test_a_row_recomputes_its_own_time_without_a_requery(qapp, tmp_path):
         when=NOW + timedelta(minutes=13),
         live=False,
     )
-    assert row.time_lbl.text() == "in 13m"
+    assert row.time_lbl.text() == "in 13 min"
 
     row.refresh_time(NOW + timedelta(minutes=13))
-    assert row.time_lbl.text() == "in 0m", "the row never re-read its own clock"
+    assert row.time_lbl.text() == "now", "the row never re-read its own clock"
 
 
 def test_a_live_row_counts_down_as_the_programme_runs(qapp, tmp_path):

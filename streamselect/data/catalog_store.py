@@ -739,7 +739,7 @@ class CatalogStoreMixin:
             if total and self.kind == "full":
                 from streamselect.core.repositories.channel import ChannelRepository
                 pruned = ChannelRepository(session).prune_vanished_channels(
-                    self.provider.id, self._seen_at)
+                    self.provider.id, self._seen_at, {ch.media_type for ch in channels})
                 if pruned["channels"]:
                     logger.info(
                         "{}: pruned {:,} channel(s) the source no longer lists "

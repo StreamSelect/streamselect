@@ -233,7 +233,7 @@ CURRENT_VERSION = 22
 #: Fields the classifier owns end-to-end. Cleared before each recompute so a row
 #: that stops matching loses its stale label instead of keeping it.
 DERIVED_FIELDS = (
-    "special_view", "sport_type", "league_name", "sport_from", "team_name",
+    "special_view", "sport_type", "league_name", "sport_from",
     "event_start_time", "event_stop_time", "event_metadata",
     "event_team_a", "event_team_b",
 )

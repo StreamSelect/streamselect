@@ -1,4 +1,4 @@
-"""When something happened or will happen, in words — ``"2 hours ago"``, ``"in 13m"``.
+"""When something happened or will happen, in words — ``"2 hours ago"``, ``"in 13 min"``.
 
 The V3 sidebar render puts a *time* on the second line of every History row
 ("It's Always Sunny… / S18E01 · 2 hours ago"), which is the single most useful
@@ -9,9 +9,7 @@ ladders would disagree about where "last week" starts.
 
 The forward-looking half (:func:`humanize_until`, :func:`humanize_remaining`)
 lives here for the same reason. Watch Alerts, ``epg_watchlist_mixin`` and
-``epg_widgets`` each grew their own "in N minutes" / "Nm left" string, and they
-already disagree — one says ``"in 13m"`` and another ``"in 13 min"`` for the
-same fact. Unlike the elapsed ladder these are ALSO recomputed on a timer
+``epg_widgets`` each grew their own "in N minutes" / "Nm left" string. Unlike the elapsed ladder these are ALSO recomputed on a timer
 (a programme's remaining time is wrong the moment it is rendered), so the
 formatter has to be callable with an explicit ``now`` from a repaint tick.
 
@@ -26,7 +24,8 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from streamselect.core.time_display import clock_text
+from streamselect.core import app_tuning
+from streamselect.core.time_display import clock_text, countdown_text
 
 # The ladder, coarsest-last. Each rung is (upper bound in seconds, formatter).
 _MINUTE = 60
@@ -59,11 +58,10 @@ def humanize_remaining(stop: datetime | None, now: datetime) -> str:
 
 def humanize_until(start: datetime | None, now: datetime, *,
                    to_local=None, is_local_today=None) -> str:
-    """When a programme starts — ``"in 13m"``, ``"2:44 PM"``, ``"Wed 2:44 PM"``.
+    """When a programme starts — ``"in 13 min"``, ``"2:44 PM"``, ``"Wed 2:44 PM"``.
 
-    Inside the hour a countdown is what you want; past that a countdown stops
-    being readable ("in 143m") and a clock time is the more useful fact, which
-    is why the ladder switches rather than scaling the unit.
+    Soon, a countdown is what you want; further off a clock time is the more useful
+    fact. The user says what "soon" is (Settings, Alerts: ``starts_soon``).
 
     The two localisation helpers are injected rather than imported so this
     module stays free of the EPG layer; callers pass
@@ -78,14 +76,14 @@ def humanize_until(start: datetime | None, now: datetime, *,
         is_local_today: ``epg_utils.is_local_today``, or ``None``.
 
     Returns:
-        A countdown under an hour, else a local clock time (with the weekday
+        A countdown when it is soon, else a local clock time (with the weekday
         when it is not today); ``""`` when ``start`` is ``None``.
     """
     if start is None:
         return ""
     mins = int((start - now).total_seconds() / _MINUTE)
-    if mins < 60 or to_local is None:
-        return f"in {mins}m"
+    if mins < app_tuning.value("starts_soon") or to_local is None:
+        return countdown_text(mins)
     local = to_local(start)
     if is_local_today is not None and is_local_today(start):
         return clock_text(local)

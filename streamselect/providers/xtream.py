@@ -77,6 +77,7 @@ class XtreamAPI:
         self.username = username
         self.password = password
         self.session: Optional[aiohttp.ClientSession] = None
+        self.refused: List[aiohttp.ClientResponseError] = []  # lists it would not give
 
     async def __aenter__(self):
         self.session = aiohttp.ClientSession(headers=_DEFAULT_HEADERS)
@@ -233,43 +234,27 @@ class XtreamAPI:
     
     async def get_live_categories(self) -> List[Dict[str, Any]]:
         """Get live TV categories"""
-        return await self._get_categories("get_live_categories")
+        return await self._get_list("get_live_categories")
     
     async def get_vod_categories(self) -> List[Dict[str, Any]]:
         """Get VOD categories"""
-        return await self._get_categories("get_vod_categories")
+        return await self._get_list("get_vod_categories")
     
     async def get_series_categories(self) -> List[Dict[str, Any]]:
         """Get series categories"""
-        return await self._get_categories("get_series_categories")
-    
-    async def _get_categories(self, action: str) -> List[Dict[str, Any]]:
-        """Generic category fetcher. Raises aiohttp.ClientError on connection failure."""
-        url = self._build_url(action)
-        try:
-            async with self.session.get(url, timeout=_CONTENT_READ_TIMEOUT) as response:
-                if response.status == 200:
-                    data = await response.json(content_type=None)
-                    return data if isinstance(data, list) else []
-                logger.error(f"Failed to get categories ({action}): HTTP {response.status}")
-                return []
-        except (aiohttp.ClientConnectorError, aiohttp.ClientError, asyncio.TimeoutError):
-            raise
-        except Exception as e:
-            logger.error(f"Failed to get categories ({action}): {e}")
-            return []
+        return await self._get_list("get_series_categories")
     
     async def get_live_streams(self, category_id: Optional[str] = None) -> List[Dict[str, Any]]:
         """Get live TV streams"""
-        return await self._get_streams("get_live_streams", category_id)
+        return await self._get_list("get_live_streams", category_id)
     
     async def get_vod_streams(self, category_id: Optional[str] = None) -> List[Dict[str, Any]]:
         """Get VOD streams"""
-        return await self._get_streams("get_vod_streams", category_id)
+        return await self._get_list("get_vod_streams", category_id)
     
     async def get_series(self, category_id: Optional[str] = None) -> List[Dict[str, Any]]:
         """Get series"""
-        return await self._get_streams("get_series", category_id)
+        return await self._get_list("get_series", category_id)
     
     async def get_series_info(self, series_id: str) -> Optional[Dict[str, Any]]:
         """Get detailed series information including seasons and episodes
@@ -322,26 +307,31 @@ class XtreamAPI:
             logger.debug(f"Failed to get vod info for {vod_id}: {e}")
         return None
 
-    async def _get_streams(self, action: str, category_id: Optional[str] = None) -> List[Dict[str, Any]]:
-        """Generic stream fetcher. Raises aiohttp.ClientError on connection failure."""
-        params = {}
-        if category_id:
-            params['category_id'] = category_id
-
-        url = self._build_url(action, **params)
+    async def _get_list(self, action: str, category_id: Optional[str] = None) -> List[Dict[str, Any]]:
+        """One of the source's lists. Raises on a connection failure, so the caller can try
+        the next address. A refusal gives an empty list and is noted in ``self.refused``."""
+        url = self._build_url(action, **({'category_id': category_id} if category_id else {}))
         try:
             async with self.session.get(url, timeout=_CONTENT_READ_TIMEOUT) as response:
                 if response.status == 200:
                     data = await response.json(content_type=None)
                     return data if isinstance(data, list) else []
-                logger.error(f"Failed to get streams ({action}): HTTP {response.status}")
+                logger.error(f"{action}: the source answered HTTP {response.status}")
+                self.refused.append(aiohttp.ClientResponseError(
+                    response.request_info, response.history, status=response.status))
                 return []
-        except (aiohttp.ClientConnectorError, aiohttp.ClientError, asyncio.TimeoutError):
-            raise  # Let caller handle connection failures for URL cycling
+        except (aiohttp.ClientError, asyncio.TimeoutError):
+            raise
         except Exception as e:
-            logger.error(f"Failed to get streams ({action}): {e}")
+            logger.error(f"{action}: unreadable answer: {e}")
             return []
-    
+
+    def raise_if_refused(self, got: list) -> None:
+        """Nothing came and the source refused at least one list: that address failed. With
+        something in *got* it is kept, since some sources refuse a kind they don't carry."""
+        if self.refused and not got:
+            raise self.refused[-1]
+
     def convert_to_channel(self, raw_data: Dict[str, Any], provider_id: str, media_type: str,
                            category_map: Optional[Dict[str, str]] = None) -> Channel:
         """Convert Xtream API data to Channel model.
@@ -359,8 +349,9 @@ class XtreamAPI:
         )
 
         # Determine quality
-        name = raw_data.get('name', '')
-        
+        # A listing can come with no name (one movie seen): a blank row can't be found or read.
+        name = (raw_data.get('name') or '').strip() and raw_data['name'] or f"Untitled {media_type} {stream_id}"
+
         # Resolve the provider's category NAME from its id via category_map (the
         # join the streams endpoint can't do — it carries only the id). Fall back
         # to any inline name, then empty (no regression if the categories call
@@ -516,6 +507,7 @@ class XtreamProvider(ProviderPlugin):
                 for series in await api.get_series():
                     channels.append(api.convert_to_channel(series, provider.id, MediaType.SERIES, series_cats))
 
+            api.raise_if_refused(channels)
             if progress_callback:
                 progress_callback(100, 100, f"Loaded {len(channels):,} channels")
 
@@ -532,6 +524,7 @@ class XtreamProvider(ProviderPlugin):
                     categories.extend(await api.get_live_categories())
                     categories.extend(await api.get_vod_categories())
                     categories.extend(await api.get_series_categories())
+                    api.raise_if_refused(categories)
                     cycler.record_success(base_url, response_time_ms=int((monotonic() - t0) * 1000))
                     return categories
             except (aiohttp.ClientConnectorError, aiohttp.ClientError, asyncio.TimeoutError) as e:

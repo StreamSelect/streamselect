@@ -23,7 +23,7 @@ from streamselect.core.database import ChannelDB
 from streamselect.core.repositories import RepositoryFactory
 from streamselect.data.tag_exclusions import (
     excluded_channel_ids,
-    excluded_tag_content_types,
+    excluded_tags,
     tag_content_type_exclusion_criterion,
 )
 
@@ -68,7 +68,7 @@ def _cfg(**kw) -> Config:
 
 def test_genre_only_mode_hides_only_titles_that_are_entirely_excluded(seeded):
     ids, db = seeded
-    slugs = excluded_tag_content_types(_cfg(global_filter_excluded_genres=["Horror"]))
+    slugs = excluded_tags(_cfg(global_filter_excluded_genres=["Horror"]))
     visible = _visible_ids(db, slugs)
     assert ids["horror"] not in visible
     assert ids["horror_comedy"] in visible, "a Horror-Comedy stays in 'only' mode"
@@ -77,7 +77,7 @@ def test_genre_only_mode_hides_only_titles_that_are_entirely_excluded(seeded):
 
 def test_genre_any_mode_hides_every_title_carrying_the_genre(seeded):
     ids, db = seeded
-    slugs = excluded_tag_content_types(
+    slugs = excluded_tags(
         _cfg(global_filter_excluded_genres=["Horror"], global_filter_genre_mode="any"))
     visible = _visible_ids(db, slugs)
     assert ids["horror"] not in visible and ids["horror_comedy"] not in visible
@@ -86,7 +86,7 @@ def test_genre_any_mode_hides_every_title_carrying_the_genre(seeded):
 
 def test_genre_only_with_every_genre_of_a_title_excluded_hides_it(seeded):
     ids, db = seeded
-    slugs = excluded_tag_content_types(_cfg(global_filter_excluded_genres=["Horror", "Comedy"]))
+    slugs = excluded_tags(_cfg(global_filter_excluded_genres=["Horror", "Comedy"]))
     visible = _visible_ids(db, slugs)
     assert ids["horror_comedy"] not in visible
     assert ids["scifi"] in visible, "an untouched genre is never hidden"
@@ -94,7 +94,7 @@ def test_genre_only_with_every_genre_of_a_title_excluded_hides_it(seeded):
 
 def test_channel_category_hides_its_channels(seeded):
     ids, db = seeded
-    slugs = excluded_tag_content_types(_cfg(global_filter_excluded_channel_categories=["Kids"]))
+    slugs = excluded_tags(_cfg(global_filter_excluded_channel_categories=["Kids"]))
     visible = _visible_ids(db, slugs)
     assert ids["kids_live"] not in visible
     assert ids["news_live"] in visible
@@ -103,7 +103,7 @@ def test_channel_category_hides_its_channels(seeded):
 @pytest.mark.parametrize("mode", ["only", "any"])
 def test_id_set_twin_agrees_with_the_sql_clause(seeded, mode):
     ids, db = seeded
-    slugs = excluded_tag_content_types(_cfg(
+    slugs = excluded_tags(_cfg(
         global_filter_excluded_genres=["Horror"], global_filter_genre_mode=mode,
         global_filter_excluded_channel_categories=["Kids"]))
     with db.session_scope() as s:
@@ -115,7 +115,7 @@ def test_id_set_twin_agrees_with_the_sql_clause(seeded, mode):
 
 def test_paused_exclusions_hide_nothing():
     cfg = _cfg(global_filter_excluded_genres=["Horror"], global_filter_paused=True)
-    assert excluded_tag_content_types(cfg) == set()
+    assert excluded_tags(cfg) == set()
 
 
 # ── (b) Config carry-over ─────────────────────────────────────────────────────
@@ -264,7 +264,7 @@ def slots(file_db):
 
 def test_finished_events_hide_passed_fixture_slots(slots):
     ids, db = slots
-    visible = _visible_ids(db, excluded_tag_content_types(_cfg()))   # default: hide finished
+    visible = _visible_ids(db, excluded_tags(_cfg()))   # default: hide finished
     assert ids["ended_no_stop"] not in visible, "a slot past its window is finished"
     assert ids["ended_by_stop"] not in visible, "a provider stop time in the past is finished"
     assert {ids["on_now_no_stop"], ids["upcoming"], ids["rack"]} <= visible
@@ -272,13 +272,13 @@ def test_finished_events_hide_passed_fixture_slots(slots):
 
 def test_showing_finished_events_keeps_every_slot(slots):
     ids, db = slots
-    visible = _visible_ids(db, excluded_tag_content_types(_cfg(show_ended_events=True)))
+    visible = _visible_ids(db, excluded_tags(_cfg(show_ended_events=True)))
     assert set(ids.values()) <= visible
 
 
 def test_finished_slots_id_twin_agrees(slots):
     ids, db = slots
-    slugs = excluded_tag_content_types(_cfg())
+    slugs = excluded_tags(_cfg())
     with db.session_scope() as s:
         hidden = excluded_channel_ids(s, slugs)
     assert hidden == {ids["ended_no_stop"], ids["ended_by_stop"]}
@@ -291,7 +291,7 @@ def test_each_exclusion_is_worked_out_once_not_per_channel(seeded):
 
     from streamselect.data.tag_exclusions import collection_slug
     ids, db = seeded
-    slugs = excluded_tag_content_types(_cfg(global_filter_excluded_channel_categories=["Kids"],
+    slugs = excluded_tags(_cfg(global_filter_excluded_channel_categories=["Kids"],
                                             global_filter_excluded_tag_content_types=["ai_generated"],
                                             hide_upcoming_events=True, upcoming_events_unit="hours"))
     slugs |= {collection_slug("p1", "PPV")}

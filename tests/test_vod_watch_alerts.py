@@ -552,7 +552,7 @@ class TestIdFilterRevealAll:
         # c2 lives on the DISABLED source; it must stay hidden in BOTH views.
         base = {"provider_id": None, "media_types": ["movie"], "force_adult_ids": None,
                     "invert_prefix_filters": False, "include_untagged": True, "adult_mode": "all",
-                    "source_categories": None, "page_size": 1000, "hide_watched": False,
+                    "page_size": 1000, "hide_watched": False,
                     "context_id_filter": {"c1", "c2", "c3"}}
         with db.session_scope(commit=False) as s:
             repos = RepositoryFactory(s)
@@ -576,7 +576,7 @@ class TestIdFilterRevealAll:
         # already gated out.  Default hides c3 (media-type); reveal shows both → bar clears.
         base = {"provider_id": None, "media_types": ["movie"], "force_adult_ids": None,
                     "invert_prefix_filters": False, "include_untagged": True, "adult_mode": "all",
-                    "source_categories": None, "page_size": 1000, "hide_watched": False,
+                    "page_size": 1000, "hide_watched": False,
                     "context_id_filter": {"c1", "c3"}}
         with db.session_scope(commit=False) as s:
             repos = RepositoryFactory(s)

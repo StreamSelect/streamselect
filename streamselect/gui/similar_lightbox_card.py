@@ -34,6 +34,7 @@ if TYPE_CHECKING:
     pass
 
 from streamselect.core.epg_utils import fmt_minutes
+from streamselect.gui.clickable import ClickableFrame
 from streamselect.gui import icon_utils as _icon_utils
 from streamselect.gui import icons as _icons
 from streamselect.gui import theme as _theme
@@ -123,21 +124,6 @@ class _StripScrollArea(QScrollArea):
 
     def sizeHint(self) -> QSize:  # noqa: N802 (Qt override)
         return QSize(super().sizeHint().width(), self._row_height)
-
-
-class _ClickableFrame(QFrame):
-    """A QFrame that emits :attr:`clicked` on a mouse press.
-
-    Used for the similar-strip poster (the whole card is a dive-in target).  An
-    instance-level ``mousePressEvent`` assignment does NOT override Qt's virtual
-    dispatch, so this must be a real subclass.
-    """
-
-    clicked = pyqtSignal()
-
-    def mousePressEvent(self, event) -> None:  # noqa: N802 (Qt override)
-        self.clicked.emit()
-        super().mousePressEvent(event)
 
 
 class _HoverPosterSlot(QFrame):
@@ -870,7 +856,7 @@ class _LightboxCard(QFrame):
         col.setContentsMargins(0, 0, 0, 0)
         col.setSpacing(4)
 
-        poster_wrap = _ClickableFrame()
+        poster_wrap = ClickableFrame()
         poster_wrap.setObjectName("lightbox_sim_poster")
         poster_wrap.setFixedSize(_SIM_W, _SIM_H)
         _theme.style(poster_wrap, "LIGHTBOX_SIM_POSTER")

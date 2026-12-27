@@ -119,3 +119,11 @@ def short_date_text(dt: datetime) -> str:
 def weekday_date_text(dt: datetime) -> str:
     """A date in the coming weeks: ``Tue 4 Aug`` / ``Tue Aug 4`` / ``Tue 08-04``."""
     return local_strftime(dt, DATE_FORMATS[_style["date"]][2])
+
+
+def countdown_text(minutes: int) -> str:
+    """How long until something starts: ``"in 5 min"``, ``"in 1 h 20 min"``, ``"now"``."""
+    if minutes < 1:
+        return "now"
+    h, m = divmod(minutes, 60)
+    return "in " + " ".join(f"{n} {unit}" for n, unit in ((h, "h"), (m, "min")) if n)

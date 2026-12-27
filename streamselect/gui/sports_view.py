@@ -53,7 +53,7 @@ from streamselect.gui.game_card import (
     preferred_feed_id,
 )
 from streamselect.gui.sidebar.base import GroupHeading, _ClickableHeader
-from streamselect.gui.similar_lightbox_card import _ClickableFrame
+from streamselect.gui.clickable import ClickableFrame
 from streamselect.gui.sports_view_days import SportsDaysMixin
 from streamselect.gui.sports_view_guide import SportsGuideMixin
 from streamselect.gui.sports_view_headers import SportsHeadersMixin
@@ -584,7 +584,7 @@ class SportsView(SportsGuideMixin, SportsPickingMixin, SportsRecordingsMixin, Sp
         verb = "Expand" if key in self._folded() else "Collapse"
         tip = f"{verb} {what or _games_list_name(label)}" if foldable else ""
         if foldable:
-            band = _ClickableFrame() if sub else _ClickableHeader()
+            band = ClickableFrame() if sub else _ClickableHeader()
             if sub:
                 cursor_affordance.set_clickable(band)
             band.setToolTip(tip)

@@ -126,7 +126,7 @@ def test_watch_alerts_has_one_line_that_opens_sports_there(section, games_db, qa
     _settle(qapp)
     assert section._sports_list.count() == 1 and section.sports_waiting() == 1
     (row,) = section._league_rows
-    assert row.time_lbl.isVisible() and "in 30m" in row.time_lbl.text()
+    assert row.time_lbl.isVisible() and "in 30 min" in row.time_lbl.text()
     opened = []
     section.leagueClicked.connect(lambda *a: opened.append(a))
     row.row_clicked.emit()

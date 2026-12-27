@@ -17,7 +17,7 @@ from streamselect.gui import cursor_affordance
 from streamselect.gui import icon_utils as _icon_utils
 from streamselect.gui import theme as _theme
 from streamselect.gui.chip_row import CHIP_COUNT, chip_widget, labeled_chip
-from streamselect.gui.similar_lightbox_card import _ClickableFrame
+from streamselect.gui.clickable import ClickableFrame
 
 def _bell(px: int = 11) -> QLabel:
     """The bell of a set alert, in its colour (SIDEBAR_CHIP_GROUP's chipAlert)."""
@@ -57,7 +57,7 @@ class SportsHeadersMixin:
         """A league's name, larger, centred between two rules, with its logo and a
         chip: how many games, and how many are on now — or, with none on, when the
         next starts ("14 (•) 7:00 PM", owner 2026-11-18). Folds the league."""
-        band = _ClickableFrame()
+        band = ClickableFrame()
         cursor_affordance.set_clickable(band)
         band.setToolTip(f"{'Expand' if key in self._folded() else 'Collapse'} the {league} games list")
         band.clicked.connect(lambda k=key: self._toggle_fold(k))
@@ -127,7 +127,7 @@ class SportsHeadersMixin:
         on the band folds the segment."""
         key = f"sport:{sport}"
         # The whole band folds, not just the name (owner report: only the word worked).
-        band = _ClickableFrame()
+        band = ClickableFrame()
         cursor_affordance.set_clickable(band)
         band.setToolTip(f"{'Expand' if key in self._folded() else 'Collapse'} every {sports_catalog.sport_label(sport)} list")
         band.clicked.connect(lambda k=key: self._toggle_fold(k))

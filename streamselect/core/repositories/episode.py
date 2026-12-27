@@ -1,5 +1,6 @@
 """Episode repository for data access"""
 
+from streamselect.core.playback_resume import has_saved_place
 from streamselect.core.repositories import watch_state
 from streamselect.data.conditions.user_state import counts_in_history, favorite, newest_played_first, played, played_via
 from typing import Optional, List, Dict
@@ -229,7 +230,7 @@ class EpisodeRepository:
             # No manual play ever — fall back to old behaviour so history still works.
             return self.get_last_played_dto(series_id=series_id, provider_id=provider_id)
 
-        if not engaged.watch_completed or (engaged.watch_progress or 0) > 0:
+        if not engaged.watch_completed or has_saved_place(engaged.watch_progress):
             # Resume inside the engaged episode (also a finished one being rewatched).
             return PlayableEpisodeDTO(
                 id=engaged.id,

@@ -96,7 +96,7 @@ def version_rows(session, channel_id: str, config) -> "list[dict] | None":
     from streamselect.core.filter_utils import global_exclusion_set, is_channel_excluded
     from streamselect.core.preference_engine import version_score
     from streamselect.core.stream_info import summarize
-    from streamselect.data.tag_exclusions import excluded_tag_content_types
+    from streamselect.data.tag_exclusions import excluded_tags
 
     channel = session.get(ChannelDB, channel_id)
     if channel is None:
@@ -120,7 +120,7 @@ def version_rows(session, channel_id: str, config) -> "list[dict] | None":
     # Content-provenance layer (paused-aware): a variant carrying a globally
     # excluded content_type tag (AI Generated / AI Voiceover) is greyed out too,
     # matching the channel list.
-    ct_slugs = excluded_tag_content_types(config)
+    ct_slugs = excluded_tags(config)
     excluded_ct_ids = repos.tags.channel_ids_for_content_types(ct_slugs) if ct_slugs else set()
     # Measured audio contradicting an excluded prefix outranks it.
     heard_keep = repos.stream_info.prefix_exempt_ids(all_excluded)

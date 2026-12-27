@@ -28,7 +28,7 @@ axes with no new parameter:
   rule's job (``filter_utils.global_exclusion_set``); a passed slot carries no
   such marker (the FLO NETWORK fixtures), so it needs this.
 
-``excluded_tag_content_types(config)`` is the one paused-aware builder of that
+``excluded_tags(config)`` is the one paused-aware builder of that
 set; ``tag_content_type_exclusion_criterion`` is the SQL KEEP clause and
 ``excluded_channel_ids`` its materialised twin for row-by-row surfaces. Never
 hand-roll a parallel tag check (single chokepoint, the project rules).
@@ -88,7 +88,7 @@ def split_tag_exclusions(slugs) -> TagExclusions:
     """Decode the wire format described in the module docstring.
 
     Args:
-        slugs: The set built by :func:`excluded_tag_content_types`.
+        slugs: The set built by :func:`excluded_tags`.
 
     Returns:
         The per-axis value sets. A set mixing both genre forms (never built by
@@ -120,7 +120,7 @@ def split_tag_exclusions(slugs) -> TagExclusions:
                          genre_only, ended, frozenset(collections), upcoming)
 
 
-def excluded_tag_content_types(config) -> set[str]:
+def excluded_tags(config) -> set[str]:
     """Return the user's active tag Global Exclusions in the encoded form.
 
     Named for its first axis (content type); it now carries all three. Empty
@@ -326,7 +326,7 @@ def tag_content_type_exclusion_criterion(excluded_slugs, channel_key_col):
     (:func:`_key_in`).
 
     Args:
-        excluded_slugs: Built by :func:`excluded_tag_content_types`. Empty → a
+        excluded_slugs: Built by :func:`excluded_tags`. Empty → a
             tautology.
         channel_key_col: The outer query's ``channel_key`` column to correlate on.
 
@@ -348,7 +348,7 @@ def excluded_channel_ids(session, excluded_slugs) -> set[str]:
 
     Args:
         session: An open SQLAlchemy session.
-        excluded_slugs: Built by :func:`excluded_tag_content_types`.
+        excluded_slugs: Built by :func:`excluded_tags`.
 
     Returns:
         Channel id strings; empty when nothing is excluded.

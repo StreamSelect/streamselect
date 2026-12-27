@@ -1971,6 +1971,7 @@ def pin_list_selection(view, base: str) -> str:
     rule (stripping a prior copy). Shared body of :func:`apply_list_selection`,
     exposed so ``make_seamless`` folds it into its OWN ONE ``style_fn`` call
     — a second ``setStyleSheet`` per sweep makes Qt discard this pin."""
+    view.setStyleSheet("")  # with a sheet on, Qt keeps the first theme's text colour
     palette = view.palette()
     palette.setColor(QPalette.ColorRole.HighlightedText, QColor(COLOR_TEXT_HI))
     palette.setColor(QPalette.ColorRole.Highlight, to_qcolor(OVERLAY_SELECTION))

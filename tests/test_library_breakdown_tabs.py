@@ -161,7 +161,7 @@ def test_the_list_shows_excluded_titles_and_never_calls_the_next_page_filtered(l
     from streamselect.core.repositories import RepositoryFactory
     from streamselect.data.channel_list import query_channels
     params = {"provider_id": None, "media_types": ["live"], "force_adult_ids": None, "invert_prefix_filters": False,
-              "include_untagged": True, "adult_mode": "all", "source_categories": None, "page_size": 2,
+              "include_untagged": True, "adult_mode": "all", "page_size": 2,
               "hide_watched": False, "excluded_prefixes": {"FR"}, "context_id_filter": {"m1", "m2", "m3"},
               "id_filter_show_all": True}
     with library.session_scope(commit=False) as s:

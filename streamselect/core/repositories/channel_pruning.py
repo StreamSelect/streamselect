@@ -89,7 +89,7 @@ class _ChannelPruningMixin:
     #: any plausible failure.
     VANISHED_PRUNE_CEILING = 0.5
 
-    def prune_vanished_channels(self, provider_id: str, seen_at) -> dict[str, int]:
+    def prune_vanished_channels(self, provider_id: str, seen_at, media_types=None) -> dict[str, int]:
         """Delete non-engaged rows *provider_id* has stopped listing.
 
         The source is still here; these particular channels are not. That makes
@@ -113,6 +113,9 @@ class _ChannelPruningMixin:
             provider_id: The source that was just refreshed.
             seen_at: The instant that refresh stamped on every row it saw. Rows
                 strictly older than this are the ones it did not.
+            media_types: The kinds the refresh brought. A source that refused its movies
+                has not dropped them, so a kind that did not come is left alone, and the
+                ceiling is measured on these kinds. None means every kind.
 
         Returns:
             Per-table delete counts, or all-zero when nothing was pruned.
@@ -144,8 +147,11 @@ class _ChannelPruningMixin:
             ChannelDB.last_seen_at < seen_at,
         )
 
-        total = (self.session.query(func.count(ChannelDB.id))
-                 .filter(ChannelDB.provider_id == provider_id).scalar() or 0)
+        listed = ChannelDB.provider_id == provider_id
+        if media_types is not None:
+            came = ChannelDB.media_type.in_(sorted(media_types))
+            vanished, listed = and_(vanished, came), and_(listed, came)
+        total = self.session.query(func.count(ChannelDB.id)).filter(listed).scalar() or 0
         doomed = (self.session.query(func.count(ChannelDB.id))
                   .filter(vanished).scalar() or 0)
         if not doomed:

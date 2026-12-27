@@ -87,6 +87,9 @@ class _FakeXtreamAPIBulkFetch:
     def __init__(self, base_url, username=None, password=None):
         self.base_url = base_url
 
+    def raise_if_refused(self, got):
+        """Nothing was refused: the catalogue is empty."""
+
     async def __aenter__(self):
         return self
 

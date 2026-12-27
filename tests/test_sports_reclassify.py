@@ -56,14 +56,14 @@ class _Cfg:
 
 
 def _seed(db, rows):
-    """rows: (name, category, special_view, sport_type, league_name, team_name)."""
+    """rows: (name, category, special_view, sport_type, league_name, teams (unused))."""
     with db.session_scope() as session:
-        for i, (name, category, sv, st, ln, tn) in enumerate(rows):
+        for i, (name, category, sv, st, ln, _teams) in enumerate(rows):
             session.add(ChannelDB(
                 id=f"c{i:04d}", source_id=f"s{i}", provider_id="p",
                 name=name, category=category, stream_url=f"http://x/{i}",
                 media_type="live", special_view=sv, sport_type=st,
-                league_name=ln, team_name=tn,
+                league_name=ln,
             ))
 
 
@@ -230,7 +230,7 @@ def test_untouched_rows_keep_their_nulls(db):
 # --------------------------------------------------------------------------
 
 def test_every_derived_field_is_reset(db):
-    """All nine, not just the three the sports view happens to read.
+    """All of them, not just the three the sports view happens to read.
 
     ``event_start_time``, ``event_stop_time`` and ``event_metadata`` are
     written by the ppv and live_event branches; leaving them behind would show
@@ -244,7 +244,7 @@ def test_every_derived_field_is_reset(db):
     therefore a visible edit to this line.
     """
     assert set(DERIVED_FIELDS) == {
-        "special_view", "sport_type", "league_name", "sport_from", "team_name",
+        "special_view", "sport_type", "league_name", "sport_from",
         "event_start_time", "event_stop_time", "event_metadata",
         "event_team_a", "event_team_b",
     }

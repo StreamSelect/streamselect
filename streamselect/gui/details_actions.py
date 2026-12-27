@@ -7,6 +7,7 @@ from PyQt6.QtCore import QEvent, QSize, Qt, pyqtSignal, QTimer
 from PyQt6.QtGui import QPainter
 
 from streamselect.core.models import MediaType
+from streamselect.core.playback_resume import has_saved_place
 
 from streamselect.gui import cursor_affordance as _cursor
 from streamselect.gui import icon_utils as _icon_utils
@@ -47,7 +48,7 @@ def resume_state(
     progress = int(watch_progress or 0)
     # Resume is available for movies with a saved position — a finished one being
     # rewatched keeps its watched mark and still has one (owner, 2026-11-23).
-    can_resume = str(media_type) == str(MediaType.MOVIE) and progress > 0
+    can_resume = str(media_type) == str(MediaType.MOVIE) and has_saved_place(progress)
     return (can_resume, progress)
 
 

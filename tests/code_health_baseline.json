@@ -3,10 +3,10 @@
   "file_lines": {
     "streamselect/core/channel_name_utils.py": 1793,
     "streamselect/core/config.py": 1935,
-    "streamselect/core/database.py": 1278,
+    "streamselect/core/database.py": 1276,
     "streamselect/core/filter_utils.py": 1059,
     "streamselect/core/players/mpv.py": 1182,
-    "streamselect/core/repositories/channel.py": 1697,
+    "streamselect/core/repositories/channel.py": 1638,
     "streamselect/core/repositories/channel_ingestion.py": 1255,
     "streamselect/gui/details_pane.py": 1000,
     "streamselect/gui/details_sections.py": 1012,

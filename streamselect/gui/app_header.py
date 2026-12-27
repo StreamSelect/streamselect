@@ -21,12 +21,11 @@ where the hand already goes (R6). An early mockup had it in both places.
 
 from __future__ import annotations
 
-from PyQt6.QtCore import Qt, QTimer, pyqtSignal as _pyqtSignal
-from PyQt6.QtGui import QMouseEvent
+from PyQt6.QtCore import Qt, QTimer
 from PyQt6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QWidget
 
 from streamselect.core.search_history import SEARCH
-from streamselect.gui import cursor_affordance
+from streamselect.gui.clickable import ClickableLabel
 from streamselect.gui import icon_utils as _icon_utils
 from streamselect.gui import search_history_list as _search_history
 from streamselect.gui import theme as _theme
@@ -101,31 +100,6 @@ NAV_CHIP_SPECS: tuple[tuple[str, str, str, str, str], ...] = (
      "Build a recipe from facets — genre, language, region, decade…",
      "on_recipe_view_toggle"),
 )
-
-
-class _ClickableNavLabel(QLabel):
-    """A QLabel variant that emits ``clicked`` on left mouse-press.
-
-    Used for the playback-health readout in the bottom nav bar so the user
-    can click it to open the playback menu.  Does NOT replicate the
-    clipboard behaviour of ``details_sections._ClickableLabel`` — it is purely
-    a click-event bridge.
-    """
-
-    clicked = _pyqtSignal()
-
-    def __init__(self, text: str = "", parent=None):
-        super().__init__(text, parent)
-        cursor_affordance.set_clickable(self)
-
-    # Qt and QMouseEvent are imported at module top, not deferred: the button
-    # test below runs at CLICK time, so a missing name is a live NameError and
-    # not the harmless kind `from __future__ import annotations` absorbs in the
-    # signature. It was missing until ruff's F821 found it.
-    def mousePressEvent(self, event: QMouseEvent) -> None:  # type: ignore[override]
-        if event.button() == Qt.MouseButton.LeftButton:
-            self.clicked.emit()
-        super().mousePressEvent(event)
 
 
 class _AppHeaderMixin:
@@ -250,7 +224,7 @@ class _AppHeaderMixin:
         layout.addWidget(self._split_toggle_btn)
 
         # Playback-health readout — hidden until there is something to say.
-        self._playback_health_label = _ClickableNavLabel("")
+        self._playback_health_label = ClickableLabel("")
         self._playback_health_label.setToolTip(
             "Playback health — click to change sound and decoder settings"
         )

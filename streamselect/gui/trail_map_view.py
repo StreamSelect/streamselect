@@ -37,6 +37,7 @@ from PyQt6.QtWidgets import (
     QVBoxLayout, QWidget,
 )
 
+from streamselect.gui.clickable import ClickableLabel
 from streamselect.gui import icon_utils as _icon_utils
 from streamselect.gui import theme as _theme
 from streamselect.gui.cursor_affordance import set_clickable
@@ -58,21 +59,16 @@ _THUMB_W, _THUMB_H = 34, 51
 _TRAIL_COL_W, _DRILL_COL_W = 292, 262
 
 
-class _ClickableThumb(QLabel):
+class _ClickableThumb(ClickableLabel):
     """A row's poster thumbnail — a *peek* target, not a select/drill target.
 
-    A press emits :attr:`clicked` and is **consumed** (``event.accept()``, no
-    ``super()`` call) so it never propagates to the parent :class:`_TrailRow`'s
-    ``mousePressEvent`` — clicking the poster enlarges it, exactly like the
-    details pane, while clicking the row body still selects/drills.
+    The press is **consumed**, so it never reaches the parent :class:`_TrailRow` —
+    clicking the poster enlarges it, exactly like the details pane, while clicking the
+    row body still selects/drills.
     """
 
-    clicked = pyqtSignal()
-
     def mousePressEvent(self, event) -> None:  # noqa: N802 (Qt override)
-        self.clicked.emit()
-        # Consume the press: an accepted event is not re-delivered to the parent
-        # row, so the poster peek never doubles as a select/drill.
+        super().mousePressEvent(event)
         event.accept()
 
 
