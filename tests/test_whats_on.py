@@ -16,6 +16,7 @@ from streamselect.core.guide_cuts import cuts_around
 from streamselect.core.guide_shows import WholeWords, places, EXACT, IN_ABOUT, IN_TITLE, NO_MATCH, match_of, GuideChannel, by_start, half_hour_of, said_where
 from streamselect.core.region_codes import language_family
 from streamselect.data.layer import Data
+from streamselect.gui import theme
 from streamselect.gui.epg_view import WHATS_ON, EpgView
 from streamselect.gui.guide_rows import END, HEADER, SHOW
 from streamselect.gui.guide_timeline import NAME_W, Block, GuideTimeline, TimelineGroup, TimelineRow
@@ -272,6 +273,7 @@ def test_the_better_the_match_the_stronger_it_is_painted(qtbot):
     now = datetime(2026, 12, 27, 2)
     guide = GuideTimeline(timedelta(0), timedelta(hours=2), clock=lambda: now)
     qtbot.addWidget(guide)
+    guide.setPalette(theme.qt_palette())      # the app's own: a bare widget is light on macOS
     guide.resize(1400, 200)
     shows = [("Hook", ""), ("Hooked on Utah", ""), ("P-Valley", "Off the hook"), ("News", "")]
     blocks = tuple(Block(title, now + timedelta(minutes=30 * n), now + timedelta(minutes=30 * n + 30), about=about)

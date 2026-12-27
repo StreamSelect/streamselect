@@ -96,6 +96,10 @@
     {
       "entry": "streamselect/gui/epg_regions_mixin.py::_EpgRegionsMixin._region_heading_menu",
       "reason": "On Now's region heading (expand, collapse, hide the region) - a region, not a channel row."
+    },
+    {
+      "entry": "streamselect/gui/epg_whats_on_mixin.py::_EpgWhatsOnMixin._order_menu",
+      "reason": "What's On's order choices - the whole page, not a channel row."
     }
   ]
 }

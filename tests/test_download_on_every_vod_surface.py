@@ -22,7 +22,6 @@ from streamselect.gui.channel_menu import ACTIONS, SURFACE_LAYOUTS
 NO_DOWNLOAD = {
     "retry": "a stream that failed to open — downloading it fails the same way",
     "epg_on_now": "live programmes, not VOD",
-    "epg_browse": "live programmes, not VOD",
     "guide_channels": "live channels, not VOD",
     "alerts_series": "series-grain rows (Open series / Mark seen); download lives on "
                      "the episode surfaces browse_series opens",
@@ -30,8 +29,6 @@ NO_DOWNLOAD = {
 
 #: Surfaces that deliberately do NOT offer record, and why.
 NO_RECORD = {
-    "epg_browse": "record() records what is on NOW; this browses FUTURE "
-                  "programmes, so it would record the wrong thing (REC-3)",
     "retry": "a stream that failed to open",
     "history": "VOD", "favorites": "VOD", "queue": "VOD",
     "recommended": "VOD", "alerts": "VOD",
