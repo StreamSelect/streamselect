@@ -662,19 +662,13 @@ class SettingsTabsMixin:
             "context chips when you change them, and restores them the next time\n"
             "you launch the app or return to the channel list."
         )
-        both = QHBoxLayout()
-        both.addWidget(self._remember_search_check)
-        both.addWidget(_settings_search_history.build_widget(self))
-        both.addStretch(1)
-        search_form.addRow(both)
+        search_form.addRow(self._remember_search_check)
 
-        search_hint = QLabel(
-            "Restores the query text, source filter (if any), All/Hidden toggle, "
-            "and genre/person chips from your last session."
-        )
+        search_hint = QLabel("Brings back your last search, with its source and filters.")
         search_hint.setWordWrap(True)
         _theme.style(search_hint, "META_HINT")
         search_form.addRow(search_hint)
+        search_form.addRow(_settings_search_history.build_widget(self))
 
         layout.addWidget(search_group)
 
