@@ -11,6 +11,7 @@ from streamselect.core import write_gate
 from streamselect.core.database import EpgProgramDB, ChannelDB
 from streamselect.core.epg_utils import now_utc as _now_utc
 from streamselect.core.epg_utils import contiguous_guide_end as _contiguous_guide_end
+from streamselect.core.guide_shows import WholeWords, says
 from streamselect.core.repositories.guide_generation import guide_changed
 from streamselect.core.repositories.epg_watchlist import EpgWatchlistMixin, _scope_programmes
 from streamselect.core.sql_batching import fetch_in_chunks
@@ -94,12 +95,23 @@ def swap_programmes(session: Session, old_ids: list[int], rows: list[dict]) -> N
             session.commit()
 
 
+_SAID_IN = (EpgProgramDB.channel_db_id, EpgProgramDB.title, EpgProgramDB.description)
+
+
 def _says(words: str, named, ids):
     """The condition "its title or description has *words*, or it is on one of *named*"."""
     like = f"%{words}%"
     found = like_ci(EpgProgramDB.title, like, escaped=False) | like_ci(EpgProgramDB.description, like, escaped=False)
     mine = [cid for cid in ids if cid in named]
     return found | EpgProgramDB.channel_db_id.in_(mine) if mine else found
+
+
+def _really_say(rows: list, words: str, named=frozenset()) -> list:
+    """Those of *rows* (with title, description and channel_db_id) that a search for whole
+    words found: SQL finds the letters anywhere, and has no way to ask where a word ends."""
+    if not isinstance(words, WholeWords):
+        return rows
+    return [r for r in rows if r.channel_db_id in named or says(r.title or "", words) or says(r.description or "", words)]
 
 
 class EpgRepository(EpgWatchlistMixin):
@@ -175,19 +187,22 @@ class EpgRepository(EpgWatchlistMixin):
             query = self.session.query(EpgProgramDB).filter(
                 EpgProgramDB.provider_id.in_(provider_ids), EpgProgramDB.channel_db_id.in_(ids),
                 EpgProgramDB.start_time >= start, EpgProgramDB.start_time < end)
-            return (query.filter(_says(words, named, ids)) if words else query).all()
+            return _really_say(query.filter(_says(words, named, ids)).all(), words, named) if words else query.all()
         return sorted(fetch_in_chunks(read, sorted(channel_db_ids)), key=lambda p: (p.start_time, p.id))
 
     def times_saying(self, provider_ids: list[str], channel_db_ids, words: str,
                      starting: datetime | None = None, _now: datetime | None = None) -> list[tuple[datetime, datetime]]:
         """When each programme with *words* in its title or description is on, now or later
         (from *starting* on when given), on these channels."""
+        said_in = _SAID_IN if isinstance(words, WholeWords) else ()
+
         def read(ids):
-            query = self.session.query(EpgProgramDB.start_time, EpgProgramDB.stop_time).filter(
+            query = self.session.query(EpgProgramDB.start_time, EpgProgramDB.stop_time, *said_in).filter(
                 EpgProgramDB.provider_id.in_(provider_ids), EpgProgramDB.channel_db_id.in_(ids),
                 EpgProgramDB.stop_time > (_now or _now_utc()), _says(words, frozenset(), ids))
-            return (query.filter(EpgProgramDB.start_time >= starting) if starting else query).distinct().all()
-        return [(start, stop) for start, stop in fetch_in_chunks(read, sorted(channel_db_ids))]
+            query = query.filter(EpgProgramDB.start_time >= starting) if starting else query
+            return _really_say(query.all(), words) if said_in else query.distinct().all()
+        return list(dict.fromkeys((r.start_time, r.stop_time) for r in fetch_in_chunks(read, sorted(channel_db_ids))))
 
     def channels_with_guide(self, provider_ids: list[str], channel_db_ids=None, words: str = "",
                             named=frozenset(), excluded_channel_provider_ids=None,
@@ -206,8 +221,11 @@ class EpgRepository(EpgWatchlistMixin):
 
         def read(ids):
             query = base.filter(EpgProgramDB.channel_db_id.in_(ids))
+            if isinstance(words, WholeWords):
+                found = query.filter(_says(words, named, ids)).with_entities(*_SAID_IN)
+                return _really_say(found.all(), words, named)
             return (query.filter(_says(words, named, ids)) if words else query).distinct().all()
-        return {cid for (cid,) in fetch_in_chunks(read, sorted(channel_db_ids))}
+        return {row.channel_db_id for row in fetch_in_chunks(read, sorted(channel_db_ids))}
 
     def get_contiguous_guide_end(
         self,

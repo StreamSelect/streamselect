@@ -20,7 +20,7 @@ from PyQt6.QtGui import QFontMetrics
 from PyQt6.QtWidgets import QStyle, QStyleOptionViewItem
 
 from streamselect.core.epg_utils import fmt_time, now_utc, remaining_str
-from streamselect.core.guide_shows import EXACT, Airing, Country, GuideChannel, match_of, said_where, says
+from streamselect.core.guide_shows import EXACT, Airing, Country, GuideChannel, match_of, places, said_where, says
 from streamselect.gui import channel_row_layout as _layout
 from streamselect.gui import icon_utils as _icon_utils
 from streamselect.gui import icons as _icons
@@ -413,13 +413,11 @@ def paint_marks(painter, rect: QRect, text: str, font, words: str, but: str = ""
     if not words or len(low) != len(text):        # a letter that folds to two: places would be off
         return
     skip = range(text.index(but), text.index(but) + len(but)) if but and but in text else range(0)
-    at = low.find(words.casefold())
-    while at >= 0:
+    for at in places(text, words):
         if at not in skip:
             left, right = fm.horizontalAdvance(text[:at]), fm.horizontalAdvance(text[:at + len(words)])
             painter.fillRect(QRect(rect.left() + left, rect.center().y() - fm.height() // 2, right - left, fm.height()),
                              to_qcolor(_theme.OVERLAY_GOLD_28))
-        at = low.find(words.casefold(), at + len(words))
 
 
 def more_text(row: GuideRow) -> str:

@@ -252,8 +252,36 @@ def half_hour_of(t: datetime) -> datetime:
     return t.replace(minute=t.minute // 30 * 30, second=0, microsecond=0)
 
 
+class WholeWords(str):
+    """A search that counts only where it stands as words of its own: "news" is in "BBC News",
+    not in "10News". It never equals the same letters searched for anywhere."""
+
+    __slots__ = ()
+
+    def __eq__(self, other: object) -> bool:
+        return isinstance(other, WholeWords) and str.__eq__(self, other)
+
+    def __ne__(self, other: object) -> bool:
+        return not self == other
+
+    __hash__ = str.__hash__
+
+
+@lru_cache(maxsize=64)
+def _finder(words: str) -> re.Pattern[str]:
+    sought = re.escape(words.casefold())
+    return re.compile(rf"(?<!\w){sought}(?!\w)" if isinstance(words, WholeWords) else sought)
+
+
+def places(text: str, words: str) -> list[int]:
+    """Where *text* says the *words* searched for, in its casefolded letters."""
+    return [m.start() for m in _finder(words).finditer(text.casefold())] if words else []
+
+
 def says(text: str, words: str) -> bool:
-    return words.casefold() in text.casefold()
+    """Whether *text* has the *words* searched for; as words of their own when they are
+    :class:`WholeWords`."""
+    return _finder(words).search(text.casefold()) is not None
 
 
 #: How well a search fits a programme: not at all, only its description, part of its title, or all of it.
@@ -277,7 +305,7 @@ def said_where(title: str, about: str, words: str) -> str:
     text = " ".join(about.split())
     if not words or says(title, words) or not says(text, words):
         return ""
-    start = text.casefold().index(words.casefold())
+    start = places(text, words)[0]
     before = text[:start].split(" ")
     cut = len(before) > _WORDS_BEFORE + 1
     return ("…" if cut else "") + " ".join(before[-_WORDS_BEFORE - 1:]) + text[start:]

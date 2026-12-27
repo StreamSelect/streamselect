@@ -13,7 +13,7 @@ from streamselect.core.config import Config
 from streamselect.core.database import Database, EpgProgramDB
 from streamselect.core.epg_utils import later_times, now_utc
 from streamselect.core.guide_cuts import cuts_around
-from streamselect.core.guide_shows import EXACT, IN_ABOUT, IN_TITLE, NO_MATCH, match_of, GuideChannel, by_start, half_hour_of, said_where
+from streamselect.core.guide_shows import WholeWords, places, EXACT, IN_ABOUT, IN_TITLE, NO_MATCH, match_of, GuideChannel, by_start, half_hour_of, said_where
 from streamselect.core.region_codes import language_family
 from streamselect.data.layer import Data
 from streamselect.gui.epg_view import WHATS_ON, EpgView
@@ -178,6 +178,44 @@ def test_the_guide_can_be_searched_by_channel_or_by_show(view, qtbot):
     assert channels() == ["ONE"]
     view.on_now_search.clear()
     assert channels() == ["ONE", "TWO"]
+
+
+def test_a_search_can_be_for_whole_words_only(view, qtbot):
+    assert not view.how_found.isVisible(), "nothing is searched for"
+    left = view.list_chip.mapTo(view, QPoint(0, 0))
+    search(view, qtbot, "ne 5")                       # in "ONE 5", but no word of it
+    assert view.how_found.isVisible() and view.all_chip.isChecked() and not view.word_chip.isChecked()
+    assert view.list_chip.mapTo(view, QPoint(0, 0)) == left, "the other controls stay where they are"
+    assert titles(view) == ["ONE 5"]
+    view.word_chip.click()
+    read_all(view, qtbot)
+    assert titles(view) == [] and view.word_chip.isChecked() and not view.all_chip.isChecked()
+    view.on_now_search.setText("one 5")
+    qtbot.waitUntil(lambda: "one 5" in view.on_now_stats.text())
+    read_all(view, qtbot)
+    assert titles(view) == ["ONE 5"]
+    view.on_now_search.setText("curl")                # "With curling", in a description
+    qtbot.waitUntil(lambda: "curl" in view.on_now_stats.text())
+    read_all(view, qtbot)
+    assert titles(view) == []
+
+    view.guide_chip.click()
+    qtbot.waitUntil(lambda: view._reading.matching is not None)
+    assert view.all_channels.placed == [], "the guide searches the same way"
+    view.all_chip.click()
+    qtbot.waitUntil(lambda: [r.channel.title for _t, r in view.all_channels.placed] == ["ONE"])
+    view.word_chip.click()
+    assert view.config.epg_filter_state["whats_on_whole_words"] is True, "and it is remembered"
+    view.on_now_search.clear()
+    assert not view.how_found.isVisible()
+
+
+def test_whole_words_are_not_the_same_search():
+    news = WholeWords("news")
+    assert news != "news" and "news" != news and news == WholeWords("news") and f"{news}" == "news"
+    assert places("News, 10news and news", "news") == [0, 8, 17] and places("News, 10news and news", news) == [0, 17]
+    assert match_of("10News", "", news) == NO_MATCH and match_of("BBC News", "", news) == IN_TITLE
+    assert match_of("10News", "The news", news) == IN_ABOUT and said_where("10News", "The news", news) == "The news"
 
 
 def test_what_a_search_found_stands_out_and_the_rest_is_an_outline(view, qtbot, monkeypatch):

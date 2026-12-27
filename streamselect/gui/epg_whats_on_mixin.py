@@ -21,7 +21,7 @@ from PyQt6.QtWidgets import QComboBox, QHBoxLayout, QLabel, QMenu, QPushButton, 
 from streamselect.core import app_tuning
 from streamselect.core.epg_utils import later_times, now_utc, when_text
 from streamselect.core.guide_hidden import SHOW, GuideHidden
-from streamselect.core.guide_shows import ON_NOW, by_start
+from streamselect.core.guide_shows import ON_NOW, WholeWords, by_start, says
 from streamselect.core.quality_vocab import quality_tier_rank
 from streamselect.core.search_history import GUIDE as _GUIDE_SEARCHES
 from streamselect.gui import deferred_config_save as _cfgsave
@@ -29,6 +29,7 @@ from streamselect.gui import icon_utils as _icon_utils
 from streamselect.gui import search_history_list as _search_history
 from streamselect.gui import theme as _theme
 from streamselect.gui.channel_list_delegate import DENSITY_COMPACT
+from streamselect.gui.channel_list_section_band import ALL, WORD
 from streamselect.gui.chips import ToggleChip, chip_track
 from streamselect.gui.epg_channels_mixin import TIMELINE_BACK
 from streamselect.gui.epg_on_now_mixin import _EpgOnNowMixin
@@ -43,6 +44,8 @@ from streamselect.gui.scoped_filter_box import ScopedFilterBox
 #: Where ``epg_filter_state`` keeps which view is shown, and each view's order.
 _VIEW = "whats_on_view"
 LIST, GUIDE = "list", "guide"
+#: ... and whether a search is for whole words only.
+_WHOLE_WORDS = "whats_on_whole_words"
 _SORT = {LIST: "on_now_sort", GUIDE: "whats_on_guide_sort"}
 _FIRST_SORT = {LIST: "name", GUIDE: "watched"}
 _SORT_LABELS = (("name", "A to Z"), ("ending", "Ends soonest"), ("started", "Just started"),
@@ -154,6 +157,14 @@ class _EpgWhatsOnMixin(_EpgOnNowMixin):
         self.later_combo.currentIndexChanged.connect(lambda _i: self._start_from(self.later_combo.currentData()))
         row.addWidget(self.later_combo)
         row.addWidget(self._make_filters_button())
+        self.all_chip = ToggleChip(ALL, segment="first")
+        self.word_chip = ToggleChip(WORD, segment="last")
+        self.all_chip.setToolTip("Find the letters anywhere: “news” is in 10News too")
+        self.word_chip.setToolTip("Find whole words only: “news” is in BBC News, not in 10News")
+        self.all_chip.clicked.connect(lambda: self._find_whole_words(False))
+        self.word_chip.clicked.connect(lambda: self._find_whole_words(True))
+        self.how_found = chip_track(self.all_chip, self.word_chip)
+        row.addWidget(self.how_found)                 # last, so nothing moves when a search shows it
         self.later_combo.setMinimumHeight(self.filters_btn.sizeHint().height())
 
         self.order_btn = QPushButton("")
@@ -212,7 +223,20 @@ class _EpgWhatsOnMixin(_EpgOnNowMixin):
 
     @property
     def _words(self) -> str:
-        return self.on_now_search.current_filter()
+        words = self.on_now_search.current_filter()
+        return WholeWords(words) if words and self.config.epg_filter_state.get(_WHOLE_WORDS) else words
+
+    def _say_how_found(self) -> None:
+        """All | Word is there while there is a search, with the half in use lit."""
+        whole = bool(self.config.epg_filter_state.get(_WHOLE_WORDS))
+        self.how_found.setVisible(bool(self._words))
+        self.all_chip.set_enabled(not whole)
+        self.word_chip.set_enabled(whole)
+
+    def _find_whole_words(self, whole: bool) -> None:
+        self.config.epg_filter_state[_WHOLE_WORDS] = whole
+        _cfgsave.save_soon(self)
+        self._draw_whats_on()
 
     @property
     def _start(self) -> datetime | None:
@@ -246,6 +270,7 @@ class _EpgWhatsOnMixin(_EpgOnNowMixin):
 
     def _say_controls(self) -> None:
         """Bring every control in line with what is shown."""
+        self._say_how_found()
         guide, searching = self._guide_shown, bool(self._words)
         now = self._search_in == ON_NOW_ONLY if searching else self._later_from is None
         later = self._start is not None if searching else not now
@@ -411,9 +436,9 @@ class _EpgWhatsOnMixin(_EpgOnNowMixin):
 
     def _named(self, channels: set[str], words: str) -> frozenset[str]:
         """The channels a search finds by their own name or their region's."""
-        said, hiding = words.casefold(), GuideHidden.of(self.config)
-        return frozenset(cid for cid in channels if said in self._channel_title_map.get(cid, "").casefold()
-                         or said in self._country_name(self._country_code(cid, hiding)).casefold())
+        hiding = GuideHidden.of(self.config)
+        return frozenset(cid for cid in channels if says(self._channel_title_map.get(cid, ""), words)
+                         or says(self._country_name(self._country_code(cid, hiding)), words))
 
     def _want(self, channels: set[str]) -> _Reading:
         """The reading for these *channels*: the one there is when it covers them, so a
@@ -492,9 +517,9 @@ class _EpgWhatsOnMixin(_EpgOnNowMixin):
         return {cid for cid in channels if self._country_code(cid, hiding) == self._only_region}
 
     def _found_on_now(self, channels: set[str], words: str) -> list:
-        named, said = self._named(channels, words), words.casefold()
+        named = self._named(channels, words)
         return [p for p in self._on_now_programs if p.channel_db_id in channels and (
-            p.channel_db_id in named or said in (p.title or "").casefold() or said in (p.description or "").casefold())]
+            p.channel_db_id in named or says(p.title or "", words) or says(p.description or "", words))]
 
     def _draw_by_time(self, channels: set[str], reading: _Reading, fresh: list | None = None) -> None:
         """The list by half hour. *fresh* is a page to add to what is drawn: pages are whole
