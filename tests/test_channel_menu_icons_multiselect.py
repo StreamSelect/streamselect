@@ -160,13 +160,13 @@ def test_hide_action_has_non_null_icon(qapp):
 
 
 def test_watch_epg_action_has_null_icon(qapp):
-    """'Watch this channel (EPG alerts)' is an admin/rare row — icon must be null."""
+    """'Pin to Your channels' is an admin/rare row — icon must be null."""
     from streamselect.gui.channel_menu import build_channel_menu
 
     ctx = _single_ctx(is_watched=False)
     menu = build_channel_menu(ctx, _all_single_handlers(), parent=None)
-    act = _action_by_fragment(menu, "Watch this channel")
-    assert act is not None, "Watch this channel action must be present"
+    act = _action_by_fragment(menu, "Pin to Your channels")
+    assert act is not None, "Pin to Your channels action must be present"
     assert act.icon().isNull(), "Watch EPG action must NOT have an icon (admin row)"
 
 

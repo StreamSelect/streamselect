@@ -19,6 +19,7 @@ import pytest
 
 from streamselect.gui import deferred_config_save as _cfgsave
 from streamselect.gui.epg_browse_mixin import _EpgBrowseMixin
+from streamselect.gui.epg_hidden_mixin import _EpgHiddenMixin
 
 
 @pytest.fixture(scope="module")
@@ -64,6 +65,8 @@ def _make_browse_host(qapp, *, initial_hide_filler: bool):
     # The methods under test — bound to the real mixin implementation.
     host._on_hide_filler_toggled = lambda: _EpgBrowseMixin._on_hide_filler_toggled(host)
     host._update_hide_filler_btn_label = lambda: _EpgBrowseMixin._update_hide_filler_btn_label(host)
+    host._show_hidden_page = lambda: None
+    host._make_hidden_button = _EpgHiddenMixin._make_hidden_button.__get__(host)
     host._build_browse_tab()
     # Build-time one-shots (3D's sort-col migration) also call config.save —
     # reset so tests count only the toggle-path saves they assert on.

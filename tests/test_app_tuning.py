@@ -146,14 +146,11 @@ def test_a_running_timer_takes_its_new_interval_when_settings_saves(dialog, qapp
 
 
 def test_the_event_length_moves_every_place_that_asks():
-    from types import SimpleNamespace
-    from streamselect.core.event_datetime import event_is_on_now
-    from streamselect.gui.epg_events_mixin import _classify_event
+    from streamselect.core.event_datetime import event_duration, event_is_on_now
     start = NOW - timedelta(hours=5)
-    dto = SimpleNamespace(always_available=False, start_time=start)
-    assert not event_is_on_now(start, None, NOW) and _classify_event(dto, NOW) == "passed"
+    assert not event_is_on_now(start, None, NOW) and event_duration() == timedelta(hours=4)
     app_tuning.use({"event_length": [360, 240]})
-    assert event_is_on_now(start, None, NOW) and _classify_event(dto, NOW) == "active"
+    assert event_is_on_now(start, None, NOW) and event_duration() == timedelta(hours=6)
 
 
 def test_the_player_and_its_failure_message_follow_the_reconnect_setting():

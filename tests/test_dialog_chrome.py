@@ -141,14 +141,13 @@ def test_escape_still_rejects_every_dialog(qapp, tmp_path):
     """
     from streamselect.core.config import Config
     from streamselect.gui.about_dialog import AboutDialog
-    from streamselect.gui.epg_widgets import _AssignCategoryDialog, _DismissedDialog
+    from streamselect.gui.epg_widgets import _AssignCategoryDialog
     from streamselect.gui.new_facet_values_dialog import NewFacetValuesDialog
 
     config = Config(config_dir=tmp_path)
     dialogs = [
         AboutDialog(),
         _AssignCategoryDialog(["US", "UK"]),
-        _DismissedDialog(config),
         NewFacetValuesDialog({"region": {"FR"}}, {"region": "Region"}),
     ]
     for dlg in dialogs:
@@ -175,23 +174,14 @@ def test_about_dialog_has_a_close_button_and_keeps_its_copy_action(qapp):
     destroy_widget(dlg)
 
 
-def test_the_close_only_dialogs_kept_the_exit_code_they_had(qapp, tmp_path):
-    """Four Close buttons rejected and one accepted, for no reason that
-    survives reading both — but the exit code is the dialog's own, and a
-    caller may read it. Parity, not tidiness.
+def test_the_close_only_dialog_kept_the_exit_code_it_had(qapp, tmp_path):
+    """Its Close accepts where the others' reject: the exit code is the dialog's
+    own, and its caller reads it. Parity, not tidiness.
     """
     from streamselect.core.config import Config
     from streamselect.gui.discover_filter_dialog import DiscoverManageDialog
-    from streamselect.gui.epg_widgets import _DismissedDialog
 
     config = Config(config_dir=tmp_path)
-
-    rejecting = _DismissedDialog(config)
-    box = rejecting.findChild(QDialogButtonBox)
-    box.button(_OK).click()
-    assert rejecting.result() == QDialog.DialogCode.Rejected, (
-        "_DismissedDialog's Close used to reject"
-    )
 
     accepting = DiscoverManageDialog(None, config, {}, {})
     box = accepting.findChild(QDialogButtonBox)
@@ -199,7 +189,7 @@ def test_the_close_only_dialogs_kept_the_exit_code_they_had(qapp, tmp_path):
     assert accepting.result() == QDialog.DialogCode.Accepted, (
         "DiscoverManageDialog's Close used to accept — its caller reads that"
     )
-    destroy_widget(rejecting, accepting)
+    destroy_widget(accepting)
 
 
 def test_both_diagnostics_dialogs_actually_construct(qapp, tmp_path):

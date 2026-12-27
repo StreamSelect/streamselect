@@ -153,8 +153,7 @@ def test_watchlist_tab_upcoming_rows_honor_any_word_mode(tmp_path):
     ``_fetch_watchlist`` alone cannot see that: ``as_rules()`` already accepts
     a list of real ``WatchRule`` objects correctly, so calling it directly
     with hand-built rules would pass even on the unfixed code. The executor is
-    replaced with a synchronous stand-in (the same bound-method technique
-    ``tests/conftest.py``'s ``wire_watchlist_card_host`` uses) so the submitted
+    replaced with a synchronous stand-in so the submitted
     call runs inline instead of on a real thread.
     """
     from streamselect.gui.epg_watchlist_mixin import _EpgWatchlistMixin
@@ -183,7 +182,7 @@ def test_watchlist_tab_upcoming_rows_honor_any_word_mode(tmp_path):
             _data_loaded=SimpleNamespace(emit=payloads.append),
             _executor=_SyncExecutor(),
             _filtered_provider_ids=lambda: ["p1"],
-            _show_watchlist_loading=lambda: None,
+            _fetch_your_channels=lambda *a: None,
         )
         host._fetch_watchlist = _EpgWatchlistMixin._fetch_watchlist.__get__(host)
 

@@ -506,14 +506,15 @@ def test_hiding_to_the_tray_pauses_the_view_on_screen_and_showing_resumes_it(qap
 
 
 def test_the_guide_timer_refreshes_only_the_tab_on_screen():
-    from streamselect.gui.epg_view import EpgView
-    for tab, reloads in ((3, 1), (0, 0), (1, 0), (2, 0), (4, 0)):
+    from streamselect.gui.epg_view import BROWSE, ON_NOW, WATCHING, EpgView
+    for tab, expected in ((ON_NOW, ["on_now"]), (WATCHING, ["watching"]), (BROWSE, [])):
         seen = []
         host = SimpleNamespace(tab_bar=SimpleNamespace(currentIndex=lambda t=tab: t),
                                _reload_on_now=lambda: seen.append("on_now"),
-                               _render_events=lambda _c: None, _events_dto_cache=[])
+                               _watching_tick=lambda: seen.append("watching"),
+                               stack=SimpleNamespace(currentIndex=lambda t=tab: t))
         EpgView._on_live_timer_tick(host)
-        assert len(seen) == reloads, f"tab {tab}: On Now is re-read only while it shows"
+        assert seen == expected, f"tab {tab}: only what shows is refreshed"
 
 
 @pytest.mark.parametrize("answer, hides, stored", [(True, True, True), (False, False, False),

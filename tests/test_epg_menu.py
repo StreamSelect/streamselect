@@ -4,18 +4,20 @@ Covers:
 - build_channel_menu with surface="epg_on_now", single-id context → core + EPG extras present.
 - Same surface, multi-id context → core actions absent, bulk EPG extras present with plural labels.
 - epg_unwatch / epg_remove_override absent when omitted from handlers dict.
-- EpgView._on_now_context_menu builds a menu without error; triggering "Play" calls host method.
-- EpgView._on_now_context_menu triggering EPG extras calls the right EpgView methods.
+- EpgView._on_now_menu builds a menu without error; triggering "Play" calls host method.
+- EpgView._on_now_menu triggering EPG extras calls the right EpgView methods.
 - EpgView._on_browse_context_menu builds a menu without error; verifies Play and Track actions.
 """
 
 from __future__ import annotations
 
+from datetime import datetime
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 import pytest
 
+from streamselect.gui.epg_widgets import ProgrammeRef
 from streamselect.gui.channel_menu import (
     ChannelMenuContext,
     build_channel_menu,
@@ -116,8 +118,8 @@ def test_epg_on_now_single_epg_extras_present(qapp):
     menu = build_channel_menu(ctx, _all_epg_on_now_handlers(), parent=None)
     texts = _non_sep(menu)
 
-    assert any("Watch this channel" in t for t in texts), f"Expected epg_watch: {texts}"
-    assert any("Stop watching" in t for t in texts), f"Expected epg_unwatch: {texts}"
+    assert any("Pin to Your channels" in t for t in texts), f"Expected epg_watch: {texts}"
+    assert any("Unpin from Your channels" in t for t in texts), f"Expected epg_unwatch: {texts}"
     assert any("Track show" in t for t in texts), f"Expected epg_track_show: {texts}"
     assert any("Assign category" in t for t in texts), f"Expected epg_assign_category: {texts}"
     assert any("Remove category override" in t for t in texts), \
@@ -135,7 +137,7 @@ def test_epg_on_now_single_order_core_before_epg_extras(qapp):
     play_idx = next(
         (i for i, t in enumerate(texts) if "Play" in t and "New Window" not in t), None
     )
-    watch_idx = next((i for i, t in enumerate(texts) if "Watch this channel" in t), None)
+    watch_idx = next((i for i, t in enumerate(texts) if "Pin to Your channels" in t), None)
     assert play_idx is not None, f"Play not found: {texts}"
     assert watch_idx is not None, f"epg_watch not found: {texts}"
     assert play_idx < watch_idx, \
@@ -195,7 +197,7 @@ def test_epg_on_now_multi_epg_extras_present(qapp):
     menu = build_channel_menu(ctx, handlers, parent=None)
     texts = _non_sep(menu)
 
-    assert any("Watch channels" in t for t in texts), f"Expected plural epg_watch: {texts}"
+    assert any("Pin to Your channels" in t for t in texts), f"Expected epg_watch: {texts}"
     assert any("Track shows" in t for t in texts), f"Expected plural epg_track_show: {texts}"
     assert any("Assign category" in t for t in texts), f"Expected epg_assign_category: {texts}"
     assert any("Hide channels" in t for t in texts), f"Expected plural epg_hide_channel: {texts}"
@@ -212,7 +214,7 @@ def test_epg_unwatch_absent_when_not_in_handlers(qapp):
     handlers = {k: v for k, v in _all_epg_on_now_handlers().items() if k != "epg_unwatch"}
     menu = build_channel_menu(ctx, handlers, parent=None)
     texts = _non_sep(menu)
-    assert not any("Stop watching" in t for t in texts), \
+    assert not any("Unpin from Your channels" in t for t in texts), \
         f"epg_unwatch should be absent when not in handlers: {texts}"
 
 
@@ -248,7 +250,7 @@ def test_epg_browse_single_actions_present(qapp):
     assert any("New Window" in t for t in texts), f"New Window expected: {texts}"
     assert any("Favorites" in t for t in texts), f"Favorites expected: {texts}"
     assert any("Add to Watch Queue" in t for t in texts), f"Add to Watch Queue expected: {texts}"
-    assert any("Watch this channel" in t for t in texts), f"epg_watch expected: {texts}"
+    assert any("Pin to Your channels" in t for t in texts), f"epg_watch expected: {texts}"
     assert any("Track show" in t for t in texts), f"epg_track_show expected: {texts}"
 
 
@@ -260,7 +262,7 @@ def test_epg_browse_no_assign_category_or_hide(qapp):
 
 
 # ---------------------------------------------------------------------------
-# 5 & 6. EpgView._on_now_context_menu and _on_browse_context_menu behavioral drive
+# 5 & 6. EpgView._on_now_menu and _on_browse_context_menu behavioral drive
 #
 # The EpgView is constructed via __new__ (not __init__), so it has no Qt widget
 # hierarchy.  We patch build_channel_menu to avoid calling QMenu(parent=self)
@@ -275,6 +277,7 @@ class _FakeConfig:
     epg_hidden_titles: list = []
     epg_watchlist_patterns: list = []
     epg_link_blocklist: list = []
+    guide_channel_prefs: dict = {}
 
     def save(self):
         pass
@@ -334,12 +337,9 @@ def _make_epg_view(channel=None, config=None):
     return view
 
 
-def _make_fake_item(ch_id: str, show_title: str = "My Show") -> object:
-    """Minimal fake QTreeWidgetItem for on_now_list."""
-    item = MagicMock()
-    item.data.side_effect = lambda col, role: ch_id if col == 0 else None
-    item.text.side_effect = lambda col: show_title if col == 3 else ""
-    return item
+def _on_now_row(ch_id: str, title: str = "My Show") -> ProgrammeRef:
+    """What On Now's list hands the menu: a show on a channel, with its own window."""
+    return ProgrammeRef(ch_id, title, datetime(2026, 6, 19, 20, 0), datetime(2026, 6, 19, 21, 0))
 
 
 def _make_fake_browse_item(ch_id: str, show_title: str = "Browse Show") -> object:
@@ -374,15 +374,11 @@ def _spy_build_factory():
 
 
 def test_on_now_context_menu_builds_without_error(qapp, monkeypatch):
-    """_on_now_context_menu must call build_channel_menu with surface='epg_on_now'."""
+    """_on_now_menu must call build_channel_menu with surface='epg_on_now'."""
     channel = _FakeChannel()
     view = _make_epg_view(channel=channel)
 
-    item = _make_fake_item("ch1")
-    fake_list = MagicMock()
-    fake_list.selectedItems.return_value = [item]
-    fake_list.viewport.return_value.mapToGlobal.return_value = MagicMock()
-    view.on_now_list = fake_list
+    row = _on_now_row("ch1")
 
     monkeypatch.setattr(
         "streamselect.data.areas.channels.RepositoryFactory",
@@ -395,7 +391,7 @@ def test_on_now_context_menu_builds_without_error(qapp, monkeypatch):
     monkeypatch.setattr(QMenu, "exec", lambda self, *a, **kw: None)
 
     view._host = lambda: MagicMock()
-    view._on_now_context_menu(MagicMock())
+    view._on_now_menu([row], MagicMock())
 
     assert len(captured) == 1, "build_channel_menu should be called once"
     assert captured[0]["ctx"].surface == "epg_on_now"
@@ -407,11 +403,7 @@ def test_on_now_context_menu_play_calls_host(qapp, monkeypatch):
     channel = _FakeChannel()
     view = _make_epg_view(channel=channel)
 
-    item = _make_fake_item("ch1")
-    fake_list = MagicMock()
-    fake_list.selectedItems.return_value = [item]
-    fake_list.viewport.return_value.mapToGlobal.return_value = MagicMock()
-    view.on_now_list = fake_list
+    row = _on_now_row("ch1")
 
     monkeypatch.setattr(
         "streamselect.data.areas.channels.RepositoryFactory",
@@ -426,7 +418,7 @@ def test_on_now_context_menu_play_calls_host(qapp, monkeypatch):
     fake_host = MagicMock()
     view._host = lambda: fake_host
 
-    view._on_now_context_menu(MagicMock())
+    view._on_now_menu([row], MagicMock())
 
     handlers = captured[0]["handlers"]
     assert "play" in handlers, f"play handler must be present: {list(handlers)}"
@@ -440,11 +432,7 @@ def test_on_now_context_menu_epg_assign_category_calls_method(qapp, monkeypatch)
     view = _make_epg_view(channel=channel)
     view._bulk_assign_category = MagicMock()
 
-    item = _make_fake_item("ch1")
-    fake_list = MagicMock()
-    fake_list.selectedItems.return_value = [item]
-    fake_list.viewport.return_value.mapToGlobal.return_value = MagicMock()
-    view.on_now_list = fake_list
+    row = _on_now_row("ch1")
 
     monkeypatch.setattr(
         "streamselect.data.areas.channels.RepositoryFactory",
@@ -457,13 +445,13 @@ def test_on_now_context_menu_epg_assign_category_calls_method(qapp, monkeypatch)
     monkeypatch.setattr(QMenu, "exec", lambda self, *a, **kw: None)
 
     view._host = lambda: MagicMock()
-    view._on_now_context_menu(MagicMock())
+    view._on_now_menu([row], MagicMock())
 
     handlers = captured[0]["handlers"]
     assert "epg_assign_category" in handlers, \
         f"epg_assign_category must be in handlers: {list(handlers)}"
     handlers["epg_assign_category"]()
-    view._bulk_assign_category.assert_called_once()
+    view._bulk_assign_category.assert_called_once_with(["ch1"])
 
 
 def test_on_now_context_menu_epg_hide_show_calls_method(qapp, monkeypatch):
@@ -472,11 +460,7 @@ def test_on_now_context_menu_epg_hide_show_calls_method(qapp, monkeypatch):
     view = _make_epg_view(channel=channel)
     view._bulk_hide_titles = MagicMock()
 
-    item = _make_fake_item("ch1")
-    fake_list = MagicMock()
-    fake_list.selectedItems.return_value = [item]
-    fake_list.viewport.return_value.mapToGlobal.return_value = MagicMock()
-    view.on_now_list = fake_list
+    row = _on_now_row("ch1")
 
     monkeypatch.setattr(
         "streamselect.data.areas.channels.RepositoryFactory",
@@ -489,13 +473,13 @@ def test_on_now_context_menu_epg_hide_show_calls_method(qapp, monkeypatch):
     monkeypatch.setattr(QMenu, "exec", lambda self, *a, **kw: None)
 
     view._host = lambda: MagicMock()
-    view._on_now_context_menu(MagicMock())
+    view._on_now_menu([row], MagicMock())
 
     handlers = captured[0]["handlers"]
     assert "epg_hide_show" in handlers, \
         f"epg_hide_show must be in handlers: {list(handlers)}"
     handlers["epg_hide_show"]()
-    view._bulk_hide_titles.assert_called_once()
+    view._bulk_hide_titles.assert_called_once_with(["My Show"])
 
 
 def test_on_now_context_menu_epg_unwatch_absent_when_no_watched(qapp, monkeypatch):
@@ -505,11 +489,7 @@ def test_on_now_context_menu_epg_unwatch_absent_when_no_watched(qapp, monkeypatc
     config.epg_watchlist_channels = []  # ch1 not watched → no unwatch handler
     view = _make_epg_view(channel=channel, config=config)
 
-    item = _make_fake_item("ch1")
-    fake_list = MagicMock()
-    fake_list.selectedItems.return_value = [item]
-    fake_list.viewport.return_value.mapToGlobal.return_value = MagicMock()
-    view.on_now_list = fake_list
+    row = _on_now_row("ch1")
 
     monkeypatch.setattr(
         "streamselect.data.areas.channels.RepositoryFactory",
@@ -522,7 +502,7 @@ def test_on_now_context_menu_epg_unwatch_absent_when_no_watched(qapp, monkeypatc
     monkeypatch.setattr(QMenu, "exec", lambda self, *a, **kw: None)
 
     view._host = lambda: MagicMock()
-    view._on_now_context_menu(MagicMock())
+    view._on_now_menu([row], MagicMock())
 
     handlers = captured[0]["handlers"]
     assert "epg_unwatch" not in handlers, \
@@ -536,11 +516,7 @@ def test_on_now_context_menu_epg_remove_override_absent_when_no_override(qapp, m
     config.epg_category_overrides = {}  # no overrides
     view = _make_epg_view(channel=channel, config=config)
 
-    item = _make_fake_item("ch1")
-    fake_list = MagicMock()
-    fake_list.selectedItems.return_value = [item]
-    fake_list.viewport.return_value.mapToGlobal.return_value = MagicMock()
-    view.on_now_list = fake_list
+    row = _on_now_row("ch1")
 
     monkeypatch.setattr(
         "streamselect.data.areas.channels.RepositoryFactory",
@@ -553,7 +529,7 @@ def test_on_now_context_menu_epg_remove_override_absent_when_no_override(qapp, m
     monkeypatch.setattr(QMenu, "exec", lambda self, *a, **kw: None)
 
     view._host = lambda: MagicMock()
-    view._on_now_context_menu(MagicMock())
+    view._on_now_menu([row], MagicMock())
 
     handlers = captured[0]["handlers"]
     assert "epg_remove_override" not in handlers, \
@@ -576,7 +552,7 @@ def test_on_browse_context_menu_builds_without_error(qapp, monkeypatch):
         lambda session: _FakeRepos(channel),
     )
     spy, captured = _spy_build_factory()
-    monkeypatch.setattr("streamselect.gui.epg_browse_mixin.build_channel_menu", spy)
+    monkeypatch.setattr("streamselect.gui.epg_on_now_mixin.build_channel_menu", spy)
 
     from PyQt6.QtWidgets import QMenu
     monkeypatch.setattr(QMenu, "exec", lambda self, *a, **kw: None)
@@ -604,7 +580,7 @@ def test_on_browse_context_menu_play_calls_host(qapp, monkeypatch):
         lambda session: _FakeRepos(channel),
     )
     spy, captured = _spy_build_factory()
-    monkeypatch.setattr("streamselect.gui.epg_browse_mixin.build_channel_menu", spy)
+    monkeypatch.setattr("streamselect.gui.epg_on_now_mixin.build_channel_menu", spy)
 
     from PyQt6.QtWidgets import QMenu
     monkeypatch.setattr(QMenu, "exec", lambda self, *a, **kw: None)
@@ -637,7 +613,7 @@ def test_on_browse_context_menu_track_show_calls_prompt_track(qapp, monkeypatch)
         lambda session: _FakeRepos(channel),
     )
     spy, captured = _spy_build_factory()
-    monkeypatch.setattr("streamselect.gui.epg_browse_mixin.build_channel_menu", spy)
+    monkeypatch.setattr("streamselect.gui.epg_on_now_mixin.build_channel_menu", spy)
 
     from PyQt6.QtWidgets import QMenu
     monkeypatch.setattr(QMenu, "exec", lambda self, *a, **kw: None)
@@ -669,7 +645,7 @@ def test_on_browse_context_menu_watch_absent_when_already_watched(qapp, monkeypa
         lambda session: _FakeRepos(channel),
     )
     spy, captured = _spy_build_factory()
-    monkeypatch.setattr("streamselect.gui.epg_browse_mixin.build_channel_menu", spy)
+    monkeypatch.setattr("streamselect.gui.epg_on_now_mixin.build_channel_menu", spy)
 
     from PyQt6.QtWidgets import QMenu
     monkeypatch.setattr(QMenu, "exec", lambda self, *a, **kw: None)
@@ -680,3 +656,22 @@ def test_on_browse_context_menu_watch_absent_when_already_watched(qapp, monkeypa
     handlers = captured[0]["handlers"]
     assert "epg_watch" not in handlers, \
         f"epg_watch should be absent when already in watchlist: {list(handlers)}"
+
+
+def test_preferring_a_channel_from_the_menu_and_letting_go_again(qapp, monkeypatch):
+    """"Always watch" sets this channel for this show; on the preferred one it clears it."""
+    channel = _FakeChannel()
+    monkeypatch.setattr("streamselect.data.areas.channels.RepositoryFactory", lambda session: _FakeRepos(channel))
+    spy, captured = _spy_build_factory()
+    monkeypatch.setattr("streamselect.gui.epg_on_now_mixin.build_channel_menu", spy)
+    from PyQt6.QtWidgets import QMenu
+    monkeypatch.setattr(QMenu, "exec", lambda self, *a, **kw: None)
+    for chosen, expected in (("", "ch1"), ("ch1", "")):
+        view = _make_epg_view(channel=channel)
+        view._host = lambda: MagicMock()
+        view._preferred_channel = lambda title, c=chosen: c
+        view._set_preferred_channel = MagicMock()
+        view._on_now_menu([_on_now_row("ch1")], MagicMock())
+        assert captured[-1]["ctx"].is_preferred is bool(chosen)
+        captured[-1]["handlers"]["guide_prefer"]()
+        view._set_preferred_channel.assert_called_once_with("My Show", expected)

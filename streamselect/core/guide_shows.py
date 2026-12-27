@@ -18,7 +18,7 @@ from datetime import datetime, timedelta
 from typing import Callable, Iterable, Mapping, Optional
 
 from streamselect.core.content_labels import GUIDE_PLACEHOLDER_TITLES
-from streamselect.core.quality_vocab import QUALITY_TIER_RANK, quality_display, quality_tier_rank
+from streamselect.core.quality_vocab import QUALITY_TIER_RANK, QUALITY_TOOLTIPS, quality_display, quality_tier_rank
 
 #: Frame rates worth a chip: the ones that change how motion looks. 24, 25 and 30 are
 #: what every channel does, so saying so on every row says nothing.
@@ -76,7 +76,9 @@ class GuideChannel:
         if not self.quality:
             return ""
         if not self.measured:
-            return f"Labelled {quality_display(self.claimed)}; not played yet, so not measured"
+            means = QUALITY_TOOLTIPS.get(self.claimed)
+            return (f"Labelled {quality_display(self.claimed)}; not played yet, so not measured"
+                    + (f"\n{means}" if means else ""))
         plays = f"plays at {self.height}p" if self.height else f"plays in {self.measured}"
         if self.fps:
             plays += f", {self.frame_rate} frames a second"

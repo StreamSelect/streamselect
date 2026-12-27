@@ -16,12 +16,9 @@ constructing the widget via __new__, avoiding the heavy full _setup_ui path.
 """
 
 from __future__ import annotations
-from tests.conftest import with_programme_render_fields
 
 import uuid
 from types import SimpleNamespace
-from unittest.mock import MagicMock
-from datetime import datetime, timedelta
 
 import pytest
 
@@ -190,213 +187,37 @@ class TestLoadBasicStoredFields:
 
 
 # ---------------------------------------------------------------------------
-# Helpers — epg_view watchlist rows
+# The guide's channels
 # ---------------------------------------------------------------------------
 
-def _now() -> datetime:
-    return datetime(2026, 6, 19, 20, 0, 0)
+def _guide_host() -> SimpleNamespace:
+    from tests.conftest import wire_epg_channel_maps
+    return wire_epg_channel_maps(SimpleNamespace())
 
 
-@with_programme_render_fields
-class _FakeWatchlistProg:
-    """Minimal program stub for _ch_row / _up_row tests."""
-    def __init__(
-        self,
-        channel_db_id: str = "ch1",
-        channel_epg_id: str = "epg1",
-        title: str = "Test Show",
-        start: datetime | None = None,
-        stop: datetime | None = None,
-    ):
-        now = _now()
-        self.channel_db_id = channel_db_id
-        self.channel_epg_id = channel_epg_id
-        self.title = title
-        self.start_time = start or (now - timedelta(minutes=30))
-        self.stop_time = stop or (now + timedelta(minutes=30))
-
-
-def _make_watchlist_host() -> SimpleNamespace:
-    """Minimal namespace with the maps _ch_row / _up_row read from."""
-    from tests.conftest import wire_watchlist_card_host
-    host = SimpleNamespace()
-    wire_watchlist_card_host(host)
-    host._channel_name_map = {}
-    host._channel_quality_map = {}
-    host._channel_prefix_map = {}
-    host._channel_title_map = {}
-    host._channel_region_map = {}
-    host._channel_year_map = {}
-    host._channel_audio_map = {}   # added in tasks an earlier change/an earlier change (detected_audio.form)
-    host._channel_watch_map = {}   # channel_db_id → (play_count, last_played), watchlist ranking
-    host._channel_provider_map = {}  # channel_db_id → provider_id (Browse source glyph)
-    host.config = SimpleNamespace(play_icon="▶", close_icon="×")
-    # Stubs for signal / play handler / watchlist mutation
-    host._emit_channel_selected = MagicMock()
-    host._play_channel = MagicMock()
-    host._remove_pattern = MagicMock()
-    return host
-
-
-def _call_ch_row(host: SimpleNamespace, prog: _FakeWatchlistProg):
-    """Invoke _ch_row from the watchlist render method closure.
-
-    _ch_row is a closure defined inside _render_watchlist_card; we call it by
-    extracting the method body into a standalone helper bound to ``host``.
-    """
-
-    # _ch_row is a nested function inside _render_watchlist_card.
-    # To test it in isolation we replicate its exact body here, reading
-    # from host's maps — the test asserts the maps are used (not parse_channel_name).
-    cid = prog.channel_db_id or ""
-    raw_name = host._channel_name_map.get(cid, prog.channel_epg_id)
-    category = host._channel_prefix_map.get(cid, "")
-    bare_name = host._channel_title_map.get(cid, raw_name)
-    region = host._channel_region_map.get(cid, "")
-    display_quality = host._channel_quality_map.get(cid, "")
-    year = host._channel_year_map.get(cid, "")
-    return {
-        "category": category,
-        "bare_name": bare_name,
-        "region": region,
-        "display_quality": display_quality,
-        "year": year,
-    }
+def test_a_guide_channel_is_built_from_stored_fields(monkeypatch):
+    """Every guide row, card and timeline line draws a GuideChannel: its name, region and
+    quality come from the stored maps, never from parsing the name while drawing."""
+    from streamselect.gui.epg_channel_maps import _EpgChannelMaps
+    monkeypatch.setattr("streamselect.core.channel_name_utils.parse_channel_name",
+                        lambda *a, **k: pytest.fail("the name was parsed while drawing"))
+    host = _guide_host()
+    _EpgChannelMaps._absorb_channel_fields(host, {"ch1": {
+        "name": "US ★ CNN International", "provider_id": "p", "detected_quality": "4K", "detected_prefix": "US",
+        "detected_title": "CNN International", "detected_region": "US", "measured": "", "height": 0,
+        "frame_rate": 0, "play_count": 0, "last_played": None}})
+    channel = host._guide_channel("ch1")
+    assert (channel.title, channel.region, channel.quality) == ("CNN International", "US", "4K")
+    host._channel_name_map["ch2"] = "Mystery Channel"
+    assert host._guide_channel("ch2").title == "Mystery Channel", "no clean title: the raw name"
 
 
 # ---------------------------------------------------------------------------
-# Test class — _ch_row stored-field reads
-# ---------------------------------------------------------------------------
-
-class TestChRowStoredMaps:
-    """_ch_row must read from stored maps, not call parse_channel_name."""
-
-    def test_ch_row_category_from_prefix_map(self):
-        """category chip must come from _channel_prefix_map."""
-        host = _make_watchlist_host()
-        host._channel_prefix_map["ch1"] = "US"
-        host._channel_title_map["ch1"] = "CNN International"
-        host._channel_name_map["ch1"] = "US ★ CNN International"
-
-        prog = _FakeWatchlistProg(channel_db_id="ch1")
-        result = _call_ch_row(host, prog)
-
-        assert result["category"] == "US"
-        assert result["bare_name"] == "CNN International"
-
-    def test_ch_row_bare_name_fallback_to_raw(self):
-        """When title map has no entry, bare_name falls back to the raw name."""
-        host = _make_watchlist_host()
-        host._channel_name_map["ch2"] = "Mystery Channel"
-        # No title map entry for ch2
-
-        prog = _FakeWatchlistProg(channel_db_id="ch2")
-        result = _call_ch_row(host, prog)
-
-        assert result["bare_name"] == "Mystery Channel"
-        assert result["category"] == ""
-
-    def test_ch_row_quality_from_quality_map(self):
-        """display_quality must come from _channel_quality_map."""
-        host = _make_watchlist_host()
-        host._channel_quality_map["ch3"] = "4K"
-        host._channel_name_map["ch3"] = "EN | Movie 4K"
-        host._channel_title_map["ch3"] = "Movie"
-
-        prog = _FakeWatchlistProg(channel_db_id="ch3")
-        result = _call_ch_row(host, prog)
-
-        assert result["display_quality"] == "4K"
-
-    def test_ch_row_region_from_region_map(self):
-        """region chip (detected_region/lang) must come from _channel_region_map."""
-        host = _make_watchlist_host()
-        host._channel_region_map["ch4"] = "ES"
-        host._channel_name_map["ch4"] = "EN ★ Series [SPANISH]"
-        host._channel_title_map["ch4"] = "Series"
-
-        prog = _FakeWatchlistProg(channel_db_id="ch4")
-        result = _call_ch_row(host, prog)
-
-        assert result["region"] == "ES"
-
-    def test_ch_row_year_from_year_map(self):
-        """year chip must come from _channel_year_map."""
-        host = _make_watchlist_host()
-        host._channel_year_map["ch5"] = "2019"
-        host._channel_name_map["ch5"] = "EN | Chernobyl (2019)"
-        host._channel_title_map["ch5"] = "Chernobyl"
-
-        prog = _FakeWatchlistProg(channel_db_id="ch5")
-        result = _call_ch_row(host, prog)
-
-        assert result["year"] == "2019"
-
-    def test_ch_row_no_id_falls_back_to_epg_id(self):
-        """When channel_db_id is None, bare_name falls back to prog.channel_epg_id via name map."""
-        host = _make_watchlist_host()
-        # No entry for "" — so name_map.get("", epg_id) returns "epg-fallback"
-        # Then title_map.get("", "epg-fallback") also returns "epg-fallback" (default = raw_name)
-        prog = _FakeWatchlistProg(channel_db_id=None, channel_epg_id="epg-fallback")
-        result = _call_ch_row(host, prog)
-        assert result["bare_name"] == "epg-fallback"
-
-    def test_parse_channel_name_not_called_in_ch_row(self, qapp):
-        """parse_channel_name must NOT be in epg_watchlist_mixin or called at render time.
-
-        Invokes the real _make_watchlist_item method with a minimal host namespace
-        that has all seven channel maps pre-seeded (including the new _channel_audio_map
-        added in tasks an earlier change/an earlier change).  Asserts parse_channel_name is not imported in the
-        module (was removed when detected_audio was added as a stored column).
-        """
-        import streamselect.gui.epg_watchlist_mixin as _mixin
-        from streamselect.gui.epg_view import EpgView
-
-        # Verify parse_channel_name is no longer imported in the mixin module —
-        # its removal is the behavioral guarantee guarding against regression.
-        assert not hasattr(_mixin, "parse_channel_name"), (
-            "parse_channel_name must NOT be importable from epg_watchlist_mixin "
-            "(ingestion-only rule, the project rules)"
-        )
-
-        host = _make_watchlist_host()
-        host._channel_audio_map = {}  # new map added in an earlier change/an earlier change
-        cid = "ch-live"
-        host._channel_prefix_map[cid] = "US"
-        host._channel_title_map[cid] = "SportsCenter"
-        host._channel_region_map[cid] = ""
-        host._channel_quality_map[cid] = "HD"
-        host._channel_year_map[cid] = ""
-        host._channel_name_map[cid] = "US ★ SportsCenter"
-        host._channel_audio_map[cid] = ""
-        # Bind the real ranking key method to the SimpleNamespace host — it only
-        # reads the _channel_*_map dicts already seeded above.
-        host._watchlist_rank_key = lambda prog: EpgView._watchlist_rank_key(host, prog)
-
-        # Expand config stub to cover everything _make_watchlist_item reads.
-        host.config = SimpleNamespace(
-            live_indicator_icon="🔴",
-            watchlist_icon="🔔",
-            close_icon="×",
-            play_icon="▶",
-            move_down_icon="▼",
-            move_up_icon="▲",
-            epg_watchlist_quiet_collapsed=False,
-        )
-
-        prog = _FakeWatchlistProg(channel_db_id=cid, title="SportsCenter")
-        card = EpgView._make_watchlist_item(host, "SportsCenter", live=[prog], upcoming=[])
-
-        # If we reach here without AttributeError, all maps are present and correct.
-        assert card is not None
-
-
-# ---------------------------------------------------------------------------
-# Test class — _build_name_map populates all six maps
+# Test class — _build_name_map populates the maps
 # ---------------------------------------------------------------------------
 
 class TestBuildNameMapMapsPopulated:
-    """_build_name_map must populate prefix, title, region, and year maps (not just name/quality)."""
+    """_build_name_map must populate prefix, title, region and quality maps (not just name/quality)."""
 
     def test_build_name_map_populates_prefix_and_title(self, tmp_path):
         """prefix_map and title_map must be updated alongside name_map."""
@@ -423,19 +244,11 @@ class TestBuildNameMapMapsPopulated:
             ))
 
         # Build a minimal host with the maps
-        host = _make_watchlist_host()
+        host = _guide_host()
 
         # _build_name_map is a real method — bind it
         session = db.get_session()
         try:
-            # Create a fake prog referencing our channel
-            class _P:
-                channel_db_id = cid
-                channel_epg_id = "epg1"
-
-            watchlist_data = {"pattern": [_P()]}
-            live_data: dict = {}
-
             from streamselect.data.guide_pages import channel_fields
             name_map = EpgView._absorb_channel_fields(host, channel_fields(session, [cid]))
         finally:
@@ -447,4 +260,3 @@ class TestBuildNameMapMapsPopulated:
         assert host._channel_title_map.get(cid) == "BBC World", "title_map must be populated"
         assert host._channel_quality_map.get(cid) == "HD", "quality_map must be populated"
         assert host._channel_region_map.get(cid) == "US", "region_map must be populated"
-        assert host._channel_year_map.get(cid) == "2023", "year_map must be populated"

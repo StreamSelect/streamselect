@@ -69,6 +69,7 @@ from streamselect.gui import theme as _theme
 from streamselect.gui.details_versions import resolve_category_name
 from streamselect.gui.epg_browse_scrubber import _EpgBrowseScrubberMixin
 from streamselect.gui.epg_widgets import (
+    ProgrammeRef,
     _EpgTreeItem,
     _PROG_START_ROLE,
     _PROG_STOP_ROLE,

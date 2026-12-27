@@ -1,148 +1,66 @@
-"""A pinned channel that can never fire must say so.
+"""A pinned channel that can never show a guide must say so.
 
-a user had two channels pinned to Watch Alerts. Both were structurally
-incapable of ever producing an alert:
+A user had two channels pinned that could not work: one whose source was gone, one on a
+source they had switched off. Both said "No EPG data", which is also what a healthy
+channel says when the guide has not covered it yet. One of those fixes itself and the
+other never does, so they must not read the same."""
 
-* ``RO| KISS TV`` — its provider row no longer exists at all;
-* ``US| AMC PLUS`` — on Delta, a source they had switched off.
+from __future__ import annotations
 
-Both rendered "No EPG data", which is also what a perfectly healthy channel
-shows when the guide simply has not covered it yet. So the panel presented a
-permanently-dead pin and a momentarily-quiet one identically, and the six
-patterns alongside them were working fine — nothing suggested anything was
-wrong.
-
-The distinction is not cosmetic: one resolves itself when the guide refreshes
-and the other never does.
-"""
+from datetime import datetime, timedelta
 
 import pytest
-from PyQt6.QtWidgets import QLabel
+from PyQt6.QtCore import QPoint
 
-from streamselect.gui.epg_channel_card import _STATE_MESSAGE, build_pinned_channel_card
+from streamselect.core.database import Database
+from streamselect.core.guide_shows import GuideChannel
+from streamselect.gui.guide_timeline import NAME_W, NO_GUIDE, GuideTimeline, TimelineGroup, TimelineRow
+from tests.library_builder import seed
 
-
-class _View:
-    """The handful of attributes the card reads."""
-
-    class config:
-        series_icon = "S"
-        play_icon = "P"
-        close_icon = "X"
-
-    _channel_quality_map: dict = {}
-    _channel_region_map: dict = {}
-    _channel_audio_map: dict = {}
-    _channel_prefix_map: dict = {}
-    _channel_title_map: dict = {}
-    _channel_year_map: dict = {}
-
-    def _emit_channel_selected(self, *a): pass
-    def _play_channel(self, *a): pass
-    def _unwatch_channel(self, *a): pass
-    def show_epg_channel_menu(self, *a): pass
+NOW = datetime(2026, 12, 26, 20, 0)
 
 
-def _status_label(card) -> QLabel:
-    known = {msg for msg, _advice in _STATE_MESSAGE.values()}
-    for lbl in card.findChildren(QLabel):
-        if lbl.text().strip() in known:
-            return lbl
-    raise AssertionError(
-        f"no status line on the card; labels were "
-        f"{[l.text() for l in card.findChildren(QLabel)]}"
-    )
+def _drawn(qtbot, state: str) -> tuple[str, str]:
+    """(the words on the row, the tooltip over them)."""
+    view = GuideTimeline(timedelta(minutes=30), timedelta(hours=5))
+    qtbot.addWidget(view)
+    view.resize(900, 10)
+    view.set_groups([TimelineGroup("Pinned", (TimelineRow(GuideChannel(id="c", title="Chan"), state=state),))])
+    said = []
+    view._cells._draw_text = lambda p, rect, text, *a, **k: said.append(text)
+    view.show()
+    view.grab()
+    return next(t for t in said if t != "Chan"), view.tip(QPoint(NAME_W + 100, view.placed[0][0] + 5))
 
-
-# ── the reported defect ─────────────────────────────────────────────────────
 
 @pytest.mark.parametrize("state", ["source_off", "gone"])
-def test_a_dead_pin_does_not_read_as_merely_missing_guide_data(qtbot, state: str) -> None:
-    """THE assertion. Pre-fix both of these said "No EPG data"."""
-    card = build_pinned_channel_card(_View(), "c1", "Chan", None, state)
-    qtbot.addWidget(card)
-
-    text = _status_label(card).text()
-    assert "No EPG data" not in text, (
-        f"a permanently dead pin ({state}) is still described as missing guide data"
-    )
-    assert "cannot fire" in text or "no longer exists" in text, text
+def test_a_dead_pin_does_not_read_as_merely_missing_listings(qtbot, state):
+    """In words, not only in the amber: colour alone never carries a state."""
+    assert _drawn(qtbot, state)[0] != _drawn(qtbot, "ok")[0]
 
 
-def test_a_healthy_channel_without_a_programme_is_unchanged(qtbot) -> None:
-    """The transient case must NOT be escalated into a warning.
-
-    Crying wolf here would be worse than the original bug: every channel the
-    guide has not reached yet would look broken.
-    """
-    card = build_pinned_channel_card(_View(), "c1", "Chan", None, "ok")
-    qtbot.addWidget(card)
-
-    assert _status_label(card).text().strip() == "No EPG data"
-    assert not _status_label(card).toolTip()
+def test_a_healthy_channel_without_listings_is_not_a_warning(qtbot):
+    assert _drawn(qtbot, "ok")[0] == "No listings"
 
 
-def test_an_unknown_state_falls_back_to_the_neutral_message(qtbot) -> None:
-    """A future state must not render a blank line or crash the panel."""
-    card = build_pinned_channel_card(_View(), "c1", "Chan", None, "something_new")
-    qtbot.addWidget(card)
-    assert _status_label(card).text().strip() == "No EPG data"
+def test_each_dead_state_offers_advice_that_fits_it(qtbot):
+    """"Turn it back on" is nonsense for a source that is gone."""
+    (off, off_tip), (gone, gone_tip) = _drawn(qtbot, "source_off"), _drawn(qtbot, "gone")
+    assert "source" in off.lower() and "no longer exists" in gone
+    assert "back on" in off_tip and "back on" not in gone_tip and "removed" in gone_tip
 
 
-# ── it must not signal by colour alone ──────────────────────────────────────
-
-def test_the_warning_is_in_the_words_not_only_the_colour(qtbot) -> None:
-    """the project rules: never encode state by colour alone.
-
-    The card does turn the line amber, but the sentence itself has to carry
-    the meaning for anyone who cannot see that.
-    """
-    for state in ("source_off", "gone"):
-        card = build_pinned_channel_card(_View(), "c1", "Chan", None, state)
-        qtbot.addWidget(card)
-        text = _status_label(card).text().lower()
-        assert "source" in text, f"{state} does not name the cause in words: {text!r}"
-
-
-def test_each_dead_state_offers_advice_that_fits_it(qtbot) -> None:
-    """"Re-enable the source" is nonsense for a provider that is gone.
-
-    The first draft used one tooltip for both, which told a user to switch
-    a deleted source back on.
-    """
-    off = build_pinned_channel_card(_View(), "c1", "Chan", None, "source_off")
-    gone = build_pinned_channel_card(_View(), "c1", "Chan", None, "gone")
-    qtbot.addWidget(off)
-    qtbot.addWidget(gone)
-
-    off_tip = _status_label(off).toolTip()
-    gone_tip = _status_label(gone).toolTip()
-
-    assert off_tip and gone_tip, "a dead pin must say what to do about it"
-    assert off_tip != gone_tip, "the two dead states share advice that cannot fit both"
-    assert "back on" in off_tip, off_tip
-    assert "Nothing can restore" in gone_tip, gone_tip
-
-
-# ── the state must be derived from the canonical gate ───────────────────────
-
-def test_the_state_is_computed_from_get_hidden_provider_ids() -> None:
-    """Never an ad-hoc "is it inactive" check.
-
-    ``get_hidden_provider_ids()`` is inactive ∪ expired ∪ orphaned, and
-    the project rules forbids rebuilding that set per call site — a hand-rolled
-    ``is_active == False`` here would miss expired sources and the orphaned
-    provider a user actually had.
-    """
-    import inspect
-
-    from streamselect.data import guide_pages
-
-    src = inspect.getsource(guide_pages.watchlist_page)
-    assert "channel_state" in src, "the fetch does not compute a per-channel state"
-    assert "get_hidden_provider_ids" in src, (
-        "the state is not derived from the canonical hidden-provider set"
-    )
-    assert "is_active" not in src, (
-        "an ad-hoc activity check would miss expired and orphaned providers"
-    )
+def test_the_state_comes_from_the_hidden_sources(tmp_path):
+    """Switched off AND expired both count: the state asks the one shared question."""
+    db = Database(f"sqlite:///{tmp_path / 'pins.db'}")
+    db.create_tables()
+    with seed(db) as lib:
+        lib.source("off", active=False)
+        pins = [lib.channel("Fine", media_type="live").id,
+                lib.channel("Off", source="off", media_type="live").id, "never_existed"]
+    from streamselect.data.layer import Data
+    page = Data(db).guide.your_channels(
+        ["p"], pinned=pins, removed=[], dismissed=set(), terms=[], now=NOW, back=timedelta(minutes=30),
+        ahead=timedelta(hours=5), most_played=8, suggestions=5, within=timedelta(minutes=5))
+    assert [page["states"][cid] for cid in pins] == ["ok", "source_off", "gone"]
+    assert set(page["states"].values()) <= set(NO_GUIDE)

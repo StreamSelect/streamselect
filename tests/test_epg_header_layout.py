@@ -114,7 +114,8 @@ def test_epg_view_no_longer_owns_status_or_refresh(epg_view):
 
 
 def test_all_tabs_preserved(epg_view):
-    assert epg_view.tab_bar.count() == 7
+    assert [epg_view.tab_bar.tabText(i) for i in range(epg_view.tab_bar.count())] == [
+        "Watching", "On Now", "Browse"]
 
 
 # ---------------------------------------------------------------------------
@@ -127,9 +128,10 @@ def test_browse_count_lives_on_the_browse_tab_page(epg_view):
     It must NOT be a header widget and must NOT be hoisted onto the global stats
     line — it is the per-tab Browse count, distinct from the whole-guide EPG count.
     """
-    browse_page = epg_view.stack.widget(4)  # build order: …, On Now(3), Browse(4)
+    from streamselect.gui.epg_view import BROWSE
+    browse_page = epg_view.stack.widget(BROWSE)
     assert epg_view.browse_stats.parentWidget() is browse_page
-    assert epg_view.stack.indexOf(browse_page) == 4
+    assert epg_view.stack.indexOf(browse_page) == BROWSE
     assert epg_view.browse_stats.parentWidget() is not _header_of(epg_view)
 
 

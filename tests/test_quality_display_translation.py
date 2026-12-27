@@ -17,8 +17,6 @@ if someone "fixed" this by rewriting the token at ingestion.
 from __future__ import annotations
 from tests.conftest import with_programme_render_fields
 
-from types import SimpleNamespace
-from unittest.mock import MagicMock
 
 import pytest
 from tests.conftest import drain_chunked_build
@@ -214,111 +212,57 @@ def test_filter_panel_quality_chip_label_translates_but_key_does_not(qapp):
 # On Now quality column — the surface named in the bug report
 # ---------------------------------------------------------------------------
 
-def _on_now_host():
-    """Minimal namespace for calling EpgView._render_on_now (mirrors the
-    harness in tests/test_epg_on_now_display.py)."""
-    from PyQt6.QtWidgets import QTreeWidget, QLabel
-    from streamselect.gui.epg_view import EpgView
-    from streamselect.gui.epg_widgets import _ProgressBarDelegate
+def _on_now_quality(claimed: str) -> tuple[str, str]:
+    """(chip text painted, its tooltip) of a channel labelled *claimed*, on the real On Now tab."""
+    from datetime import timedelta
 
-    cfg = SimpleNamespace(
-        epg_category_overrides={},
-        epg_watchlist_patterns=[],
-        epg_filter_state={},
-        epg_hidden_prefixes=[],
-        global_filter_excluded_categories=[],
-        global_filter_excluded_prefixes=[],
-        global_filter_paused=False,
-        category_name_overrides={},
-        close_icon="×",
-        hide_icon="🚫",
-        save=MagicMock(),
-    )
-    host = SimpleNamespace()
-    host.config = cfg
-    tree = QTreeWidget()
-    tree.setColumnCount(7)
-    tree.setHeaderLabels(["", "Channel", "Quality", "Show", "Progress", "Hide", "Rec"])
-    tree.setItemDelegateForColumn(4, _ProgressBarDelegate(tree))
-    host.on_now_list = tree
-    host.on_now_stats = QLabel("")
-    host.status_message = MagicMock()
-    host.on_now_prefix_dropdown = MagicMock()
-    host._channel_name_map = {}
-    host._channel_quality_map = {}
-    host._channel_prefix_map = {}
-    host._channel_title_map = {}
-    host._channel_region_map = {}
-    host._on_now_excluded_ct_ids = set()
-    host._on_now_exempt_ids = set()
-    host.recording_manager = SimpleNamespace(progress=lambda: [])
-    host._recording_progress_rows = lambda: host.recording_manager.progress()
-    host._render_on_now = lambda progs: EpgView._render_on_now(host, progs)
-    host._on_now_hidden_prefixes = EpgView._on_now_hidden_prefixes
-    host._apply_on_now_filters = lambda: None
-    # Slice 3C: the tree is grouped by prefix — this file only cares about the
-    # Quality column on a rendered row, not group/type-dropdown behavior (that's
-    # covered in tests/test_epg_on_now_display.py), so stub the type-dropdown sync.
-    host._sync_on_now_type_dropdown = lambda type_counts: None
-    host._update_filler_btn_label = lambda: None
-    return host
+    from PyQt6.QtGui import QPainter, QPixmap
+    from PyQt6.QtWidgets import QStyleOptionViewItem
+
+    from streamselect.core.epg_utils import now_utc
+    from tests.conftest import add_guide_channel, destroy_widget, make_on_now_host
+
+    @with_programme_render_fields
+    class _Program:
+        channel_db_id, channel_epg_id, title = "ch1", "epg1", "Test Show"
+        is_live = is_new = False
+        start_time, stop_time = now_utc() - timedelta(minutes=30), now_utc() + timedelta(minutes=30)
+
+    host = make_on_now_host()
+    try:
+        add_guide_channel(host, "ch1", "Movie Channel", quality=claimed)
+        host._render_on_now([_Program()])
+        assert host._channel_quality_map["ch1"] == claimed, "the map still holds the stored token"
+        view = host.on_now_list
+        view.resize(900, 300)
+        i, row = next((i, r) for i, r in enumerate(view.rows) if r.channel)
+        cells, delegate = [], view.rows_delegate
+        delegate._paint_cell = lambda p, rect, cell, font, *a, **k: cells.append(cell.text)
+        option = QStyleOptionViewItem()
+        option.initFrom(view)
+        option.rect = view.visualRect(view.model().index(i))
+        surface = QPixmap(view.size())
+        painter = QPainter(surface)
+        delegate.paint(painter, option, view.model().index(i))
+        painter.end()
+        assert len(cells) == 1
+        return cells[0], view.tip(row, "quality")
+    finally:
+        destroy_widget(host)
 
 
-@with_programme_render_fields
-class _FakeProgram:
-    def __init__(self, channel_db_id="ch1", title="Test Show"):
-        from datetime import datetime, timedelta
-        _now = datetime(2026, 6, 19, 20, 0, 0)
-        self.channel_db_id = channel_db_id
-        self.channel_epg_id = "epg1"
-        self.title = title
-        self.start_time = _now - timedelta(minutes=30)
-        self.stop_time = _now + timedelta(minutes=30)
-        self.is_live = False
-        self.is_new = False
+def test_on_now_quality_chip_shows_translated_label(qapp):
+    text, tip = _on_now_quality("RAW")
+    assert text == "Uncompressed" and "uncompressed" in tip.lower()
 
 
-def test_on_now_quality_column_shows_translated_label(qapp):
-    host = _on_now_host()
-    host._channel_title_map["ch1"] = "Movie Channel"
-    host._channel_name_map["ch1"] = "Movie Channel"
-    host._channel_quality_map["ch1"] = "RAW"
-
-    host._render_on_now([_FakeProgram()])
-
-    # Slice 3C: top-level rows are now prefix-group headers; the programme row is
-    # the first (only) child.
-    item = host.on_now_list.topLevelItem(0).child(0)
-    assert item.text(2) == "Uncompressed"
-    assert "uncompressed" in item.toolTip(2).lower()
-    # The map (the view's keying data) still holds the stored token
-    assert host._channel_quality_map["ch1"] == "RAW"
+def test_on_now_hevc_chip_keeps_short_form_with_tooltip(qapp):
+    text, tip = _on_now_quality("HEVC")
+    assert text == "HEVC" and "codec" in tip.lower()
 
 
-def test_on_now_hevc_column_keeps_short_form_with_tooltip(qapp):
-    host = _on_now_host()
-    host._channel_title_map["ch1"] = "Movie Channel"
-    host._channel_name_map["ch1"] = "Movie Channel"
-    host._channel_quality_map["ch1"] = "HEVC"
-
-    host._render_on_now([_FakeProgram()])
-
-    item = host.on_now_list.topLevelItem(0).child(0)
-    assert item.text(2) == "HEVC"
-    assert "codec" in item.toolTip(2).lower()
-
-
-def test_on_now_plain_tier_is_unchanged_and_untooltipped_beyond_generic(qapp):
-    host = _on_now_host()
-    host._channel_title_map["ch1"] = "Movie Channel"
-    host._channel_name_map["ch1"] = "Movie Channel"
-    host._channel_quality_map["ch1"] = "4K"
-
-    host._render_on_now([_FakeProgram()])
-
-    item = host.on_now_list.topLevelItem(0).child(0)
-    assert item.text(2) == "4K"
-    assert item.toolTip(2) == "4K quality"
+def test_on_now_plain_tier_is_unchanged_and_says_it_is_only_a_label(qapp):
+    assert _on_now_quality("4K") == ("4K", "Labelled 4K; not played yet, so not measured")
 
 
 # ---------------------------------------------------------------------------

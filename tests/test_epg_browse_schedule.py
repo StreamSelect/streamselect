@@ -39,6 +39,7 @@ from streamselect.core.database import ChannelDB, Database, EpgProgramDB
 from streamselect.core.epg_utils import now_utc, to_local
 from streamselect.core.repositories.epg import EpgRepository
 from streamselect.gui.epg_browse_mixin import _EpgBrowseMixin
+from tests.conftest import wire_epg_channel_maps
 
 
 # ---------------------------------------------------------------------------
@@ -126,7 +127,7 @@ def test_get_schedule_empty_provider_ids_returns_nothing(seeded_db):
 # ---------------------------------------------------------------------------
 
 def _make_trigger_host(*, search_text: str, provider_ids, anchor=None):
-    host = _EpgBrowseMixin.__new__(_EpgBrowseMixin)
+    host = wire_epg_channel_maps(_EpgBrowseMixin.__new__(_EpgBrowseMixin))
     host._provider_ids = list(provider_ids)
     host._filtered_provider_ids = lambda: host._provider_ids
     # Search box + the forward start-anchor combo the trigger reads.
@@ -194,7 +195,7 @@ def test_reload_browse_no_providers_emits_placeholder():
 def _make_render_host(qapp, *, provider_ids, search_text, name_map, title_map=None):
     from PyQt6.QtWidgets import QTreeWidget, QLabel
 
-    host = _EpgBrowseMixin.__new__(_EpgBrowseMixin)
+    host = wire_epg_channel_maps(_EpgBrowseMixin.__new__(_EpgBrowseMixin))
     host.config = SimpleNamespace(epg_watchlist_patterns=[])
     host._channel_name_map = dict(name_map)
     host._channel_title_map = dict(title_map or {})

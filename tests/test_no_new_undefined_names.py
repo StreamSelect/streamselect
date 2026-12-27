@@ -36,7 +36,7 @@ from pathlib import Path
 
 #: Findings in the tree when this guard was written, all of them
 #: quoted annotations. Shrink-only: never raise this to make a red run green.
-BASELINE = 17
+BASELINE = 15
 
 ROOT = Path(__file__).resolve().parents[1]
 

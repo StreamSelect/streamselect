@@ -19,7 +19,7 @@ path and asserts the outcome that would regress:
 """
 
 from __future__ import annotations
-from tests.conftest import with_programme_render_fields
+from tests.conftest import wire_epg_channel_maps, with_programme_render_fields
 
 from datetime import datetime, timedelta
 from types import SimpleNamespace
@@ -65,8 +65,12 @@ class _FakeProg:
 # 1. Filter persistence — stale async result guard (flagged 454e01bf)
 # ===========================================================================
 
+class _DispatchHost(_EpgWatchlistMixin, _EpgBrowseMixin):
+    """The view's payload slot together with the Browse half it hands pages to."""
+
+
 def _make_dispatch_host(box_text: str):
-    host = _EpgWatchlistMixin.__new__(_EpgWatchlistMixin)
+    host = _DispatchHost.__new__(_DispatchHost)
     host.search_input = SimpleNamespace(text=lambda: box_text)
     host._render_browse = MagicMock()
     return host
@@ -77,7 +81,7 @@ def test_stale_browse_result_is_dropped():
     — this is the slow full-schedule fetch that used to revert Browse to ALL content."""
     host = _make_dispatch_host(box_text="news")
     payload = {"tab": "browse", "programs": ["everything"], "search": ""}
-    _EpgWatchlistMixin._on_data_loaded(host, payload)
+    _DispatchHost._on_data_loaded(host, payload)
     host._render_browse.assert_not_called()
 
 
@@ -85,7 +89,7 @@ def test_matching_browse_result_renders():
     """A result whose search matches the current box renders normally."""
     host = _make_dispatch_host(box_text="news")
     payload = {"tab": "browse", "programs": ["matches"], "search": "news"}
-    _EpgWatchlistMixin._on_data_loaded(host, payload)
+    _DispatchHost._on_data_loaded(host, payload)
     host._render_browse.assert_called_once()
 
 
@@ -93,7 +97,7 @@ def test_browse_payload_without_search_key_still_renders():
     """Back-compat: a browse payload with no 'search' key is not treated as stale."""
     host = _make_dispatch_host(box_text="anything")
     payload = {"tab": "browse", "programs": [], "placeholder": True}
-    _EpgWatchlistMixin._on_data_loaded(host, payload)
+    _DispatchHost._on_data_loaded(host, payload)
     host._render_browse.assert_called_once()
 
 
@@ -102,7 +106,7 @@ def test_cleared_box_drops_old_search_result():
     so the cleared (full-schedule) result wins."""
     host = _make_dispatch_host(box_text="")
     payload = {"tab": "browse", "programs": ["old news rows"], "search": "news"}
-    _EpgWatchlistMixin._on_data_loaded(host, payload)
+    _DispatchHost._on_data_loaded(host, payload)
     host._render_browse.assert_not_called()
 
 
@@ -150,7 +154,7 @@ def _make_render_host(qapp, *, name_map, title_map):
     host.status_message = SimpleNamespace(emit=MagicMock())
     host.recording_manager = SimpleNamespace(progress=lambda: [])
     host._recording_progress_rows = lambda: host.recording_manager.progress()
-    return host
+    return wire_epg_channel_maps(host)
 
 
 def test_render_browse_uses_clean_detected_title(qapp):
@@ -285,6 +289,7 @@ def test_fetch_browse_applies_hidden_provider_scoping(scoped_db):
 
 def _make_browse_tab_host(qapp, config=None):
     from PyQt6.QtWidgets import QWidget, QStackedWidget
+    from streamselect.gui.epg_hidden_mixin import _EpgHiddenMixin
     from streamselect.gui.epg_view import EpgView
 
     cfg = config or SimpleNamespace(
@@ -297,6 +302,8 @@ def _make_browse_tab_host(qapp, config=None):
     host.config = cfg
     host.stack = QStackedWidget(host)
     host._build_browse_tab = lambda: EpgView._build_browse_tab(host)
+    host._make_hidden_button = _EpgHiddenMixin._make_hidden_button.__get__(host)
+    host._show_hidden_page = lambda: None
     # Real anchor-combo populate runs during build (uses browse_anchors()).
     host._refresh_browse_anchors = lambda: EpgView._refresh_browse_anchors(host)
     # Stubs for the signal targets connected during build

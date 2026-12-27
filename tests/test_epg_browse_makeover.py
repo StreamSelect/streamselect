@@ -19,6 +19,7 @@ Q8    — The shared ``apply_watchlist_highlight`` helper bolds the right column
 
 from __future__ import annotations
 from tests.conftest import with_programme_render_fields
+from tests.conftest import add_guide_channel, destroy_widget, make_on_now_host, wire_epg_channel_maps
 
 import base64
 from datetime import datetime, timedelta, timezone
@@ -98,7 +99,7 @@ def _make_render_host(qapp, *, name_map=None, title_map=None, prefix_map=None,
     host._browse_exhausted = True
     host.recording_manager = SimpleNamespace(progress=lambda: [])
     host._recording_progress_rows = lambda: host.recording_manager.progress()
-    return host
+    return wire_epg_channel_maps(host)
 
 
 # ===========================================================================
@@ -588,6 +589,7 @@ def test_footer_text_exact_exhausted(qapp):
 # ===========================================================================
 
 def _make_browse_tab_host(qapp, config=None):
+    from streamselect.gui.epg_hidden_mixin import _EpgHiddenMixin
     from PyQt6.QtWidgets import QWidget, QStackedWidget
     from streamselect.gui.epg_view import EpgView
 
@@ -601,6 +603,8 @@ def _make_browse_tab_host(qapp, config=None):
     host._build_browse_tab = lambda: EpgView._build_browse_tab(host)
     # post-merge (wave3/epg-hygiene): build wires the persisting filler toggle
     host._on_hide_filler_toggled = MagicMock()
+    host._show_hidden_page = lambda: None
+    host._make_hidden_button = _EpgHiddenMixin._make_hidden_button.__get__(host)
     host._update_hide_filler_btn_label = MagicMock()
     host._refresh_browse_anchors = lambda: EpgView._refresh_browse_anchors(host)
     host._on_search_changed = lambda *_: None
@@ -736,61 +740,25 @@ def test_render_browse_bolds_show_column_for_watchlist_match(qapp):
     assert item.font(2).bold() is False
 
 
-def test_render_on_now_bolds_show_column_for_watchlist_match(qapp):
-    from streamselect.gui.epg_on_now_mixin import _EpgOnNowMixin
-    from PyQt6.QtWidgets import QTreeWidget, QLabel
-    from streamselect.gui.epg_widgets import _ProgressBarDelegate
+def test_on_now_marks_a_show_you_watch_for(qapp):
+    host = make_on_now_host(epg_watchlist_patterns=["nightly news"])
+    try:
+        add_guide_channel(host, "ch4", "NBC")
 
-    host = _EpgOnNowMixin.__new__(_EpgOnNowMixin)
-    host.config = SimpleNamespace(
-        epg_watchlist_patterns=["nightly news"],
-        epg_filter_state={},
-        epg_category_overrides={},
-        epg_hidden_prefixes=[],
-        global_filter_excluded_categories=[],
-        global_filter_excluded_prefixes=[],
-        global_filter_paused=False,
-        category_name_overrides={},
-        hide_icon="🚫",
-    )
-    tree = QTreeWidget()
-    tree.setColumnCount(7)
-    tree.setHeaderLabels(["", "Channel", "Quality", "Show", "Progress", "Hide", "Rec"])
-    tree.setItemDelegateForColumn(4, _ProgressBarDelegate(tree))
-    host.on_now_list = tree
-    host.on_now_stats = QLabel("")
-    host.status_message = MagicMock()
-    host.on_now_prefix_dropdown = MagicMock()
-    host.on_now_type_dropdown = MagicMock()
-    host.on_now_type_dropdown.get_selected.return_value = set()
-    host._channel_name_map = {"ch4": "NBC"}
-    host._channel_quality_map = {}
-    host._channel_prefix_map = {}
-    host._channel_title_map = {"ch4": "NBC"}
-    host._channel_region_map = {}
-    host._on_now_excluded_ct_ids = set()
-    host._on_now_exempt_ids = set()
-    host._apply_on_now_filters = lambda: None
-    host._update_filler_btn_label = lambda: None
-    host.recording_manager = SimpleNamespace(progress=lambda: [])
-    host._recording_progress_rows = lambda: host.recording_manager.progress()
+        @with_programme_render_fields
+        class _P:
+            channel_db_id = "ch4"
+            channel_epg_id = "epg4"
+            is_live = False
+            is_new = False
+            start_time = now_utc() - timedelta(minutes=30)
+            stop_time = now_utc() + timedelta(minutes=30)
 
-    @with_programme_render_fields
-    class _P:
-        channel_db_id = "ch4"
-        channel_epg_id = "epg4"
-        title = "Nightly News"
-        is_live = False
-        is_new = False
-        from datetime import datetime as _dt, timedelta as _td
-        _now = _dt(2026, 6, 19, 20, 0, 0)
-        start_time = _now - _td(minutes=30)
-        stop_time = _now + _td(minutes=30)
+            def __init__(self, title):
+                self.title = title
 
-    host._render_on_now([_P()])
-    # Post-merge (wave3/epg-viewing-ux): On Now groups rows by prefix — the
-    # programme row is the first CHILD of the first group header.
-    group = host.on_now_list.topLevelItem(0)
-    item = group.child(0) if group.childCount() else group
-    assert item.font(3).bold() is True, "On Now must bold column 3 (Show) on a watchlist match"
-    assert item.font(1).bold() is False
+        host._render_on_now([_P("Nightly News"), _P("Weather")])
+        assert {r.title: r.airing.wanted for r in host.on_now_list.rows if r.airing} == {
+            "Nightly News": True, "Weather": False}
+    finally:
+        destroy_widget(host)

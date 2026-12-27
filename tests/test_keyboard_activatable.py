@@ -8,8 +8,7 @@ Two halves of that finding, verified separately:
 
 * **The cursor half did not survive.** The audit said the QLabel-chevron rows
   had "no pointer cursor". They do: ``global_filter_dialog`` calls
-  ``set_clickable(header)``, ``trail_map_view`` calls ``set_clickable(self)``,
-  and ``epg_watchlist_mixin`` calls it on the count label. The chevron is a
+  ``set_clickable(header)`` and ``trail_map_view`` calls ``set_clickable(self)``. The chevron is a
   decorative hint on a row that is itself the target — the same shape
   ``CollapsibleHeader`` uses ("the whole row is the click target").
 * **The keyboard half was real.** A row that reacts only to
@@ -125,13 +124,12 @@ def test_clearing_clickability_clears_the_keyboard_flag(filt):
 
 
 def test_the_collapsible_rows_the_audit_named_are_opted_in():
-    """The three hosts, pinned by source so the opt-in cannot be quietly dropped."""
+    """The hosts, pinned by source so the opt-in cannot be quietly dropped."""
     import pathlib
     gui = pathlib.Path(__file__).resolve().parent.parent / "streamselect" / "gui"
     for name, needle in [
         ("global_filter_dialog.py", "set_clickable(header, keyboard=True)"),
         ("trail_map_view.py", "set_clickable(self, keyboard=True)"),
-        ("epg_watchlist_mixin.py", "set_clickable(count_lbl, keyboard=True)"),
     ]:
         source = (gui / name).read_text()
         assert needle in source, f"{name} no longer opts its collapsible row into keyboard use"

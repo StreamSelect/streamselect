@@ -3646,27 +3646,75 @@ def settings_config_double(**overrides):
     return Config(**overrides)
 
 
-def wire_watchlist_card_host(host) -> None:
-    """Give a stand-in host what ``_make_watchlist_item`` needs for the rule row.
+def wire_epg_channel_maps(host):
+    """Give a hand-built Guide host the channel maps the real view starts with.
 
-    WL-1 slice 2 hung the Option B rule editor under each pattern card, so the
-    card now reaches two more things on its host: ``_rule_counts`` (filled by
-    the background read, empty until it lands) and ``_attach_rule_editor``.
-
-    Two test files build such a host with ``SimpleNamespace``, which is exactly
-    the "N copies" shape the project rules says to repair at the shared factory rather
-    than with ``getattr`` defaults in production — a card that silently skipped
-    its editor because an attribute was missing would hide the feature instead
-    of failing.
-
-    The bound method is taken off the real mixin, so a host wired here exercises
-    the SAME code the app runs; only the state it reads is supplied.
+    From the real initialiser, so a new map reaches every double; a map the
+    test already set is kept. A host that is not an ``_EpgChannelMaps`` also
+    gets the real ``_guide_channel`` bound to it.
     """
-    from streamselect.gui.epg_watchlist_mixin import _EpgWatchlistMixin
+    from types import MethodType, SimpleNamespace
 
-    host._rule_counts = {}
-    host._attach_rule_editor = _EpgWatchlistMixin._attach_rule_editor.__get__(host)
-    host._on_rule_changed = _EpgWatchlistMixin._on_rule_changed.__get__(host)
+    from streamselect.gui.epg_channel_maps import _EpgChannelMaps
+
+    fresh = SimpleNamespace()
+    _EpgChannelMaps._init_channel_maps(fresh)
+    for name, value in vars(fresh).items():
+        if name not in vars(host):
+            setattr(host, name, value)
+    if not isinstance(host, _EpgChannelMaps):
+        host._guide_channel = MethodType(_EpgChannelMaps._guide_channel, host)
+    return host
+
+
+def make_on_now_host(**config_fields):
+    """The Guide's real On Now tab (and Hidden page) on a bare widget.
+
+    Built by the real ``_build_on_now_tab`` over a real ``Config`` (home is
+    isolated), so the double cannot drift from the tab. What leaves the tab is
+    a mock: playing, selecting, the hide dialog, recording and the re-read.
+    Destroy it with ``destroy_widget``.
+    """
+    from unittest.mock import MagicMock
+
+    from PyQt6.QtWidgets import QStackedWidget, QWidget
+
+    from streamselect.core.config import Config
+    from streamselect.gui.epg_hidden_mixin import _EpgHiddenMixin
+    from streamselect.gui.epg_on_now_mixin import _EpgOnNowMixin
+    from streamselect.gui.epg_view import EpgView
+
+    class _OnNowHost(_EpgOnNowMixin, _EpgHiddenMixin, QWidget):
+        _on_filler_toggled = EpgView._on_filler_toggled
+
+    host = _OnNowHost()
+    host.config = Config()
+    for name, value in config_fields.items():
+        setattr(host.config, name, value)
+    wire_epg_channel_maps(host)
+    host._on_now_excluded_ct_ids = set()
+    host._on_now_exempt_ids = set()
+    host.status_message = MagicMock()
+    host.stack = QStackedWidget(host)
+    host._emit_channel_selected = MagicMock()
+    host._play_channel = MagicMock()
+    host._show_hide_dialog = MagicMock()
+    host._reload_on_now = MagicMock()
+    host._recording_progress_rows = lambda: []
+    schedule = MagicMock()
+    host._host = MagicMock(return_value=schedule)
+    host._build_on_now_tab()
+    return host
+
+
+def add_guide_channel(host, channel_id, title=None, *, name=None, prefix="", region="", quality=""):
+    """Seed one channel's stored fields as a fetch would."""
+    name = name or title or channel_id
+    host._channel_name_map[channel_id] = name
+    host._channel_title_map[channel_id] = title or name
+    host._channel_prefix_map[channel_id] = prefix
+    host._channel_region_map[channel_id] = region
+    host._channel_quality_map[channel_id] = quality
 
 
 def with_programme_render_fields(cls):

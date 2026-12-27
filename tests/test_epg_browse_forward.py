@@ -397,8 +397,12 @@ def test_load_more_noop_when_already_loading():
     assert host.submitted == []
 
 
+class _DispatchHost(_EpgWatchlistMixin, _EpgBrowseMixin):
+    """The view's payload slot together with the Browse half it hands pages to."""
+
+
 def _make_dispatch_host(*, gen):
-    host = _EpgWatchlistMixin.__new__(_EpgWatchlistMixin)
+    host = _DispatchHost.__new__(_DispatchHost)
     host.search_input = SimpleNamespace(text=lambda: "")
     host._browse_gen = gen
     host._render_browse = MagicMock()
@@ -414,7 +418,7 @@ def test_dispatch_advances_cursor_and_renders_append():
         "tab": "browse", "programs": ["row"], "append": True, "gen": 5,
         "cursor": cursor, "exhausted": False, "search": "",
     }
-    _EpgWatchlistMixin._on_data_loaded(host, payload)
+    _DispatchHost._on_data_loaded(host, payload)
     host._render_browse.assert_called_once()
     # append flag forwarded as the 4th positional arg.
     assert host._render_browse.call_args[0][3] is True
@@ -431,5 +435,5 @@ def test_dispatch_drops_stale_generation_page():
         "tab": "browse", "programs": ["stale"], "append": True, "gen": 4,
         "cursor": (datetime(2026, 6, 28, 19, 0), 1), "exhausted": False, "search": "",
     }
-    _EpgWatchlistMixin._on_data_loaded(host, payload)
+    _DispatchHost._on_data_loaded(host, payload)
     host._render_browse.assert_not_called()

@@ -23,6 +23,7 @@ NO_DOWNLOAD = {
     "retry": "a stream that failed to open — downloading it fails the same way",
     "epg_on_now": "live programmes, not VOD",
     "epg_browse": "live programmes, not VOD",
+    "guide_channels": "live channels, not VOD",
     "alerts_series": "series-grain rows (Open series / Mark seen); download lives on "
                      "the episode surfaces browse_series opens",
 }

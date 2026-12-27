@@ -15,7 +15,6 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from streamselect.gui import icon_utils as _icon_utils
 from streamselect.gui import icons as _icons
 from tests.conftest import wire_status_method
 
@@ -335,43 +334,54 @@ def test_channels_load_error_clears_loading_placeholder(qapp):
 # 6. EPG → Watchlist loading placeholder
 # ---------------------------------------------------------------------------
 
-def test_epg_watchlist_show_loading_swaps_placeholder_widget(qapp):
-    from PyQt6.QtWidgets import QScrollArea, QWidget
-    from streamselect.gui.epg_view import EpgView
+def _watching_tab(qapp):
+    from types import SimpleNamespace
 
-    view = EpgView.__new__(EpgView)
-    view.watchlist_scroll = QScrollArea()
-    view.watchlist_scroll.setWidget(QWidget())  # prior/stale content
+    from PyQt6.QtWidgets import QStackedWidget, QWidget
+    from streamselect.core.config import Config
+    from streamselect.gui.epg_watchlist_mixin import _EpgWatchlistMixin
 
-    view._show_watchlist_loading()
+    class _Host(_EpgWatchlistMixin, QWidget):
+        def _emit_channel_selected(self, _cid): ...
+        def _play_channel(self, _cid): ...
+        def _show_hidden_page(self): ...
 
-    inner = view.watchlist_scroll.widget()
-    assert inner is not None
-    # The placeholder contains a label carrying the loading icon + "watchlist".
+    host = _Host()
+    host.config = Config()
+    host.stack = QStackedWidget(host)
+    host._filtered_provider_ids = lambda: ["p1"]
+    host._executor = MagicMock()
+    host.watchlist_changed = SimpleNamespace(emit=lambda: None)
+    host._init_channel_maps()
+    host._build_watchlist_tab()
+    return host
+
+
+def _texts(widget) -> str:
     from PyQt6.QtWidgets import QLabel
-    labels = inner.findChildren(QLabel)
-    assert labels, "expected a loading label in the watchlist placeholder"
-    joined = " ".join(l.text() for l in labels)
-    assert _icon_utils.role_html("loading") in joined
-    assert "watchlist" in joined.lower()
+    return " ".join(label.text() for label in widget.findChildren(QLabel))
 
 
-def test_epg_reload_watchlist_shows_loading_then_submits(qapp):
-    from PyQt6.QtWidgets import QScrollArea, QWidget, QLabel
-    from streamselect.gui.epg_view import EpgView
+def test_the_watching_tab_says_it_is_loading_until_the_first_answer(qapp):
+    from tests.conftest import destroy_widget
+    host = _watching_tab(qapp)
+    assert "Loading your shows" in _texts(host._shows_host)
+    host._reload_watchlist()
+    assert host._executor.submit.call_count == 2, "the shows and the channels are read apart"
+    host._on_data_loaded({"tab": "watchlist", "channel_fields": {}, "rule_counts": {}, "live_data": {},
+                          "watchlist_data": {}})
+    qapp.sendPostedEvents(None, 52)          # DeferredDelete: the placeholder goes
+    assert "Loading" not in _texts(host._shows_host)
+    host._reload_watchlist()
+    assert "Loading" not in _texts(host._shows_host), "a re-read leaves the list standing"
+    destroy_widget(host)
 
-    view = EpgView.__new__(EpgView)
-    view.watchlist_scroll = QScrollArea()
-    view.watchlist_scroll.setWidget(QWidget())
-    view.config = MagicMock()
-    view.config.epg_watchlist_patterns = ["NHL"]
-    view._filtered_provider_ids = MagicMock(return_value=["p1"])
-    view._executor = MagicMock()
 
-    view._reload_watchlist()
-
-    # Loading placeholder installed before the worker is submitted.
-    inner = view.watchlist_scroll.widget()
-    joined = " ".join(l.text() for l in inner.findChildren(QLabel))
-    assert _icon_utils.role_html("loading") in joined
-    view._executor.submit.assert_called_once()
+def test_a_failed_read_says_so(qapp):
+    from tests.conftest import destroy_widget
+    host = _watching_tab(qapp)
+    host._on_data_loaded({"tab": "watchlist", "error": True})
+    assert "could not be read" in _texts(host._shows_host)
+    host._on_data_loaded({"tab": "channels", "error": True})
+    assert "could not be read" in host.channels_note.text() and not host.channels_note.isHidden()
+    destroy_widget(host)

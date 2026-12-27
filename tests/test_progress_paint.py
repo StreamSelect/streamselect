@@ -83,15 +83,15 @@ def test_the_call_check_ignores_a_bare_import():
     assert _calls_shared_painter("progress_paint.paint_progress(p, r, 5)\n")
 
 
-def test_both_epg_surfaces_use_the_shared_painter(qapp):
+def test_every_guide_surface_uses_the_shared_painter(qapp):
     """Neither may quietly grow its own bar again."""
     import inspect
 
-    from streamselect.gui import epg_agenda_widget, epg_widgets
+    from streamselect.gui import epg_agenda_widget, guide_rows, watch_card
 
     from streamselect.gui.sidebar import alerts_rows
 
-    for mod in (epg_widgets, epg_agenda_widget, alerts_rows):
+    for mod in (guide_rows, watch_card, epg_agenda_widget, alerts_rows):
         src = inspect.getsource(mod)
         # A CALL of the shared painter, not the name in the source: an import
         # alone satisfied the old substring check (ledger F22). A widget caller
