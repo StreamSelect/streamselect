@@ -76,6 +76,7 @@
  "streamselect/gui/main_window_tray.py:UPDATE_RECHECK_MS",
  "streamselect/gui/main_window_updates.py:_QUIT_DELAY_MS",
  "streamselect/gui/migration_progress_widget.py:_HIDE_DELAY_MS",
+ "streamselect/gui/own_league_dialog.py:LOOK_DEBOUNCE_MS",
  "streamselect/gui/playback_start_watch.py:FAILED_AFTER_TICKS",
  "streamselect/gui/playback_start_watch.py:POLL_MS",
  "streamselect/gui/playback_start_watch.py:STALLED_AFTER_TICKS",

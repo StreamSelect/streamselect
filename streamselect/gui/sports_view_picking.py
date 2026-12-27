@@ -36,6 +36,7 @@ from streamselect.gui.side_list import ALL_TICKED, NONE, SOME, PickerRow
 from streamselect.gui.sports_picker import SportsPicker, StripItem
 from streamselect.gui.sports_view_events import KEY as EVENTS_KEY
 from streamselect.gui.sports_view_guide import LIST, NARROW_PX
+from streamselect.gui.sports_view_own_leagues import ADD_KEY
 
 #: ``Config.sports_view_state`` keys.
 HIDDEN_LEAGUES = "hidden_leagues"         # unticked, "sport/league"
@@ -84,6 +85,7 @@ class SportsPickingMixin:
         picker.collapsedChanged.connect(self._on_collapsed)
         picker.editingChanged.connect(self._redraw_list)
         picker.moved.connect(self._on_moved)
+        picker.editClicked.connect(self._on_edit_row)
         return picker
 
     def resizeEvent(self, event) -> None:  # noqa: N802 (Qt override)
@@ -140,7 +142,9 @@ class SportsPickingMixin:
 
     def _on_name(self, key: tuple) -> None:
         """Editing: tick or untick it. Otherwise go to it."""
-        if self.picker.editing:
+        if key == ADD_KEY:
+            self._open_add_league()
+        elif self.picker.editing:
             self._on_ticked(key, bool(self._keys_under(key) & self.hidden_leagues))
         else:
             self._jump_to(key)
@@ -375,7 +379,7 @@ class SportsPickingMixin:
         if self._search:
             rows = self._search_rows(order, games, tally, leagues, hidden, now)
         elif self.picker.editing:
-            rows = self._list_rows(order, games, tally, leagues, hidden)
+            rows = [*self._list_rows(order, games, tally, leagues, hidden), self._add_row()]
         else:                    # only what is chosen: there is nothing to go to for the rest
             leagues = {sp: [lg for lg in names if league_key(sp, lg) not in hidden]
                        for sp, names in leagues.items()}
@@ -392,7 +396,7 @@ class SportsPickingMixin:
 
     def _list_rows(self, order: list, games: list, tally: dict, leagues: dict, hidden: set) -> list[PickerRow]:
         rows = []
-        opened = set(self._state().get(OPEN_SPORTS, []))
+        opened, own = set(self._state().get(OPEN_SPORTS, [])), self._own_keys() if self.picker.editing else ()
         for sp in order:
             label, names = sports_catalog.sport_label(sp), leagues[sp]
             off = sum(1 for lg in names if league_key(sp, lg) in hidden)
@@ -411,7 +415,8 @@ class SportsPickingMixin:
                 return self._row(("league", sport, lg), lg,
                                  NONE if league_key(sport, lg) in hidden else ALL_TICKED,
                                  live=live, count=ahead, alerts_on=alerts_on, level=1, arrow="",
-                                 dim=quiet, drag=self.picker.editing and not quiet)
+                                 dim=quiet, drag=self.picker.editing and not quiet,
+                                 edit=f"Change or remove {lg}" if league_key(sport, lg) in own else "")
             rows += [league_row(lg, False) for lg in with_games]
             if quiet:
                 shown = sp in self._quiet_open

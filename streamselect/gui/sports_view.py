@@ -58,6 +58,7 @@ from streamselect.gui.sports_view_days import SportsDaysMixin
 from streamselect.gui.sports_view_guide import SportsGuideMixin
 from streamselect.gui.sports_view_headers import SportsHeadersMixin
 from streamselect.gui.sports_view_order import SportsOrderMixin
+from streamselect.gui.sports_view_own_leagues import SportsOwnLeaguesMixin
 from streamselect.gui.sports_view_picking import SportsPickingMixin
 from streamselect.gui.sports_view_recordings import SportsRecordingsMixin
 from streamselect.gui.sports_view_replays import SportsReplaysMixin
@@ -100,7 +101,8 @@ def _games_list_name(label: str) -> str:
     return f"{name}'s games list" if name in _RELATIVE_DAYS else f"the games list for {name}"
 
 class SportsView(SportsGuideMixin, SportsPickingMixin, SportsRecordingsMixin, SportsBroadcastsMixin, SportsEventsMixin,
-                 SportsDaysMixin, SportsHeadersMixin, SportsReplaysMixin, SportsOrderMixin, ContentView):
+                 SportsDaysMixin, SportsHeadersMixin, SportsReplaysMixin, SportsOrderMixin,
+                 SportsOwnLeaguesMixin, ContentView):
     """Games on now as cards, later and finished games as rows; see the module docstring."""
 
     playRequested = pyqtSignal(str)           # channel id
@@ -111,6 +113,7 @@ class SportsView(SportsGuideMixin, SportsPickingMixin, SportsRecordingsMixin, Sp
     recordingPlayRequested = pyqtSignal(str)   # recording id: a SAVED game's file
     recordingCancelRequested = pyqtSignal(str)  # recording id: "Don't record this game"
     rendered = pyqtSignal()                   # the list was rebuilt: the host may offer a tip (sports_tips)
+    leaguesChanged = pyqtSignal()             # a league was added, changed or removed: find its games
     leagueHidden = pyqtSignal(str, str)       # sport, league ("": the whole sport): its tick was removed
     listingsRefreshRequested = pyqtSignal()   # the listings line's Refresh (sports_freshness)
 

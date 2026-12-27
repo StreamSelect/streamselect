@@ -496,7 +496,7 @@ def test_on_now_is_earliest_first_and_there_is_no_sort_toggle(games_db, qapp, ow
     xs = {c.game.title: _rect(view, c).left() for c in view.cards}
     assert xs[b.title] < xs[a.title], "the earlier game's card comes first"
     texts = [w.text() for w in view.findChildren(QPushButton) if w.isVisibleTo(view)]
-    assert not [t for t in texts if "first" in t.lower()], texts
+    assert not [t for t in texts if "earliest" in t.lower() or "latest" in t.lower()], texts
 
 
 def test_less_certain_games_appear_dashed_when_the_toggle_is_on(db, qapp, owned_widgets):

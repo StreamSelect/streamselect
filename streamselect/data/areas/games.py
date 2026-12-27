@@ -12,7 +12,7 @@ from datetime import datetime
 
 from sqlalchemy import delete, select
 
-from streamselect.core.games.models import GameDB, GameFeedDB, GameFinderMemoryDB
+from streamselect.core.games.models import GameBroadcastDB, GameDB, GameFeedDB, GameFinderMemoryDB, SportTeamDB
 from streamselect.core.repositories.provider import ProviderRepository
 from streamselect.data import games_store as store
 
@@ -68,6 +68,18 @@ class GamesArea:
             store._keep_broadcasts(session, settings, broadcasts, now)
             session.merge(GameFinderMemoryDB(finder=key, memory=memory, updated_at=now))
             store._keep_teams(session, key, team_names, games, now, former, league_pattern)
+
+    def forget_league(self, key: str) -> None:
+        """Delete everything the finder stored for one league (the user removed it)."""
+        sport, league = key.split("/", 1)
+        with self._db.session_scope(background=True) as session:
+            games = select(GameDB.id).where(GameDB.sport == sport, GameDB.league == league)
+            session.execute(delete(GameFeedDB).where(GameFeedDB.game_id.in_(games)))
+            session.execute(delete(GameDB).where(GameDB.sport == sport, GameDB.league == league))
+            session.execute(delete(GameBroadcastDB).where(GameBroadcastDB.sport == sport,
+                                                         GameBroadcastDB.league == league))
+            session.execute(delete(GameFinderMemoryDB).where(GameFinderMemoryDB.finder == key))
+            session.execute(delete(SportTeamDB).where(SportTeamDB.league_key == key))
 
     def identify_by_teams(self) -> None:
         """Name the games nothing identified by the teams the book now holds

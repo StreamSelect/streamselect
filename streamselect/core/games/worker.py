@@ -25,11 +25,12 @@ def _run(request: dict, conn) -> None:
     outcome: tuple = (None, "the finder ended without a result")
     db = None
     try:
-        from streamselect.core import app_tuning
+        from streamselect.core import app_tuning, sports_catalog
         from streamselect.core.games.store import refresh_games
         from streamselect.data.layer import open_database
 
         app_tuning.use(request["tuning"])
+        sports_catalog.use_own(request["own_leagues"])
         db = open_database(request["db_url"])
         outcome = (refresh_games(db, overrides=request["overrides"]), None)
     except Exception as exc:        # reported, never raised: the window must hear the end
@@ -53,14 +54,15 @@ def refresh_games_apart(db, overrides: Optional[Mapping] = None,
     Raises:
         RuntimeError: the run failed, or its process ended without a result.
     """
-    from streamselect.core import app_tuning
+    from streamselect.core import app_tuning, sports_catalog
     from streamselect.core.app_logging import active_log_file
 
     context = multiprocessing.get_context("spawn")      # never a copy of the window's Qt state
     here, there = context.Pipe(duplex=False)
     process = context.Process(target=_run, name="games", daemon=True, args=({
         "db_url": str(db.engine.url), "overrides": dict(overrides or {}),
-        "tuning": app_tuning.in_use(), "log_file": active_log_file()}, there))
+        "tuning": app_tuning.in_use(), "own_leagues": sports_catalog.own_in_use(),
+        "log_file": active_log_file()}, there))
     process.start()
     there.close()                   # the child holds its own copy
     started(process)

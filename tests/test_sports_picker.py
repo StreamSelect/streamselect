@@ -212,13 +212,13 @@ def test_select_none_says_so_and_select_all_brings_everything_back(games_db, qap
     _edit(qapp, view)
     _click(qapp, view.picker.none_button)
     assert not _leagues(view) and "No sports selected" in _texts(view)
-    assert {r.spec.tick for r in view.picker.rows.values()} == {NONE}
+    assert {r.spec.tick for k, r in view.picker.rows.items() if k != ("add",)} == {NONE}
     _edit(qapp, view)
     assert not view.picker.rows and view.picker.edit_button.isVisible()
     _edit(qapp, view)
     _click(qapp, view.picker.all_button)
     assert _leagues(view) == {"NHL", "AHL", "NBA"} and view.config.sports_view_state["hidden_leagues"] == []
-    assert {r.spec.tick for r in view.picker.rows.values()} == {ALL_TICKED}
+    assert {r.spec.tick for k, r in view.picker.rows.items() if k != ("add",)} == {ALL_TICKED}
 
 
 def test_a_league_not_seen_before_starts_ticked(games_db, qapp, owned_widgets):

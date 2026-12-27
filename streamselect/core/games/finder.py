@@ -103,6 +103,8 @@ class SportSettings:
     rest: timedelta = timedelta(0)
     #: The league's ``not_words``: beside one, its name is another country's league.
     not_words: tuple[str, ...] = ()
+    #: Names the user said are no team of this league.
+    not_teams: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -564,7 +566,7 @@ def learn_teams(listings: list[ListingIn], settings: SportSettings) -> TeamBook:
     seeded, _ = _split(listings, settings, league)
     names = [(li.source == GUIDE, u) for li in seeded if not SHOW_RE.search(u := norm(li.name))]
     return TeamBook((u for guide, u in names if not guide), (u for guide, u in names if guide),
-                    league, settings.renamed)
+                    league, settings.renamed, settings.not_teams)
 
 
 def find_games(listings: list[ListingIn], settings: SportSettings, now: datetime,

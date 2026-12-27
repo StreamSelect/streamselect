@@ -16,9 +16,9 @@ the league words, PPV's own map and the finder's leagues) plus a Python mirror o
 two of them, and they disagreed: a league could sit under another sport (UFC
 under boxing), and PPV wrote ``'football'`` for American football.
 
-The bundled file is read once per process. There is no user override file: a
-user's own leagues will live in the profile database (roadmap, One Sports List
-step 6).
+The bundled file is read once per process. There is no user override file: the
+leagues a user adds live in their profile (``core/own_leagues.py``) and reach the
+game finder through :func:`use_own`. They do not change how channels are sorted.
 """
 
 from __future__ import annotations
@@ -27,7 +27,7 @@ import re
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
-from typing import Optional
+from typing import Mapping, Optional
 
 import yaml
 
@@ -84,6 +84,8 @@ class League:
     long_nicknames: tuple[str, ...] = ()
     #: Words that make the same name another country's league, from ``not_words:``.
     not_words: tuple[str, ...] = ()
+    #: Names in its listings the user said are no team (leagues they added only).
+    not_teams: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -236,9 +238,50 @@ def sports() -> tuple[Sport, ...]:
     return catalog().sports
 
 
-def finder_leagues() -> tuple[League, ...]:
-    """The leagues the game finder runs (finder: listed or trial), in file order."""
+def built_in_finder_leagues() -> tuple[League, ...]:
+    """The app's own leagues the game finder runs (finder: listed or trial), in file order."""
     return tuple(lg for s in sports() for lg in s.leagues if lg.finder != FINDER_OFF)
+
+
+#: The leagues the user added (``Config.own_leagues``), as this process uses them.
+_own: tuple[dict, ...] = ()
+
+
+def use_own(entries) -> None:
+    """Run the finder for the leagues the user added too: at launch, in the finder's own
+    process, and whenever they change."""
+    global _own
+    _own = tuple(dict(e) for e in entries or ())
+
+
+def own_in_use() -> tuple[dict, ...]:
+    return _own
+
+
+def own_league(entry: Mapping) -> League:
+    """An added league as the finder takes it. The reader folds accents, so its words are too."""
+    return League(entry["sport"], entry["name"], tuple(w if w.isascii() else norm_word(w) for w in entry["words"]),
+                  finder=FINDER_LISTED, renamed=tuple((a, b) for a, b in entry.get("renamed", ())),
+                  not_teams=tuple(entry.get("not_teams", ())))
+
+
+def norm_word(word: str) -> str:
+    from streamselect.core.games.listing_text import norm
+
+    return norm(word)
+
+
+def same_league(a: League, b: League) -> bool:
+    """Whether two entries are one league: one sport, and the same name or a shared word."""
+    return a.sport == b.sport and (a.name.casefold() == b.name.casefold()
+                                   or bool({w.casefold() for w in a.words} & {w.casefold() for w in b.words}))
+
+
+def finder_leagues() -> tuple[League, ...]:
+    """The leagues the game finder runs: the app's, then those the user added. One they
+    added stands in for the app's own version of it."""
+    mine = tuple(own_league(e) for e in _own)
+    return tuple(lg for lg in built_in_finder_leagues() if not any(same_league(m, lg) for m in mine)) + mine
 
 
 _VOWELS = frozenset("aeiouy")

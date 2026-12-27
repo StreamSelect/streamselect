@@ -85,10 +85,13 @@ class TeamBook:
     """The teams of one sport, learned from its seed names and guide titles."""
 
     def __init__(self, seed_names: Iterable[str], guide_titles: Iterable[str],
-                 league: re.Pattern[str], renamed: Iterable[tuple[str, str]] = ()):
+                 league: re.Pattern[str], renamed: Iterable[tuple[str, str]] = (),
+                 not_teams: Iterable[str] = ()):
         """Learn from normalised names (see :func:`listing_text.norm`). A team's
-        former name (*renamed*, the one list's ``renamed:``) is read as the team now."""
+        former name (*renamed*, the one list's ``renamed:``) is read as the team now, and
+        one of *not_teams* as nobody."""
         self._renamed = renamed_sides(renamed)
+        self._nobody = {tuple(norm(t).split()) for t in not_teams}
         seed_names = list(seed_names)
         side_count: collections.Counter[Side] = collections.Counter()
         seed_sides: set[Side] = set()
@@ -129,6 +132,8 @@ class TeamBook:
         for sd, n in side_count.items():
             side = self._unlabel(sd)
             merged[self._renamed.get(side, side)] += n
+        for side in self._nobody:
+            merged.pop(side, None)
         ordered = sorted(merged, key=lambda s: (-len(s), -sum(map(len, s)), -merged[s]))
         self.teams: list[Side] = []
         #: A guide's short form with a word dropped from the middle ("VEGAS
@@ -183,6 +188,8 @@ class TeamBook:
     def _resolve(self, side: Side, allow_abbrev: bool) -> tuple[list[Side], Resolution]:
         side = self._unlabel(side)
         side = self._renamed.get(side, side)
+        if side in self._nobody:
+            return [], "unknown"
         if side in self._short:
             return [self._short[side]], "exact"
         hits = [(t, k) for t in self.teams if (k := match(side, t, allow_abbrev))]

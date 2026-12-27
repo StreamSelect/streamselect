@@ -82,6 +82,14 @@ def _name_like(word: str):
     return ChannelDB.name.like(f"%{escaped}%", escape="\\")
 
 
+def _titled(words):
+    """SQL for the guide programmes whose title contains one of *words*. The titles are
+    searched in their own index first: testing each programme of the window read its whole
+    row, 0.5 s against 0.02 s for the same rows (2026-12-27)."""
+    return EpgProgramDB.id.in_(select(EpgProgramDB.id).where(
+        or_(*(like_ci(EpgProgramDB.title, f"%{w}%", escaped=False) for w in words))))
+
+
 def _leagues_named(session, leagues, now: datetime, plays) -> set[str]:
     """The leagues some listing, guide programme or recent play names.
 
@@ -105,7 +113,7 @@ def _leagues_named(session, leagues, now: datetime, plays) -> set[str]:
     ahead = max(st.window_ahead for st in leagues)
     texts += session.execute(select(EpgProgramDB.title).where(
         EpgProgramDB.start_time.between(now - back, now + ahead),
-        or_(*(like_ci(EpgProgramDB.title, f"%{w}%", escaped=False) for w in words)))).scalars()
+        _titled(words))).scalars()
     texts = [norm(t) for t in texts if t] + [norm(p.title) for p in plays]
     named = set()
     for st in leagues:
@@ -149,7 +157,7 @@ class Listings:
                        EpgProgramDB.stop_time, EpgProgramDB.description)
                 .where(EpgProgramDB.start_time.between(now - max(map(_back, leagues)),
                                                        now + max(s.window_ahead for s in leagues)),
-                       or_(*(like_ci(EpgProgramDB.title, f"%{w}%", escaped=False) for w in words))))
+                       _titled(words)))
             if pid not in hidden]
 
     def of(self, settings: SportSettings) -> list[ListingIn]:

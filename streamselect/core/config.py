@@ -1410,6 +1410,8 @@ class Config(_WatchStateMixin, _ConfigMigrationsMixin, BaseModel):
     # ONLY the values the user set, {sport: {key: [value, default_when_set]}} (core/games/tuning.py):
     # the rest follow the shipped defaults; the stored default lets the "improved" prompt ask.
     sport_settings_overrides: dict = Field(default_factory=dict, json_schema_extra=PROFILE)
+    # Leagues the user added to Sports (core/own_leagues.py).
+    own_leagues: list = Field(default_factory=list, json_schema_extra=PROFILE)
     # The rest of the app: {key: [value, default_when_set]} (core/app_tuning.py).
     app_tuning_overrides: dict = Field(default_factory=dict, json_schema_extra=PROFILE)
     # "Tell me when a default I changed is improved" (SS-Q9); off = keep mine, never ask.

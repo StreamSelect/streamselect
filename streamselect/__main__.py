@@ -6,7 +6,7 @@ from PyQt6.QtGui import QIcon
 from PyQt6.QtWidgets import QApplication
 from loguru import logger
 
-from streamselect.core import app_tuning, ui_yield
+from streamselect.core import app_tuning, sports_catalog, ui_yield
 from streamselect.core.runtime_env import bundle_resource_path, flatpak_app_id, is_windows
 from streamselect.core.app_logging import configure_logging
 
@@ -74,6 +74,7 @@ def main():
     # nothing.
     set_url_ranking_policy(UrlRankingPolicy.from_config(config))
     app_tuning.use(config.app_tuning_overrides)   # the user's own timings and limits
+    sports_catalog.use_own(config.own_leagues)
 
     # Create Qt application
     app = QApplication(sys.argv)

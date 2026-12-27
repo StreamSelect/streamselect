@@ -71,7 +71,8 @@ def confirmed_teams(session) -> dict[str, list[str]]:
 def load_leagues(session) -> list[LeagueTeams]:
     """Every league with confirmed teams, from ``sport_teams``."""
     confirmed = confirmed_teams(session)
-    listed = {f"{lg.sport}/{lg.name}": lg for s in sports_catalog.sports() for lg in s.leagues}
+    listed = {f"{lg.sport}/{lg.name}": lg for lg in [*(lg for s in sports_catalog.sports() for lg in s.leagues),
+                                                   *sports_catalog.finder_leagues()]}
     return [LeagueTeams(key, names, listed[key].words if key in listed else (),
                         listed[key].renamed if key in listed else ())
             for key, names in confirmed.items()]

@@ -101,7 +101,7 @@ def test_a_game_recorded_from_the_sports_view_is_marked_a_game(monkeypatch):
         schedule_recording_from_programme=MagicMock())
     for name in ("play_channel_by_id", "_watch_recording", "_cancel_recording",
                  "show_channel_details_by_id", "_refresh_sports_alerts", "_offer_sports_tips",
-                 "_offer_league_hidden_tip", "_refresh_sports_listings",
+                 "_offer_league_hidden_tip", "_apply_sports_settings", "_refresh_sports_listings",
                  "_note_sports_source_refreshed", "_show_sports_listings_time"):
         setattr(window, name, MagicMock())
     view = main_window_sports._SportsViewMixin._ensure_sports_view(window)

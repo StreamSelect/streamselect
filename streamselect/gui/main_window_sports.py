@@ -9,9 +9,9 @@ deactivates it through the one seam.
 
 from __future__ import annotations
 
-from PyQt6.QtWidgets import QDialog
+from PyQt6.QtWidgets import QDialog, QMessageBox
 
-from streamselect.core import app_tuning
+from streamselect.core import app_tuning, own_leagues, sports_catalog
 from streamselect.core.games import tuning
 from streamselect.gui.sports_view import SportsView
 
@@ -36,6 +36,7 @@ class _SportsViewMixin:
             # First-time help: the Sports tour, then one-off tips (sports_tips).
             view.rendered.connect(self._offer_sports_tips)
             view.leagueHidden.connect(self._offer_league_hidden_tip)
+            view.leaguesChanged.connect(self._apply_sports_settings)
             view.setVisible(False)
             self._list_layout.addWidget(view)
             # A run starting says "finding" instead of a premature 0; new games stored
@@ -99,6 +100,7 @@ class _SportsViewMixin:
         """After an update: if a default moved for a timing or limit the user had set,
         ask keep-mine or take-new, once (SS-Q8/Q9). Values the user never set have
         already moved with the default; "don't ask again" keeps theirs for good."""
+        self._offer_built_in_leagues()
         config = self.config
         items = [*tuning.improved(config.sport_settings_overrides),
                  *app_tuning.improved(config.app_tuning_overrides)]
@@ -120,6 +122,27 @@ class _SportsViewMixin:
         config.sport_settings_overrides, config.app_tuning_overrides = overrides, app
         app_tuning.use(app)
         config.save()
+        self._apply_sports_settings()
+
+    def _offer_built_in_leagues(self) -> None:
+        """After an update: a league the user added that the app now has itself is asked
+        about once (SX-Q11). Keeping theirs is remembered."""
+        entries = list(self.config.own_leagues)
+        asked = own_leagues.now_built_in(entries)
+        if not asked:
+            return
+        for entry, theirs in asked:
+            box = QMessageBox(QMessageBox.Icon.Question, "Sports", f"Sports now comes with {theirs.name}.", parent=self)
+            box.setInformativeText(f"You added {entry['name']} yourself. The app's own version replaces it, "
+                                   "with the words and teams checked for it, or you can keep yours.")
+            take = box.addButton("Use the app's", QMessageBox.ButtonRole.AcceptRole)
+            box.setEscapeButton(box.addButton("Keep mine", QMessageBox.ButtonRole.RejectRole))
+            box.exec()
+            at = entries.index(entry)
+            entries[at:at + 1] = [] if box.clickedButton() is take else [{**entry, "kept": theirs.name}]
+        self.config.own_leagues = entries
+        sports_catalog.use_own(entries)
+        self.config.save()
         self._apply_sports_settings()
 
     def _apply_sports_settings(self) -> None:

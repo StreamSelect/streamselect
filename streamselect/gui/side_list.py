@@ -54,6 +54,7 @@ class PickerRow:
     tip: str = ""
     alerts_on: int = 0                # games under it, on now, with an alert set
     drag: bool = False                # has a handle to move it among its neighbours
+    edit: str = ""                    # has a pencil that says this
 
 
 def hand_over_focus(leaving: QWidget, to: QWidget, switch) -> None:
@@ -88,6 +89,7 @@ class _Row(QFrame):
     ticked = pyqtSignal(tuple, bool)
     dragged = pyqtSignal(tuple, int)       # row key, where the pointer is (global y)
     dropped = pyqtSignal(tuple, int)
+    editClicked = pyqtSignal(tuple)
 
     def __init__(self, spec: PickerRow) -> None:
         super().__init__()
@@ -126,6 +128,17 @@ class _Row(QFrame):
             note = QLabel(spec.note)
             _theme.style(note, "TEXT_SM_MUTED")
             lay.addWidget(note)
+        self.pencil = None
+        if spec.edit:
+            self.pencil = QPushButton()
+            self.pencil.setFlat(True)
+            self.pencil.setFixedWidth(22)
+            self.pencil.setToolTip(spec.edit)
+            self.pencil.setAccessibleName(spec.edit)
+            _theme.style(self.pencil, "LINK_BTN_SM")
+            _icon_utils.set_button_icon(self.pencil, "edit")
+            self.pencil.clicked.connect(lambda: self.editClicked.emit(self.spec.key))
+            lay.addWidget(self.pencil)
         if spec.key[0] != "more":
             cursor_affordance.set_clickable(self)
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
@@ -136,7 +149,7 @@ class _Row(QFrame):
     def shape(spec: PickerRow) -> tuple:
         """What a drawn row cannot change in place."""
         return (spec.key, spec.text, spec.icon, spec.level, spec.arrow is None, spec.tick is None,
-                spec.dim, spec.note, spec.drag)
+                spec.dim, spec.note, spec.drag, spec.edit)
 
     def set_current(self, on: bool) -> None:
         self.current = on
@@ -218,6 +231,7 @@ class CollapsingSideList(QWidget):
     nameClicked = pyqtSignal(tuple)        # row key: go to it
     arrowClicked = pyqtSignal(tuple)       # row key: open / close what is under it
     searchChanged = pyqtSignal(str)
+    editClicked = pyqtSignal(tuple)        # row key: its pencil
     moved = pyqtSignal(list)               # a row and its neighbours, as keys in their new order
     collapsedChanged = pyqtSignal(bool)    # the USER collapsed or opened it (to remember)
 
@@ -391,6 +405,7 @@ class CollapsingSideList(QWidget):
             row.arrowClicked.connect(self.arrowClicked)
             row.dragged.connect(self._show_drop)
             row.dropped.connect(self._drop)
+            row.editClicked.connect(self.editClicked)
             self._rows_layout.insertWidget(self._rows_layout.count() - 1, row)
         QTimer.singleShot(0, self._restore_rows_scroll)      # once the new rows are laid out
 

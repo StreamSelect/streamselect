@@ -39,11 +39,26 @@ def enabled_leagues(overrides: Optional[Mapping] = None) -> tuple[SportSettings,
     sports list, core/sports_catalog.py), each with its sport's numbers: the sport's defaults, then the
     user's own choices (*overrides*, ``Config.sport_settings_overrides``; the core
     never reads Config itself)."""
-    per_sport = {lg.sport: tuning.settings_kwargs(tuning.values(lg.sport, overrides))
-                 for lg in _league_words()}
-    return tuple(SportSettings(lg.sport, lg.name, lg.words, **per_sport[lg.sport], renamed=lg.renamed,
-                                capitals=lg.capitals, rest=timedelta(days=lg.rest_days), not_words=lg.not_words)
-                 for lg in _league_words())
+    leagues = _league_words()
+    per_sport = {sport: tuning.settings_kwargs(tuning.values(sport, overrides)) for sport in {lg.sport for lg in leagues}}
+    return tuple(_settings(lg, per_sport[lg.sport]) for lg in leagues)
+
+
+def _settings(lg: sports_catalog.League, numbers: dict) -> SportSettings:
+    return SportSettings(lg.sport, lg.name, lg.words, **numbers, renamed=lg.renamed, capitals=lg.capitals,
+                         rest=timedelta(days=lg.rest_days), not_words=lg.not_words, not_teams=lg.not_teams)
+
+
+def league_settings(lg: sports_catalog.League, overrides: Optional[Mapping] = None) -> SportSettings:
+    """One league with its sport's numbers, enabled or not."""
+    return _settings(lg, tuning.settings_kwargs(tuning.values(lg.sport, overrides)))
+
+
+def known_clocks(memories) -> tuple:
+    """Every league's learned clocks, so a collection one league never learned can
+    borrow what another's run did (finder._with_borrowed). Re-learned from the
+    stored samples: a clock is a property of the collection, not the league."""
+    return tuple(c for m in memories for c in _learn_clocks(memory_from_json(m).clock_samples).values())
 
 
 def sport_settings(overrides: Optional[Mapping] = None) -> dict[str, SportSettings]:
@@ -72,11 +87,10 @@ def refresh_games(db: Database, now: datetime | None = None,
     leagues = enabled_leagues(overrides)
     memories, plays, named, stored = games_data.start(
         leagues, now, max((s.most_watched_days for s in leagues), default=0))
-    # Every league's learned clocks, so a collection one league never learned can
-    # borrow what another's run did (finder._with_borrowed). Re-learned from the
-    # stored samples: a clock is a property of the collection, not the league.
-    known = tuple(c for m in memories
-                  for c in _learn_clocks(memory_from_json(m).clock_samples).values())
+    known = known_clocks(memories)
+    # A league the user removed while a run was storing it.
+    for key in stored - {finder_key(s) for s in leagues}:
+        games_data.forget_league(key)
     # A league nothing names and nothing of which is stored has no change to make.
     counts = {finder_key(s): 0 for s in leagues}
     leagues = [s for s in leagues if finder_key(s) in named or finder_key(s) in stored]
@@ -92,7 +106,8 @@ def refresh_games(db: Database, now: datetime | None = None,
         games_data.replace_league(
             settings, key, games, broadcasts, memory_to_json(memory), now,
             [team_display(t) for t in book.teams],
-            frozenset(team_display(tuple(norm(old).split())) for old, _ in settings.renamed),
+            frozenset(team_display(tuple(norm(old).split()))
+                      for old in [*(o for o, _ in settings.renamed), *settings.not_teams]),
             league_matcher(settings.words))
         counts[key] = sum(g.level == 1 for g in games)
         logger.info("Games {}: {} found ({} at level 1) from {:,} listings, {} clocks learned, {:.1f}s",
