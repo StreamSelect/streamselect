@@ -27,9 +27,10 @@ from streamselect.core.provider_probe import ProbeResult, ProbeStatus
 _DIAGNOSIS_TEXT: dict[Diagnosis, tuple[str, str]] = {
     Diagnosis.REFUSED_BY_HOST: (
         "Every address answered and refused the connection.",
-        "The addresses and your network are fine — the provider is rejecting "
-        "who you appear to be. This is most often a VPN exit whose IP the "
-        "provider blocks: try switching VPN endpoint, or turning the VPN off. "
+        "The addresses and your network are fine. Check the username and "
+        "password first: some providers answer a wrong one this way. If they "
+        "are right, it is most often a VPN address the provider blocks: try "
+        "switching VPN endpoint, or turning the VPN off. "
         "An expired subscription can also do this.",
     ),
     Diagnosis.TEMPORARILY_BLOCKED: (

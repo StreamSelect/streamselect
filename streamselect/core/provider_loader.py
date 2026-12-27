@@ -97,13 +97,22 @@ class ProviderLoadThread(CatalogStoreMixin, QThread):
         logger.info(f"Loaded {total:,} items from {self.provider.name}")
 
         # Refresh account info in the background while channels are being stored
-        await self._refresh_account_info(provider_plugin)
+        account_error = await self._refresh_account_info(provider_plugin)
 
         # Persist updated URL success/failure counts (+ timestamps) back to the
         # DB — the in-memory ProviderURL objects were updated by UrlCycler
         # during fetch_channels()/_refresh_account_info() above.
         persist_url_stats(self.db, self.provider)
-        
+
+        # Nothing came: stop here and say why. The steps below have nothing to work on, and
+        # showing them made a failed refresh look like one that was getting somewhere.
+        _kind_label = "live channels" if self.kind == "live_only" else "channels"
+        if total == 0:
+            self.finished.emit(False, f"{self.provider.name}: {account_error}" if account_error else
+                f"Connected to {self.provider.name}, but received 0 {_kind_label} — the server may be slow, "
+                f"rate-limited, or returned no content. Check the logs and try again.")
+            return
+
         self._store_catalog(channels, total)
 
         _t_stored = time.monotonic()
@@ -134,26 +143,19 @@ class ProviderLoadThread(CatalogStoreMixin, QThread):
             f"tags {_fmt(_t_tagged - _t_prefixed)}]"
         )
 
-        _kind_label = "live channels" if self.kind == "live_only" else "channels"
         self.progress.emit(100, 100, f"Loaded {total:,} {_kind_label}")
 
-        # If we loaded 0 channels, report as failure — this may indicate a timeout,
-        # rate limit, network error, or an empty provider. The user needs visibility.
-        if total == 0:
-            self.finished.emit(False,
-                f"Connected to {self.provider.name}, but received 0 {_kind_label} — the server may be slow, "
-                f"rate-limited, or returned no content. Check the logs and try again.")
-        else:
-            self.finished.emit(True, f"Loaded {total:,} {_kind_label} successfully")
+        self.finished.emit(True, f"Loaded {total:,} {_kind_label} successfully")
 
-    async def _refresh_account_info(self, provider_plugin) -> None:
-        """Fetch and store fresh account/subscription info after a channel load."""
+    async def _refresh_account_info(self, provider_plugin) -> str:
+        """Fetch and store fresh account/subscription info after a channel load. Returns why
+        the source gave none, or ""."""
         if not hasattr(provider_plugin, "fetch_account_info"):
-            return
+            return ""
         try:
             info = await provider_plugin.fetch_account_info(self.provider)
             if not info:
-                return
+                return ""
             try:
                 name = self._store_account_info(info)
                 if name is not None:
@@ -163,6 +165,9 @@ class ProviderLoadThread(CatalogStoreMixin, QThread):
                 logger.warning(f"Failed to store account info: {e}")
         except Exception as e:
             logger.warning(f"Failed to fetch account info during load: {e}")
+            # Only the plugin's own words for "every address failed" are for the user.
+            return str(e) if isinstance(e, RuntimeError) else ""
+        return ""
 
 
 class ProviderTestThread(QThread):

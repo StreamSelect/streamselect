@@ -37,7 +37,10 @@ from streamselect.core.provider_probe import ProbeResult, ProbeStatus
 #: abusers is the common case) or when the subscription no longer entitles the
 #: request. Both are about the CALLER, never about the address being wrong —
 #: which is why they must not be read as "this host is unreliable".
-REFUSAL_STATUSES: frozenset[str] = frozenset({"403", "405", "401", "429"})
+REFUSAL_STATUSES: frozenset[str] = frozenset({"403", "405", "401", "429", "513"})
+#: Those that can mean the login itself is wrong. 513 is not a standard use: a panel behind
+#: a proxy was seen to answer a wrong password with it (2026-12-27). 429 is "too often".
+LOGIN_STATUSES: frozenset[str] = REFUSAL_STATUSES - {"429"}
 
 #: HTTP statuses that mean "the host answered, but nothing lives at this path".
 #: The server is up and reachable; the address (usually its path or port) is

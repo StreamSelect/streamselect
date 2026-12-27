@@ -79,8 +79,20 @@ class _AddressesMixin:
         )
         pw_row.addWidget(self._password_eye_btn)
         form.addRow("Password:", pw_row)
+        # A note, never a stop: some providers do give the same word twice.
+        self._same_login_note = QLabel("Same as the username. Check that you didn't paste the same one twice.")
+        self._same_login_note.setWordWrap(True)
+        _theme.style(self._same_login_note, "NOTICE_WARN")
+        self._same_login_note.hide()
+        form.addRow("", self._same_login_note)
+        for box in (self._username_input, self._password_input):
+            box.textChanged.connect(self._sync_same_login_note)
 
         layout.addWidget(group)
+
+    def _sync_same_login_note(self, *_args) -> None:
+        password = self._password_input.text().strip()
+        self._same_login_note.setVisible(bool(password) and password == self._username_input.text().strip())
 
     # ── DNS / URLs (Connection tab) ─────────────────────────────────────── #
 

@@ -23,7 +23,7 @@ from datetime import datetime, timedelta
 from loguru import logger
 
 from streamselect.core.url_policy import UrlRankingPolicy, get_url_ranking_policy
-from streamselect.core.connection_diagnosis import REFUSAL_STATUSES
+from streamselect.core.connection_diagnosis import LOGIN_STATUSES, REFUSAL_STATUSES
 from streamselect.core.models import ConnectionAttempt, Provider, ProviderURL
 
 
@@ -300,6 +300,18 @@ class UrlCycler:
         if kinds["other"]:
             parts.append(f"{kinds['other']} failed otherwise")
         return f"All {len(self._failures)} addresses failed: " + ", ".join(parts)
+
+    def login_failure(self) -> str:
+        """:meth:`failure_summary`, led by what to do when every address that answered
+        refused the login: "HTTP 513" alone never said "check the password"."""
+        summary = self.failure_summary()
+        answered = [str(status) for _kind, status, _error in self._failures if status]
+        if not answered or not all(code in LOGIN_STATUSES for code in answered):
+            return summary
+        if len(self._failures) == 1:
+            summary = f"HTTP {answered[0]}"          # the raw error carries the whole address
+        return ("The source refused this login. Check the username and password. "
+                f"If they are right, a VPN can also cause this. ({summary})")
 
     @property
     def dirty(self) -> bool:

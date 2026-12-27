@@ -618,7 +618,7 @@ class XtreamProvider(ProviderPlugin):
                 logger.warning(f"fetch_account_info: {base_url} failed: {e}, trying next…")
                 cycler.record_failure(base_url, str(e), response_time_ms=int((monotonic() - t0) * 1000),
                                       status=getattr(e, "status", None))
-        summary = cycler.failure_summary()
+        summary = cycler.login_failure()
         logger.error(f"fetch_account_info: all URLs failed for provider '{provider.name}': {summary}")
         if summary:
             # Both callers catch this; the editor shows it in place of the

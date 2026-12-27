@@ -127,3 +127,34 @@ def test_account_refresh_reports_dns_for_every_address(monkeypatch):
     assert all(u.last_error and DNS in u.last_error for u in model.urls), (
         "each host must record its real cause, not 'empty response'"
     )
+
+
+# --- a refused login says so (2026-12-27: a wrong password read "HTTP 513") ---
+
+def _cycled(*failures):
+    c = UrlCycler(_model(), "op")
+    for host, (error, status) in zip(HOSTS, failures):
+        c.record_failure(host, error, status=status)
+    return c
+
+
+def test_when_every_address_that_answers_refuses_the_login_is_named_first():
+    model = _cycled((f"[{DNS}]", None), ("513, url='http://b.example/?password=pw'", 513), ("x", 403))
+    says = model.login_failure()
+    assert says.startswith("The source refused this login. Check the username and password.")
+    assert "1 couldn't be looked up" in says and "403, 513" in says, "the numbers stay as a detail"
+
+
+def test_one_refusing_address_does_not_show_the_login():
+    says = _cycled(("513, message='', url='http://a.example/?password=pw'", 513)).login_failure()
+    assert "refused this login" in says and "HTTP 513" in says and "password=" not in says
+
+
+@pytest.mark.parametrize("failures", [
+    [(f"[{DNS}]", None), ("", None)],                 # nothing answered
+    [("x", 403), ("x", 500)],                         # one is a broken server
+    [("x", 429), ("x", 429)],                         # asked too often
+])
+def test_other_failures_do_not_blame_the_login(failures):
+    c = _cycled(*failures)
+    assert c.login_failure() == c.failure_summary()

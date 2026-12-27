@@ -147,3 +147,19 @@ def test_happy_path_unchanged(tmp_db, fake_provider):
         assert len(stored) == 2, "Both channels must be stored in the database"
     finally:
         session.close()
+
+
+def test_an_empty_refresh_gives_the_reason_the_account_check_found(tmp_db, fake_provider):
+    """It said the server "may be slow" when the password was wrong."""
+    told, steps = [], []
+    thread = ProviderLoadThread(fake_provider, tmp_db)
+    thread.finished.connect(lambda ok, words: told.append((ok, words)))
+    thread.progress.connect(lambda _now, _all, words: steps.append(words))
+    plugin = MagicMock()
+    plugin.fetch_channels = AsyncMock(return_value=[])
+    plugin.fetch_account_info = AsyncMock(side_effect=RuntimeError("The source refused this login."))
+    with patch("streamselect.core.provider_loader.get_provider", return_value=plugin):
+        asyncio.run(thread.load_provider())
+    (ok, words), = told
+    assert ok is False and "refused this login" in words and "may be slow" not in words
+    assert not steps, f"nothing came, so no storing or tagging steps are shown: {steps}"
