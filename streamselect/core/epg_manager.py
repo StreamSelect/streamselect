@@ -415,8 +415,8 @@ class EpgManager(_EpgFetchMixin, QObject):
                 # Guide is time-fresh but has LEGACY rows unmatched AND
                 # nameless — re-fetch ONCE to populate channel_name; the
                 # cheap relink then handles the rest with no more network
-                # calls. NOT the merely "unmatched but named" case
-                # (``has_unmatched_epg``): ``relink_all()`` already
+                # calls. NOT the merely "unmatched but named" case:
+                # ``relink_all()`` already
                 # re-matches those DB-only. See docstring for why the
                 # persistent marker (set below) is what stops this from
                 # looping every launch.

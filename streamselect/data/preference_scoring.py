@@ -29,6 +29,7 @@ from streamselect.core.preference_ranking import (
 from streamselect.data.conditions.user_state import favorite, played
 from streamselect.data.idf_corpus import corpus_idf, extract_keywords
 from streamselect.data.media_mix import resolve_media_share
+from streamselect.data.conditions.kind import is_title
 
 
 #: Weights computed for one taste state, shared by every surface that asks.
@@ -479,13 +480,13 @@ def score_candidates(session, weights: AttributeWeights, limit: int = 30,
     if _pos_ids:
         for (prefix,) in session.query(ChannelDB.detected_prefix).filter(
             ChannelDB.id.in_(list(_pos_ids)),
-            ChannelDB.media_type.in_(["movie", "series"]),
+            is_title(),
             ChannelDB.detected_prefix.isnot(None),
         ).all():
             _implicit_prefix[prefix] += 1
     for (prefix,) in session.query(ChannelDB.detected_prefix).filter(
         played(ChannelDB),
-        ChannelDB.media_type.in_(["movie", "series"]),
+        is_title(),
         ChannelDB.detected_prefix.isnot(None),
     ).all():
         _implicit_prefix[prefix] += 2  # played = 2× engagement weight

@@ -10,6 +10,7 @@ import uuid
 
 from streamselect.core.database import AlertPatternDB
 from streamselect.core.watchlist_matching import ACTIONS, MATCH_MODES, NOTIFY, PHRASE
+from streamselect.data.conditions.kind import is_title
 
 #: Rule kwarg -> ``AlertPatternDB`` column. The public API speaks WatchRule's
 #: vocabulary so a caller never has to know the column names; ``exclude`` is
@@ -117,7 +118,7 @@ def vod_candidates(db, provider_id: "str | None" = None) -> list:
         excluded = set(RepositoryFactory(session).providers.get_hidden_provider_ids())
         q = session.query(ChannelDB.id, ChannelDB.name, ChannelDB.detected_title,
                           ChannelDB.media_type, ChannelDB.provider_id).filter(
-            ChannelDB.media_type.in_(["movie", "series"]), not_hidden(ChannelDB))
+            is_title(), not_hidden(ChannelDB))
         if provider_id is not None:
             q = q.filter(ChannelDB.provider_id == provider_id)
         if excluded:

@@ -19,6 +19,7 @@ from streamselect.core.database import (
 from streamselect.core import visibility_resolver
 from streamselect.data.conditions import channel_visibility
 from streamselect.core.repositories import channel_downloads
+from streamselect.core.repositories.list_order import ListOrder
 from streamselect.core.repositories.search_ranking import (
     channel_text_search_predicate, search_order_terms)
 from streamselect.core.quality_vocab import QUALITY_TIER_RANK
@@ -38,6 +39,7 @@ from streamselect.core.repositories.channel_lens import (
 )
 from streamselect.data.conditions.text import like_ci
 from streamselect.core.sql_batching import fetch_in_chunks
+from streamselect.data.conditions.kind import is_listed
 
 
 # _GENRE_NORM and normalize_genre now live in streamselect.core.filter_utils (a dependency-free
@@ -217,7 +219,7 @@ class ChannelRepository(ChannelIngestionMixin, ChannelEnrichmentMixin,
 
     def get_by_id(self, channel_id: str) -> Optional[ChannelDB]:
         """Get channel by ID"""
-        return self.session.query(ChannelDB).filter_by(id=channel_id).first()
+        return self.session.get(ChannelDB, channel_id)
 
     def get_primary_genre(self, channel_id: str) -> Optional[str]:
         """Return the channel's first genre (the one its source led with), or None.
@@ -344,7 +346,8 @@ class ChannelRepository(ChannelIngestionMixin, ChannelEnrichmentMixin,
                 exclusion_exempt_ids: Optional[Set[str]] = None,
                 include_raw: bool = False,
                 limit: Optional[int] = None,
-                offset: Optional[int] = None) -> List[ChannelDB]:
+                offset: Optional[int] = None,
+                order: Optional[ListOrder] = None) -> List[ChannelDB]:
         """Get all channels with optional filters.
 
         Args:
@@ -487,7 +490,7 @@ class ChannelRepository(ChannelIngestionMixin, ChannelEnrichmentMixin,
         if collapse_variants:
             return self._get_all_collapsed(
                 query, limit=limit, offset=offset,
-                search_query=search_query,
+                search_query=search_query, order=order,
                 exclusion_sets={
                     "excluded_prefixes": excluded_prefixes,
                     "excluded_user_categories": excluded_user_categories,
@@ -546,6 +549,7 @@ class ChannelRepository(ChannelIngestionMixin, ChannelEnrichmentMixin,
     def _get_all_collapsed(
         self, filtered_query, *, limit: Optional[int], offset: Optional[int],
         exclusion_sets=None, search_query: Optional[str] = None,
+        order: Optional[ListOrder] = None,
     ) -> List[ChannelDB]:
         """Collapse *filtered_query* (an already-WHERE-filtered ChannelDB query)
         to one representative row per content_key group, in SQL.
@@ -564,6 +568,10 @@ class ChannelRepository(ChannelIngestionMixin, ChannelEnrichmentMixin,
         ORM rows (+ the same MetadataDB plot/poster outerjoin the
         uncollapsed path uses) and reordered in Python — reordering a
         page-sized list, never the whole matching set.
+
+        *order* is the load's :class:`ListOrder`: the first later page fills it with the
+        whole list's order, and every one after reads its ids from there. Its rows go
+        through *filtered_query* again, so one hidden since is not shown.
         """
         from sqlalchemy import case as _case, func as _func
 
@@ -671,18 +679,24 @@ class ChannelRepository(ChannelIngestionMixin, ChannelEnrichmentMixin,
             .join(ChannelDB, ChannelDB.id == rep_id_expr)
         )
         reps_q = reps_q.order_by(*search_order_terms(search_query, ChannelDB))
-        if offset is not None:
-            reps_q = reps_q.offset(offset)
-        reps = reps_q.limit(limit).all() if limit is not None else reps_q.all()
+        by_order = order is not None and bool(offset) and limit is not None
+        if by_order:
+            if not order.known:
+                order.learn(reps_q.all())
+            reps = order.page(offset, limit)
+        else:
+            if offset is not None:
+                reps_q = reps_q.offset(offset)
+            reps = reps_q.limit(limit).all() if limit is not None else reps_q.all()
         if not reps:
             return []
 
-        vc_by_id = {row.rep_id: row.vc for row in reps}
-        rep_ids = [row.rep_id for row in reps]
+        vc_by_id = dict(tuple(row) for row in reps)
+        rep_ids = list(vc_by_id)
         order_map = {rid: i for i, rid in enumerate(rep_ids)}
 
         rows = (
-            self.session.query(ChannelDB)
+            (filtered_query if by_order else self.session.query(ChannelDB))
             .filter(ChannelDB.id.in_(rep_ids))
             .outerjoin(MetadataDB, ChannelDB.metadata_id == MetadataDB.id)
             .add_columns(
@@ -1143,7 +1157,7 @@ class ChannelRepository(ChannelIngestionMixin, ChannelEnrichmentMixin,
                 continue
             counts[cleaned] = (
                 self.session.query(_func.count(ChannelDB.id))
-                .filter(ChannelDB.media_type.in_(["movie", "series", "live"]))
+                .filter(is_listed())
                 .filter(like_ci(title_expr, f"%{cleaned}%", escaped=False))
                 .scalar()
             ) or 0

@@ -167,7 +167,7 @@ def persist_url_stats(db: Database, provider: Provider, policy: Optional[UrlRank
     keep_n = max(policy.recent_attempts_kept, 0)
     try:
         with db.session_scope() as session:
-            db_prov = session.query(ProviderDB).filter_by(id=provider.id).first()
+            db_prov = session.get(ProviderDB, provider.id)
             if not db_prov:
                 return
             raw = [dict(entry) for entry in parse_provider_urls(db_prov.urls)]
@@ -228,7 +228,7 @@ class ProviderRepository:
     
     def get_by_id(self, provider_id: str) -> Optional[ProviderDB]:
         """Get provider by ID"""
-        return self.session.query(ProviderDB).filter_by(id=provider_id).first()
+        return self.session.get(ProviderDB, provider_id)
     
     def get_all(self, active_only: bool = False) -> List[ProviderDB]:
         """Get all providers"""
@@ -281,16 +281,6 @@ class ProviderRepository:
         self.session.commit()
         logger.info(f"Provider {provider_id!r} deleted.")
         return True
-    
-    def update_stats(self, provider_id: str, total_channels: int, total_categories: int):
-        """Update provider statistics"""
-        provider = self.get_by_id(provider_id)
-        if provider:
-            provider.total_channels = total_channels
-            provider.total_categories = total_categories
-            provider.last_refresh = datetime.now()
-            provider.updated_at = datetime.now()
-            self.session.commit()
     
     def get_expired_provider_ids(self) -> List[str]:
         """Return IDs of providers whose subscription has lapsed (account_exp_date <= now).

@@ -6,16 +6,10 @@ Each method opens its own session and returns plain data (DTOs, strings).
 from __future__ import annotations
 
 from streamselect.core.repositories import RepositoryFactory
+from streamselect.data.areas.base import Area
 
 
-class DetailsArea:
-    def __init__(self, db) -> None:
-        self._db = db
-
-    def _read(self, fn):
-        with self._db.session_scope(commit=False) as session:
-            return fn(RepositoryFactory(session))
-
+class DetailsArea(Area):
     def versions(self, channel_id: str, config) -> "list[dict] | None":
         """"Other Versions" rows (``data.details_versions.version_rows``); None when
         the channel is gone."""

@@ -29,6 +29,7 @@ originally) — this statement has no such list at all.
 
 from __future__ import annotations
 from streamselect.data.conditions.user_state import not_rec_suppressed
+from streamselect.data.conditions.kind import is_title
 
 from dataclasses import dataclass
 from datetime import datetime
@@ -181,7 +182,7 @@ def _build_candidates_query(session, scope: "VisibilityScope"):
         # One join, not a lookup per candidate: most candidates have no state row.
         .outerjoin(_state, _state.channel_id == ChannelDB.id)
         .filter(
-            ChannelDB.media_type.in_(["movie", "series"]),
+            is_title(),
             not_rec_suppressed(ChannelDB),
         )
     )

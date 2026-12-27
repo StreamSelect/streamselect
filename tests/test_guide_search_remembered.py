@@ -85,16 +85,36 @@ def test_a_relink_marks_the_answer_stale(repo):
     assert len(searches) == 2
 
 
-def test_different_rules_or_windows_search_separately(repo):
+def test_every_window_of_the_same_rules_shares_one_search(repo):
+    """The sidebar, the tray and the Watchlist tab ask for different hours of one answer."""
+    session, r, searches = repo
+    _prog(session, "Stargate SG-1", -10)
+    _prog(session, "Stargate SG-1", 60)
+    _prog(session, "Stargate SG-1", 60 * 100)
+    live = r.get_live_for_watchlist(["Stargate SG-1"])
+    day = r.get_upcoming_for_watchlist(["Stargate SG-1"], hours_ahead=24)
+    week = r.get_upcoming_for_watchlist(["Stargate SG-1"], hours_ahead=168)
+    assert len(searches) == 1
+    assert [len(f["Stargate SG-1"]) for f in (live, day, week)] == [1, 1, 2]
+
+
+def test_a_search_of_descriptions_answers_the_plainer_ones(repo):
+    session, r, searches = repo
+    _prog(session, "Stargate SG-1", 60)
+    r.watchlist_snapshot(["Stargate SG-1"])
+    r.get_upcoming_for_watchlist(["Stargate SG-1"])
+    assert len(searches) == 1
+
+
+def test_different_rules_search_separately(repo):
     session, r, searches = repo
     _prog(session, "Stargate SG-1", 60)
     r.get_upcoming_for_watchlist(["Stargate SG-1"])
     r.get_upcoming_for_watchlist(["Two and a Half Men"])
-    r.get_live_for_watchlist(["Stargate SG-1"])
-    assert len(searches) == 3
+    assert len(searches) == 2
 
 
-def test_a_capped_search_is_not_remembered(repo, monkeypatch):
+def test_a_search_with_too_many_to_keep_answers_as_asked(repo, monkeypatch):
     session, r, searches = repo
     monkeypatch.setattr(epg_watchlist, "_WATCHLIST_PREFETCH", 1)
     _prog(session, "Stargate SG-1", 60)
@@ -102,4 +122,6 @@ def test_a_capped_search_is_not_remembered(repo, monkeypatch):
     rows, capped = r._watch_candidates(epg_watchlist.as_rules(["Stargate SG-1"]),
                                         now_utc() + timedelta(hours=48), None, "", None)
     assert capped and len(rows) == 1
-    assert epg_watchlist._CANDIDATES == {}
+    r._watch_candidates(epg_watchlist.as_rules(["Stargate SG-1"]),
+                        now_utc() + timedelta(hours=48), None, "", None)
+    assert len(searches) == 3                       # the wide one is not tried again

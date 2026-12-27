@@ -169,7 +169,7 @@ class StreamRetryRepository:
         self._session.commit()
 
     def remove(self, entry_id: str) -> None:
-        entry = self._session.query(StreamRetryDB).filter_by(id=entry_id).first()
+        entry = self._session.get(StreamRetryDB, entry_id)
         if entry:
             self._session.delete(entry)
             self._session.commit()

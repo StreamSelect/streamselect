@@ -26,6 +26,7 @@ from streamselect.core.repositories import RepositoryFactory
 from streamselect.core.repositories.epg import (
     EpgRepository, delete_programmes_chunked, swap_programmes)
 from streamselect.core.repositories.guide_generation import guide_changed
+from streamselect.data.areas.base import Area
 from streamselect.data.plain import PlainRow, plain_row
 
 
@@ -55,14 +56,7 @@ class StoredGuide(NamedTuple):
     count: int
 
 
-class EpgStoreArea:
-    def __init__(self, db) -> None:
-        self._db = db
-
-    def _read(self, fn):
-        with self._db.session_scope(commit=False) as session:
-            return fn(session)
-
+class EpgStoreArea(Area):
     # ── sources ───────────────────────────────────────────────────────────
 
     def active_sources(self) -> tuple[list[PlainRow], set[str]]:
@@ -74,36 +68,36 @@ class EpgStoreArea:
             rows = [plain_row(p) for p in session.query(ProviderDB).filter_by(is_active=True).all()
                     if p.id not in hidden]
             return rows, hidden
-        return self._read(read)
+        return self._read_session(read)
 
     def hidden_channel_ids(self) -> frozenset[str]:
         """Channels the user hid: the matcher leaves them out."""
         from streamselect.data.conditions.user_state import hidden
-        return self._read(lambda s: frozenset(
+        return self._read_session(lambda s: frozenset(
             cid for (cid,) in s.query(ChannelDB.id).filter(hidden(ChannelDB))))
 
     def source(self, provider_id: str) -> PlainRow | None:
         def read(session):
-            row = session.query(ProviderDB).filter_by(id=provider_id).first()
+            row = session.get(ProviderDB, provider_id)
             return plain_row(row) if row is not None else None
-        return self._read(read)
+        return self._read_session(read)
 
     def fetch_target(self, provider_id: str):
         """``(url override, provider model)`` for a fetch: the model (for host
         cycling) only when there is no override. None when the source is gone."""
         def read(session):
-            row = session.query(ProviderDB).filter_by(id=provider_id).first()
+            row = session.get(ProviderDB, provider_id)
             if row is None:
                 return None
             override = (getattr(row, "epg_url_override", None) or "").strip()
             return override, (None if override
                               else RepositoryFactory(session).providers.to_model(row))
-        return self._read(read)
+        return self._read_session(read)
 
     def mark_unnamed_refetch_attempted(self, provider_id: str) -> None:
         """Persist that the one-time re-fetch for a nameless guide was tried."""
         with self._db.session_scope(background=True) as session:
-            row = session.query(ProviderDB).filter_by(id=provider_id).first()
+            row = session.get(ProviderDB, provider_id)
             if row is not None:
                 row.epg_unnamed_refetch_attempted = True
 
@@ -111,7 +105,7 @@ class EpgStoreArea:
         """Store the host that just served a guide; the source's name when it
         changed, else None."""
         with self._db.session_scope(background=True) as session:
-            row = session.query(ProviderDB).filter_by(id=provider_id).first()
+            row = session.get(ProviderDB, provider_id)
             if row is None or getattr(row, "epg_last_good_base_url", None) == base_url:
                 return None
             row.epg_last_good_base_url = base_url
@@ -119,7 +113,7 @@ class EpgStoreArea:
 
     def record_fetch_failure(self, provider_id: str, cause: str, at: datetime) -> None:
         with self._db.session_scope(background=True) as session:
-            row = session.query(ProviderDB).filter_by(id=provider_id).first()
+            row = session.get(ProviderDB, provider_id)
             if row is not None:
                 row.epg_last_fetch_error = cause
                 row.epg_last_fetch_error_at = at
@@ -127,26 +121,26 @@ class EpgStoreArea:
     # ── what the stored guide holds ─────────────────────────────────────────
 
     def has_stored_programmes(self, provider_id: str, *, matched_only: bool = False) -> bool:
-        return self._read(lambda s: EpgRepository(s).has_stored_programmes(
+        return self._read_session(lambda s: EpgRepository(s).has_stored_programmes(
             provider_id, matched_only=matched_only))
 
     def has_future_programmes(self, provider_ids: list[str],
                               after: datetime | None = None) -> bool:
-        return self._read(lambda s: EpgRepository(s).has_future_programmes(
+        return self._read_session(lambda s: EpgRepository(s).has_future_programmes(
             provider_ids, after=after))
 
     def has_unmatched_unnamed(self, provider_id: str) -> bool:
-        return self._read(lambda s: EpgRepository(s).has_unmatched_unnamed_epg(provider_id))
+        return self._read_session(lambda s: EpgRepository(s).has_unmatched_unnamed_epg(provider_id))
 
     def programme_count(self, provider_id: str) -> int:
-        return self._read(lambda s: s.query(EpgProgramDB)
+        return self._read_session(lambda s: s.query(EpgProgramDB)
                           .filter_by(provider_id=provider_id).count())
 
     def starting_soon(self, minutes: int, provider_ids: list[str],
                       excluded_channel_provider_ids: set[str]) -> list[PlainRow]:
         """Programmes on *provider_ids*' guides starting within *minutes*, not on
         a channel of an excluded source (``get_programs_starting_soon``)."""
-        return self._read(lambda s: [plain_row(p) for p in
+        return self._read_session(lambda s: [plain_row(p) for p in
                                      EpgRepository(s).get_programs_starting_soon(
                                          minutes, provider_ids,
                                          excluded_channel_provider_ids=excluded_channel_provider_ids)])
@@ -155,7 +149,7 @@ class EpgStoreArea:
         ids = {c for c in channel_ids if c}
         if not ids:
             return {}
-        return self._read(lambda s: dict(
+        return self._read_session(lambda s: dict(
             s.query(ChannelDB.id, ChannelDB.name).filter(ChannelDB.id.in_(ids)).all()))
 
     # ── matching ───────────────────────────────────────────────────────────
@@ -164,7 +158,7 @@ class EpgStoreArea:
         """Guide channel id -> stream channel id (``epg_matching.build_match_map``)."""
         from streamselect.data.epg_matching import build_match_map
 
-        return self._read(lambda s: build_match_map(s, channels, provider_id, config))
+        return self._read_session(lambda s: build_match_map(s, channels, provider_id, config))
 
     @_changes_guide
     def relink(self, provider_id: str, config) -> int:
@@ -203,7 +197,7 @@ class EpgStoreArea:
         """Clear a channel's guide link and unlink its programmes;
         ``(its source id or None, programme rows unlinked)``."""
         with self._db.session_scope(background=True) as session:
-            channel = session.query(ChannelDB).filter_by(id=channel_id).first()
+            channel = session.get(ChannelDB, channel_id)
             provider_id = None
             if channel is not None:
                 provider_id = channel.provider_id
@@ -314,7 +308,7 @@ class EpgStoreArea:
             min_start = min(starts, default=None)
             max_start = max(starts, default=None)    # when the guide runs out
 
-            source = session.query(ProviderDB).filter_by(id=provider_id).first()
+            source = session.get(ProviderDB, provider_id)
             if source is not None:
                 # A partial fetch never stamps epg_last_fetched (so the next tick
                 # retries it) and clears no error: the row keeps saying what it

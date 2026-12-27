@@ -109,7 +109,7 @@ class DownloadsArea:
     def remove(self, download_id: str) -> str | None:
         """Delete a download; its destination path, or None when it is gone."""
         with self._db.session_scope(background=True) as session:
-            row = session.query(DownloadDB).filter_by(id=download_id).first()
+            row = session.get(DownloadDB, download_id)
             if row is None:
                 return None
             dest = row.dest_path
@@ -140,7 +140,7 @@ class DownloadsArea:
         restored = 0
         with self._db.session_scope(background=True) as session:
             for download_id in ids:
-                row = session.query(DownloadDB).filter_by(id=download_id).first()
+                row = session.get(DownloadDB, download_id)
                 if row is None:
                     continue
                 row.history_cleared = False
@@ -163,7 +163,7 @@ class DownloadsArea:
         """Set a row's state (and the pause cause / error when given); False
         when the row is gone."""
         with self._db.session_scope(background=True) as session:
-            row = session.query(DownloadDB).filter_by(id=download_id).first()
+            row = session.get(DownloadDB, download_id)
             if row is None:
                 return False
             row.state = state
@@ -175,12 +175,12 @@ class DownloadsArea:
 
     def set_total(self, download_id: str, total: int) -> None:
         with self._db.session_scope(background=True) as session:
-            row = session.query(DownloadDB).filter_by(id=download_id).first()
+            row = session.get(DownloadDB, download_id)
             if row is not None:
                 row.total_bytes = total
 
     def set_downloaded(self, download_id: str, written: int) -> None:
         with self._db.session_scope(background=True) as session:
-            row = session.query(DownloadDB).filter_by(id=download_id).first()
+            row = session.get(DownloadDB, download_id)
             if row is not None:
                 row.downloaded_bytes = written

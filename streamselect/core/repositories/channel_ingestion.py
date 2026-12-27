@@ -66,6 +66,7 @@ from streamselect.core.repositories.sweep_guard import single_flight
 from streamselect.core.database import ChannelDB
 from streamselect.core.filter_utils import extract_prefix
 from streamselect.core.category_region import category_region_fallback
+from streamselect.data.conditions.kind import is_title
 
 # Moved here WITH _start_year_int, its only user (the project rules: take the private
 # helpers with the concern — a move that leaves them behind grows the total).
@@ -1106,7 +1107,7 @@ class ChannelIngestionMixin:
         q = (
             self.session.query(ChannelDB.id)
             .filter(ChannelDB.detected_tmdb_id.is_(None))
-            .filter(ChannelDB.media_type.in_(("movie", "series")))
+            .filter(is_title())
         )
         all_ids = [row[0] for row in q.all()]
         total = len(all_ids)

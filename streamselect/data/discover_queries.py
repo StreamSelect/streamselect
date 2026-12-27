@@ -34,6 +34,7 @@ from streamselect.data.conditions.user_state import (
     in_user_category,
     not_hidden,
 )
+from streamselect.data.conditions.kind import is_title
 
 
 def _apply_prefix_filter(query, excluded_prefixes, include_uncategorized,
@@ -263,7 +264,7 @@ def get_by_genre(session, genre: str, limit: int = 30, fav_ids=None,
         session.query(ChannelDB, MetadataDB)
         .outerjoin(MetadataDB, ChannelDB.metadata_id == MetadataDB.id)
         .filter(
-            ChannelDB.media_type.in_(["movie", "series"]),
+            is_title(),
             not_hidden(ChannelDB),
             has_genre(genre),
         )
@@ -296,7 +297,7 @@ def get_by_decade(session, decade: int, limit: int = 30, fav_ids=None, years: in
         session.query(ChannelDB, MetadataDB)
         .outerjoin(MetadataDB, ChannelDB.metadata_id == MetadataDB.id)
         .filter(
-            ChannelDB.media_type.in_(["movie", "series"]),
+            is_title(),
             not_hidden(ChannelDB),
             overlaps(ChannelDB, decade, decade + years - 1),   # any year of its span
             ChannelDB.detected_rating >= 5,
@@ -394,7 +395,7 @@ def get_by_actor(session, actor: str, limit: int = 30, fav_ids=None,
         session.query(ChannelDB, MetadataDB)
         .outerjoin(MetadataDB, ChannelDB.metadata_id == MetadataDB.id)
         .filter(
-            ChannelDB.media_type.in_(["movie", "series"]),
+            is_title(),
             not_hidden(ChannelDB),
             person_predicate(actor),
         )
@@ -427,7 +428,7 @@ def get_all_genres(session, min_count: int = 10,
     q = (
         session.query(ChannelDB.channel_key)
         .filter(
-            ChannelDB.media_type.in_(["movie", "series"]),
+            is_title(),
             not_hidden(ChannelDB),
         )
     )
@@ -456,7 +457,7 @@ def get_year_counts(session,
     q = (
         session.query(ChannelDB.detected_release_year, last, func.count(ChannelDB.id))
         .filter(
-            ChannelDB.media_type.in_(["movie", "series"]),
+            is_title(),
             not_hidden(ChannelDB),
             ChannelDB.detected_release_year.isnot(None),
         )

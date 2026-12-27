@@ -5,17 +5,10 @@ Each method opens its own read session and returns the repositories' DTOs.
 
 from __future__ import annotations
 
-from streamselect.core.repositories import RepositoryFactory
+from streamselect.data.areas.base import Area
 
 
-class AnalyticsArea:
-    def __init__(self, db) -> None:
-        self._db = db
-
-    def _read(self, fn):
-        with self._db.session_scope(commit=False) as session:
-            return fn(RepositoryFactory(session))
-
+class AnalyticsArea(Area):
     def title_overlap(self):
         """Titles each source shares with the others, across every source."""
         return self._read(lambda r: r.analytics.title_overlap())

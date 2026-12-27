@@ -360,26 +360,6 @@ class WatchQueueRepository:
             for row in self.session.query(WatchQueueDB).filter_by(episode_id=None).all()
         }
 
-    def place_of(self, channel_id: str | None = None,
-                 episode_id: str | None = None) -> tuple[int | None, int]:
-        """Where one item sits in the queue, for showing "3 of 12".
-
-        Args:
-            channel_id: A queued movie or live channel.
-            episode_id: A queued episode; checked first.
-
-        Returns:
-            ``(1-based place or None if it is not queued, rows in the queue)``.
-        """
-        rows = (self.session.query(WatchQueueDB.channel_id, WatchQueueDB.episode_id)
-                .order_by(WatchQueueDB.position).all())
-        for place, (row_channel, row_episode) in enumerate(rows, start=1):
-            if (episode_id and row_episode == episode_id) or (
-                    not episode_id and channel_id and not row_episode
-                    and row_channel == channel_id):
-                return place, len(rows)
-        return None, len(rows)
-
     def is_queued(self, channel_id: str) -> bool:
         """Return True if channel_id has a CHANNEL-grain queue entry (episode_id IS NULL)."""
         return (

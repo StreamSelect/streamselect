@@ -133,7 +133,7 @@ class AnalyticsRepository:
         """
         from streamselect.core.repositories.provider import ProviderRepository
 
-        row = self.session.query(ProviderDB).filter_by(id=provider_id).first()
+        row = self.session.get(ProviderDB, provider_id)
         if row is None:
             return []
         from streamselect.core.url_cycle import UrlCycler

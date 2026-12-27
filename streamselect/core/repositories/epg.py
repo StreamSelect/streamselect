@@ -375,7 +375,7 @@ class EpgRepository(EpgWatchlistMixin):
             seen_ids.add(channel_db_id)
 
             # Look up channel name
-            channel = self.session.query(ChannelDB).filter_by(id=channel_db_id).first()
+            channel = self.session.get(ChannelDB, channel_db_id)
             name = channel.name if channel else channel_db_id
             results.append((channel_db_id, name, cnt))
 
@@ -458,7 +458,7 @@ class EpgRepository(EpgWatchlistMixin):
         from streamselect.core.database import ProviderDB
 
         deleted = delete_programmes_chunked(self.session, EpgProgramDB.provider_id == provider_id)
-        provider = self.session.query(ProviderDB).filter_by(id=provider_id).first()
+        provider = self.session.get(ProviderDB, provider_id)
         if provider:
             provider.epg_last_fetched = None
             provider.epg_data_start = None
@@ -519,9 +519,7 @@ class EpgRepository(EpgWatchlistMixin):
         :meth:`has_future_programmes` does, which is what the refresh floor
         needs: no matched rows means "no starts" carries no information, so the
         floor falls back to the stored ``epg_data_end`` summary instead of
-        reading silence as an exhausted guide. A cheap EXISTS on indexed
-        columns; the default (any row) is also the first half of
-        :meth:`has_unmatched_epg`, which calls this rather than repeating it.
+        reading silence as an exhausted guide. A cheap EXISTS on indexed columns.
 
         Args:
             provider_id: The feed provider.
@@ -534,30 +532,6 @@ class EpgRepository(EpgWatchlistMixin):
         if matched_only:
             query = query.filter(EpgProgramDB.channel_db_id.isnot(None))
         return query.first() is not None
-
-    def has_unmatched_epg(self, provider_id: str) -> bool:
-        """Return True iff the provider has EPG rows but none are matched to a channel.
-
-        Uses two cheap existence checks on indexed columns — no full-row loading.
-
-        "Unmatched" means the guide was fetched (rows exist) but ``_build_match_map``
-        produced no links (all ``channel_db_id`` values are NULL). This happens when
-        the fetch ran before the channel list was loaded.  A provider with *no rows at
-        all* returns False — that is a "never fetched" state, not an unmatched state;
-        ``needs_refresh`` / the never-fetched branch already handles it.
-        """
-        if not self.has_stored_programmes(provider_id):
-            return False  # no rows → not an unmatched guide
-        # Any matched row?
-        has_matched = (
-            self.session.query(EpgProgramDB.id)
-            .filter(
-                EpgProgramDB.provider_id == provider_id,
-                EpgProgramDB.channel_db_id.isnot(None),
-            )
-            .first()
-        )
-        return has_matched is None  # rows exist but none are matched
 
     def has_unmatched_unnamed_epg(self, provider_id: str) -> bool:
         """Return True iff the provider has rows that are BOTH unmatched and unnamed.

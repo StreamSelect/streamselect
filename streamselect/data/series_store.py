@@ -152,7 +152,7 @@ class SeriesStoreMixin:
                         session.flush()
 
                 # Check if season exists
-                existing_season = session.query(SeasonDB).filter_by(id=season_id).first()
+                existing_season = session.get(SeasonDB, season_id)
                 
                 season_episodes = episodes_by_season.get(str(season_num), [])
                 
@@ -189,7 +189,7 @@ class SeriesStoreMixin:
                     db_episode_id = f"{self.provider.id}_{episode_id}"
                     
                     # Check if episode exists
-                    existing_episode = session.query(EpisodeDB).filter_by(id=db_episode_id).first()
+                    existing_episode = session.get(EpisodeDB, db_episode_id)
                     
                     # Build stream URL (strip trailing slash to avoid double-slash)
                     container = episode_data.get("container_extension", "mp4")

@@ -103,16 +103,6 @@ def has_genre(genres, channel_key_col=None):
     )
 
 
-def has_any_genre(channel_key_col=None):
-    """SQL: the channel carries at least one genre tag."""
-    key_col = ChannelDB.channel_key if channel_key_col is None else channel_key_col
-    return exists(
-        select(ContentTagDB.tag_id)
-        .join(TagDB, TagDB.id == ContentTagDB.tag_id)
-        .where(ContentTagDB.channel_key == key_col, TagDB.type == GENRE)
-    )
-
-
 def genre_counts(session: "Session", channel_query) -> dict[str, int]:
     """How many of the channels *channel_query* selects carry each genre.
 

@@ -588,9 +588,7 @@ class ContentTagCrudMixin:
         """``(provider_id, source name, collection value, channels in it)`` for
         every collection the given channels sit in, largest first — the
         choices an "Exclude collection" menu offers."""
-        from sqlalchemy import func
-
-        from streamselect.core.database import ProviderDB
+        from streamselect.data.exclusion_counts import collection_counts
 
         if not channel_ids:
             return []
@@ -599,16 +597,8 @@ class ContentTagCrudMixin:
                  .join(TagDB, TagDB.id == ContentTagDB.tag_id)
                  .filter(ChannelDB.id.in_(list(channel_ids)), TagDB.type == "collection")
                  .distinct().all())
-        out = []
-        for pid, value in pairs:
-            n = (self.session.query(func.count(func.distinct(ChannelDB.id)))
-                 .join(ContentTagDB, ContentTagDB.channel_key == ChannelDB.channel_key)
-                 .join(TagDB, TagDB.id == ContentTagDB.tag_id)
-                 .filter(ChannelDB.provider_id == pid, TagDB.type == "collection", TagDB.value == value)
-                 .scalar())
-            name = self.session.query(ProviderDB.name).filter(ProviderDB.id == pid).scalar() or ""
-            out.append((pid, name, value, int(n or 0)))
-        return sorted(out, key=lambda r: -r[3])
+        found = collection_counts(self.session, [tuple(p) for p in pairs], gone="")
+        return sorted(((pid, name, value, n) for pid, value, name, n in found), key=lambda r: -r[3])
 
     def channel_ids_for_content_types(self, values: Set[str]) -> Set[str]:
         """Return the ids of channels the tag Global Exclusions hide.

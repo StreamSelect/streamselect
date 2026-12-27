@@ -7,7 +7,6 @@ rebuilt.  Opening the EPG view shows empty On Now / Watchlist until the user
 manually clicks Refresh.
 
 The fix adds:
-  - EpgRepository.has_unmatched_epg(provider_id) — detects the unmatched state
   - EpgManager._unmatched_refresh_attempted: set[str] — per-session guard
   - refresh_all_if_needed() — triggers a one-time re-fetch when the predicate fires
 
@@ -94,77 +93,6 @@ def _make_manager(db: Database, *, epg_default: str = "3d") -> EpgManager:
 
 
 # ---------------------------------------------------------------------------
-# A. Predicate — has_unmatched_epg
-# ---------------------------------------------------------------------------
-
-def test_has_unmatched_epg_true_when_all_rows_null(db):
-    """Provider P with rows all having channel_db_id=NULL → True."""
-    with db.session_scope() as session:
-        _add_provider(session, "P")
-        _add_programme(session, "P", channel_db_id=None)
-        _add_programme(session, "P", channel_db_id=None)
-
-    with db.session_scope(commit=False) as session:
-        repo = EpgRepository(session)
-        assert repo.has_unmatched_epg("P") is True, (
-            "All NULL channel_db_id rows → unmatched guide must return True"
-        )
-
-
-def test_has_unmatched_epg_false_when_at_least_one_matched(db):
-    """Provider Q with ≥1 matched row → False (guide is (partially) linked)."""
-    with db.session_scope() as session:
-        _add_provider(session, "Q")
-        _add_programme(session, "Q", channel_db_id=None)       # unmatched
-        _add_programme(session, "Q", channel_db_id="cdb-Q1")  # matched
-
-    with db.session_scope(commit=False) as session:
-        repo = EpgRepository(session)
-        assert repo.has_unmatched_epg("Q") is False, (
-            "At least one matched row → not fully unmatched → must return False"
-        )
-
-
-def test_has_unmatched_epg_false_when_all_rows_matched(db):
-    """Provider with all rows matched → False."""
-    with db.session_scope() as session:
-        _add_provider(session, "Qfull")
-        _add_programme(session, "Qfull", channel_db_id="cdb-A")
-        _add_programme(session, "Qfull", channel_db_id="cdb-B")
-
-    with db.session_scope(commit=False) as session:
-        repo = EpgRepository(session)
-        assert repo.has_unmatched_epg("Qfull") is False
-
-
-def test_has_unmatched_epg_false_when_no_rows(db):
-    """Provider R with NO programme rows → False (never-fetched ≠ unmatched)."""
-    with db.session_scope() as session:
-        _add_provider(session, "R")
-        # no programmes seeded
-
-    with db.session_scope(commit=False) as session:
-        repo = EpgRepository(session)
-        assert repo.has_unmatched_epg("R") is False, (
-            "No rows at all → False (the never-fetched branch handles this separately)"
-        )
-
-
-def test_has_unmatched_epg_ignores_other_providers(db):
-    """The predicate is scoped to the given provider_id and ignores others."""
-    with db.session_scope() as session:
-        _add_provider(session, "target")
-        _add_provider(session, "other")
-        _add_programme(session, "target", channel_db_id=None)   # target: unmatched
-        _add_programme(session, "other",  channel_db_id="cdb")  # other: matched
-
-    with db.session_scope(commit=False) as session:
-        repo = EpgRepository(session)
-        assert repo.has_unmatched_epg("target") is True
-        assert repo.has_unmatched_epg("other") is False
-
-
-# ---------------------------------------------------------------------------
 # B. Trigger — refresh_all_if_needed fires for the unmatched provider
 # ---------------------------------------------------------------------------
 
@@ -213,7 +141,7 @@ def test_refresh_all_does_not_trigger_for_no_rows_provider(db):
     needs_refresh() returns True for never-fetched (epg_last_fetched=None) so
     the provider would be triggered by the normal staleness branch.  But a fresh
     provider that somehow has no rows AND is time-stamped fresh is a degenerate
-    case; has_unmatched_epg returns False → the unmatched branch does not fire.
+    case: the unmatched branch does not fire.
     This test forces epg_last_fetched to something truthy so needs_refresh=False,
     ensuring the unmatched branch is the only possible trigger — and verifies it
     does NOT fire.
@@ -229,7 +157,7 @@ def test_refresh_all_does_not_trigger_for_no_rows_provider(db):
 
     called_ids = [c.args[0] for c in manager._start_refresh.call_args_list]
     assert "norows-p" not in called_ids, (
-        "No rows → has_unmatched_epg=False → unmatched branch must NOT trigger"
+        "No rows → unmatched branch must NOT trigger"
     )
     manager._executor.shutdown(wait=False)
 
@@ -417,14 +345,10 @@ def test_relink_provider_links_via_epg_channel_id(db):
 
 
 def test_relink_provider_partial_match_case(db):
-    """The critical partial-match bug: has_unmatched_epg returns False but a NULL row exists.
+    """The critical partial-match bug: some rows matched, one is still NULL.
 
-    has_unmatched_epg only returns True when ALL rows are NULL (the 100% unmatched
-    case).  The old code gated the re-fetch on has_unmatched_epg → it never triggered
-    for providers where some channels matched but others didn't (the common case).
-
-    This test proves that data.epg_store.relink links the NULL row even though
-    has_unmatched_epg returns False — the relink does NOT use that predicate.
+    The re-fetch was gated on ALL rows being NULL, so it never triggered for a source
+    where some channels matched and others didn't (the common case).
     """
     pid = "prov-partial"
     epg_matched = "bbc.one"
@@ -449,15 +373,7 @@ def test_relink_provider_partial_match_case(db):
         unmatched_prog_id = unmatched_prog.id
         ch_unmatched_id = ch_unmatched.id
 
-    # Verify has_unmatched_epg returns False (proving the old guard would NOT fire)
-    with db.session_scope(commit=False) as session:
-        repo = EpgRepository(session)
-        assert repo.has_unmatched_epg(pid) is False, (
-            "Partial match → has_unmatched_epg must return False "
-            "(this is exactly why the old re-fetch gate missed this case)"
-        )
-
-    # Now relink — must fix the unmatched row despite has_unmatched_epg being False
+    # Relink must fix the unmatched row.
     manager = _make_manager(db)
     with db.session_scope() as session:
         updated = manager._data.epg_store.relink(pid, manager.config)

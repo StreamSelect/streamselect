@@ -42,6 +42,7 @@ from streamselect.core.repositories.dtos import (
     MissingTmdbSourceDTO,
     TmdbFunnelDTO,
 )
+from streamselect.data.conditions.kind import is_title
 
 
 
@@ -118,7 +119,7 @@ class ChannelEnrichmentMixin:
             query
             .filter(ChannelDB.detected_tmdb_id.is_(None))
             .filter(ChannelDB.tmdb_enrich_state.is_(None))
-            .filter(ChannelDB.media_type.in_(("movie", "series")))
+            .filter(is_title())
             .filter(not_hidden(ChannelDB))
         )
         if excluded_provider_ids:
@@ -192,7 +193,7 @@ class ChannelEnrichmentMixin:
                 ChannelDB.tmdb_enrich_state,
                 func.count(),
             )
-            .filter(ChannelDB.media_type.in_(("movie", "series")))
+            .filter(is_title())
             .filter(not_hidden(ChannelDB))
         )
         if excluded_provider_ids:
@@ -254,7 +255,7 @@ class ChannelEnrichmentMixin:
         base = (
             self.session.query(ChannelDB)
             .filter(ChannelDB.detected_tmdb_id.is_(None))
-            .filter(ChannelDB.media_type.in_(("movie", "series")))
+            .filter(is_title())
             .filter(not_hidden(ChannelDB))
         )
         if excluded_provider_ids:
@@ -506,7 +507,7 @@ class ChannelEnrichmentMixin:
             query
             .outerjoin(MetadataDB, ChannelDB.metadata_id == MetadataDB.id)
             .filter(not_hidden(ChannelDB))
-            .filter(ChannelDB.media_type.in_(("movie", "series")))
+            .filter(is_title())
             .filter(ChannelDB.metadata_enrich_state.is_(None))
             .filter(
                 or_(

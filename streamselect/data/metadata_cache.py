@@ -48,7 +48,7 @@ class MetadataCacheMixin:
         """
         with self.db.session_scope(commit=False) as session:
             logger.debug(f"Querying for channel {channel_id}...")
-            channel = session.query(ChannelDB).filter_by(id=channel_id).first()
+            channel = session.get(ChannelDB, channel_id)
 
             if not channel:
                 logger.warning(f"Channel not found: {channel_id}")
@@ -96,7 +96,7 @@ class MetadataCacheMixin:
             refetch did not supply.
         """
         with self.db.session_scope(background=True) as session:
-            channel = session.query(ChannelDB).filter_by(id=channel_id).first()
+            channel = session.get(ChannelDB, channel_id)
             if not channel:
                 logger.warning(
                     f"Channel disappeared before metadata cache write: {channel_id}"
@@ -111,7 +111,7 @@ class MetadataCacheMixin:
     
     def _get_cached_metadata(self, session, metadata_id: str) -> Optional[MetadataDB]:
         """Get cached metadata from database"""
-        return session.query(MetadataDB).filter_by(id=metadata_id).first()
+        return session.get(MetadataDB, metadata_id)
     
     def _is_stale(self, metadata: MetadataDB) -> bool:
         """Check if cached metadata is stale
@@ -219,7 +219,7 @@ class MetadataCacheMixin:
             
             # Create or update MetadataDB entry
             if channel.metadata_id:
-                metadata = session.query(MetadataDB).filter_by(id=channel.metadata_id).first()
+                metadata = session.get(MetadataDB, channel.metadata_id)
             else:
                 metadata = None
             

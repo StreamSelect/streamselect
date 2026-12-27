@@ -18,7 +18,7 @@ class EpisodeRepository:
     
     def get_by_id(self, episode_id: str) -> Optional[EpisodeDB]:
         """Get episode by ID"""
-        return self.session.query(EpisodeDB).filter_by(id=episode_id).first()
+        return self.session.get(EpisodeDB, episode_id)
 
     def update_stream_url(self, episode_id: str, stream_url: str) -> None:
         """Persist a URL that a play-time failover proved works, so it sticks.
@@ -457,17 +457,6 @@ class EpisodeRepository:
         logger.info(f"Bulk marked {updated} episode(s) as {'watched' if watched else 'unwatched'}")
         return updated
 
-    def get_watch_state_by_season(self, season_id: str) -> "tuple[int, int]":
-        """Return (total_episodes, completed_episodes) for a season.
-
-        Used to derive the season-level watched indicator without adding a
-        SeasonDB column — the indicator is computed from its episodes.
-        """
-        episodes = self.get_by_season(season_id=season_id)
-        total = len(episodes)
-        completed = sum(1 for ep in episodes if ep.watch_completed)
-        return total, completed
-    
     def update_progress(self, episode_id: str, progress_seconds: int):
         """Update watch progress"""
         episode = self.get_by_id(episode_id)
@@ -523,4 +512,3 @@ class EpisodeRepository:
         episode.updated_at = datetime.now()
         self.session.commit()
         return completed
-

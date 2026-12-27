@@ -9,17 +9,11 @@ from __future__ import annotations
 from datetime import datetime
 
 from streamselect.core.repositories import RepositoryFactory
+from streamselect.data.areas.base import Area
 from streamselect.data.plain import plain_row
 
 
-class SourcesArea:
-    def __init__(self, db) -> None:
-        self._db = db
-
-    def _read(self, fn):
-        with self._db.session_scope(commit=False) as session:
-            return fn(RepositoryFactory(session))
-
+class SourcesArea(Area):
     def active(self) -> list:
         """Every active source as the plain ``Provider`` model."""
         return self._read(lambda r: [r.providers.to_model(p)

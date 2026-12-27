@@ -6,6 +6,7 @@ from loguru import logger
 
 from streamselect.core.content_dedup import _CK_TAG, director_key, extract_year, normalize_title
 from streamselect.data.conditions.user_state import played
+from streamselect.data.conditions.kind import is_title
 
 
 def build_engaged_normalized(
@@ -79,7 +80,7 @@ def build_engaged_normalized(
         .outerjoin(MetadataDB, ChannelDB.metadata_id == MetadataDB.id)
         .filter(
             played(ChannelDB),
-            ChannelDB.media_type.in_(["movie", "series"]),
+            is_title(),
         )
         .all()
     ):

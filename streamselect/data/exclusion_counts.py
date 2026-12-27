@@ -12,6 +12,7 @@ from sqlalchemy import and_, func, or_
 
 from streamselect.core.database import ChannelDB, ContentTagDB, ProviderDB, TagDB
 from streamselect.data.conditions.user_state import outside_user_categories
+from streamselect.data.conditions.kind import is_listed
 
 
 def prefix_counts(session, excluded_user_categories: "set[str] | None" = None) -> tuple[list[tuple[str, int]], set[str]]:
@@ -27,7 +28,7 @@ def prefix_counts(session, excluded_user_categories: "set[str] | None" = None) -
         session.query(ChannelDB.detected_prefix, func.count())
         .filter(
             ChannelDB.detected_prefix.isnot(None),
-            ChannelDB.media_type.in_(["movie", "series", "live"]),
+            is_listed(),
         )
     )
     if excluded_user_categories:
@@ -49,7 +50,7 @@ def prefix_counts(session, excluded_user_categories: "set[str] | None" = None) -
                     ChannelDB.detected_prefix == ""),
                 ChannelDB.detected_region.isnot(None),
             ),
-            ChannelDB.media_type.in_(["movie", "series", "live"]),
+            is_listed(),
         )
     )
     if excluded_user_categories:
@@ -110,16 +111,19 @@ def tag_counts(session, tag_type: str, *, by_title: bool = False,
     return [(v, int(n)) for v, n in rows if v]
 
 
-def collection_counts(session, pairs) -> list[tuple[str, str, str, int]]:
-    """``(provider_id, collection value, source name, channels)`` for each excluded
-    ``(provider_id, value)`` pair; a deleted source reads "removed source"."""
-    out = []
-    for pid, value in pairs:
-        n = (session.query(func.count(func.distinct(ChannelDB.id)))
-             .join(ContentTagDB, ContentTagDB.channel_key == ChannelDB.channel_key)
-             .join(TagDB, TagDB.id == ContentTagDB.tag_id)
-             .filter(ChannelDB.provider_id == pid, TagDB.type == "collection", TagDB.value == value)
-             .scalar()) or 0
-        name = session.query(ProviderDB.name).filter(ProviderDB.id == pid).scalar() or "removed source"
-        out.append((pid, value, name, int(n)))
-    return out
+def collection_counts(session, pairs, *, gone: str = "removed source") -> list[tuple[str, str, str, int]]:
+    """``(provider_id, collection value, source name, channels)`` for each
+    ``(provider_id, value)`` pair, in the order given; a deleted source reads *gone*."""
+    pairs = list(pairs)
+    if not pairs:
+        return []
+    sources = {pid for pid, _value in pairs}
+    sizes = {(pid, value): n for pid, value, n in (
+        session.query(ChannelDB.provider_id, TagDB.value, func.count(func.distinct(ChannelDB.id)))
+        .join(ContentTagDB, ContentTagDB.channel_key == ChannelDB.channel_key)
+        .join(TagDB, TagDB.id == ContentTagDB.tag_id)
+        .filter(TagDB.type == "collection", TagDB.value.in_({value for _pid, value in pairs}),
+                ChannelDB.provider_id.in_(sources))
+        .group_by(ChannelDB.provider_id, TagDB.value))}
+    names = dict(session.query(ProviderDB.id, ProviderDB.name).filter(ProviderDB.id.in_(sources)).all())
+    return [(pid, value, names.get(pid) or gone, int(sizes.get((pid, value), 0))) for pid, value in pairs]

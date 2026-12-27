@@ -15,7 +15,7 @@ class FilterRepository:
     
     def get_by_id(self, filter_id: str) -> Optional[FilterDB]:
         """Get filter by ID"""
-        return self.session.query(FilterDB).filter_by(id=filter_id).first()
+        return self.session.get(FilterDB, filter_id)
     
     def get_all(self, provider_id: Optional[str] = None, enabled_only: bool = False) -> List[FilterDB]:
         """Get all filters"""

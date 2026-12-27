@@ -4,17 +4,10 @@ applies the caller's Global Exclusions ``scope`` (``tag_query_scope``)."""
 
 from __future__ import annotations
 
-from streamselect.core.repositories import RepositoryFactory
+from streamselect.data.areas.base import Area
 
 
-class RecipesArea:
-    def __init__(self, db) -> None:
-        self._db = db
-
-    def _read(self, fn):
-        with self._db.session_scope(commit=False) as session:
-            return fn(RepositoryFactory(session))
-
+class RecipesArea(Area):
     def facet_counts(self, facet_type: str, scope: dict) -> list:
         return self._read(lambda r: r.tags.get_tag_counts_for_facet(
             facet_type, excluded_provider_ids=r.providers.get_hidden_provider_ids(), **scope))

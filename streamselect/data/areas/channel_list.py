@@ -4,19 +4,12 @@ read session; the query itself is ``streamselect/data/channel_list.py``."""
 
 from __future__ import annotations
 
-from streamselect.core.repositories import RepositoryFactory
+from streamselect.data.areas.base import Area
 from streamselect.data import channel_list as cl
 from streamselect.data.channel_load_scope import with_provider_scope
 
 
-class ChannelListArea:
-    def __init__(self, db) -> None:
-        self._db = db
-
-    def _read(self, fn):
-        with self._db.session_scope(commit=False) as session:
-            return fn(RepositoryFactory(session))
-
+class ChannelListArea(Area):
     def load(self, params: dict, *, excluded_ids: set, default_icon: str) -> tuple:
         """Page 1: ``(dtos, params)``, the sources' keys filled into *params* first. When
         counting what the filters hide needs more queries, ``params['counts_plan']`` is

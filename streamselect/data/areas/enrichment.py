@@ -12,16 +12,10 @@ from __future__ import annotations
 from datetime import datetime
 
 from streamselect.core.repositories import RepositoryFactory
+from streamselect.data.areas.base import Area
 
 
-class EnrichmentArea:
-    def __init__(self, db) -> None:
-        self._db = db
-
-    def _read(self, fn):
-        with self._db.session_scope(commit=False) as session:
-            return fn(RepositoryFactory(session))
-
+class EnrichmentArea(Area):
     def _write(self, fn):
         with self._db.session_scope(background=True) as session:
             return fn(RepositoryFactory(session))

@@ -15,7 +15,7 @@ class SeasonRepository:
     
     def get_by_id(self, season_id: str) -> Optional[SeasonDB]:
         """Get season by ID"""
-        return self.session.query(SeasonDB).filter_by(id=season_id).first()
+        return self.session.get(SeasonDB, season_id)
     
     def get_by_series(self, series_id: str, provider_id: str) -> List[SeasonDB]:
         """Get all seasons for a series"""

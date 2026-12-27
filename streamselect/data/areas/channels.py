@@ -145,14 +145,6 @@ class ChannelsArea:
                 lambda chunk: session.query(ChannelDB.id, ChannelDB.name)
                 .filter(ChannelDB.id.in_(chunk)).all(), ids))
 
-    def titles_by_id(self, channel_ids) -> dict:
-        """``{channel_id: detected_title}`` for *channel_ids* (one chunked read)."""
-        ids = list(channel_ids)
-        if not ids:
-            return {}
-        with self._db.session_scope(commit=False) as session:
-            return RepositoryFactory(session).channels.detected_titles(ids)
-
     def series_resume(self, series_id: str, provider_id: str):
         """The episode a series resumes at (smart resume), or None."""
         with self._db.session_scope() as session:

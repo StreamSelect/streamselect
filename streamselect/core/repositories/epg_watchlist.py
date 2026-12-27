@@ -16,6 +16,7 @@ below is verbatim from ``EpgRepository``.
 
 from __future__ import annotations
 
+import threading
 from dataclasses import replace
 from datetime import timedelta
 
@@ -34,10 +35,15 @@ from streamselect.data.conditions.text import like_ci
 #: the work between. The call site logs when it is hit — never a silent cut.
 _WATCHLIST_PREFETCH = 400
 
-#: How long one text search's answer is reused while the guide is unchanged.
+#: How much further than the window a search looks, so its answer serves later calls too.
 _CANDIDATE_SLACK = timedelta(hours=1)
-#: search key -> (guide mark, valid until, [(id, start, stop)]).
-_CANDIDATES: dict[tuple, tuple[int, object, list]] = {}
+#: How far ahead every search looks, whatever its caller asked for: the furthest any does.
+#: The sidebar, the tray menu and the notifier ask for different hours of the same shows.
+_SEARCH_REACH = timedelta(hours=168)
+#: search key -> (guide mark, searched up to, [(id, start, stop)]; None = too many to keep).
+_CANDIDATES: dict[tuple, tuple[tuple, object, "list | None"]] = {}
+#: Held while searching, so surfaces that start together wait for one search.
+_SEARCHING = threading.Lock()
 
 
 def _scope_programmes(
@@ -148,39 +154,46 @@ class EpgWatchlistMixin:
             return [], False
         now = _now_utc()
         cap = _WATCHLIST_PREFETCH * len(rules)
-        key = (tuple(rules), descriptions, round((until - now).total_seconds() / 60),
-               tuple(sorted(provider_ids or ())), lang_code or "",
-               tuple(sorted(excluded_channel_provider_ids or ())))
+        scope = (tuple(rules), tuple(sorted(provider_ids or ())), lang_code or "",
+                 tuple(sorted(excluded_channel_provider_ids or ())))
         # What the remembered answer is checked against: the store's change
         # counter (catches relinks) plus the table's size and latest start (any
         # insert or delete, whatever wrote it), and which database this is.
         mark = (str(self.session.get_bind().url), guide_generation(),
                 tuple(self.session.query(func.count(EpgProgramDB.id),
                                          func.max(EpgProgramDB.start_time)).one()))
-        hit = _CANDIDATES.get(key)
-        if hit is not None and hit[0] == mark and now < hit[1]:
-            # The text search ran already and the guide has not changed since:
-            # the answer is the remembered rows still inside the window, read
-            # back by id. 0.5-3.3 s per search, several a minute (owner's log,
-            # 2026-12-15) -> a primary-key read.
-            ids = [i for i, start, stop in hit[2] if stop > now and start <= until]
+
+        def remembered():
+            # One that read the descriptions too holds everything a plainer one would.
+            for wide in ((True,) if descriptions else (False, True)):
+                hit = _CANDIDATES.get((*scope, wide))
+                if hit is not None and hit[0] == mark and until <= hit[1]:
+                    return hit
+            return None
+
+        found = remembered()
+        if found is None:
+            with _SEARCHING:
+                found = remembered()
+                if found is None:
+                    # A slack further, so a programme that enters the window later is
+                    # already in the answer.
+                    reach = max(until, now + _SEARCH_REACH) + _CANDIDATE_SLACK
+                    rows = self._search_candidates(rules, now, reach, provider_ids, lang_code,
+                                                   excluded_channel_provider_ids, descriptions, cap)
+                    kept = [(r.id, r.start_time, r.stop_time) for r in rows] if len(rows) < cap else None
+                    found = (mark, reach, kept)
+                    _CANDIDATES[(*scope, descriptions)] = found
+        if found[2] is not None:
+            # The answer is the remembered rows inside the window, read by id: a text
+            # search is 0.5-3.3 s, and several a minute asked for one.
+            ids = [i for i, start, stop in found[2] if stop > now and start <= until]
             if not ids:
                 return [], False
             rows = (self.session.query(EpgProgramDB).filter(EpgProgramDB.id.in_(ids))
                     .order_by(EpgProgramDB.start_time).all())
             return rows, False
-        # Searched a slack beyond *until*, so the same answer stays exact for
-        # every later call within the slack: a programme that enters the window
-        # in that time is already in it.
-        rows = self._search_candidates(rules, now, until + _CANDIDATE_SLACK, provider_ids,
-                                       lang_code, excluded_channel_provider_ids,
-                                       descriptions, cap)
-        if len(rows) < cap:
-            _CANDIDATES[key] = (mark, now + _CANDIDATE_SLACK,
-                                [(r.id, r.start_time, r.stop_time) for r in rows])
-            rows = [r for r in rows if r.start_time <= until]
-            return rows, False
-        # The widened search hit the ceiling: answer exactly as asked, uncached.
+        # Too many to keep: answer exactly as asked.
         rows = self._search_candidates(rules, now, until, provider_ids, lang_code,
                                        excluded_channel_provider_ids, descriptions, cap)
         if len(rows) == cap:

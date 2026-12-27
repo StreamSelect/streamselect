@@ -4,17 +4,11 @@ is stored, and what a watch rule finds on now and coming up."""
 from __future__ import annotations
 
 from streamselect.core.repositories import RepositoryFactory
+from streamselect.data.areas.base import Area
 from streamselect.data.plain import plain_row
 
 
-class GuideArea:
-    def __init__(self, db) -> None:
-        self._db = db
-
-    def _read(self, fn):
-        with self._db.session_scope(commit=False) as session:
-            return fn(RepositoryFactory(session))
-
+class GuideArea(Area):
     def airing_now(self, channel_id: str) -> "tuple | None":
         """``(start_time, stop_time, title)`` of what this channel's guide has on
         now (UTC-naive, as stored), or None."""
@@ -80,41 +74,37 @@ class GuideArea:
 
     # ── the Guide view (data/guide_pages.py) ───────────────────────────────
 
-    def _page(self, fn, *args, **kwargs):
-        with self._db.session_scope(commit=False) as session:
-            return fn(session, *args, **kwargs)
-
     def watchlist_page(self, rules, provider_ids) -> dict:
         from streamselect.data.guide_pages import watchlist_page
-        return self._page(watchlist_page, rules, provider_ids)
+        return self._read_session(watchlist_page, rules, provider_ids)
 
     def your_channels(self, provider_ids, **which) -> dict:
         from streamselect.data.guide_pages import your_channels
-        return self._page(your_channels, provider_ids, **which)
+        return self._read_session(your_channels, provider_ids, **which)
 
     def channel_titles(self, channel_ids) -> dict:
         from streamselect.data.guide_pages import channel_titles
-        return self._page(channel_titles, channel_ids)
+        return self._read_session(channel_titles, channel_ids)
 
     def whats_on_page(self, provider_ids, **filters) -> dict:
         from streamselect.data.guide_pages import whats_on_page
-        return self._page(whats_on_page, provider_ids, **filters)
+        return self._read_session(whats_on_page, provider_ids, **filters)
 
     def later_page(self, provider_ids, channel_ids, **query) -> dict:
         from streamselect.data.guide_pages import later_page
-        return self._page(later_page, provider_ids, channel_ids, **query)
+        return self._read_session(later_page, provider_ids, channel_ids, **query)
 
     def channels_saying(self, provider_ids, channel_ids, words, named, starting=None) -> dict:
         from streamselect.data.guide_pages import channels_saying
-        return self._page(channels_saying, provider_ids, channel_ids, words, named, starting)
+        return self._read_session(channels_saying, provider_ids, channel_ids, words, named, starting)
 
     def programmes_on(self, provider_ids, channel_ids, start, end, within) -> dict:
         from streamselect.data.guide_pages import programmes_on
-        return self._page(programmes_on, provider_ids, channel_ids, start, end, within)
+        return self._read_session(programmes_on, provider_ids, channel_ids, start, end, within)
 
     def always_on_page(self, config) -> dict:
         from streamselect.data.guide_pages import always_on_page
-        return self._page(always_on_page, config)
+        return self._read_session(always_on_page, config)
 
     def guide_sources(self) -> tuple[list, dict]:
         """``(guide-active source ids, readiness counts)``: the readiness says why

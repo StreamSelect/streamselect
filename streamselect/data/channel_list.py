@@ -14,6 +14,7 @@ from typing import Any, Callable, Iterable
 
 from streamselect.core.filter_utils import is_channel_excluded
 from streamselect.core.repositories.channel_list_rows import rows_to_dtos
+from streamselect.core.repositories.list_order import ListOrder
 
 
 def _load_downloaded(repos, params: dict, force_adult_ids, page_size):
@@ -299,6 +300,7 @@ def query_channels(repos, params: dict, *, counts_later: bool = False) -> tuple[
     # the surviving count — otherwise an active exclusion makes page 1 look
     # short (has_more=False → list dead-ends early) and would overlap rows.
     params['raw_fetched'] = len(channels)
+    params['list_order'] = ListOrder()      # filled by the first later page, shared by the rest
     total = repos.channels.count(provider_id=params['provider_id'],
                                  excluded_provider_ids=providers_to_exclude)
     has_adult = bool(force_adult_ids) or repos.channels.has_restricted()
@@ -434,6 +436,7 @@ def query_channels_page(repos, query_params: dict, offset: int, page_size: int):
 
     hidden_only = query_params.get('hidden_only', False)
     downloaded_only = query_params.get('downloaded_only', False)
+    order = query_params.get('list_order')
     force_adult_ids = query_params.get('force_adult_ids', [])
     providers_to_exclude = repos.providers.get_hidden_provider_ids()
     _id_filter = query_params.get('context_id_filter')
@@ -510,12 +513,14 @@ def query_channels_page(repos, query_params: dict, offset: int, page_size: int):
             dead_signal_streak_floor=query_params.get('dead_signal_streak_floor'),
             limit=page_size,
             offset=offset,
+            order=order,
             **_rank_excl,
         )
     # Raw SQL count BEFORE Python-side exclusion. has_more and the next OFFSET
     # advance by this — never by the surviving count — so exclusions can't
     # stall paging or cause the next page to overlap already-shown rows.
-    raw_count = len(rows)
+    # Read from the load's order, a row gone since still takes up its place.
+    raw_count = len(order.page(offset, page_size)) if order is not None and order.known else len(rows)
     has_more = raw_count >= page_size
 
     if apply_exclusions:

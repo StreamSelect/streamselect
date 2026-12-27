@@ -7,17 +7,11 @@ Each method opens its own session and returns plain data (DTOs).
 from __future__ import annotations
 
 from streamselect.core.repositories import RepositoryFactory
+from streamselect.data.areas.base import Area
 from streamselect.data.series_copies import other_copies
 
 
-class SeriesArea:
-    def __init__(self, db) -> None:
-        self._db = db
-
-    def _read(self, fn):
-        with self._db.session_scope(commit=False) as session:
-            return fn(RepositoryFactory(session))
-
+class SeriesArea(Area):
     def tree(self, channel_id: str, series_id: str, provider_id: str) -> tuple[list, list]:
         """``([(SeasonDTO, [EpisodeDTO, …]), …], copies)``. *copies* are the other
         visible copies of the series, looked up only when a season is empty here

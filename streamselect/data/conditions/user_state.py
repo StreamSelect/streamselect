@@ -131,18 +131,6 @@ def forget_plays(model=ChannelDB) -> dict:
     return {state.last_played: None, state.play_count: 0}
 
 
-def never_played(model=ChannelDB):
-    return _without(model, lambda s: (s.last_played.isnot(None),))
-
-
-def played_before(when, model=ChannelDB):
-    return _with(model, lambda s: (s.last_played < when,))
-
-
-def played_since(when, model=ChannelDB):
-    return _with(model, lambda s: (s.last_played >= when,))
-
-
 def played_via(kind: str, model=ChannelDB):
     """How it was last played: ``manual`` | ``queue`` | ``alert``."""
     return _with(model, lambda s: (s.last_played_via == kind,))

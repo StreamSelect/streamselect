@@ -23,6 +23,7 @@ from streamselect.data.discover_queries import (
     _apply_prefix_filter,
     _apply_provider_exclusion,
 )
+from streamselect.data.conditions.kind import is_title
 
 _NEWEST_POOL = 40      # rows read to find four distinct titles after the cross-source collapse
 
@@ -33,7 +34,7 @@ def _predicate(shelf_key: str, include_live: bool):
     from streamselect.core.platform_shelves import PLATFORM_SHELF_MEDIA_TYPES
 
     kind, _, value = shelf_key.partition(":")
-    films = ChannelDB.media_type.in_(["movie", "series"])
+    films = is_title()
     if kind == "genre":
         from streamselect.data.genres import has_genre
         return [films, has_genre(value)]

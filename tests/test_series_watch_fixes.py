@@ -5,7 +5,6 @@ Covered:
 2. mark_watched(ep, False) → all three fields False/0, watch_progress=0 — persisted.
 3. mark_watched returns True on success, False when episode not found.
 4. mark_watched_bulk sets all watch fields on every episode in the list.
-5. get_watch_state_by_season counts (total, completed) correctly.
 6. Season glyph: all completed → ✓ suffix; some → ◐ suffix; none → no suffix.
 7. _episode_icon_text: watch_completed=True → ✓ glyph in text; False → ▶ glyph.
 8. In-place update leaves sibling episodes untouched and updates the parent season glyph.
@@ -151,41 +150,6 @@ def test_mark_watched_bulk_empty_list_is_safe(db):
     with db.session_scope() as session:
         count = RepositoryFactory(session).episodes.mark_watched_bulk([], watched=True)
     assert count == 0
-
-
-# ---------------------------------------------------------------------------
-# 5. get_watch_state_by_season
-# ---------------------------------------------------------------------------
-
-def test_get_watch_state_by_season_counts(db):
-    """get_watch_state_by_season returns (total, completed) correctly."""
-    _seed_episode(db, "e1", season_id="s1", ep_num=1)
-    _seed_episode(db, "e2", season_id="s1", ep_num=2)
-    _seed_episode(db, "e3", season_id="s1", ep_num=3)
-
-    with db.session_scope() as session:
-        repo = RepositoryFactory(session).episodes
-        repo.mark_watched("e1", watched=True)
-        repo.mark_watched("e2", watched=True)
-        total, completed = repo.get_watch_state_by_season("s1")
-
-    assert total == 3
-    assert completed == 2
-
-
-def test_get_watch_state_by_season_all_completed(db):
-    _seed_episode(db, "e1", season_id="s1", ep_num=1)
-    with db.session_scope() as session:
-        repo = RepositoryFactory(session).episodes
-        repo.mark_watched("e1", watched=True)
-        total, completed = repo.get_watch_state_by_season("s1")
-    assert total == 1 and completed == 1
-
-
-def test_get_watch_state_by_season_empty(db):
-    with db.session_scope() as session:
-        total, completed = RepositoryFactory(session).episodes.get_watch_state_by_season("no-season")
-    assert total == 0 and completed == 0
 
 
 # ---------------------------------------------------------------------------

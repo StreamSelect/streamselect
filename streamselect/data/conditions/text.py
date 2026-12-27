@@ -44,14 +44,6 @@ def contains_ci(expr, term: str):
     return like_ci(expr, f"%{escape_like(term)}%")
 
 
-def starts_with_ci(expr, term: str):
-    return like_ci(expr, f"{escape_like(term)}%")
-
-
-def ends_with_ci(expr, term: str):
-    return like_ci(expr, f"%{escape_like(term)}")
-
-
 def equals_ci(expr, value: str):
     """*expr* equals *value*, ignoring case."""
     return like_ci(expr, escape_like(value))
