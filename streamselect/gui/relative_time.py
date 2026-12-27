@@ -9,7 +9,7 @@ ladders would disagree about where "last week" starts.
 
 The forward-looking half (:func:`humanize_until`, :func:`humanize_remaining`)
 lives here for the same reason. Watch Alerts, ``epg_watchlist_mixin`` and
-``epg_widgets`` each grew their own "in N minutes" / "Nm left" string. Unlike the elapsed ladder these are ALSO recomputed on a timer
+``epg_widgets`` each grew their own "in N minutes" / "N min left" string. Unlike the elapsed ladder these are ALSO recomputed on a timer
 (a programme's remaining time is wrong the moment it is rendered), so the
 formatter has to be callable with an explicit ``now`` from a repaint tick.
 
@@ -25,7 +25,7 @@ from __future__ import annotations
 from datetime import datetime
 
 from streamselect.core import app_tuning
-from streamselect.core.time_display import clock_text, countdown_text
+from streamselect.core.time_display import clock_text, countdown_text, remaining_text
 
 # The ladder, coarsest-last. Each rung is (upper bound in seconds, formatter).
 _MINUTE = 60
@@ -34,7 +34,7 @@ _DAY = 24 * _HOUR
 
 
 def humanize_remaining(stop: datetime | None, now: datetime) -> str:
-    """How much of a programme is left — ``"13m left"``, ``"ending"``.
+    """How much of a programme is left — ``"13 min left"``, ``"ending"``.
 
     Both arguments are UTC-naive, the form EPG stores (see
     ``core/epg_utils.py``); ``now`` is required rather than defaulted because
@@ -47,13 +47,12 @@ def humanize_remaining(stop: datetime | None, now: datetime) -> str:
         now: The instant to measure from (UTC-naive).
 
     Returns:
-        ``"Nm left"``, or ``"ending"`` inside the final minute, or ``""`` when
+        ``"N min left"``, or ``"ending"`` inside the final minute, or ``""`` when
         ``stop`` is ``None``.
     """
     if stop is None:
         return ""
-    mins_left = max(0, int((stop - now).total_seconds() / _MINUTE))
-    return f"{mins_left}m left" if mins_left >= 1 else "ending"
+    return remaining_text(int((stop - now).total_seconds() / _MINUTE))
 
 
 def humanize_until(start: datetime | None, now: datetime, *,

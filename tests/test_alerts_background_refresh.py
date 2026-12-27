@@ -201,7 +201,7 @@ def test_load_rows_live_programme_lands_in_live_groups(tmp_path):
     # Channel display name resolved from DB (batched lookup)
     assert "BBC One" in ch_display
     # time_str indicates minutes remaining
-    assert "m left" in time_str or time_str == "ending"
+    assert "min left" in time_str or time_str == "ending"
     db.close()
 
 

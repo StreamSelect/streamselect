@@ -132,7 +132,7 @@ def test_same_words_different_bars(qapp, tmp_path):
     long_ = _row(qapp, tmp_path, start=NOW - timedelta(minutes=160), stop=stop)
 
     assert short.progress is not None and long_.progress is not None
-    assert short.progress.toolTip() == long_.progress.toolTip() == "20m left"
+    assert short.progress.toolTip() == long_.progress.toolTip() == "20 min left"
     assert short.progress._pct < long_.progress._pct, (
         "two programmes with the same time left rendered the same bar — which is "
         "the whole thing the bar exists to distinguish"
@@ -161,11 +161,11 @@ def test_the_tick_advances_the_bar_and_its_tooltip_together(qapp, tmp_path):
     """One instant drives both, so the fill and the tooltip cannot disagree."""
     row = _row(qapp, tmp_path, start=NOW, stop=NOW + timedelta(minutes=60))
     first = row.progress._pct
-    assert row.progress.toolTip() == "60m left"
+    assert row.progress.toolTip() == "1 h left"
 
     row.refresh_time(NOW + timedelta(minutes=45))
     assert row.progress._pct > first
-    assert row.progress.toolTip() == "15m left"
+    assert row.progress.toolTip() == "15 min left"
 
 
 def test_the_bar_ignores_a_move_too_small_to_see(qapp, tmp_path):

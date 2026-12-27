@@ -11,7 +11,7 @@ from datetime import date, datetime, timedelta, timezone
 
 from streamselect.core import app_tuning
 from streamselect.core.time_display import (
-    clock_text, date_text, weekday_date_text,
+    clock_text, date_text, weekday_date_text, remaining_text,
 )
 
 
@@ -294,15 +294,8 @@ def fmt_minutes(minutes: int) -> str:
 
 
 def remaining_str(stop: datetime, _now: datetime | None = None) -> str:
-    """Remaining time until stop as a human string like '19m left' or 'ending'."""
-    _now = _now or now_utc()
-    mins = max(0, int((stop - _now).total_seconds() / 60))
-    if mins == 0:
-        return "ending"
-    if mins >= 60:
-        h, m = divmod(mins, 60)
-        return f"{h}h {m}m left" if m else f"{h}h left"
-    return f"{mins}m left"
+    """Remaining time until stop as a human string like '19 min left' or 'ending'."""
+    return remaining_text(int((stop - (_now or now_utc())).total_seconds() / 60))
 
 
 def minutes_away(dt: datetime, _now: datetime | None = None) -> int:

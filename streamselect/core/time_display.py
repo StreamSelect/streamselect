@@ -125,5 +125,14 @@ def countdown_text(minutes: int) -> str:
     """How long until something starts: ``"in 5 min"``, ``"in 1 h 20 min"``, ``"now"``."""
     if minutes < 1:
         return "now"
+    return f"in {_spelled(minutes)}"
+
+
+def remaining_text(minutes: int) -> str:
+    """How long until something ends: ``"8 min left"``, ``"1 h 5 min left"``, ``"ending"``."""
+    return f"{_spelled(minutes)} left" if minutes >= 1 else "ending"
+
+
+def _spelled(minutes: int) -> str:
     h, m = divmod(minutes, 60)
-    return "in " + " ".join(f"{n} {unit}" for n, unit in ((h, "h"), (m, "min")) if n)
+    return " ".join(f"{n} {unit}" for n, unit in ((h, "h"), (m, "min")) if n)

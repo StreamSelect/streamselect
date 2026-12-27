@@ -22,6 +22,7 @@ from __future__ import annotations
 from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import QListWidgetItem
 
+from streamselect.core.time_display import remaining_text
 from streamselect.gui.chip_row import CHIP_ACTION, build_chip_row, sidebar_meta_line
 from streamselect.gui.progress_paint import ProgressBar
 
@@ -79,10 +80,7 @@ def human_eta(seconds: "int | None") -> str:
     if seconds < 60:
         return f"~{seconds}s left"
     minutes = max(1, round(seconds / 60))
-    if minutes < 60:
-        return f"~{minutes} min left"
-    hours = minutes / 60.0
-    return f"~{hours:.1f}h left"
+    return f"~{remaining_text(minutes)}"
 
 
 def add_transfer_row(

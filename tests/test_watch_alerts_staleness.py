@@ -25,7 +25,7 @@ NOW = datetime(2026, 8, 26, 12, 0, 0)
 
 # ── the formatters ──────────────────────────────────────────────────────
 def test_remaining_counts_down_and_bottoms_out_at_ending():
-    assert humanize_remaining(NOW + timedelta(minutes=13), NOW) == "13m left"
+    assert humanize_remaining(NOW + timedelta(minutes=13), NOW) == "13 min left"
     assert humanize_remaining(NOW + timedelta(seconds=20), NOW) == "ending"
     # Already finished: never a negative count.
     assert humanize_remaining(NOW - timedelta(minutes=5), NOW) == "ending"
@@ -72,9 +72,9 @@ def test_a_live_row_counts_down_as_the_programme_runs(qapp, tmp_path):
     stop = NOW + timedelta(minutes=30)
     row = _AlertRow("ORF 2 WIEN", humanize_remaining(stop, NOW), cfg,
                     when=stop, live=True)
-    assert row.time_lbl.text() == "30m left"
+    assert row.time_lbl.text() == "30 min left"
     row.refresh_time(NOW + timedelta(minutes=27))
-    assert row.time_lbl.text() == "3m left"
+    assert row.time_lbl.text() == "3 min left"
     row.refresh_time(stop)
     assert row.time_lbl.text() == "ending"
 
@@ -111,17 +111,17 @@ def test_the_tick_is_a_no_op_while_collapsed(qapp, tmp_path):
     item = QTreeWidgetItem()
     sec.alerts_tree.addTopLevelItem(item)
     sec.alerts_tree.setItemWidget(item, 0, row)
-    assert row.time_lbl.text() == "30m left"
+    assert row.time_lbl.text() == "30 min left"
 
     sec.is_collapsed = True
     sec._tick()
-    assert row.time_lbl.text() == "30m left", "a collapsed section repainted its rows"
+    assert row.time_lbl.text() == "30 min left", "a collapsed section repainted its rows"
 
     # ...and the same tick DOES work once expanded, so the assertion above is
     # measuring the guard rather than a tick that never worked at all.
     sec.is_collapsed = False
     sec._tick()
-    assert row.time_lbl.text() != "30m left", "the tick does not reach the rows"
+    assert row.time_lbl.text() != "30 min left", "the tick does not reach the rows"
 
 
 # ── the boundary timer keeps MEMBERSHIP true ────────────────────────────
