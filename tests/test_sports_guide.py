@@ -7,11 +7,12 @@ from datetime import timedelta
 
 import pytest
 from PyQt6.QtCore import QPoint, Qt
-from PyQt6.QtGui import QColor
+from PyQt6.QtGui import QColor, QFontMetrics
 from PyQt6.QtTest import QTest
+from PyQt6.QtWidgets import QPushButton
 
 from streamselect.core import app_tuning, sports_catalog
-from streamselect.core.games.schedule import in_rows
+from streamselect.core.games.schedule import in_rows, with_room
 from streamselect.data.games_alerts import THIS_EVENT, rule_for
 from streamselect.gui import theme
 from streamselect.gui.hours_axis import CLOCK_H
@@ -137,6 +138,8 @@ def test_a_long_channel_list_scrolls_inside_its_card_and_stays_there_on_a_redraw
 def test_empty_hours_are_left_out_and_the_hours_scroll_to_the_last_game(view, qapp):
     start, stop = view.guide.cuts[-1]
     assert stop - start > timedelta(hours=30) and stop <= _box(view, "Jazz")[1].start
+    view.resize(720, 800)
+    _settle(qapp)
     assert view.hours_bar.isVisible()
     view.hours_bar.setValue(view.hours_bar.maximum())
     top, box = _box(view, "Jazz")
@@ -200,3 +203,51 @@ def test_on_a_narrow_page_the_switch_is_above_the_other_controls(view, qapp):
     switch, controls = lines()
     assert controls > switch + 15
     assert view.guide.mapTo(view._scroll.viewport(), QPoint(view.guide.width(), 0)).x() <= view._scroll.viewport().width()
+
+
+def test_a_stretch_is_widened_only_where_a_game_needs_it():
+    out = with_room([10, 10, 10, 10], [([0, 1, 1, 0], 60), ([1, 1, 1, 0], 65)])
+    assert out == [10, 30, 30, 10], "the longer game has its room from the shorter one's"
+
+
+def _whole(view, team) -> bool:
+    """Whether a box is wide enough for its teams, and starts and ends inside the hours."""
+    top, box = _box(view, team)
+    needs = QFontMetrics(view.guide._bold).horizontalAdvance(box.title) + (box.bell.width() if box.bell else 0)
+    return view.guide.box_rect(top, box).width() > needs
+
+
+def test_games_on_now_show_from_their_start_and_every_name_fits(view, qapp):
+    guide = view.guide
+    for top, box in guide.placed:
+        assert _whole(view, box.game.team_a), box.title
+        if box.on:
+            rect = guide.box_rect(top, box)
+            assert 0 <= rect.left() < guide.x_of(LIVE_AT) < rect.right(), "the line crosses it"
+    assert guide.span()[0] <= min(b.start for _top, b in guide.placed)
+
+
+def test_a_quiet_hour_is_narrower_than_a_busy_one(view):
+    guide, bulls = view.guide, _box(view, "Bulls")[1]
+    hour = timedelta(hours=1)
+    quiet = bulls.start - hour
+    assert not any(b.start < bulls.start and b.stop > quiet for _t, b in guide.placed)
+    assert 0 < guide.x_of(bulls.start) - guide.x_of(quiet) < guide.x_of(bulls.start + hour) - guide.x_of(bulls.start)
+
+
+def test_the_close_button_and_esc_close_the_card(view, qapp):
+    from types import SimpleNamespace
+
+    from streamselect.gui.main_window_menu_actions import _MenuActionsMixin
+    live = _on_now(view)[0]
+    _open(qapp, view, live)
+    card = view.guide.card
+    close = next(b for b in card.findChildren(QPushButton) if b.toolTip().startswith("Close this game"))
+    corner = close.mapTo(card, close.rect().center())
+    assert close.isVisible() and corner.x() > card.width() - 40 and corner.y() < 40
+    _click(qapp, close)
+    assert view.guide.card is None
+    _open(qapp, view, live)
+    _MenuActionsMixin._shortcut_escape(SimpleNamespace(sports_view=view))
+    _settle(qapp)
+    assert view.guide.card is None

@@ -21,7 +21,7 @@ from streamselect.gui.token_color import to_qcolor
 CLOCK_H = 26
 BLOCK_GAP, TEXT_PAD = 2, 6
 #: The break shown where hours are left out.
-_CUT_W = 26
+CUT_W = 26
 
 
 class HoursAxis:
@@ -44,10 +44,10 @@ class HoursAxis:
         first, last = self.span()
         t = max(first, min(last, t))
         passed = [(start, stop) for start, stop in self.cuts if start < t]
-        breaks = _CUT_W * sum(stop <= t for _start, stop in passed)
+        breaks = CUT_W * sum(stop <= t for _start, stop in passed)
         shown = t - first - self._left_out(passed, first, t)
         whole = last - first - self._left_out(self.cuts, first, last)
-        return self.names_w + breaks + round(shown / whole * (self._hours_width() - _CUT_W * len(self.cuts))) - self.bar.value()
+        return self.names_w + breaks + round(shown / whole * (self._hours_width() - CUT_W * len(self.cuts))) - self.bar.value()
 
     @staticmethod
     def _left_out(cuts, first: datetime, last: datetime) -> timedelta:
@@ -59,7 +59,7 @@ class HoursAxis:
         half_hour = fm.averageCharWidth() * self.half_hour_chars + 2 * TEXT_PAD + BLOCK_GAP
         if self.cuts:                             # to scale, however little is left
             kept = self._back + self._ahead - self._left_out(self.cuts, *self.span())
-            return round(half_hour * (kept / timedelta(minutes=30))) + _CUT_W * len(self.cuts)
+            return round(half_hour * (kept / timedelta(minutes=30))) + CUT_W * len(self.cuts)
         halves = (self._back + self._ahead) / timedelta(minutes=30)
         return max(self.width() - self.names_w, round(half_hour * halves))
 
@@ -74,8 +74,8 @@ class HoursAxis:
         """The breaks in view, each with the time it leaves out. The end of the guide is
         left out without one."""
         last = self.span()[1]
-        return [(QRect(x, 0, _CUT_W, self.height()), start, stop) for start, stop in self.cuts
-                if stop < last and (x := self.x_of(stop) - _CUT_W) + _CUT_W > self.names_w and x < self.width()]
+        return [(QRect(x, 0, CUT_W, self.height()), start, stop) for start, stop in self.cuts
+                if stop < last and (x := self.x_of(stop) - CUT_W) + CUT_W > self.names_w and x < self.width()]
 
     def _hours(self):
         """``(x, time)`` of each full hour in view."""

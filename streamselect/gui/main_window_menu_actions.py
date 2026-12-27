@@ -264,6 +264,9 @@ class _MenuActionsMixin:
             if overlay is not None and overlay.isVisible():
                 _shortcuts.send_escape(overlay)
                 return
+        sports = self.__dict__.get("sports_view")
+        if sports is not None and sports.isVisible():
+            sports.close_game()
 
     def _shortcut_play_pause(self) -> None:
         """Toggle pause on the current stream.

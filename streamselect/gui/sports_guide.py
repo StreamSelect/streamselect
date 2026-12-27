@@ -1,7 +1,8 @@
 """Every game listed, of every sport, as boxes on one clock.
 
 A game takes the first row that is free when it starts (``core/games/schedule``), so
-there are no sections: each box says its own league. A game that is on opens into its
+there are no sections: each box says its own league. Hours are only as wide as the
+games in them need to say who plays, so one can be wider than the next. A game that is on opens into its
 card right under its row; one still to come has its alert bell. The boxes and hours are
 painted (:class:`~streamselect.gui.hours_axis.HoursAxis`); bells, recording tags and the open card are
 the list's own widgets, placed on them. ``sports_view_guide`` makes and places it.
@@ -9,6 +10,7 @@ the list's own widgets, placed on them. ``sports_view_guide`` makes and places i
 
 from __future__ import annotations
 
+from bisect import bisect_right
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Optional
@@ -19,14 +21,14 @@ from PyQt6.QtWidgets import QScrollBar, QSizePolicy, QToolTip, QWidget
 
 from streamselect.core import sports_catalog
 from streamselect.core.epg_utils import fmt_time, local_weekday, to_local, when_text
-from streamselect.core.games.schedule import in_rows
-from streamselect.core.guide_cuts import cuts_around
+from streamselect.core.games.schedule import in_rows, with_room
+from streamselect.core.guide_cuts import HALF_HOUR, cuts_around
 from streamselect.data.games_read import GameDTO
 from streamselect.gui import cursor_affordance
 from streamselect.gui import icon_utils as _icon_utils
 from streamselect.gui import theme as _theme
 from streamselect.gui.channel_list_delegate import ChannelRowDelegate
-from streamselect.gui.hours_axis import BLOCK_GAP, CLOCK_H, TEXT_PAD, HoursAxis
+from streamselect.gui.hours_axis import BLOCK_GAP, CLOCK_H, CUT_W, TEXT_PAD, HoursAxis
 from streamselect.gui.token_color import to_qcolor
 
 ROW_H = 46
@@ -39,6 +41,8 @@ _CARD_GAP = 5
 _ROOM_FOR_BELL = 90
 #: With less than this, nothing is written: it would be one letter and "…".
 _ROOM_FOR_WORDS = 48
+#: How wide half an hour is, in letters, where no game needs more.
+_HALF_HOUR_LETTERS = 4
 
 
 @dataclass(eq=False)
@@ -86,8 +90,6 @@ class SportsGuide(HoursAxis, QWidget):
     played = pyqtSignal(object)                       # GameDTO, on now
     menuRequested = pyqtSignal(object, QPoint)        # GameDTO, where
 
-    half_hour_chars = 7                               # the shortest game is most of two hours
-
     def __init__(self, boxes: list[GameBox], now: datetime, back: timedelta, bar: QScrollBar,
                  card: Optional[QWidget] = None, open_game: Optional[GameDTO] = None, parent=None):
         """*boxes* soonest first, and in the order wanted of those that start together.
@@ -101,7 +103,7 @@ class SportsGuide(HoursAxis, QWidget):
         self._ahead = max([b.stop - now for b in boxes] + [timedelta(hours=1)])
         self.bar = bar
         self.cuts = cuts_around([(b.start, b.stop) for b in boxes] + [(now - back, now)], *self.span())
-        self.card, self._open_box = card, None
+        self.card, self.open_box = card, None
         self._over: Optional[GameBox] = None
         #: (top, box) per game.
         self.placed: list[tuple[int, GameBox]] = []
@@ -111,13 +113,14 @@ class SportsGuide(HoursAxis, QWidget):
             y += ROW_H
             opened = next((b for b in row if card is not None and b.game is open_game), None)
             if opened is not None:
-                self._open_box, self._card_top = opened, y
+                self.open_box, self._card_top = opened, y
                 card.setParent(self)
                 y += card.sizeHint().height() + 2 * _CARD_GAP
         for _top, box in self.placed:
             for widget in (box.bell, box.tag):
                 if widget is not None:
                     widget.setParent(self)
+        self._times, self._lefts = self._lay_out_hours()
         self.clock = _Clock(self)
         self.clock.resize(self.width(), CLOCK_H)
         self.setFixedHeight(y)
@@ -127,6 +130,47 @@ class SportsGuide(HoursAxis, QWidget):
         bar.valueChanged.connect(self._place)
 
     # ── where things are ───────────────────────────────────────────────────
+
+    def _room_for(self, box: GameBox) -> int:
+        """How wide *box* must be to say everything on it."""
+        small = QFontMetrics(self._small)
+        first_line = _ICON + 5 + small.horizontalAdvance(f"{box.game.league} · {fmt_time(box.start)}")
+        if box.tag is not None:
+            first_line += box.tag.sizeHint().width() + 6
+        words = max(first_line, QFontMetrics(self._bold).horizontalAdvance(box.title))
+        return words + 2 * TEXT_PAD + BLOCK_GAP + 4 + (_BELL_W if box.bell is not None else 0)
+
+    def _lay_out_hours(self) -> tuple[list[datetime], list[float]]:
+        """Each half hour of the guide and how far along it is, unscrolled."""
+        first, last = self.span()
+        times = [first]
+        while times[-1] < last:
+            times.append(min(last, times[-1] + HALF_HOUR))
+        halves = list(zip(times, times[1:]))
+        kept = [not any(a <= start and stop <= b for a, b in self.cuts) for start, stop in halves]
+
+        def parts(box: GameBox) -> list[float]:
+            return [keep * max(timedelta(), min(stop, box.stop) - max(start, box.start)) / (stop - start)
+                    for (start, stop), keep in zip(halves, kept)]
+        half = QFontMetrics(self._bold).averageCharWidth() * _HALF_HOUR_LETTERS
+        widths = with_room([keep * half * ((stop - start) / HALF_HOUR) for (start, stop), keep in zip(halves, kept)],
+                           [(parts(b), self._room_for(b)) for b in sorted((b for _top, b in self.placed),
+                                                                         key=lambda b: b.stop - b.start)])
+        breaks = {stop for _start, stop in self.cuts if stop < last}
+        lefts = [0.0]
+        for (_start, stop), width in zip(halves, widths):
+            lefts.append(lefts[-1] + width + (CUT_W if stop in breaks else 0))
+        return times, lefts
+
+    def _hours_width(self) -> int:
+        return round(self._lefts[-1])
+
+    def x_of(self, t: datetime) -> int:
+        times, lefts = self._times, self._lefts
+        t = max(times[0], min(times[-1], t))
+        i = min(len(times) - 2, bisect_right(times, t) - 1)
+        along = (t - times[i]) / (times[i + 1] - times[i])
+        return round(lefts[i] + along * (lefts[i + 1] - lefts[i])) - self.bar.value()
 
     def _hour_text(self, t: datetime) -> str:
         """Midnight is called by its new day."""
@@ -174,9 +218,9 @@ class SportsGuide(HoursAxis, QWidget):
                 right = seen.right() - (_BELL_W + 2 if widget is box.tag and box.bell is not None else 0)
                 widget.move(right - widget.width() - 2, y)
                 widget.setVisible(seen.width() >= _ROOM_FOR_BELL)
-        if self._open_box is not None:
+        if self.open_box is not None:
             width = min(self.width(), _CARD_W)
-            x = max(0, min(self.box_rect(0, self._open_box).left(), self.width() - width))
+            x = max(0, min(self.box_rect(0, self.open_box).left(), self.width() - width))
             self.card.setGeometry(x, self._card_top, width, self.card.sizeHint().height())
             self.card.show()
         self.clock.resize(self.width(), CLOCK_H)
@@ -204,7 +248,7 @@ class SportsGuide(HoursAxis, QWidget):
 
     def _paint_box(self, painter, top: int, box: GameBox) -> None:
         rect, game = self.box_rect(top, box), box.game
-        lit = box is self._over or box is self._open_box
+        lit = box is self._over or box is self.open_box
         colour = _theme.COLOR_OK if box.alerted else _theme.COLOR_ACCENT if box.on else _theme.COLOR_LINE
         sure = game.level == 1                        # dashed, as in the list, when it is not
         painter.setPen(QPen(to_qcolor(colour), 1, Qt.PenStyle.SolidLine if sure else Qt.PenStyle.DashLine))
@@ -295,6 +339,6 @@ class SportsGuide(HoursAxis, QWidget):
         if game.level != 1:
             lines.append("Only one collection lists this game, so it is less certain")
         if box.on:
-            lines.append("Click to collapse its channels" if box is self._open_box
+            lines.append("Click to collapse its channels" if box is self.open_box
                          else "Click to list its channels, double-click to play")
         return "\n".join(lines)

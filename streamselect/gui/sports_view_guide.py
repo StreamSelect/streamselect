@@ -8,7 +8,7 @@ everything that is not a game stay in the list.
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta
+from datetime import datetime
 
 from PyQt6.QtCore import QPoint, Qt, QTimer
 from PyQt6.QtWidgets import QBoxLayout, QFrame, QScrollArea, QScrollBar, QWidget
@@ -17,6 +17,7 @@ from streamselect.core import app_tuning
 from streamselect.core.guide_shows import half_hour_of
 from streamselect.data.games_alerts import alerts_for
 from streamselect.data.games_read import OVER, best_feed, game_state
+from streamselect.gui import icon_utils as _icon_utils
 from streamselect.gui.chips import ToggleChip, chip_track
 from streamselect.gui.hours_axis import CLOCK_H
 from streamselect.gui.sports_guide import GameBox, SportsGuide
@@ -27,8 +28,6 @@ _VIEW = "view"
 LIST, GUIDE = "list", "guide"
 #: Under this width there is no room for the side list, nor for the toolbar on one line.
 NARROW_PX = 700
-#: The guide starts at the half hour before this long ago.
-_BACK = timedelta(minutes=15)
 
 
 class SportsGuideMixin:
@@ -102,7 +101,11 @@ class SportsGuideMixin:
                                  self._recording_tag(g, bell if bell is not None else self._alert_bell(g))))
             if on and self._is_open(g):
                 card, opened = self._card(g, states[id(g)], now, expanded=True, wrap=self._few_at_once), g
-        back = now - half_hour_of(now - _BACK)
+                close = _icon_utils.icon_button("close", "Close this game (Esc)")
+                close.clicked.connect(self.close_game)
+                card.tags.addWidget(close)
+        # From when the games on now began: all of each shows, and the line how far along it is.
+        back = now - half_hour_of(min([now] + [g.start_utc for g, _state in on_now]))
         guide = self.guide = SportsGuide(boxes, now, back, self.hours_bar, card, opened)
         guide.toggled.connect(self._toggle_open)
         guide.played.connect(self._play_game)
@@ -134,6 +137,12 @@ class SportsGuideMixin:
             self.guide.keep_clock(-self.guide.mapTo(self._scroll.viewport(), QPoint(0, 0)).y())
 
     # ── what a click does ──────────────────────────────────────────────────
+
+    def close_game(self) -> None:
+        """Close the card open in the guide, if one is."""
+        box = self.guide.open_box if self.guide is not None else None
+        if box is not None:
+            self._toggle_open(box.game)
 
     def _play_game(self, game) -> None:
         feed = best_feed(game)
