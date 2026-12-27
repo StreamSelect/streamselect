@@ -95,6 +95,13 @@ _ACTIONS = {
 }
 
 
+def _discard(widget: QWidget) -> None:
+    """Take *widget* out now and delete it. Only taking it out left it alive: a family and
+    the mover it owns hold each other."""
+    widget.setParent(None)
+    widget.deleteLater()
+
+
 class _FamilyGroup(QWidget):
     """One family's heading plus the rows that belong to it, foldable in place.
 
@@ -441,7 +448,7 @@ class DiscoverManageDialog(QDialog):
         holder = row.parentWidget()
         if holder is not None and holder.layout() is not None:
             holder.layout().removeWidget(row)
-        row.setParent(None)
+        _discard(row)
         group = holder.parentWidget() if holder is not None else None
         if not isinstance(group, _FamilyGroup):
             return
@@ -449,7 +456,7 @@ class DiscoverManageDialog(QDialog):
             section = group.parentWidget()
             if section is not None and section.layout() is not None:
                 section.layout().removeWidget(group)
-            group.setParent(None)
+            _discard(group)
         else:
             group.sync_heading()
 
@@ -471,7 +478,7 @@ class DiscoverManageDialog(QDialog):
         has_rows = bool(container.findChildren(_Row))
         placeholder = container.findChild(QLabel, "_empty_placeholder")
         if has_rows and placeholder:
-            placeholder.setParent(None)
+            _discard(placeholder)
         elif not has_rows and not placeholder:
             self._add_empty_label(container)
 
@@ -482,7 +489,7 @@ class DiscoverManageDialog(QDialog):
         while vl.count():
             item = vl.takeAt(0)
             if item.widget():
-                item.widget().setParent(None)
+                _discard(item.widget())
         self._fill_section(container)
 
     # ---- Global actions -----------------------------------------------------

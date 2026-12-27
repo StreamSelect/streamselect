@@ -38,7 +38,7 @@ def build_network_group(dlg) -> QGroupBox:
     net_form.setSpacing(8)
 
     dlg._streams_at_once_combo = streams_at_once_combo()
-    net_form.addRow("Streams at once, per source:", dlg._streams_at_once_combo)
+    net_form.addRow("Streams at once per source:", dlg._streams_at_once_combo)
 
     dlg._stream_retry_checks_check = QCheckBox(
         "Re-check streams that failed to play"

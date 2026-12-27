@@ -462,15 +462,17 @@ def test_the_sweep_actually_reaches_widget_modules():
     count rounded down, so a genuine resolver regression is still caught.
     F62 then deleted ``sidebar/sources.py`` with its 7 blocks: 22
     blocks / 14 files, floors re-calibrated the same way (19 / 12).
+    Reordering then moved Discover's and the alerts dialog's own row sheets onto the
+    shared row (theme roles): 3 blocks fewer, 16 left in 11 files, floors 14 and 9.
     """
     _theme.apply_theme("Midnight")
     measured = list(_measured_blocks())
-    assert len(measured) >= 19, (
+    assert len(measured) >= 14, (
         f"only {len(measured)} widget stylesheet blocks resolved — the AST "
         f"reconstruction has probably stopped matching how sheets are written"
     )
     files = {k[0] for k, _ in measured}
-    assert len(files) >= 12, f"only reached {sorted(files)}"
+    assert len(files) >= 9, f"only reached {sorted(files)}"
 
 
 def test_a_sheet_composed_from_a_local_variable_is_measured():

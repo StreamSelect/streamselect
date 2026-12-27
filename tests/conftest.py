@@ -1620,6 +1620,17 @@ def wire_settings_density_widget(dlg) -> None:
         dlg._theme_combo.addItem(_name, _name)
 
 
+def wire_settings_sidebar_list(dlg) -> None:
+    """The real section list on a skeleton dialog, which cannot parent it: it is
+    destroyed when the dialog is dropped."""
+    import weakref
+
+    from streamselect.gui.reorder_list import ReorderList
+
+    dlg._sidebar_list = ReorderList()
+    weakref.finalize(dlg, destroy_widget, dlg._sidebar_list)
+
+
 def mock_settings_playback_widgets(dlg) -> None:
     """MagicMock flavor of :func:`wire_settings_playback_widgets`.
 
@@ -3713,9 +3724,12 @@ def make_on_now_host(**config_fields):
     from PyQt6.QtWidgets import QStackedWidget, QWidget
 
     from streamselect.core.config import Config
+    from streamselect.gui.epg_channels_mixin import _EpgChannelsMixin
     from streamselect.gui.epg_whats_on_mixin import _EpgWhatsOnMixin
 
     class _OnNowHost(_EpgWhatsOnMixin, QWidget):
+        _timeline_menu = _EpgChannelsMixin._timeline_menu  # the view has both mixins
+
         def _redraw_guide(self):
             self._draw_whats_on()
 

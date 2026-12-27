@@ -174,8 +174,8 @@ def _bare_dialog(qapp) -> SettingsDialog:
     dlg._omdb_key_input = QLineEdit()
 
     # Sidebar list widget (needed by _load_values / _save_values)
-    from streamselect.gui.reorder_list import ReorderList
-    dlg._sidebar_list = ReorderList()
+    from tests.conftest import wire_settings_sidebar_list
+    wire_settings_sidebar_list(dlg)
 
     return dlg
 

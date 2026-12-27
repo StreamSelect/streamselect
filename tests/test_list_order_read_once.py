@@ -8,7 +8,7 @@ from __future__ import annotations
 import pytest
 from sqlalchemy import event
 
-from streamselect.core.database import ChannelDB, Database
+from streamselect.core.database import ChannelDB, ContentTagDB, Database, TagDB
 from streamselect.core.repositories import RepositoryFactory
 from streamselect.core.repositories.list_order import ListOrder
 from tests.library_builder import seed
@@ -73,14 +73,22 @@ def test_a_row_hidden_or_gone_since_is_left_out_and_keeps_its_place(library):
 
 
 def test_a_recipes_later_pages_match_the_old_ones_and_group_once(library):
-    channels, s, groupings = library
+    channels, s, _g = library
     tags = RepositoryFactory(s).tags
+    drama = TagDB(type="genre", value="Drama")       # a recipe reads tagged titles
+    s.add(drama)
+    s.flush()
+    s.add_all(ContentTagDB(channel_key=ch.channel_key, tag_id=drama.id, source="generated", feeders=["genre"])
+              for ch in s.query(ChannelDB))
+    s.flush()
 
     def page(offset, order=None):
         return [(c.channel_id, c.variant_count) for c in tags.sample_channels_by_tag_facets(
-            {}, {}, limit=5, offset=offset, collapse_variants=True, order=order)]
+            {"genre": {"Drama"}}, {}, limit=5, offset=offset, collapse_variants=True, order=order)]
     each = [page(off) for off in range(5, 25, 5)]
-    groupings.clear()
+    groupings = []                                   # it collapses with a window, not GROUP BY
+    event.listen(s.get_bind(), "before_cursor_execute",
+                 lambda *a: groupings.append(a[2]) if "PARTITION BY" in a[2] else None)
     order = ListOrder()
     assert [page(off, order) for off in range(5, 25, 5)] == each and each[0]
     assert len(groupings) == 1

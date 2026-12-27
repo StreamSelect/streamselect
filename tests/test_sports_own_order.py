@@ -66,8 +66,8 @@ def test_other_orders_do_not_lose_yours(games_db, qapp, owned_widgets):  # noqa:
     _settle(qapp)
     assert [k[1] for k in _keys(view, "sport")][:2] != ["soccer", "hockey"]
     menu = view.rank_button.order_menu()
-    assert [a.text() for a in menu.actions() if a.isChecked()] == ["A to Z"]
-    menu.actions()[2].trigger()
+    assert [a.text() for a in menu.actions() if a.isChecked()] == ["A to Z", "By sport"]  # one order each: sports, games
+    next(a for a in menu.actions() if a.text() == "My order").trigger()
     _settle(qapp)
     assert [k[1] for k in _keys(view, "sport")][:2] == ["soccer", "hockey"]
 

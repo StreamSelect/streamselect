@@ -29,6 +29,7 @@ def test_what_the_list_leaves_out_is_counted(section, tuned):  # noqa: F811
     payload = {"empty_reason": "", "upcoming_only": {},
                "live_groups": {"g": {"title": "Hook", "live": on, "upcoming": later}}}
     tuned({"alert_channels": [5, 15]})
+    section.alerts_tree.clear()  # as the loading seam does before it calls this
     section._populate_rows(payload)
     rows = _children(section)
     assert [r.data(0, Qt.ItemDataRole.UserRole) for r in rows] == ["l0", "l1", "l2", "l3", "u0", None]
@@ -36,5 +37,6 @@ def test_what_the_list_leaves_out_is_counted(section, tuned):  # noqa: F811
     assert rest.text(0) == "and 2 more" and not rest.flags() & Qt.ItemFlag.ItemIsSelectable
     assert section.alerts_tree.itemWidget(rest, 0) is None
     tuned({})
+    section.alerts_tree.clear()  # as the loading seam does before it calls this
     section._populate_rows(payload)
     assert len(_children(section)) == 7 and not _children(section)[-1].text(0)

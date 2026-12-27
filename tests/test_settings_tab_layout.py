@@ -137,8 +137,8 @@ def _full_dialog(qapp) -> SettingsDialog:
     dlg._remember_search_check = QCheckBox()
     dlg._refresh_all_inactive_check = QCheckBox()
     dlg._update_check_enabled_check = QCheckBox()
-    from streamselect.gui.reorder_list import ReorderList
-    dlg._sidebar_list = ReorderList()
+    from tests.conftest import wire_settings_sidebar_list
+    wire_settings_sidebar_list(dlg)
 
     return dlg
 

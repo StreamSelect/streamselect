@@ -67,7 +67,8 @@ class SettingsTabsMixin:
 
         player_group = QGroupBox("Player")
         player_form = QFormLayout(player_group)
-        player_form.setSpacing(6)  # the page has a height ceiling, and this form is most of it
+        player_form.setHorizontalSpacing(8)
+        player_form.setVerticalSpacing(6)  # the page has a height ceiling, and this form is most of it
 
         self._player_mode_combo = QComboBox()
         self._player_mode_combo.addItems(["Single instance", "Multiple instances"])
@@ -228,6 +229,7 @@ class SettingsTabsMixin:
 
         player_group = QGroupBox("Player window")
         player_form = QFormLayout(player_group)
+        player_form.setHorizontalSpacing(8)
         self._right_click_combo = QComboBox()
         for value, label in RIGHT_CLICK_OPTIONS:
             self._right_click_combo.addItem(label, userData=value)

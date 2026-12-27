@@ -216,8 +216,8 @@ def _bare_dialog(qapp):
     dlg._tmdb_key_input = QLineEdit()
     dlg._tmdb_lang_input = QLineEdit()
     dlg._omdb_key_input = QLineEdit()
-    from streamselect.gui.reorder_list import ReorderList
-    dlg._sidebar_list = ReorderList()
+    from tests.conftest import wire_settings_sidebar_list
+    wire_settings_sidebar_list(dlg)
 
     return dlg
 
