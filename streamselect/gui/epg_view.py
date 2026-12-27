@@ -38,6 +38,7 @@ from streamselect.gui.epg_always_on_mixin import _EpgAlwaysOnMixin
 from streamselect.gui.epg_channels_mixin import _EpgChannelsMixin
 from streamselect.gui.epg_watchlist_mixin import _EpgWatchlistMixin
 from streamselect.gui.epg_whats_on_mixin import _EpgWhatsOnMixin
+from streamselect.gui.guide_tour import offer_guide_tour
 
 #: Where ``epg_filter_state`` keeps the tab last looked at, by its name.
 _LAST_TAB = "tab"
@@ -345,6 +346,7 @@ class EpgView(_EpgChannelsMixin, _EpgWatchlistMixin, _EpgWhatsOnMixin, _EpgAlway
             self._take_guide_channels(payload)
         elif tab == "always_on":
             self._take_always_on(payload)
+        offer_guide_tour(self)                    # its tabs explained, once per profile
 
     def _redraw_guide(self) -> None:
         """What you hid changed."""

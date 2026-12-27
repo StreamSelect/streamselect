@@ -81,7 +81,8 @@ TOUR_STOPS: tuple[TourStop, ...] = (
              _menu_bar, area=_style_entry, centred=True, themes=True),
     TourStop("Search",
              "Search every source at once: titles, channels and categories. "
-             "Type, then press Enter. To narrow down what's listed, type in "
+             "Type, then press Enter. Click in the box to pick an earlier "
+             "search. To narrow down what's listed, type in "
              "\"Filter these results\" above the list.",
              _attr("search_input")),
     TourStop("What each row is",
@@ -113,8 +114,8 @@ TOUR_STOPS: tuple[TourStop, ...] = (
                                "you clear them, and wait in Watch Queue too."),
                      ("series", "Series: shows with new episodes, one per show. "
                                 "The number on each row is its new episodes."),
-                     ("sports", "Sports: games you set the bell on, live or coming "
-                                "up. Each goes by itself once it is over or you "
+                     ("sports", "Sports: games and leagues you set the bell on, live "
+                                "or coming up. Each goes by itself once it is over or you "
                                 "start watching."))),
     TourStop("Your lists",
              "Recommended, Watch Queue, Favorites and History, under Watch "

@@ -66,7 +66,7 @@ def test_it_is_offered_once_per_profile(page):
 def test_every_tour_is_one_row_and_replays_from_the_menu(page, monkeypatch):
     from streamselect.gui import tour_registry
     host, view = page
-    assert [t.id for t in tour_registry.tours()] == ["main", "discover", "sports"]
+    assert [t.id for t in tour_registry.tours()] == ["main", "discover", "guide", "sports"]
     started = []
     monkeypatch.setattr("streamselect.gui.guided_tour.start_tour", lambda h: started.append("main"))
     tour_registry.replay(host, "main")

@@ -10,6 +10,7 @@ from PyQt6.QtCore import QRect, QPoint
 from PyQt6.QtWidgets import QVBoxLayout, QWidget
 
 from streamselect.core.games.store import refresh_games
+from streamselect.gui.sports_tips import SPORTS_TOUR_KEY
 from tests.conftest import inline_run_data
 from tests.test_game_finder import NOW, _seed_db
 from tests.test_sports_view import LIVE_AT, START
@@ -76,12 +77,16 @@ def test_the_first_time_sports_shows_games_its_tour_starts_on_its_own(sports_db,
     titles = [s.title for s in tour._stops]
     assert titles == ["Sports", "Your sports", "A league", "A game on now", "Alerts", "How games are listed"]
     assert not any("Settings" in s.body for s in tour._stops), "Settings is not in the tour (owner)"
+    said = {s.title: s.body for s in tour._stops}
+    for title, words in {"Your sports": "your own order", "A league": "every game of the league",
+                         "How games are listed": "Show replays"}.items():
+        assert words in said[title]
     assert "Less certain" in tour._stops[-1].body
     assert _ringed(host, view.headers["sport:hockey"]), "stop 1 rings the sport header"
     for _ in range(3):
         tour.next()
     assert _ringed(host, view.cards[0]), "stop 4 rings a game on now"
-    assert "sports_tour" in host.config.tips_seen
+    assert SPORTS_TOUR_KEY in host.config.tips_seen
     tour.end()
     qapp.processEvents()
     view._render()
@@ -113,7 +118,7 @@ def test_one_off_tips_wait_for_the_tour_then_come_at_their_moment(sports_db, qap
 
 def test_hiding_a_league_explains_it_once(sports_db, qapp, owned_widgets, tmp_path):
     host, view = _host(sports_db, qapp, owned_widgets, tmp_path)
-    host.config.tips_seen = ["sports_tour", "sports_channels", "sports_finished_bell", "sports_still_on"]
+    host.config.tips_seen = [SPORTS_TOUR_KEY, "sports_channels", "sports_finished_bell", "sports_still_on"]
     view._on_ticked(("league", "hockey", "NHL"), False)
     assert _wait(qapp, lambda: _overlay(host) is not None)
     assert _overlay(host)._title.text() == "Hidden from this list"
@@ -146,7 +151,7 @@ def test_changing_a_games_length_in_settings_explains_it_is_kept(qapp, owned_wid
 
 def test_opening_finished_games_explains_their_bell_then_still_on(sports_db, qapp, owned_widgets, tmp_path):
     host, view = _host(sports_db, qapp, owned_widgets, tmp_path, now=START + timedelta(hours=4))
-    host.config.tips_seen = ["sports_tour", "sports_channels"]
+    host.config.tips_seen = [SPORTS_TOUR_KEY, "sports_channels"]
     key = next(k for k in view.headers if k.endswith(":finished"))
     view._toggle_fold(key)                                   # Finished starts folded: open it
     assert _wait(qapp, lambda: _overlay(host) is not None)

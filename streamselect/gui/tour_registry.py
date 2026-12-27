@@ -39,7 +39,7 @@ class Tour:
 
 def tours() -> tuple[Tour, ...]:
     """The table. Built on call: the stops live in their views' modules."""
-    from streamselect.gui import discover_tour, sports_tips
+    from streamselect.gui import discover_tour, guide_tour, sports_tips
     from streamselect.gui.just_in_time_tips import TOUR_KEY
 
     return (
@@ -48,6 +48,10 @@ def tours() -> tuple[Tour, ...]:
              view=lambda h: h.__dict__.get("discover_view"),
              open_view=lambda h: h.switch_to_discover_view(),
              ready=lambda v: bool(getattr(v, "_loaded", False))),
+        Tour("guide", "TV guide", guide_tour.GUIDE_TOUR_KEY, stops=guide_tour._stops,
+             view=lambda h: h.__dict__.get("epg_view"),
+             open_view=lambda h: h.switch_to_epg_view(),
+             ready=lambda v: bool(v._provider_ids)),
         Tour("sports", "Sports", sports_tips.SPORTS_TOUR_KEY, stops=sports_tips._stops,
              view=lambda h: h.__dict__.get("sports_view"),
              open_view=lambda h: h.switch_to_sports_view(),

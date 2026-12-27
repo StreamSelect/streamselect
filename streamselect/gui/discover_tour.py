@@ -26,7 +26,7 @@ def _stops(view) -> list:
         out.append(TourStop(
             "Discover", "Discover is in sections: your shelves (your own lists, Recommended, "
             "what's next), Discover's own, every genre, the years and decades, and the "
-            "provider's categories. Click a section's heading to fold it away; it stays the "
+            "provider's categories. Click a section's heading to collapse it; it stays the "
             "way you leave it.", lambda _h, w=lists.heading: w))
     pinned = view._groups.get(PINNED)
     if on_screen(pinned):

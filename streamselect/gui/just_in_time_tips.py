@@ -64,12 +64,6 @@ TIPS: dict[str, Tip] = {
         "Click a name to list everything they're in, across all your sources. "
         "Typing a name in Search finds them too.",
     ),
-    "view_epg": Tip(
-        "EPG",
-        "The TV guide for live channels: what's on now and what's coming up. "
-        "My Channels shows the channels you like side by side, Watchlist the shows you "
-        "watch for, and What's On every show on now or later, as a list or a guide.",
-    ),
     # Sports: a short tour the first time it shows games (sports_tips), then these.
     "sports_channels": Tip(
         "A game's channels",
@@ -90,7 +84,8 @@ TIPS: dict[str, Tip] = {
     "sports_league_hidden": Tip(
         "Hidden from this list",
         "Unticking only hides games here: they are still found and their alerts still "
-        "come. To bring them back later, click Edit and tick it again.",
+        "come. To bring them back later, click the sliders button beside the search box and "
+        "tick it again.",
     ),
     "sports_length": Tip(
         "Game length",
@@ -112,9 +107,8 @@ TIPS: dict[str, Tip] = {
 }
 
 #: Which tip each content view gets the first time it opens, and the nav
-#: chip it rings (the chip the user just clicked).
+#: chip it rings (the chip the user just clicked). EPG and Sports have a tour instead.
 VIEW_TIPS: dict[str, tuple[str, str]] = {
-    "epg": ("view_epg", "epg_chip"),
     "discover": ("view_discover", "discover_chip"),
     "recipe": ("view_recipe", "recipe_chip"),
 }

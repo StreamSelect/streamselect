@@ -23,9 +23,8 @@ from PyQt6.QtWidgets import QWidget
 
 from streamselect.gui.just_in_time_tips import seen, show_tip_once
 
-#: ``tips_seen`` key of the Sports tour.
-SPORTS_TOUR_KEY = "sports_tour"
-
+#: ``tips_seen`` key of the Sports tour. New in 1.16, so every profile sees once what is new.
+SPORTS_TOUR_KEY = "sports_tour_1_16"
 
 
 def _stops(view) -> list:
@@ -37,11 +36,11 @@ def _stops(view) -> list:
     if header is not None:
         out.append(TourStop(
             "Sports", "Each sport has its own section with every game on now and still to come. "
-            "Click its header to collapse it. The sports and leagues you watch most come "
-            "first.", lambda _h, w=header: w))
+            "Click its header to collapse it.", lambda _h, w=header: w))
     out.append(TourStop(
         "Your sports", "Click a sport or league to go to its games. Search finds teams, leagues "
-        "and channels in every sport. The sliders button chooses which sports and leagues are listed. "
+        "and channels in every sport. The sliders button lets you choose what is listed, drag sports "
+        "and leagues into your own order, and add a league that is missing. "
         "The arrow collapses this list to a strip of icons.", lambda _h: view.picker))
     banner = next((w for k, w in view.headers.items()
                    if ":league:" in k and not k.endswith(":panel")), None)
@@ -49,7 +48,7 @@ def _stops(view) -> list:
         out.append(TourStop(
             "A league", "Each league lists its games on now, the days to come and Finished. "
             "Click its name to collapse it. The chip says how many games are on now, or "
-            "when the next one starts.", lambda _h, w=banner: w))
+            "when the next one starts. Its bell alerts you to every game of the league.", lambda _h, w=banner: w))
     card = view.cards[0] if view.cards else None
     if card is not None:
         out.append(TourStop(
@@ -66,8 +65,9 @@ def _stops(view) -> list:
         out.append(TourStop(
             "How games are listed", "Guide puts every sport's games side by side along the "
             "hours. In List, By sport groups games by sport and league; By time "
-            "lists every sport together in start order. Most watched or A–Z orders the "
-            "sports and leagues. Less certain games adds games only one source lists: "
+            "lists every sport together in start order. Beside it, order the sports and "
+            "leagues by what you watch most, A to Z, or your own order. Show replays adds "
+            "games being shown again. Less certain games adds games only one source lists: "
             "they may be at a different time, or not happen at all, so they have a "
             "dashed outline.", lambda _h, w=view.toolbar: w))
     return out

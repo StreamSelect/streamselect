@@ -298,8 +298,7 @@ def test_a_cast_name_scrolled_out_of_view_waits_then_is_ringed_where_it_is(host,
 
 @pytest.mark.parametrize("view, chip, title", [
     ("discover", "discover_chip", "Discover"), ("recipe", "recipe_chip", "Recipe"),
-    ("epg", "epg_chip", "EPG"),
-])                  # Sports: its own tour once it shows games (tests/test_sports_tips.py)
+])                  # EPG (tests/test_guide_tour.py) and Sports: its own tour once it shows games (tests/test_sports_tips.py)
 def test_each_view_explains_itself_once_on_its_chip(host, qapp, view, chip, title):
     from streamselect.gui.just_in_time_tips import offer_view_tip
 
@@ -339,6 +338,6 @@ def test_switching_to_a_view_offers_its_tip(view):
 def test_show_tips_again_forgets_every_tip_but_the_tour(host):
     from streamselect.gui.just_in_time_tips import TOUR_KEY, reset_tips
 
-    host.config.tips_seen = [TOUR_KEY, "explore", "playback", "view_epg"]
+    host.config.tips_seen = [TOUR_KEY, "explore", "playback", "view_discover"]
     assert reset_tips(host) == 3
     assert host.config.tips_seen == [TOUR_KEY]
