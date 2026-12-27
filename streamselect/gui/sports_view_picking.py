@@ -454,9 +454,10 @@ class SportsPickingMixin:
         teams = sorted(teams, key=lambda t: (not tally[(sp, lg, norm(t))][2], t.lower()))
         for team in teams[:FOUND_SHOWN]:
             live, count, listed, alerts_on = tally[(sp, lg, norm(team))]
-            rows.append(PickerRow(("team", sp, lg, team), team, live, count, level=3, dim=off or not listed,
+            name = sports_catalog.team_name(team)
+            rows.append(PickerRow(("team", sp, lg, team), name, live, count, level=3, dim=off or not listed,
                                   alerts_on=alerts_on,
-                                  tip=f"Go to {team}" if listed else f"No {team} games are listed now"))
+                                  tip=f"Go to {name}" if listed else f"No {name} games are listed now"))
         rows += [PickerRow(k, text, level=3, dim=off, tip=f"Go to {text}",
                            alerts_on=int(k[0] == "game" and k[3] in self._alerted_on))
                  for k, text in dict(others[:FOUND_SHOWN]).items()]

@@ -239,6 +239,26 @@ def finder_leagues() -> tuple[League, ...]:
     return tuple(lg for s in sports() for lg in s.leagues if lg.finder != FINDER_OFF)
 
 
+_VOWELS = frozenset("aeiouy")
+
+
+@lru_cache(maxsize=4096)
+def team_name(team: str) -> str:
+    """How a stored team name reads. The game finder reads names in capitals, so they are
+    stored "Bodens Hf", "Tps"; initials get their capitals back: a word of up to four
+    letters without a vowel, or one in the list's ``team_words``. Shown only: alerts and
+    a game's own key use the stored name."""
+    words = raw().get("team_words") or {}
+    initials, plain = ({str(w).lower() for w in words.get(k) or ()} for k in ("initials", "plain"))
+
+    def read(word: str) -> str:
+        low = word.lower()
+        if low in plain:
+            return word
+        return word.upper() if low in initials or (len(low) <= 4 and low.isalpha() and not _VOWELS & set(low)) else word
+    return " ".join(read(w) for w in team.split())
+
+
 def short_team(sport: str, league: str, team: str) -> str:
     """*team* as short as its league's fans say it: "Stars", "Maple Leafs". The whole name
     in a league whose clubs have no nickname."""

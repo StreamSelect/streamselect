@@ -28,6 +28,7 @@ from streamselect.core.region_codes import (
     AUDIO_LANG_WORD_MAP, ISO_639_1_LANGUAGE_NAMES, PLATFORM_CODES, REGION_FULL_NAMES, leading_country,
 )
 from streamselect.core.repositories.stream_info import StreamInfoRepository
+from streamselect.core.sports_catalog import team_name
 from streamselect.core.stream_info import measured_quality, summarize
 from streamselect.core.time_display import short_date_text
 
@@ -147,8 +148,8 @@ class GameDTO:
 
     @property
     def title(self) -> str:
-        """The game's identity: alphabetical, "vs" — what alerts and reports key on."""
-        return f"{self.team_a} vs {self.team_b}"
+        """Alphabetical, "vs". (Alerts and reports key on the stored names, not on this.)"""
+        return f"{team_name(self.team_a)} vs {team_name(self.team_b)}"
 
     @property
     def sides(self) -> tuple[str, str, str]:
@@ -156,8 +157,8 @@ class GameDTO:
         (owner, 2026-11-14), else the alphabetical pair joined by "vs"."""
         if self.home in (self.team_a, self.team_b):
             away = self.team_b if self.home == self.team_a else self.team_a
-            return away, "at", self.home
-        return self.team_a, "vs", self.team_b
+            return team_name(away), "at", team_name(self.home)
+        return team_name(self.team_a), "vs", team_name(self.team_b)
 
     @property
     def matchup(self) -> str:

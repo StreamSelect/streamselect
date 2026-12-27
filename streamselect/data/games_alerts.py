@@ -25,6 +25,7 @@ from streamselect.core.database import AlertPatternDB
 from streamselect.core.games.finder import SportSettings
 from streamselect.data.games_read import OVER, GameDTO, game_key, game_state
 from streamselect.core.playback_models import PlaybackEventDB
+from streamselect.core.sports_catalog import team_name
 from streamselect.core.watchlist_matching import ALL_WORDS, ANY_WORD, NOTIFY, RECORD
 
 PATTERN_TYPE = "event"
@@ -48,11 +49,9 @@ class EventAlert:
 
     @property
     def label(self) -> str:
-        if self.event:
-            return " vs ".join(self.sides)
-        if self.mode == ANY_WORD:
-            return self.sides[0]
-        return f"{self.sides[0]} vs {self.sides[1]}"
+        if self.mode == ANY_WORD and not self.event:
+            return team_name(self.sides[0])
+        return " vs ".join(map(team_name, self.sides))
 
     @property
     def detail(self) -> str:

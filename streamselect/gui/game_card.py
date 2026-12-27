@@ -32,6 +32,7 @@ from PyQt6.QtWidgets import (
 
 from streamselect.core.epg_utils import fmt_time
 from streamselect.core.quality_vocab import quality_tooltip
+from streamselect.core.sports_catalog import team_name
 from streamselect.core.stream_info import _rate as rate_text
 from streamselect.data.games_read import (
     DIDNT_PLAY, ENDING, ON_NOW, UPCOMING, WRONG_CONTENT, GameDTO, GameFeedDTO, reported_before_words,
@@ -433,9 +434,9 @@ class AlertBell(QPushButton):
                             "alerts and recording" if on
                             else "Alert me before this event starts (right-click for more alerts and recording)")
         self._kinds = [] if over else [(THIS_EVENT, "", "Alert me for this event")]
-        self._kinds += [(EITHER_SIDE, game.team_a, f"Alert me for every {game.team_a} event"),
-                       (EITHER_SIDE, game.team_b, f"Alert me for every {game.team_b} event"),
-                       (THESE_TWO, "", f"Alert me whenever {game.team_a} meet {game.team_b}")]
+        self._kinds += [(EITHER_SIDE, game.team_a, f"Alert me for every {team_name(game.team_a)} event"),
+                       (EITHER_SIDE, game.team_b, f"Alert me for every {team_name(game.team_b)} event"),
+                       (THESE_TWO, "", f"Alert me whenever {team_name(game.team_a)} meet {team_name(game.team_b)}")]
         self._rule_for = rule_for
         #: The view's part of this game's menu (Sports: recording), after the alerts. The
         #: bell's menu, the card's / row's right-click and the record tag all show it.

@@ -183,3 +183,23 @@ def test_grand_prix_is_racing_only_when_nothing_else_names_the_sport():
     assert not sc.is_sports("NL| Grand Prix Radio"), "Grand Prix alone never makes a channel Sports"
     assert sc.classify("NEXT | FORMEL 1 QATARS GRAND PRIX | Fri 27 Nov").league_name == "Formula 1"
     assert sc.is_sports("Live | Formel 1 Kvalifikation 2026 | DK: VIAPLAY PPV 59")
+
+
+@pytest.mark.parametrize("stored, shown", [
+    ("Bodens Hf", "Bodens HF"), ("Tps", "TPS"), ("Usc", "USC"), ("Ny Giants", "NY Giants"), ("Aik", "AIK"),
+    ("Ohio St", "Ohio St"), ("Mount St Marys", "Mount St Marys"), ("Texas A&M", "Texas A&M"), ("Duke", "Duke"),
+    ("San Francisco 49ers", "San Francisco 49ers"), ("Jets", "Jets")])
+def test_a_team_reads_with_its_initials_in_capitals(stored, shown):
+    assert sc.team_name(stored) == shown
+
+
+def test_an_alert_on_a_team_with_initials_still_covers_its_games():
+    from datetime import datetime
+
+    from streamselect.data.games_alerts import EITHER_SIDE, rule_for
+    from streamselect.data.games_read import GameDTO
+    game = GameDTO(1, "hockey", "Hockey Ettan", "Bodens Hf", "Pitea Hc", datetime(2026, 12, 27), 1, False, 1, (),
+                   home="Pitea Hc")
+    rule = rule_for(EITHER_SIDE, game, game.team_a)
+    assert game.matchup == "Bodens HF at Pitea HC" and rule.label == "Bodens HF"
+    assert rule.sides == ("Bodens Hf",) and rule.matches(game), "stored as before: alerts set earlier still match"

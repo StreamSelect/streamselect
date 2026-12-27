@@ -20,6 +20,7 @@ from streamselect.gui import icon_utils as _icon_utils
 from streamselect.gui import theme as _theme
 from streamselect.gui.cursor_affordance import set_clickable
 from streamselect.core.games.recorded import game_recording
+from streamselect.core.sports_catalog import team_name
 
 
 class SportsRecordingsMixin:
@@ -90,9 +91,9 @@ class SportsRecordingsMixin:
             add_record_action(menu, self, game)
         menu.addSeparator()
         have = {(r.sides, r.mode, r.event) for r in self._record_rules}
-        for kind, side, label in ((EITHER_SIDE, game.team_a, f"Record every {game.team_a} game"),
-                                  (EITHER_SIDE, game.team_b, f"Record every {game.team_b} game"),
-                                  (THESE_TWO, "", f"Record whenever {game.team_a} meet {game.team_b}"),
+        for kind, side, label in ((EITHER_SIDE, game.team_a, f"Record every {team_name(game.team_a)} game"),
+                                  (EITHER_SIDE, game.team_b, f"Record every {team_name(game.team_b)} game"),
+                                  (THESE_TWO, "", f"Record whenever {team_name(game.team_a)} meet {team_name(game.team_b)}"),
                                   (WHOLE_LEAGUE, "", f"Record every {game.league} game")):
             if not side and kind == EITHER_SIDE:
                 continue

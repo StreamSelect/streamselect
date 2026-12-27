@@ -455,6 +455,13 @@ sports:
 # NAME, after any slot label is removed. "moto*" catches MOTOR, MOTORVISION and
 # MOTORSPORT and also MOTOWN (7 rows): the trade, stated. "racing" is here, not a
 # word of Racing: "RACING TV" is horse racing.
+# How team names read. The finder reads names in capitals; a word of up to four letters
+# without a vowel (HC, HF, TPS) keeps them. initials: others that do. plain: words that
+# look like initials and are not.
+team_words:
+  initials: [AIK, IF, IK, IFK, JYP, NE, NY, SE, SK, UAB, UC, UCF, UCLA, UL, UMBC, UNC, UNLV, USC, UTEP, UTSA, LSU, NJIT, SMU, TCU, VCU, BYU]
+  plain: [St, Mt, Ft, Jr, Sr]
+
 networks:
   words: [sport*, moto*, espn*, tsn*, bein, sky sports, fox sports, nbc sports,
           kickboxing, racing, flosports, flo network]
