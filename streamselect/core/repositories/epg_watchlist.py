@@ -24,6 +24,7 @@ from loguru import logger
 from sqlalchemy import func, or_
 
 from streamselect.core.database import EpgProgramDB, ChannelDB
+from streamselect.core.guide_copies import once_each, sure
 from streamselect.core.repositories.guide_generation import guide_generation
 from streamselect.core.epg_utils import now_utc as _now_utc
 from streamselect.core.watchlist_matching import as_rules, refine
@@ -92,10 +93,24 @@ def _live(rules, rows, now) -> dict:
 
 
 def _upcoming(rules, rows, now, hours: int) -> dict:
-    """Per rule, its first 20 matches starting in the next *hours*."""
+    """Per rule, its first 20 matches starting in the next *hours*, each on every copy of its channel."""
     until = now + timedelta(hours=hours)
     soon = [p for p in rows if now <= p.start_time <= until]
-    return {r.key: refine(soon, r, limit=20) for r in rules}
+    out = {}
+    for r in rules:
+        found = refine(soon, r)
+        first = set(list(dict.fromkeys(map(_listing, found)))[:20])
+        out[r.key] = [p for p in found if _listing(p) in first]
+    return out
+
+
+def _listing(p) -> tuple:
+    """One line of a source's guide: the same for each copy of the channel it is stored on."""
+    return p.provider_id, p.channel_epg_id, p.start_time, p.title
+
+
+def _count(rows, rule) -> int:
+    return len({_listing(p) for p in refine(rows, rule)})
 
 
 def _counts(rules, rows, now, hours: int, capped: bool) -> dict:
@@ -104,10 +119,10 @@ def _counts(rules, rows, now, hours: int, capped: bool) -> dict:
     ahead = [p for p in rows if now <= p.start_time <= until]
     out = {}
     for rule in rules:
-        matched = len(refine(ahead, rule))
-        without = len(refine(ahead, replace(rule, exclude=())))
+        matched = _count(ahead, rule)
+        without = _count(ahead, replace(rule, exclude=()))
         gain = 0 if rule.search_description else max(
-            0, len(refine(ahead, replace(rule, search_description=True))) - matched)
+            0, _count(ahead, replace(rule, search_description=True)) - matched)
         out[rule.key] = (matched, max(0, without - matched), capped, gain)
     return out
 
@@ -209,7 +224,7 @@ class EpgWatchlistMixin:
                   for r in widened)),
             EpgProgramDB.stop_time > now,
             EpgProgramDB.start_time <= until,
-            EpgProgramDB.channel_db_id.isnot(None),
+            EpgProgramDB.channel_db_id.isnot(None), sure(EpgProgramDB.channel_db_id),
         )
         query = self._scope_watchlist_query(
             query, provider_ids, lang_code, excluded_channel_provider_ids)
@@ -339,7 +354,7 @@ class EpgWatchlistMixin:
             EpgProgramDB.provider_id.in_(provider_ids),
             EpgProgramDB.start_time > now,
             EpgProgramDB.start_time <= cutoff,
-            EpgProgramDB.channel_db_id.isnot(None),
+            EpgProgramDB.channel_db_id.isnot(None), once_each(EpgProgramDB.channel_db_id),
         )
         query = _scope_programmes(
             query, excluded_provider_ids=excluded_channel_provider_ids

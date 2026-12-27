@@ -48,7 +48,7 @@ def manager(db):
     (mirroring Config's actual defaults) rather than auto-MagicMocks, since
     build_match_map does ``config.epg_link_blocklist or []``.
     """
-    config = MagicMock()
+    config = MagicMock(epg_unsure_guides=False)
     config.epg_default_refresh_interval = "3d"
     config.epg_link_blocklist = []
     config.epg_fuzzy_prefix_blocklist = ["EAR", "24/7", "24-7"]

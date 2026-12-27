@@ -1256,8 +1256,7 @@ class Database:
                 conn.exec_driver_sql("PRAGMA optimize")
                 conn.commit()
         except OperationalError as exc:
-            # Expected whenever a writer is still finishing. Not worth a
-            # traceback in the user's face on the way out.
+            # Expected whenever a writer is still finishing.
             logger.debug("Database: skipped PRAGMA optimize on close ({})", exc)
         except Exception:
             logger.exception("Database: PRAGMA optimize failed on close")
@@ -1267,10 +1266,11 @@ class Database:
 
 # Models beside their concern register on ``Base`` by these imports (so ``create_all`` sees them).
 from streamselect.core.games.models import GameDB, GameEndDB, GameFeedDB, GameFinderMemoryDB  # noqa: E402
+from streamselect.core.guide_copies import GuideCopyDB  # noqa: E402
 from streamselect.core.playback_models import PlaybackEventDB, PlaybackWeeklyDB, StreamInfoDB  # noqa: E402
 from streamselect.core.user_state import wire_user_state  # noqa: E402
 from streamselect.core.migrations.user_state_columns import carry_user_state_columns  # noqa: E402
 
 wire_user_state(ChannelDB, EpisodeDB)
-__all__ = ["Base", "Database", "JSONEncoded", "GameDB", "GameEndDB", "GameFeedDB", "GameFinderMemoryDB",
+__all__ = ["Base", "Database", "JSONEncoded", "GameDB", "GameEndDB", "GameFeedDB", "GameFinderMemoryDB", "GuideCopyDB",
            "PlaybackEventDB", "PlaybackWeeklyDB", "StreamInfoDB"]

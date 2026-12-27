@@ -363,7 +363,8 @@ class GuideTimeline(HoursAxis, QWidget):
         chip_w = self._cells._cell_width(fm, cell) if cell is not None else 0
         bold = QFontMetrics(self._bold)
         room = max(0, right - x - (chip_w + 7 if chip_w else 0))
-        name = bold.elidedText(channel.title, Qt.TextElideMode.ElideRight, room)
+        mark = " ?" if channel.listed_as else ""         # explained by unsure_tip
+        name = bold.elidedText(channel.title, Qt.TextElideMode.ElideRight, room - bold.horizontalAdvance(mark)) + mark
         paint_marks(painter, QRect(x, top, room, height), name, self._bold, self.words)
         self._cells._draw_text(painter, QRect(x, top, room, height), name, _theme.COLOR_ROW_TITLE, self._bold)
         if chip_w:
@@ -468,6 +469,6 @@ class GuideTimeline(HoursAxis, QWidget):
             return f"{block.title}\n{fmt_time(block.start)}–{fmt_time(block.stop)}{left}\n{why}Double-click to play"
         if part != "name":
             return NO_GUIDE[row.state][1] if not row.blocks else ""
-        lines = [row.channel.name or row.channel.title, row.channel.quality_tip, row.note,
+        lines = [row.channel.name or row.channel.title, row.channel.quality_tip, row.channel.unsure_tip, row.note,
                  NO_GUIDE[row.state][1] if row.state != "ok" else "", "Double-click to play"]
         return "\n".join(line for line in lines if line)

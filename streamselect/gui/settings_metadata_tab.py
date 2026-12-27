@@ -189,6 +189,13 @@ class SettingsMetadataTabMixin:
         )
         epg_form.addRow(self._epg_auto_refresh_check)
 
+        self._epg_unsure_check = QCheckBox("Show listings on less sure channels too")
+        self._epg_unsure_check.setToolTip(
+            "A source gives one set of listings to several channels. Copies with the same name\n"
+            "always share it. Tick this to also list channels with a different name, marked\n"
+            "Less sure so you can check them. Alerts and Sports never use those.")
+        epg_form.addRow(self._epg_unsure_check)
+
         self._epg_phrases_edit = QLineEdit()
         self._epg_phrases_edit.setClearButtonEnabled(True)
         self._epg_phrases_edit.setPlaceholderText("Off Air, No Game Today")

@@ -1271,6 +1271,7 @@ def mock_settings_epg_widgets(dlg) -> None:
     dlg._epg_runout_spin = _stub("value", 60)
     dlg._epg_auto_refresh_check = _stub("isChecked", True)
     dlg._epg_phrases_edit = _stub("text", "Off Air")
+    dlg._epg_unsure_check = _stub("isChecked", False)
 
 
 def wire_settings_epg_widgets(dlg) -> None:
@@ -1306,6 +1307,7 @@ def wire_settings_epg_widgets(dlg) -> None:
     dlg._epg_auto_refresh_check = QCheckBox()
     dlg._epg_auto_refresh_check.setChecked(True)
     dlg._epg_phrases_edit = QLineEdit()
+    dlg._epg_unsure_check = QCheckBox()
 
 
 def mock_settings_theme_widget(dlg) -> None:

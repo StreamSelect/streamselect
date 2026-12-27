@@ -205,7 +205,8 @@ class GuideShowList(QListView):
             times += f" · {remaining_str(row.stop, now_utc())}"
         about = "\n" + textwrap.fill(row.airing.description, _TIP_CHARS) if row.kind == SHOW and row.airing.description else ""
         return f"{row.title}\n{row.channel.name or row.channel.title}\n{times}{about}\nDouble-click to play" + (
-            f"\n{_hidden_words(row)}" if row.hidden else "")
+            f"\n{_hidden_words(row)}" if row.hidden else "") + (
+            "\n" + textwrap.fill(row.channel.unsure_tip, _TIP_CHARS) if row.channel.listed_as else "")
 
     # ── keyboard ───────────────────────────────────────────────────────────
 

@@ -168,6 +168,7 @@ class GuideFilterPanel(QFrame):
     def open_under(self, button: QWidget, choices: Mapping[str, list[Choice]], ticked: Mapping[str, set]) -> None:
         for kind, column in self.columns.items():
             column.show_choices(choices[kind], ticked[kind])
+            column.setVisible(bool(choices[kind]))
         self.adjustSize()
         room = button.screen().availableGeometry()
         at = button.mapToGlobal(QPoint(0, button.height() + 2))

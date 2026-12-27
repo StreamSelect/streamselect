@@ -46,6 +46,12 @@ def says_nothing(title: str) -> bool:
     return not key or key in GUIDE_PLACEHOLDER_TITLES
 
 
+def unsure_text(station: str) -> str:
+    """What to say of a channel listed with *station*'s programmes, which may not be its own."""
+    return (f"Less sure: these listings are for “{station}”. If they don't match what plays, "
+            "right-click the channel and choose Clear EPG link")
+
+
 @dataclass(frozen=True)
 class GuideChannel:
     """A channel as the guide draws it: its stored name, and what is known of its picture."""
@@ -60,6 +66,12 @@ class GuideChannel:
     frame_rate: int = 0
     play_count: int = 0
     last_played: Optional[datetime] = None
+    listed_as: str = ""                   # the station its listings name, when that may be another
+
+    @property
+    def unsure_tip(self) -> str:
+        """Why its listings may not be right; "" when nothing says so."""
+        return unsure_text(self.listed_as) if self.listed_as else ""
 
     @property
     def quality(self) -> str:
@@ -104,7 +116,7 @@ def mislabelled(claimed: str, measured: str) -> int:
 
 def _rank(channel: GuideChannel, preferred: str) -> tuple:
     played = channel.last_played.timestamp() if channel.last_played else 0.0
-    return (channel.id != preferred, -played, -quality_tier_rank(channel.quality),
+    return (channel.id != preferred, bool(channel.listed_as), -played, -quality_tier_rank(channel.quality),
             not channel.verified, -channel.play_count, channel.title.casefold())
 
 

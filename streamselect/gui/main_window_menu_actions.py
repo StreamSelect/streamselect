@@ -684,7 +684,9 @@ class _MenuActionsMixin:
         )
 
     def _apply_guide_settings(self) -> None:
-        """The words that hide a programme may have changed: redraw the guide if it is open."""
+        """The words that hide a programme, or which channels are listed, may have changed:
+        re-match when it matters (it reloads what shows the guide), and redraw the guide."""
+        self.epg_manager.relink_if_changed()
         view = self.__dict__.get("epg_view")
         if view is not None:
             view.settings_changed()

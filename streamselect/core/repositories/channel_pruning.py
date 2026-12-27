@@ -37,6 +37,7 @@ from sqlalchemy import and_, func
 from streamselect.core.database import (AlertMatchDB, ChannelDB, ContentTagDB,
                                   EpgProgramDB, EpisodeDB, MetadataDB,
                                   SeasonDB)
+from streamselect.core.guide_copies import GuideCopyDB
 from streamselect.core.user_state import UserChannelStateDB
 from streamselect.core.repositories.epg import delete_programmes_chunked
 from streamselect.data.conditions.user_state import engaged_episode
@@ -229,6 +230,8 @@ class _ChannelPruningMixin:
             .filter(EpgProgramDB.channel_db_id.in_(doomed_channel_ids))
             .delete(synchronize_session=False)
         )
+        self.session.query(GuideCopyDB).filter(
+            GuideCopyDB.channel_id.in_(doomed_channel_ids)).delete(synchronize_session=False)
         # D52: EpisodeDB/SeasonDB.series_id holds the doomed channel's
         # source_id, never its id — doomed_channel_ids can't be used here.
         # _series_channel_exists() translates through (source_id, provider_id).
@@ -345,6 +348,8 @@ class _ChannelPruningMixin:
         counts["epg_by_provider"] += delete_programmes_chunked(
             self.session, EpgProgramDB.provider_id.in_(provider_ids)
         )
+        self.session.query(GuideCopyDB).filter(
+            GuideCopyDB.provider_id.in_(provider_ids)).delete(synchronize_session=False)
 
         # Step 4 — orphaned SeasonDB / EpisodeDB whose provider_id is in the removed
         # set but whose series channel is NOT one of the KEPT (engaged) channels.

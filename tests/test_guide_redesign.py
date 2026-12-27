@@ -335,3 +335,20 @@ def test_suggestions_are_headed_as_settings_names_them_and_say_why_they_are_ther
     favorites, suggested = (QPoint(20, top + 10) for top, _label in timeline.headings)
     assert timeline.tip(suggested) == "These often show content you watch for\nCollapse Suggested channels"
     assert timeline.tip(favorites) == "Collapse Favorites"
+
+
+# ── a channel whose listings may be another station's ────────────────────
+
+
+def test_a_less_sure_channel_says_so_and_never_leads(on_now, monkeypatch):
+    monkeypatch.setitem(CHANNELS, "one", replace(CHANNELS["one"], listed_as="ONE MOVIES"))
+    on_now.draw()
+    row = on_now.rows[1]
+    assert row.channel.id == "two", "the sure channel is the one offered"
+    on_now.opened.add(row.key[1:])
+    on_now.draw()
+    at = next(i for i, r in enumerate(on_now.rows) if r.kind == CHANNEL and r.channel.id == "one")
+    seen = painted(on_now, at, monkeypatch)
+    said = next(t for t in seen if t.startswith("ONE"))
+    assert "LESS SURE" in said and seen[said][0].width() > 0
+    assert "ONE MOVIES" in on_now.tip(on_now.rows[at], "") and "Clear EPG link" in on_now.tip(on_now.rows[at], "")

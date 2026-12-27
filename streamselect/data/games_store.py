@@ -16,6 +16,7 @@ from sqlalchemy import delete, or_, select
 from streamselect.core.database import ChannelDB, EpgProgramDB
 from streamselect.core.epg_utils import to_local
 from streamselect.core.event_datetime import event_duration
+from streamselect.core.guide_copies import sure
 from streamselect.core.games.finder import GUIDE, ListingIn, PlayIn, SportSettings
 from streamselect.core.games.described import unlisted_title
 from streamselect.core.games.listing_text import (
@@ -157,7 +158,7 @@ class Listings:
                        EpgProgramDB.stop_time, EpgProgramDB.description)
                 .where(EpgProgramDB.start_time.between(now - max(map(_back, leagues)),
                                                        now + max(s.window_ahead for s in leagues)),
-                       _titled(words)))
+                       _titled(words), sure(EpgProgramDB.channel_db_id)))
             if pid not in hidden]
 
     def of(self, settings: SportSettings) -> list[ListingIn]:

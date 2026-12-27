@@ -14,12 +14,14 @@ from __future__ import annotations
 from streamselect.data.conditions.user_state import not_hidden
 
 import re
+from typing import NamedTuple
 
 from loguru import logger
 
 from streamselect.core.epg_channel_classify import REGION_TLD_COMPATIBILITY, epg_tld_compatible
 from streamselect.core.channel_name_utils import parse_channel_name
 from streamselect.core.database import ChannelDB
+from streamselect.core.quality_vocab import QUALITY_TOKENS
 from streamselect.core.region_codes import is_country_code, one_code_per_place
 from streamselect.core.repositories import RepositoryFactory
 from streamselect.core.xmltv_parser import normalize_channel_name
@@ -81,14 +83,63 @@ def _best_fit(candidates: list[_Candidate], xch) -> str | None:
     return None if fit == _WRONG_COUNTRY else cid
 
 
-def build_match_map(
-    session, xmltv_channels, provider_id: str, config
-) -> dict[str, str]:
-    """Build xmltv_epg_id → channel_db_id lookup.
+class GuideLinks(NamedTuple):
+    """Where a feed's guide goes: the channel each feed channel is listed for, and the
+    other copies of it, ``{feed id: {channel id: unsure}}``."""
+
+    main: dict[str, str]
+    copies: dict[str, dict[str, bool]]
+
+    def of(self, epg_id: str) -> dict[str, bool]:
+        """Every channel to list *epg_id* on, the main one first: ``{channel id: unsure}``."""
+        main = self.main.get(epg_id)
+        return {main: False, **self.copies.get(epg_id, {})} if main else {}
+
+
+def _spelled(name: str) -> str:
+    """*name* as copies of one channel share it: "24 KITCHEN HD" and "24Kitchen" are one
+    spelling, "ITV" and "ITV +1" two."""
+    words = normalize_channel_name(name).replace("&", " and ").split()
+    while len(words) > 1 and words[-1].strip("+").upper() in QUALITY_TOKENS:   # "PL-VIP| TVP 2 RAW"
+        words.pop()
+    return re.sub(r"[^\w+]|_", "", "".join(words))
+
+
+def _same_station(xch, carrying: list[tuple]) -> tuple[str, dict[str, bool]]:
+    """``(main channel, {other channel: unsure})`` among the channels of one source
+    *carrying* this feed channel's id, as ``(id, name, prefix, region)``.
+
+    The station is the one the id spells ("StarUtsav.in"), else the channel listed first. The
+    feed's display name does not decide: a source often fills it in from any channel with
+    the id. A channel with the station's name, and not from another country, is a copy; any
+    other is unsure.
+    """
+    if len(carrying) == 1:
+        return carrying[0][0], {}
+    names = {cid: _spelled(name) for cid, name, *_ in carrying}
+    station = _spelled(_EPG_ID_TLD_RE.sub("", xch.epg_id))
+    if station not in names.values():
+        station = names[carrying[0][0]]
+    named, tld = _country(parse_channel_name(xch.display_name).region), _epg_id_tld(xch.epg_id)
+    unsure = {cid: not station or names[cid] != station or _fit((cid, prefix, region), named, tld) == _WRONG_COUNTRY
+              for cid, _name, prefix, region in carrying}
+    main = min(unsure, key=unsure.get)              # the first that is sure, else the first
+    return main, {cid: doubt for cid, doubt in unsure.items() if cid != main}
+
+
+def build_match_map(session, xmltv_channels, provider_id: str, config) -> dict[str, str]:
+    """:func:`guide_links`' main channels alone: feed channel id -> channel id."""
+    return guide_links(session, xmltv_channels, provider_id, config).main
+
+
+def guide_links(session, xmltv_channels, provider_id: str, config) -> GuideLinks:
+    """Which channels each feed channel's programmes belong to.
 
     Resolution order (first match wins):
     1. Exact ``epg_channel_id`` match — highest confidence; the feed's own
-       source wins over another source carrying the same id.
+       source wins over another source carrying the same id. Its other channels with
+       the id are copies (:func:`_same_station`), the unsure ones only with
+       ``config.epg_unsure_guides``.
     2. Same-provider fuzzy name match — normalized channel name from the feed's
        own provider wins over any cross-source match.
     3. Cross-provider fuzzy name match — fills gaps when the feed's own provider
@@ -129,20 +180,26 @@ def build_match_map(
     # expired source instead of its own channels (ledger F63).
     db_channels_with_id = session.query(
         ChannelDB.id, ChannelDB.epg_channel_id, ChannelDB.provider_id,
+        ChannelDB.name, ChannelDB.detected_prefix, ChannelDB.detected_region,
     ).filter(
         ChannelDB.epg_channel_id.isnot(None),
         not_hidden(ChannelDB),
     ).all()
     exact: dict[str, str] = {}
-    exact_is_own: set[str] = set()
-    for cid, epg_id, prov_id in db_channels_with_id:
+    carrying: dict[str, list[tuple]] = {}           # the feed's own source, by guide id
+    for cid, epg_id, prov_id, *said in db_channels_with_id:
         if not epg_id or cid in blocked_ids or prov_id in hidden_ids:
             continue
-        own = prov_id == provider_id
-        if epg_id not in exact or (own and epg_id not in exact_is_own):
-            exact[epg_id] = cid
-            if own:
-                exact_is_own.add(epg_id)
+        if prov_id == provider_id:
+            carrying.setdefault(epg_id, []).append((cid, *said))
+        else:
+            exact.setdefault(epg_id, cid)
+    copies: dict[str, dict[str, bool]] = {}
+    for xch in xmltv_channels:
+        if xch.epg_id in carrying:
+            exact[xch.epg_id], others_of = _same_station(xch, carrying[xch.epg_id])
+            copies[xch.epg_id] = {c: doubt for c, doubt in others_of.items()
+                                  if config.epg_unsure_guides or not doubt}
 
     # ── Tiers 2 & 3: same-named channels, excluding hidden sources ──────
     # A name like "Animal Planet" is carried once per country, so every one of them is a
@@ -196,9 +253,9 @@ def build_match_map(
     matched = len(result)
     logger.info(
         f"EPG channel matching: {matched}/{len(xmltv_channels)} XMLTV channels "
-        f"matched to playable streams (provider={provider_id})"
+        f"matched to playable streams, {sum(map(len, copies.values()))} more copies (provider={provider_id})"
     )
-    return result
+    return GuideLinks(result, {epg_id: found for epg_id, found in copies.items() if found})
 
 # ------------------------------------------------------------------
 # Relink — DB-only re-match (no network fetch)

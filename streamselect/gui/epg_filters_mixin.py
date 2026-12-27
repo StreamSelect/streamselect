@@ -27,10 +27,13 @@ from streamselect.gui.tool_view import clear_layout
 
 #: kind -> (its heading, where ``epg_filter_state`` keeps what is ticked; empty = everything).
 FILTERS = {"type": ("Type", "on_now_type_filter"), "quality": ("Quality", "on_now_quality_filter"),
-           "language": ("Language", "on_now_language_filter")}
+           "language": ("Language", "on_now_language_filter"),
+           "listings": ("Listings", "on_now_listings_filter")}
 #: The kind of channel nothing places, and the picture or language nothing states.
 _OTHER_CONTENT_TYPE = "Other"
 _NOT_STATED = "Not stated"
+#: A channel whose listings may be another station's (core/guide_copies).
+_LESS_SURE = "Less sure"
 
 
 class _EpgFiltersMixin(_EpgRegionsMixin):
@@ -168,6 +171,7 @@ class _EpgFiltersMixin(_EpgRegionsMixin):
                     self._channel_prefix_map.get(channel_id, "")) or _OTHER_CONTENT_TYPE},
                 # The picture its row shows: measured, else what its name claims.
                 "quality": {quality_display(self._guide_channel(channel_id).quality) or _NOT_STATED},
+                "listings": {_LESS_SURE} if self._guide_channel(channel_id).listed_as else set(),
                 "language": spoken | {language_family(name) for name in spoken},
             }
         return facts

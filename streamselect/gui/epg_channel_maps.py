@@ -35,7 +35,7 @@ class _EpgChannelMaps:
                 cid, f["detected_title"] or f["name"], f["name"],
                 normalize_region_code(f["detected_region"] or f["detected_prefix"] or ""),
                 claimed, f["measured"], f["height"], f["frame_rate"],
-                f["play_count"] or 0, f["last_played"])
+                f["play_count"] or 0, f["last_played"], f.get("listed_as", ""))
             self._guide_channels[cid] = channel
             self._channel_quality_map[cid] = channel.quality
             self._channel_prefix_map[cid] = f["detected_prefix"] or ""

@@ -18,10 +18,11 @@ from collections.abc import Callable
 from datetime import datetime
 from typing import NamedTuple
 
-from sqlalchemy import or_
+from sqlalchemy import insert, literal, select
 
 from streamselect.core import write_gate
 from streamselect.core.database import ChannelDB, EpgProgramDB, ProviderDB
+from streamselect.core.guide_copies import GuideCopyDB, once_each
 from streamselect.core.repositories import RepositoryFactory
 from streamselect.core.repositories.epg import (
     EpgRepository, delete_programmes_chunked, swap_programmes)
@@ -47,6 +48,20 @@ def _changes_guide(fn):
 #: Programmes per batch, reached at a channel's end; each batch commits, releasing the
 #: write lock.
 STORE_BATCH = 2000
+#: Guide channels re-matched per write.
+RELINK_BATCH = 50
+
+
+def _stored(session, provider_id: str) -> int:
+    """How many programmes a source's guide has, each once however many copies list it."""
+    return session.query(EpgProgramDB).filter(
+        EpgProgramDB.provider_id == provider_id, once_each(EpgProgramDB.channel_db_id)).count()
+
+
+def _guide_channel(provider_id: str, epg_id: str) -> tuple:
+    """The conditions for one guide channel's programmes. The source is spelled so that no
+    index serves it: SQLite would read its whole guide, not the channel's 70 rows."""
+    return EpgProgramDB.channel_epg_id == epg_id, EpgProgramDB.provider_id.op("||")("") == provider_id
 
 
 class StoredGuide(NamedTuple):
@@ -133,8 +148,7 @@ class EpgStoreArea(Area):
         return self._read_session(lambda s: EpgRepository(s).has_unmatched_unnamed_epg(provider_id))
 
     def programme_count(self, provider_id: str) -> int:
-        return self._read_session(lambda s: s.query(EpgProgramDB)
-                          .filter_by(provider_id=provider_id).count())
+        return self._read_session(lambda s: _stored(s, provider_id))
 
     def starting_soon(self, minutes: int, provider_ids: list[str],
                       excluded_channel_provider_ids: set[str]) -> list[PlainRow]:
@@ -162,50 +176,94 @@ class EpgStoreArea(Area):
 
     @_changes_guide
     def relink(self, provider_id: str, config) -> int:
-        """Re-match a source's stored programmes to streams without fetching:
-        the distinct (guide channel, name) pairs go through the matcher as
-        guide channels, then only rows whose link changed are updated. The
-        number of programme rows updated."""
+        """Re-match a source's stored programmes to streams without fetching: the
+        distinct (guide channel, name) pairs go through the matcher as guide channels,
+        then only guide channels listed on the wrong streams are written, a few at a
+        time. The number of programme rows changed."""
         import types
 
-        from streamselect.data.epg_matching import build_match_map
+        from streamselect.data.epg_matching import guide_links
 
-        with self._db.session_scope(background=True) as session:
-            pairs = (session.query(EpgProgramDB.channel_epg_id, EpgProgramDB.channel_name)
-                     .filter(EpgProgramDB.provider_id == provider_id).distinct().all())
-            if not pairs:
+        with self._db.session_scope() as session:
+            listed: dict[str, set] = {}
+            names: dict[str, str] = {}
+            for epg_id, name, stream in (
+                    session.query(EpgProgramDB.channel_epg_id, EpgProgramDB.channel_name, EpgProgramDB.channel_db_id)
+                    .filter(EpgProgramDB.provider_id == provider_id).distinct()):
+                listed.setdefault(epg_id, set()).add(stream)
+                names[epg_id] = name or names.get(epg_id, "")
+            if not listed:
                 return 0
             # All three tiers run: tier 1 keys off epg_id, 2/3 fuzzy-match the
             # display name (the epg_id for legacy rows stored without one).
-            channels = [types.SimpleNamespace(epg_id=eid, display_name=(name or eid))
-                        for eid, name in pairs]
-            updated = 0
-            for epg_id, channel_db_id in build_match_map(session, channels, provider_id,
-                                                         config).items():
-                # IS NULL as well as !=: `col != :val` is never true for NULL.
-                updated += (session.query(EpgProgramDB)
-                            .filter(EpgProgramDB.provider_id == provider_id,
-                                    EpgProgramDB.channel_epg_id == epg_id,
-                                    or_(EpgProgramDB.channel_db_id.is_(None),
-                                        EpgProgramDB.channel_db_id != channel_db_id))
-                            .update({"channel_db_id": channel_db_id},
-                                    synchronize_session=False))
-            return updated
+            links = guide_links(session, [types.SimpleNamespace(epg_id=eid, display_name=names[eid] or eid)
+                                          for eid in listed], provider_id, config)
+            wrong = [eid for eid, streams in listed.items() if links.of(eid) and streams != set(links.of(eid))]
+            changed = 0
+            for start in range(0, len(wrong), RELINK_BATCH):
+                with write_gate.background_write_gate():
+                    changed += sum(self._list_on(session, provider_id, eid, listed[eid], links.of(eid))
+                                   for eid in wrong[start:start + RELINK_BATCH])
+                    session.commit()
+            return changed + self._keep_copies(session, provider_id, links, names)
+
+    @staticmethod
+    def _list_on(session, provider_id: str, epg_id: str, have: set, want: dict) -> int:
+        """Put one guide channel's programmes on exactly the streams *want*, from the ones
+        it is on (*have*; None = unmatched). The rows changed."""
+        def on(stream):
+            query = session.query(EpgProgramDB).filter(*_guide_channel(provider_id, epg_id))
+            return query.filter(EpgProgramDB.channel_db_id.is_(None) if stream is None
+                                else EpgProgramDB.channel_db_id == stream)
+        gone, changed = sorted(have - set(want), key=lambda c: c or ""), 0
+        kept = [c for c in want if c in have]
+        if not kept or None in gone:                # rows nobody lists move over rather than go
+            moved = gone.pop(0)
+            kept = kept or [next(iter(want))]
+            changed += on(moved).update({"channel_db_id": kept[0]}, synchronize_session=False)
+        for stream in gone:
+            changed += on(stream).delete(synchronize_session=False)
+        fields = [c for c in EpgProgramDB.__table__.columns if c.name not in ("id", "channel_db_id")]
+        for stream in (c for c in want if c not in have and c != kept[0]):
+            changed += session.execute(insert(EpgProgramDB).from_select(
+                [*(c.name for c in fields), "channel_db_id"],
+                select(*fields, literal(stream)).where(
+                    *_guide_channel(provider_id, epg_id), EpgProgramDB.channel_db_id == kept[0]))).rowcount
+        return changed
+
+    @staticmethod
+    def _keep_copies(session, provider_id: str, links, names: dict[str, str]) -> int:
+        """Store which channels are copies, when that differs from what is stored: 1, else 0."""
+        now = {cid: (names.get(epg_id) or epg_id, doubt)
+               for epg_id, found in links.copies.items() for cid, doubt in found.items()}
+        mine = session.query(GuideCopyDB).filter(GuideCopyDB.provider_id == provider_id)
+        if {c.channel_id: (c.listed_as, c.unsure) for c in mine} == now:
+            return 0
+        with write_gate.background_write_gate():
+            mine.delete(synchronize_session=False)
+            if now:
+                session.execute(insert(GuideCopyDB), [
+                    {"provider_id": provider_id, "channel_id": cid, "listed_as": name, "unsure": doubt}
+                    for cid, (name, doubt) in now.items()])
+            session.commit()
+        return 1
 
     @_changes_guide
     def unlink_channel(self, channel_id: str) -> tuple[str | None, int]:
         """Clear a channel's guide link and unlink its programmes;
-        ``(its source id or None, programme rows unlinked)``."""
+        ``(its source id or None, programme rows unlinked)``. A copy's are deleted: the
+        channel it copies has the same ones."""
         with self._db.session_scope(background=True) as session:
             channel = session.get(ChannelDB, channel_id)
             provider_id = None
             if channel is not None:
                 provider_id = channel.provider_id
                 channel.epg_channel_id = None
-            updated = (session.query(EpgProgramDB)
-                       .filter(EpgProgramDB.channel_db_id == channel_id)
-                       .update({"channel_db_id": None}, synchronize_session=False))
-            return provider_id, updated
+            mine = session.query(EpgProgramDB).filter(EpgProgramDB.channel_db_id == channel_id)
+            copy = session.query(GuideCopyDB).filter(GuideCopyDB.channel_id == channel_id)
+            if copy.delete(synchronize_session=False):
+                return provider_id, mine.delete(synchronize_session=False)
+            return provider_id, mine.update({"channel_db_id": None}, synchronize_session=False)
 
     # ── deletes (chunked, gated per chunk) ─────────────────────────────────
 
@@ -253,18 +311,18 @@ class EpgStoreArea(Area):
         reports each phase (total -1 while indeterminate); an exception from it
         stops the run, rolling back what is not yet committed.
         """
-        from streamselect.data.epg_matching import build_match_map
+        from streamselect.data.epg_matching import guide_links
 
         total = len(programmes)
         with self._db.session_scope() as session:
             if partial:
-                stored = session.query(EpgProgramDB).filter_by(provider_id=provider_id).count()
+                stored = _stored(session, provider_id)
                 if total <= stored:
                     return StoredGuide(kept=True, count=stored)
 
             progress(0, -1, "Matching channels to your streams…")
-            match_map = build_match_map(session, channels, provider_id, config)
-            on_matched(len(match_map))
+            links = guide_links(session, channels, provider_id, config)
+            on_matched(len(links.main))
             # Each programme carries its guide channel's display name, so a later
             # relink can fuzzy-match without downloading the guide again.
             names = {ch.epg_id: ch.display_name for ch in channels}
@@ -276,10 +334,11 @@ class EpgStoreArea(Area):
             old, replaced_by = self._stored_ids(session, provider_id, new)
             rows: list[dict] = []
             old_ids: list[int] = []
-            saved = 0
+            saved = waiting = 0
             report_every = max(1, total // 100)   # ~1% steps
             for epg_id, progs in new.items():
-                stream = match_map.get(epg_id)
+                streams = list(links.of(epg_id)) or [None]
+                waiting += len(progs)
                 rows += [{
                     "provider_id": provider_id,
                     "channel_epg_id": epg_id,
@@ -291,19 +350,20 @@ class EpgStoreArea(Area):
                     "stop_time": prog.stop_time,
                     "is_live": prog.is_live,
                     "is_new": prog.is_new,
-                } for prog in progs]
-                for replaced in (epg_id, *replaced_by.pop(stream, ())):
+                } for stream in streams for prog in progs]
+                for replaced in (epg_id, *(e for stream in streams for e in replaced_by.pop(stream, ()))):
                     old_ids += old.pop(replaced, ())
                 if len(rows) >= STORE_BATCH or len(old_ids) >= STORE_BATCH:
                     swap_programmes(session, old_ids, rows)
-                    before, saved = saved, saved + len(rows)
-                    rows, old_ids = [], []
+                    before, saved = saved, saved + waiting
+                    rows, old_ids, waiting = [], [], 0
                     if saved // report_every > before // report_every:
                         progress(saved, total,
                                  f"Saving… {saved:,}/{total:,} ({int(saved / total * 100)}%)")
             swap_programmes(session, old_ids, rows)
             # What is left is on channels the new guide no longer lists.
             swap_programmes(session, [i for ids in old.values() for i in ids], [])
+            self._keep_copies(session, provider_id, links, names)
             starts = [prog.start_time for prog in programmes]
             min_start = min(starts, default=None)
             max_start = max(starts, default=None)    # when the guide runs out
@@ -322,5 +382,4 @@ class EpgStoreArea(Area):
                 source.epg_last_start = max_start
             with write_gate.background_write_gate():
                 session.commit()
-            return StoredGuide(kept=False, count=session.query(EpgProgramDB)
-                               .filter_by(provider_id=provider_id).count())
+            return StoredGuide(kept=False, count=_stored(session, provider_id))

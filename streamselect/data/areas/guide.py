@@ -72,6 +72,12 @@ class GuideArea(Area):
                     [plain_row(p) for p in upcoming if p.id != now_id])
         return self._read(read)
 
+    def listed_as(self, channel_id: str) -> str:
+        """The station this channel's listings name, when they may not be meant for it; else ""."""
+        from streamselect.core.guide_copies import GuideCopyDB
+        return self._read_session(lambda s: s.query(GuideCopyDB.listed_as).filter(
+            GuideCopyDB.channel_id == channel_id, GuideCopyDB.unsure).limit(1).scalar() or "")
+
     # ── the Guide view (data/guide_pages.py) ───────────────────────────────
 
     def watchlist_page(self, rules, provider_ids) -> dict:

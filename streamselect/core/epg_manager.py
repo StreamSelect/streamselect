@@ -570,7 +570,7 @@ class EpgManager(_EpgFetchMixin, QObject):
     def _relink_inputs(self, providers, hidden) -> tuple:
         """Everything the match depends on, as a comparable value: each source's guide and
         channel list (by when they were last fetched), the sources left out, the channels
-        the user hid, and the two block lists."""
+        the user hid, the two block lists, and whether unsure copies are listed."""
         return (
             tuple(sorted((p.id, str(p.epg_last_fetched), str(p.last_refresh), bool(p.epg_enabled))
                          for p in providers)),
@@ -578,6 +578,7 @@ class EpgManager(_EpgFetchMixin, QObject):
             self._data.epg_store.hidden_channel_ids(),
             frozenset(self.config.epg_link_blocklist or []),
             frozenset(self.config.epg_fuzzy_prefix_blocklist or []),
+            self.config.epg_unsure_guides,
         )
 
     # ------------------------------------------------------------------

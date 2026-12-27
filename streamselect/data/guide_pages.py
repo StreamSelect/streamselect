@@ -16,6 +16,7 @@ from sqlalchemy import func, or_, select
 
 from streamselect.core.always_on import is_always_on
 from streamselect.core.database import ChannelDB, ContentTagDB, EpgProgramDB, TagDB
+from streamselect.core.guide_copies import GuideCopyDB
 from streamselect.core.repositories import RepositoryFactory
 from streamselect.core.repositories.stream_info import StreamInfoRepository
 from streamselect.core.guide_shows import HALF_HOUR, once
@@ -29,18 +30,21 @@ from streamselect.data.plain import plain_row
 
 def channel_fields(session, channel_ids) -> dict:
     """``{channel_id: {name, provider_id, detected_quality/prefix/title/region/year,
-    play_count, last_played, measured, height, frame_rate}}``: the stored fields the
-    guide shows beside a programme, and what playing the channel measured."""
+    play_count, last_played, measured, height, frame_rate, listed_as}}``: the stored fields
+    the guide shows beside a programme, and what playing the channel measured. *listed_as*
+    is the station the listings name, on a channel they may not be meant for; else ""."""
     ids = sorted({cid for cid in channel_ids if cid})
     rows = fetch_in_chunks(
         lambda chunk: session.query(ChannelDB).filter(ChannelDB.id.in_(chunk)).all(), ids)
     seen = StreamInfoRepository(session).get_many(ids)
+    unsure = dict(session.query(GuideCopyDB.channel_id, GuideCopyDB.listed_as).filter(GuideCopyDB.unsure).all())
     return {ch.id: {
         "name": ch.name, "provider_id": ch.provider_id,
         "detected_quality": ch.detected_quality, "detected_prefix": ch.detected_prefix,
         "detected_title": ch.detected_title, "detected_region": ch.detected_region,
         "detected_year": ch.detected_year,
         "play_count": ch.play_count, "last_played": ch.last_played,
+        "listed_as": unsure.get(ch.id, ""),
         **measured_picture(seen.get(ch.id)),
     } for ch in rows}
 

@@ -10,6 +10,7 @@ import pytest
 from streamselect.core.config import Config
 from streamselect.core.database import Database, EpgProgramDB, ProviderDB
 from streamselect.data.areas import epg_store
+from streamselect.data.epg_matching import GuideLinks
 from streamselect.data.layer import Data
 from tests.library_builder import seed
 
@@ -97,8 +98,8 @@ def test_channels_the_new_guide_dropped_go_and_other_sources_stay(db, tmp_path):
 def test_a_renamed_guide_channel_never_shows_twice(db, tmp_path, monkeypatch):
     """The stream's programmes under its old guide id go as the new ones arrive."""
     config = Config(config_dir=tmp_path)
-    monkeypatch.setattr("streamselect.data.epg_matching.build_match_map",
-                        lambda _s, channels, *_a: {c.epg_id: f"stream-{c.epg_id[0]}" for c in channels})
+    monkeypatch.setattr("streamselect.data.epg_matching.guide_links",
+                        lambda _s, channels, *_a: GuideLinks({c.epg_id: f"stream-{c.epg_id[0]}" for c in channels}, {}))
     _store(db, config, "old")
     counts = []
 

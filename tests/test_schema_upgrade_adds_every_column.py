@@ -230,6 +230,7 @@ ORIGINAL_COLUMNS: dict[str, frozenset[str]] = {
         "last_played_via", "updated_at",
     }),
     # Created whole by create_all() (design "Other Broadcasts On Now") — no ALTERs.
+    "guide_copies": frozenset({"provider_id", "channel_id", "listed_as", "unsure"}),
     "game_broadcasts": frozenset({
         "id", "sport", "league", "channel_id", "title", "start_utc", "stop_utc", "from_guide",
         "word_len", "found_at",

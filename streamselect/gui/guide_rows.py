@@ -54,6 +54,8 @@ QUALITY_W, FPS_W = 60, 62
 BUTTON_W, BUTTON_ICON = 24, 15
 EDGE, GAP = 10, 12
 INDENT = BAR_W + GAP
+#: After the name of a channel whose listings may be another station's.
+LESS_SURE = "  ·  LESS SURE"
 
 
 @dataclass(frozen=True)
@@ -296,7 +298,8 @@ class GuideRowDelegate(ChannelRowDelegate):
     def _channel_and_time(self, row: GuideRow, index) -> str:
         one_line = self._line_count(index) == 1
         when = self._when(row)
-        return row.channel.title if one_line and row.start <= now_utc() else f"{row.channel.title}  ·  {when}"
+        name = row.channel.title + (LESS_SURE if row.channel.listed_as else "")
+        return name if one_line and row.start <= now_utc() else f"{name}  ·  {when}"
 
     @staticmethod
     def _when(row: GuideRow) -> str:
@@ -344,7 +347,8 @@ class GuideRowDelegate(ChannelRowDelegate):
                 self._elided(painter, box.about, row.said or row.airing.description, _theme.COLOR_MUTED, meta_font,
                              row.words)
         else:
-            name = row.channel.title + ("  ·  PREFERRED" if row.preferred else "")
+            name = row.channel.title + ("  ·  PREFERRED" if row.preferred else "") + (
+                LESS_SURE if row.channel.listed_as else "")
             self._elided(painter, box.title, name, dim or _theme.COLOR_ROW_META, meta_font, row.words)
         self._paint_quality(painter, box, row.channel, meta_font)
         pointed = bool(opt.state & (QStyle.StateFlag.State_MouseOver | QStyle.StateFlag.State_Selected))

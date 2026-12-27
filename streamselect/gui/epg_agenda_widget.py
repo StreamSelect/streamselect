@@ -12,6 +12,7 @@ from loguru import logger
 
 from streamselect.core import watchlist
 from streamselect.core.epg_utils import now_utc as _now_utc, fmt_time as _fmt_time, fmt_duration as _fmt_duration, progress_pct as _progress_pct, remaining_str as _remaining_str
+from streamselect.core.guide_shows import unsure_text
 from streamselect.data.layer import Data
 from streamselect.gui import icon_utils as _icon_utils
 from streamselect.gui.progress_paint import ProgressBar
@@ -79,7 +80,9 @@ class EpgAgendaWidget(QWidget):
         if not channel_id:
             return
         try:
-            now_prog, upcoming = Data(self._db).guide.agenda(channel_id, hours_ahead=12)
+            guide = Data(self._db).guide
+            now_prog, upcoming = guide.agenda(channel_id, hours_ahead=12)
+            station = guide.listed_as(channel_id)
         except Exception:
             logger.exception("EpgAgendaWidget: DB error")
             now_prog = None
@@ -90,7 +93,7 @@ class EpgAgendaWidget(QWidget):
             self.clear()
             return
 
-        self._render(now_prog, upcoming)
+        self._render(now_prog, upcoming, station)
 
     def _clear_layout(self) -> None:
         while self._layout.count():
@@ -98,13 +101,18 @@ class EpgAgendaWidget(QWidget):
             if item.widget():
                 item.widget().deleteLater()
 
-    def _render(self, now_prog, upcoming: list) -> None:
+    def _render(self, now_prog, upcoming: list, station: str = "") -> None:
         self._clear_layout()
         now = _now_utc()
         self.now_title_changed.emit(now_prog.title if now_prog else "")
 
         # Section divider
         self._layout.addWidget(_divider())
+        if station:
+            note = QLabel(unsure_text(station))
+            note.setWordWrap(True)
+            _theme.style(note, "META_HINT")
+            self._layout.addWidget(note)
 
         if now_prog:
             self._layout.addWidget(_section_label("NOW PLAYING"))

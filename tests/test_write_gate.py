@@ -295,8 +295,8 @@ def test_session_scope_background_ignored_for_read_only(db):
 _MIN_GATED_SITES = {
     "streamselect/data/areas/downloads.py": 8,   # the download manager's writes
     # The guide manager's writes: host, fetch error, nameless-refetch marker,
-    # each source's relink, a channel unlink.
-    "streamselect/data/areas/epg_store.py": 5,
+    # a channel unlink. Each source's relink is gated per batch (_MIN_DIRECT_WRAPS).
+    "streamselect/data/areas/epg_store.py": 4,
     # Both enrichment managers' writes (metadata success/failure, TMDb ids,
     # harvests, sibling propagation) share the area's one gated helper.
     "streamselect/data/areas/enrichment.py": 1,
@@ -312,7 +312,7 @@ _MIN_GATED_SITES = {
 #: (a legacy get_session()/try/finally block, or MigrationManager's dispatch
 #: chokepoint) rather than session_scope(background=True).
 _MIN_DIRECT_WRAPS = {
-    "streamselect/data/areas/epg_store.py": 1,  # store_guide: the stamp
+    "streamselect/data/areas/epg_store.py": 3,  # store_guide: the stamp; relink: each batch, the copies
     "streamselect/core/repositories/epg.py": 2,  # each deleted chunk, each swapped batch
     "streamselect/core/migration_manager.py": 1,  # every migration task, incl. orphan sweep
 }

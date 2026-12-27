@@ -1091,6 +1091,8 @@ class Config(_WatchStateMixin, _ConfigMigrationsMixin, BaseModel):
     # "it knows when it runs out"), on Auto and on a fixed interval alike, so a guide
     # never runs dry before the next fetch. Settings ▸ Metadata & API Keys ▸ EPG.
     epg_refresh_before_runout_minutes: int = Field(default=60, json_schema_extra=PROFILE)
+    # Also list the guide on channels that carry its id under another name (core/guide_copies)
+    epg_unsure_guides: bool = Field(default=False, json_schema_extra=PROFILE)
     epg_hide_filler: bool = True
     epg_filler_patterns: list = Field(default_factory=lambda: [
         "No Game Today", "No Event Today", "Off Air",

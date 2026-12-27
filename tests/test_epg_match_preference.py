@@ -34,7 +34,7 @@ from unittest.mock import MagicMock
 @pytest.fixture
 def manager(db):
     """EpgManager with a minimal mock config."""
-    config = MagicMock()
+    config = MagicMock(epg_unsure_guides=False)
     config.epg_default_refresh_interval = "3d"
     mgr = EpgManager(db, config, notifications=None)
     yield mgr

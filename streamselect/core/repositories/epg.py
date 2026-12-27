@@ -11,6 +11,7 @@ from streamselect.core import write_gate
 from streamselect.core.database import EpgProgramDB, ChannelDB
 from streamselect.core.epg_utils import now_utc as _now_utc
 from streamselect.core.epg_utils import contiguous_guide_end as _contiguous_guide_end
+from streamselect.core.guide_copies import GuideCopyDB, once_each
 from streamselect.core.guide_shows import WholeWords, says
 from streamselect.core.repositories.guide_generation import guide_changed
 from streamselect.core.repositories.epg_watchlist import EpgWatchlistMixin, _scope_programmes
@@ -442,12 +443,12 @@ class EpgRepository(EpgWatchlistMixin):
     # ------------------------------------------------------------------
 
     def count_by_providers(self, provider_ids: list[str]) -> int:
-        """Total programme rows across multiple providers."""
+        """Total programmes across multiple providers, each once (core/guide_copies)."""
         if not provider_ids:
             return 0
         return (
             self.session.query(EpgProgramDB)
-            .filter(EpgProgramDB.provider_id.in_(provider_ids))
+            .filter(EpgProgramDB.provider_id.in_(provider_ids), once_each(EpgProgramDB.channel_db_id))
             .count()
         )
 
@@ -458,6 +459,7 @@ class EpgRepository(EpgWatchlistMixin):
         from streamselect.core.database import ProviderDB
 
         deleted = delete_programmes_chunked(self.session, EpgProgramDB.provider_id == provider_id)
+        self.session.query(GuideCopyDB).filter(GuideCopyDB.provider_id == provider_id).delete(synchronize_session=False)
         provider = self.session.get(ProviderDB, provider_id)
         if provider:
             provider.epg_last_fetched = None

@@ -664,6 +664,7 @@ class SettingsDialog(SettingsTabsMixin, SettingsMetadataTabMixin, SettingsDownlo
             getattr(c, "epg_auto_refresh", True)
         )
 
+        self._epg_unsure_check.setChecked(c.epg_unsure_guides)
         self._epg_phrases_edit.setText(", ".join(c.epg_filler_patterns or []))
 
         # Metadata
@@ -859,6 +860,7 @@ class SettingsDialog(SettingsTabsMixin, SettingsMetadataTabMixin, SettingsDownlo
         c.epg_notification_minutes_before = self._epg_notify_minutes_spin.value()
         c.epg_refresh_before_runout_minutes = self._epg_runout_spin.value()
         c.epg_auto_refresh = self._epg_auto_refresh_check.isChecked()
+        c.epg_unsure_guides = self._epg_unsure_check.isChecked()
         c.epg_filler_patterns = _comma_list(self._epg_phrases_edit.text())
 
         # Metadata
