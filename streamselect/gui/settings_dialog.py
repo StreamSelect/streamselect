@@ -1,9 +1,9 @@
 """Settings dialog: three-panel layout — left-nav sections, center controls, right help."""
 
-from PyQt6.QtCore import Qt, QTimer, pyqtSignal
+from PyQt6.QtCore import QTimer, pyqtSignal
 from PyQt6.QtWidgets import (
     QAbstractSpinBox, QDialog, QVBoxLayout, QCheckBox, QComboBox, QFormLayout, QSizePolicy,
-    QListWidgetItem, QWidget,
+    QWidget,
 )
 from loguru import logger
 
@@ -28,6 +28,7 @@ from streamselect.gui.settings_app_tuning import AppTuningRows
 from streamselect.gui.settings_network_group import load_streams_at_once
 from streamselect.gui.settings_sports_tab import SPORTS_HELP, SportsSettingsPage
 from streamselect.gui.settings_help import SettingsHelp
+from streamselect.gui.side_list import ALL_TICKED, NONE, PickerRow
 from streamselect.gui.three_panel_section_nav import ThreePanelSectionNav
 
 _SIDEBAR_SECTION_LABELS: dict[str, str] = {
@@ -43,30 +44,6 @@ _SIDEBAR_SECTION_LABELS: dict[str, str] = {
     # manager view; it can no longer be reordered/hidden here.
 }
 _ALL_SIDEBAR_SECTIONS = list(_SIDEBAR_SECTION_LABELS.keys())
-
-
-
-
-def _fit_list_to_rows(widget) -> None:
-    """Shrink a fixed-length list to the rows it actually holds.
-
-    The sidebar-section list carried ``setFixedHeight(200)``, roughly double
-    what it needs: the section set is a fixed five, and the comment beside it
-    records that "sources" LEFT the list in Wave 6 — the constant outlived its
-    content and left a ~110px void under the last row.
-
-    Sized from the rows rather than re-guessed, so adding or removing a section
-    can never reopen the gap. No-ops on an empty list, and adds the frame so
-    the last row is never clipped.
-    """
-    count = widget.count()
-    if not count:
-        return
-    row_h = widget.sizeHintForRow(0)
-    if row_h <= 0:
-        return
-    frame = widget.frameWidth() * 2
-    widget.setFixedHeight(row_h * count + frame + 2)
 
 
 def _align_label_columns(page) -> None:
@@ -706,19 +683,11 @@ class SettingsDialog(SettingsTabsMixin, SettingsMetadataTabMixin, SettingsDownlo
         for sid in _ALL_SIDEBAR_SECTIONS:
             if sid not in ordered:
                 ordered.append(sid)
-        self._sidebar_list.clear()
-        for sid in ordered:
-            if sid in _gates.CAPTURE_SIDEBAR_SECTIONS and not _gates.offered(sid):
-                continue
-            label = _SIDEBAR_SECTION_LABELS.get(sid, sid)
-            item = QListWidgetItem(label)
-            item.setData(Qt.ItemDataRole.UserRole, sid)
-            item.setCheckState(
-                Qt.CheckState.Checked if sid in visible else Qt.CheckState.Unchecked
-            )
-            item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
-            self._sidebar_list.addItem(item)
-        _fit_list_to_rows(self._sidebar_list)
+        self._sidebar_list.set_rows(
+            PickerRow(key=("section", sid), text=_SIDEBAR_SECTION_LABELS.get(sid, sid), drag=True,
+                      tick=ALL_TICKED if sid in visible else NONE)
+            for sid in ordered
+            if sid not in _gates.CAPTURE_SIDEBAR_SECTIONS or _gates.offered(sid))
 
         # Appearance
         self._theme_combo.blockSignals(True)
@@ -903,14 +872,9 @@ class SettingsDialog(SettingsTabsMixin, SettingsMetadataTabMixin, SettingsDownlo
         c.metadata_omdb_api_key = self._omdb_key_input.text().strip()
 
         # Sidebar
-        new_order = []
-        new_visible = []
-        for i in range(self._sidebar_list.count()):
-            item = self._sidebar_list.item(i)
-            sid = item.data(Qt.ItemDataRole.UserRole)
-            new_order.append(sid)
-            if item.checkState() == Qt.CheckState.Checked:
-                new_visible.append(sid)
+        rows = self._sidebar_list.specs()
+        new_order = [row.key[1] for row in rows]
+        new_visible = [row.key[1] for row in rows if row.tick]
         # Sections not offered right now keep the place and visibility they had.
         old_order = list(c.sidebar_sections or [])
         old_visible = set(c.sidebar_visible_sections or old_order)

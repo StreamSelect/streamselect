@@ -34,6 +34,8 @@ the name.
 
 from __future__ import annotations
 
+from streamselect.core.vod_watch_alert_manager import one_search
+
 
 class _AlertsMixin:
     """Mixin: EPG-link and VOD watch-alert handlers for the sidebar/details pane."""
@@ -182,8 +184,19 @@ class _AlertsMixin:
         # monitored series were DELETED, taking their matches with them, so
         # every alert-visibility surface has to re-read (not just this section).
         dlg.changed.connect(self._refresh_alert_visibility)
-        dlg.view_matches_requested.connect(self._on_vod_rule_view_matches)
+        dlg.view_matches_requested.connect(self._on_vod_rule_show_matches)
+        dlg.rule_edited.connect(self.vod_watch_alert_manager.rebase_rule)
         dlg.exec()
+
+    def _show_found_by(self, rule_created: str) -> bool:
+        """List what the rule found, when typing its words would not: it has several terms,
+        or words that rule a title out. False when a search does the same job."""
+        rule = next((r for r in self.config.get_vod_watch_alerts() if r.get("created") == rule_created), None)
+        if rule is None or one_search(rule):
+            return False
+        self._activate_context_filter(f"Alert: {rule.get('text', '')}",
+                                      _details_id_filter=set(rule.get("alerted_ids") or []))
+        return True
 
     def _on_vod_rule_view_matches(self, text: str, match_type: str) -> None:
         """Populate the main channel list with content matching a VOD watch-for rule.

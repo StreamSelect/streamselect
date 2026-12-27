@@ -476,7 +476,7 @@ def test_settings_dialog_saves_partial_threshold(tmp_path):
     dialog._omdb_key_input = MagicMock()
     dialog._omdb_key_input.text.return_value = ""
     dialog._sidebar_list = MagicMock()
-    dialog._sidebar_list.count.return_value = 0
+    dialog._sidebar_list.specs.return_value = []
 
     # Recommendations tab dials — mock flavor: this skeleton is deliberately
     # Qt-free (no qapp fixture), so real widgets would abort.

@@ -11,7 +11,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Hashable, Optional
 
-from PyQt6.QtCore import QPoint, Qt, QTimer, pyqtSignal
+from PyQt6.QtCore import QEvent, Qt, QTimer, pyqtSignal
 from PyQt6.QtWidgets import (
     QApplication, QFrame, QHBoxLayout, QLabel, QPushButton, QScrollArea, QSizePolicy, QStackedLayout, QVBoxLayout, QWidget,
 )
@@ -21,6 +21,7 @@ from streamselect.gui import icon_utils as _icon_utils
 from streamselect.gui import theme as _theme
 from streamselect.gui.chip_row import MiddleElideLabel, labeled_chip
 from streamselect.gui.filter_group_row import _TriCheckbox
+from streamselect.gui.row_mover import RowMover
 from streamselect.gui.scoped_filter_box import ScopedFilterBox
 
 LIST_WIDTH = 250
@@ -28,6 +29,8 @@ STRIP_WIDTH = 58
 #: One step of nesting (a league under its sport, a team under its league).
 INDENT = 18
 
+#: Rows whose name does nothing when clicked.
+_QUIET_NAMES = ("more", "shelf", "prefix")
 DONE_TIP = "Done: go back to the list"
 
 NONE, SOME, ALL_TICKED = 0, 1, 2
@@ -55,6 +58,7 @@ class PickerRow:
     alerts_on: int = 0                # games under it, on now, with an alert set
     drag: bool = False                # has a handle to move it among its neighbours
     edit: str = ""                    # has a pencil that says this
+    actions: tuple = ()               # its other small buttons: (icon role, what it does)
 
 
 def hand_over_focus(leaving: QWidget, to: QWidget, switch) -> None:
@@ -89,7 +93,9 @@ class _Row(QFrame):
     ticked = pyqtSignal(tuple, bool)
     dragged = pyqtSignal(tuple, int)       # row key, where the pointer is (global y)
     dropped = pyqtSignal(tuple, int)
+    nudged = pyqtSignal(tuple, int)        # Ctrl+Up (-1) or Ctrl+Down (+1) on it
     editClicked = pyqtSignal(tuple)
+    actionClicked = pyqtSignal(tuple, str)
 
     def __init__(self, spec: PickerRow) -> None:
         super().__init__()
@@ -105,7 +111,8 @@ class _Row(QFrame):
             self.handle = QLabel()
             self.handle.setFixedWidth(12)
             _icon_utils.set_label_icon(self.handle, "drag_handle", 14)
-            self.handle.setToolTip(f"Drag to move {spec.text}")
+            self.handle.setToolTip(f"Drag to move {spec.text}, or press Ctrl+Up or Ctrl+Down on its row")
+            self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
             self.handle.setCursor(Qt.CursorShape.SizeVerCursor)
             lay.addWidget(self.handle)
         if spec.arrow is not None:
@@ -130,26 +137,34 @@ class _Row(QFrame):
             lay.addWidget(note)
         self.pencil = None
         if spec.edit:
-            self.pencil = QPushButton()
-            self.pencil.setFlat(True)
-            self.pencil.setFixedWidth(22)
-            self.pencil.setToolTip(spec.edit)
-            self.pencil.setAccessibleName(spec.edit)
-            _theme.style(self.pencil, "LINK_BTN_SM")
-            _icon_utils.set_button_icon(self.pencil, "edit")
+            self.pencil = self._button("edit", spec.edit)
             self.pencil.clicked.connect(lambda: self.editClicked.emit(self.spec.key))
-            lay.addWidget(self.pencil)
-        if spec.key[0] != "more":
+        self.buttons = {role: self._button(role, tip) for role, tip in spec.actions}
+        for role, button in self.buttons.items():
+            button.clicked.connect(lambda _c=False, r=role: self.actionClicked.emit(self.spec.key, r))
+        if spec.key[0] not in _QUIET_NAMES:
             cursor_affordance.set_clickable(self)
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         _theme.style(self, "SIDE_LIST_ROW")
         self._fill(spec)
 
+    def _button(self, role: str, tip: str) -> QPushButton:
+        """One small icon button at the end of the row."""
+        button = QPushButton()
+        button.setFlat(True)
+        button.setFixedWidth(22)
+        button.setToolTip(tip)
+        button.setAccessibleName(tip)
+        _theme.style(button, "LINK_BTN_SM")
+        _icon_utils.set_button_icon(button, role)
+        self._lay.addWidget(button)
+        return button
+
     @staticmethod
     def shape(spec: PickerRow) -> tuple:
         """What a drawn row cannot change in place."""
         return (spec.key, spec.text, spec.icon, spec.level, spec.arrow is None, spec.tick is None,
-                spec.dim, spec.note, spec.drag, spec.edit)
+                spec.dim, spec.note, spec.drag, spec.edit, spec.actions)
 
     def set_current(self, on: bool) -> None:
         self.current = on
@@ -204,6 +219,22 @@ class _Row(QFrame):
         else:
             self.nameClicked.emit(self.spec.key)
 
+    def keyPressEvent(self, event) -> None:  # noqa: N802 (Qt override)
+        step = {Qt.Key.Key_Up: -1, Qt.Key.Key_Down: 1}.get(event.key())
+        if self.spec.drag and step and event.modifiers() & Qt.KeyboardModifier.ControlModifier:
+            self.nudged.emit(self.spec.key, step)
+        else:
+            super().keyPressEvent(event)
+
+    def event(self, event) -> bool:
+        """The row's own Ctrl+Up and Ctrl+Down come before the window's shortcuts for them."""
+        if (event.type() == QEvent.Type.ShortcutOverride and self.spec.drag
+                and event.key() in (Qt.Key.Key_Up, Qt.Key.Key_Down)
+                and event.modifiers() & Qt.KeyboardModifier.ControlModifier):
+            event.accept()
+            return True
+        return super().event(event)
+
     def mouseMoveEvent(self, event) -> None:  # noqa: N802 (Qt override)
         if self._dragging:
             self.dragged.emit(self.spec.key, event.globalPosition().toPoint().y())
@@ -242,7 +273,6 @@ class CollapsingSideList(QWidget):
         self._current: Optional[tuple] = None
         self._opened_narrow = False        # opened by hand in a narrow window: until it is wide again
         self._rows_at = 0
-        self._drop_line: Optional[QFrame] = None
         self.rows: dict[tuple, _Row] = {}
         self.strip_buttons: dict[str, QPushButton] = {}
         self._strip_items: tuple = ()
@@ -302,6 +332,7 @@ class CollapsingSideList(QWidget):
         col.setSpacing(2)
         self._build_head(col)
         self._scroll, self._rows_layout = self._scroller()
+        self.mover = RowMover(self._scroll.widget(), lambda: self.rows, self.moved.emit, self._scroll)
         col.addWidget(self._scroll, 1)
         return page
 
@@ -396,6 +427,7 @@ class CollapsingSideList(QWidget):
                 self.rows[spec.key].update_to(spec)
             return
         self._rows_at = self._scroll.verticalScrollBar().value()
+        focused = next((key for key, row in self.rows.items() if row.hasFocus()), None)
         self._empty(self._rows_layout)
         self.rows = {}
         for spec in rows:
@@ -403,54 +435,12 @@ class CollapsingSideList(QWidget):
             row.ticked.connect(self.ticked)
             row.nameClicked.connect(self.nameClicked)
             row.arrowClicked.connect(self.arrowClicked)
-            row.dragged.connect(self._show_drop)
-            row.dropped.connect(self._drop)
+            self.mover.wire(row)
             row.editClicked.connect(self.editClicked)
             self._rows_layout.insertWidget(self._rows_layout.count() - 1, row)
+        if focused in self.rows:                   # it moved: the next Ctrl+Up is for it too
+            self.rows[focused].setFocus()
         QTimer.singleShot(0, self._restore_rows_scroll)      # once the new rows are laid out
-
-    # ── moving a row by its handle ─────────────────────────────────────────
-
-    def _drop_place(self, key: tuple, y: int) -> tuple[list[tuple], int, int]:
-        """``(its neighbours without it, the place among them, where to draw the line)`` for
-        row *key* let go at global *y*. Its neighbours are the draggable rows under the same parent."""
-        body = self._scroll.widget()
-        y = body.mapFromGlobal(QPoint(0, y)).y()
-        kin = [k for k, r in self.rows.items() if r.spec.drag and k[0] == key[0] and k[1:-1] == key[1:-1]]
-        tops = [self.rows[k].geometry() for k in kin]
-        at = next((i for i, g in enumerate(tops) if y < g.center().y()), len(kin))
-        if at < len(kin):
-            line = tops[at].top()
-        else:                                    # after the last one and everything under it
-            under = [r.geometry().bottom() for k, r in self.rows.items() if k[1:len(kin[-1])] == kin[-1][1:]]
-            line = max(under) + 1
-        others = [k for k in kin if k != key]
-        return others, at - (key in kin[:at]), line
-
-    def _show_drop(self, key: tuple, y: int) -> None:
-        """A line where the row would go; the list scrolls when the pointer nears its edge."""
-        body, port = self._scroll.widget(), self._scroll.viewport()
-        if self._drop_line is None:
-            self._drop_line = QFrame(body)
-            _theme.style_fn(self._drop_line, lambda: f"background: {_theme.COLOR_ACCENT}; border: none;")
-        _kin, _at, line = self._drop_place(key, y)
-        self._drop_line.setGeometry(0, max(0, line - 1), body.width(), 2)
-        self._drop_line.show()
-        self._drop_line.raise_()
-        here, step = port.mapFromGlobal(QPoint(0, y)).y(), self.rows[key].height()
-        bar = self._scroll.verticalScrollBar()
-        if here < step:
-            bar.setValue(bar.value() - step // 2)
-        elif here > port.height() - step:
-            bar.setValue(bar.value() + step // 2)
-
-    def _drop(self, key: tuple, y: int) -> None:
-        if self._drop_line is not None:
-            self._drop_line.hide()
-        kin, at, _line = self._drop_place(key, y)
-        order = [*kin[:at], key, *kin[at:]]
-        if order != [k for k in self.rows if k in order]:
-            self.moved.emit(order)
 
     def _restore_rows_scroll(self) -> None:
         self._scroll.verticalScrollBar().setValue(self._rows_at)

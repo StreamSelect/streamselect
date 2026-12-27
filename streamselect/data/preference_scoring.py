@@ -21,6 +21,7 @@ from streamselect.core.preference_engine import (
     _split_genres,
     _title_key,
 )
+from streamselect.core.sql_batching import fetch_in_chunks
 from streamselect.core.preference_ranking import (
     _diversify_people,
     _interleave_media_types,
@@ -698,9 +699,10 @@ def record_impressions(session, channel_ids: list[str], cooldown_minutes: int = 
 
     now = datetime.utcnow()
     cutoff = now - timedelta(minutes=cooldown_minutes)
-    for cid in channel_ids:
-        ch = session.get(ChannelDB, cid)
-        if ch and (ch.rec_last_shown is None or ch.rec_last_shown < cutoff):
+    for ch in fetch_in_chunks(
+            lambda ids: session.query(ChannelDB).filter(ChannelDB.id.in_(ids)).all(),
+            list(dict.fromkeys(channel_ids))):
+        if (ch.rec_last_shown is None or ch.rec_last_shown < cutoff):
             ch.rec_shown_count = (ch.rec_shown_count or 0) + 1
             ch.rec_last_shown = now
     session.commit()

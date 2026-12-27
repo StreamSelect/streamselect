@@ -1138,9 +1138,8 @@ class MainWindow(_HistoryMixin, _ProviderMixin, _SourceAddMixin, _EmptyStateMixi
         Global exclusions apply and are surfaced via the gold bar; the user can
         widen/narrow from there.
 
-        The stored-id path (``_details_id_filter`` / the ``channel_ids`` query
-        branch / the "show all" reveal, added in an earlier change) is retained but no longer
-        driven from here — kept dormant rather than deleted.
+        A rule with several terms or excluded words lists its stored matches instead:
+        no one search finds the same.
         """
         text, match_type = self._resolve_vod_rule(rule_created)
         if not text:
@@ -1149,7 +1148,8 @@ class MainWindow(_HistoryMixin, _ProviderMixin, _SourceAddMixin, _EmptyStateMixi
         # keyword search isn't silently constrained by a stale id-set.
         if hasattr(self, "_clear_id_filter"):
             self._clear_id_filter()
-        self._on_vod_rule_view_matches(text, match_type)
+        if not self._show_found_by(rule_created):
+            self._on_vod_rule_view_matches(text, match_type)
 
     def _on_vod_rule_remove(self, rule_created: str) -> None:
         """Remove a VOD watch-for rule and clear every surface showing its matches.

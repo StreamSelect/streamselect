@@ -98,16 +98,8 @@
       "reason": "On Now's region heading (expand, collapse, hide the region) - a region, not a channel row."
     },
     {
-      "entry": "streamselect/gui/epg_whats_on_mixin.py::_EpgWhatsOnMixin._order_menu",
-      "reason": "What's On's order choices - the whole page, not a channel row."
-    },
-    {
-      "entry": "streamselect/gui/sports_view_order.py::SportsOrderMixin._rank_menu",
-      "reason": "the order of sports and leagues - the whole page, not a channel row."
-    },
-    {
-      "entry": "streamselect/gui/epg_always_on_mixin.py::_EpgAlwaysOnMixin._always_on_order_menu",
-      "reason": "Always On's order choices - the whole page, not a channel row."
+      "entry": "streamselect/gui/order_button.py::OrderButton.order_menu",
+      "reason": "the order choices shared by What's On, Always On and Sports - a whole page, not a channel row."
     },
     {
       "entry": "streamselect/gui/epg_always_on_mixin.py::_EpgAlwaysOnMixin._group_heading_menu",

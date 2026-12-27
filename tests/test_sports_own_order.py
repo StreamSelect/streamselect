@@ -21,7 +21,7 @@ def _drag(qapp, view, key, to_y):
     QTest.mousePress(row, Qt.MouseButton.LeftButton, pos=at)
     QTest.mouseMove(row, end)
     row.dragged.emit(key, body.mapToGlobal(QPoint(5, to_y)).y())     # offscreen moves carry no button
-    line = view.picker._drop_line
+    line = view.picker.mover.line
     seen = (line.isVisible(), line.geometry())
     QTest.mouseRelease(row, Qt.MouseButton.LeftButton, pos=end)
     _settle(qapp)
@@ -46,7 +46,7 @@ def test_a_dragged_sport_goes_where_the_line_is_and_the_games_follow(games_db, q
     assert visible and abs(line.center().y() - top) <= 2 and line.width() > 150
     assert _keys(view, "sport") == [last, *before[:-1]]
     assert view.rank == "own" and view.rank_button.text() == "Order: My order"
-    assert not view.picker._drop_line.isVisible()
+    assert not view.picker.mover.line.isVisible()
     view._set_hidden(set())
     _settle(qapp)
     heads = [k for k in view.headers if k.startswith("sport:")]

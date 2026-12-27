@@ -12,6 +12,7 @@ from __future__ import annotations
 from collections import Counter
 from dataclasses import dataclass, field
 from datetime import datetime
+from functools import partial
 
 from loguru import logger
 from PyQt6.QtCore import Qt, QTimer
@@ -33,7 +34,6 @@ from streamselect.gui.epg_channels_mixin import TIMELINE_BACK
 from streamselect.gui.epg_on_now_mixin import _EpgOnNowMixin
 from streamselect.gui.order_button import WORDS, OrderButton, OrderPart
 from streamselect.gui.epg_regions_mixin import _COLLAPSED, BY_NAME, BY_PLAYS, NOT_GROUPED
-from streamselect.gui.epg_widgets import ProgrammeRef
 from streamselect.gui.flow_layout import FlowLayout
 from streamselect.gui.guide_column_heads import GuideColumnHeads
 from streamselect.gui.guide_rows import END, GO_LATER, GuideRow
@@ -194,7 +194,7 @@ class _EpgWhatsOnMixin(_EpgOnNowMixin):
         self.all_channels.played.connect(self.search_history.used)
         self.all_channels.pinToggled.connect(self._pin_from_guide)
         self.all_channels.groupToggled.connect(self._collapse_channels)
-        self.all_channels.menuRequested.connect(self._guide_menu)
+        self.all_channels.menuRequested.connect(partial(self._timeline_menu, "epg_on_now"))
         self.all_channels.readWanted.connect(self._read_channels)
         self.guide_scroll = self.all_channels.scroller()
         self.guide_scroll.verticalScrollBar().valueChanged.connect(
@@ -647,6 +647,3 @@ class _EpgWhatsOnMixin(_EpgOnNowMixin):
             self._remember_collapsed({code: collapse})
             self._draw_whats_on()
 
-    def _guide_menu(self, row: TimelineRow, block, global_pos) -> None:
-        items = [ProgrammeRef(row.channel.id, block.title, block.start, block.stop)] if block else None
-        self.show_epg_channel_menu([row.channel.id], "epg_on_now", global_pos, items=items)

@@ -125,6 +125,9 @@ SPECS: tuple[AppSpec, ...] = (
        "How long one notification for several programmes stays up"),
     _s("alert_names", "Titles named in one alert:", "alerts", "n", 1, 10, 3, " titles",
        "When more programmes start together, the rest are counted"),
+    _s("alert_channels", "Channels listed under a programme:", "alerts", "n", 1, 200, 15, " channels",
+       "In the sidebar, a programme on several channels opens to a list of them. Past this many, "
+       "a last line says how many more there are."),
     _s("alerts_start", "First check after launch:", "alerts", "s", 0, 900, 60, " s",
        "Alerts for new movies and series wait this long, so they don't slow the start", True),
     _s("alerts_repaint", "Update the times shown every:", "alerts", "s", 10, 300, 30, " s",

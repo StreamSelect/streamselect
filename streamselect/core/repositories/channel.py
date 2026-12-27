@@ -682,9 +682,7 @@ class ChannelRepository(ChannelIngestionMixin, ChannelEnrichmentMixin,
         reps_q = reps_q.order_by(*search_order_terms(search_query, ChannelDB))
         by_order = order is not None and bool(offset) and limit is not None
         if by_order:
-            if not order.known:
-                order.learn(reps_q.all())
-            reps = order.page(offset, limit)
+            reps = order.read(reps_q, offset, limit)
         else:
             if offset is not None:
                 reps_q = reps_q.offset(offset)

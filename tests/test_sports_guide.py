@@ -179,10 +179,14 @@ def test_the_side_list_goes_to_a_game_or_to_the_list_for_what_only_it_has(view, 
     assert view.guide is None and not view.guide_shown
 
 
+def _orders_games(view) -> bool:
+    return any(a.text() == "By start time" for a in view.rank_button.order_menu().actions())
+
+
 def test_the_choice_is_remembered_and_list_brings_the_sections_back(view, qapp):
-    assert view.config.sports_view_state["view"] == "guide" and not view.order_button.isVisible()
+    assert view.config.sports_view_state["view"] == "guide" and not _orders_games(view)
     _click(qapp, view.list_chip)
-    assert view.guide is None and view.headers and view.order_button.isVisible()
+    assert view.guide is None and view.headers and _orders_games(view)
     assert not view.hours_bar.isVisible()
 
 

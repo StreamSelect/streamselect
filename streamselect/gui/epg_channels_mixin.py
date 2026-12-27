@@ -9,6 +9,7 @@ is brought back from "N removed" above it.
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
+from functools import partial
 
 from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
@@ -70,7 +71,7 @@ class _EpgChannelsMixin(_EpgChannelMaps):
         self.timeline.pinToggled.connect(
             lambda cid, on: self._watch_channel(cid) if on else self._unwatch_channel(cid))
         self.timeline.removeRequested.connect(lambda cid: self._remove_your_channels([cid]))
-        self.timeline.menuRequested.connect(self._timeline_menu)
+        self.timeline.menuRequested.connect(partial(self._timeline_menu, "guide_channels"))
         self.timeline.groupToggled.connect(self._collapse_group)
         self.channels_scroll = self.timeline.scroller()
         layout.addWidget(self.channels_scroll, 1)
@@ -137,9 +138,9 @@ class _EpgChannelsMixin(_EpgChannelMaps):
         _cfgsave.save_soon(self)
         self._render_your_channels()
 
-    def _timeline_menu(self, row: TimelineRow, block, global_pos) -> None:
+    def _timeline_menu(self, surface: str, row: TimelineRow, block, global_pos) -> None:
         items = [ProgrammeRef(row.channel.id, block.title, block.start, block.stop)] if block else None
-        self.show_epg_channel_menu([row.channel.id], "guide_channels", global_pos, items=items)
+        self.show_epg_channel_menu([row.channel.id], surface, global_pos, items=items)
 
     def _remove_your_channels(self, channel_ids: list[str]) -> None:
         """Take channels off the list. A suggestion only goes for a while, since what it

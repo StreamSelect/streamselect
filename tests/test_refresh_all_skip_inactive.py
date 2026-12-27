@@ -407,7 +407,7 @@ def _minimal_config(*, refresh_all_includes_inactive: bool = True):
 def _wire_minimal_dialog(dlg, qapp):
     """Attach all widget attributes that _load_values and _save_values touch."""
     from PyQt6.QtWidgets import (
-        QCheckBox, QComboBox, QLineEdit, QListWidget, QSpinBox,
+        QCheckBox, QComboBox, QLineEdit, QSpinBox,
     )
     from tests.conftest import wire_settings_widgets
 
@@ -460,4 +460,5 @@ def _wire_minimal_dialog(dlg, qapp):
     dlg._remember_search_check = QCheckBox()
     dlg._refresh_all_inactive_check = QCheckBox()
     dlg._update_check_enabled_check = QCheckBox()
-    dlg._sidebar_list = QListWidget()
+    from streamselect.gui.reorder_list import ReorderList
+    dlg._sidebar_list = ReorderList()

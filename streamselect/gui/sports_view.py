@@ -625,16 +625,6 @@ class SportsView(SportsGuideMixin, SportsPickingMixin, SportsRecordingsMixin, Sp
             row.setContentsMargins(0, 0, 0, 0)
             row.setSpacing(6)
             row.addStretch(1)
-        by_time = self.ordering == ORDER_TIME
-        self.order_button = QPushButton("By time" if by_time else "By sport")
-        self.order_button.setFlat(True)
-        _theme.style(self.order_button, "LINK_BTN_SM")
-        self.order_button.setToolTip(
-            "Every sport in one list, by start time — click to group by sport instead" if by_time
-            else "Grouped by sport, then league — click to list every sport together by start time")
-        self.order_button.clicked.connect(self._toggle_order)
-        self.order_button.setVisible(not self.guide_shown)       # the guide is always by time
-        h.addWidget(self.order_button)
         h.addWidget(self._make_rank_button())
         self.less_certain_chip = ToggleChip("Less certain games", enabled=self.less_certain)
         self.less_certain_chip.setToolTip("Also show games only one collection lists (dashed outline)")
@@ -798,11 +788,6 @@ class SportsView(SportsGuideMixin, SportsPickingMixin, SportsRecordingsMixin, Sp
         self._state()["folded"] = sorted(folded)
         self._save()
         QTimer.singleShot(0, self._render)
-
-    def _toggle_order(self) -> None:
-        self._state()["order"] = ORDER_SPORT if self.ordering == ORDER_TIME else ORDER_TIME
-        self._save()
-        self._render()
 
     def _toggle_less_certain(self, on: bool) -> None:
         self._state()["less_certain"] = bool(on)

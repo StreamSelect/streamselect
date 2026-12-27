@@ -280,6 +280,12 @@ class WatchQueueRepository:
             ))
         return entries
 
+    def _by_id(self, model, ids: list) -> dict:
+        """Every *model* row among *ids*, by its id."""
+        return {row.id: row for row in fetch_in_chunks(
+            lambda some: self.session.query(model).filter(model.id.in_(some)).all(),
+            list(dict.fromkeys(ids)))}
+
     def clear_unavailable(self, hidden_provider_ids: set[str]) -> int:
         """Delete queue rows whose channel's provider is hidden (inactive/expired)
         or whose channel no longer exists (orphaned).
@@ -297,8 +303,9 @@ class WatchQueueRepository:
         )
         removed = 0
         resolved = {}
+        known = self._by_id(ChannelDB, [row.channel_id for row in rows])
         for row in rows:
-            ch = self.session.get(ChannelDB, row.channel_id)
+            ch = known.get(row.channel_id)
             if not ch and row.source_id:
                 ch = self._relocate_orphan(row)
             resolved[row.id] = ch
@@ -445,17 +452,19 @@ class WatchQueueRepository:
         Returns count of rows removed.
         """
         rows = self.session.query(WatchQueueDB).all()
+        episodes_by_id = self._by_id(EpisodeDB, [r.episode_id for r in rows if r.episode_id])
+        channels = self._by_id(ChannelDB, [r.channel_id for r in rows if not r.episode_id])
         removed = 0
         for row in rows:
             if row.episode_id:
                 # Episode-grain: remove only if watched or completed
-                ep = self.session.get(EpisodeDB, row.episode_id)
+                ep = episodes_by_id.get(row.episode_id)
                 if ep and (ep.is_watched or ep.watch_completed):
                     self.session.delete(row)
                     removed += 1
                 continue
 
-            ch = self.session.get(ChannelDB, row.channel_id)
+            ch = channels.get(row.channel_id)
             if not ch:
                 # Channel no longer exists — it was already handled by clear_unavailable
                 continue

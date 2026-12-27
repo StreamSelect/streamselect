@@ -793,6 +793,7 @@ VECTOR_KEYS: dict[str, str] = {
     "pref_disliked": "mdi6.trending-down",
     "preferred_version": "mdi6.target",
     "pin": "mdi6.pin-outline",
+    "unpin": "mdi6.pin-off-outline",
     "tag_include": "mdi6.plus-circle-outline",
     "tag_exclude": "mdi6.minus-circle-outline",
     "sort": "mdi6.swap-vertical",

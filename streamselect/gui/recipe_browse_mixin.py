@@ -17,6 +17,7 @@ from __future__ import annotations
 
 from loguru import logger
 
+from streamselect.core.repositories.list_order import ListOrder
 from streamselect.gui.recipe_widgets import _generate_recipe_name
 
 
@@ -70,6 +71,7 @@ class _RecipeBrowseMixin:
         cached_cards = [w._card for w in self._matching._card_widgets]
         self._browse.load(self._browse_title(), cached_cards)
         self._see_all_offset = len(cached_cards)
+        self._see_all_order = ListOrder()
         self._see_all_total = self._matching._total_count
         self._see_all_loading = False
         self._browse.set_has_more(self._see_all_offset < self._see_all_total)
@@ -101,6 +103,7 @@ class _RecipeBrowseMixin:
         self._see_all_token[0] += 1
         self._see_all_loading = False
         self._see_all_offset = 0
+        self._see_all_order = ListOrder()
         # Total is unknown until the new filtered fetch arrives; assume non-zero
         # so _load_more_see_all can fire.  It will be capped correctly once the
         # first filtered page lands (offset advances; set_has_more compares to total).
@@ -169,14 +172,14 @@ class _RecipeBrowseMixin:
         excludes = {k: set(v) for k, v in self._recipe_excludes.items() if v}
         scope = self._tag_scope()
         limit = self._SEE_ALL_PAGE
-        offset = self._see_all_offset
+        offset, order = self._see_all_offset, self._see_all_order
         # Thread the current filter text (if any) into the DB query so lazy pages
         # also respect it (Bug D fix — previously new pages ignored the filter).
         name_filter = self._browse.current_filter().strip() or None
 
         self._run_data(
             lambda data: data.recipes.page(includes, excludes, scope, limit=limit,
-                                           offset=offset, name_filter=name_filter),
+                                           offset=offset, name_filter=name_filter, order=order),
             self._on_see_all_loaded,
             token_ref=self._see_all_token,
             on_error=self._on_see_all_error,
@@ -189,7 +192,7 @@ class _RecipeBrowseMixin:
         if cards:
             self.tmdbEnrichRequested.emit([c.channel_id for c in cards])
         self._browse.append(cards)
-        self._see_all_offset += len(cards)
+        self._see_all_offset += self._SEE_ALL_PAGE     # not len(cards): a row gone since leaves its place
         self._see_all_loading = False
         # Re-arm "has more" (also re-arms the browse debounce) only while pages
         # remain — once offset >= total, no further query can fire.

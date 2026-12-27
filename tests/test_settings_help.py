@@ -16,9 +16,9 @@ from PyQt6.QtWidgets import QAbstractSpinBox, QApplication, QCheckBox, QComboBox
 
 from streamselect.gui.advanced_toggle import AdvancedToggle
 
-#: Saved and shown, but read by nothing — reported to the owner (2026-11-22), not explained,
+#: Settings saved and shown but read by nothing (none at present): not explained,
 #: since an explanation would describe something that does not happen.
-UNUSED_SETTINGS = {"Network timeout", "Reconnect attempts", "Cache TTL (fresh content)"}
+UNUSED_SETTINGS: set[str] = set()
 
 
 @pytest.fixture(scope="module")

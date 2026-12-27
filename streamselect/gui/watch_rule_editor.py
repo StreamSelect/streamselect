@@ -81,6 +81,10 @@ class WatchRuleEditor(QWidget):
             emits :attr:`rule_committed` instead of live-editing. The controls
             are identical either way, which is the point.
 
+        kinds: True for movies and series: the last row says which of the two to watch
+            for, in place of where in the guide to look, and nothing is counted.
+        commit: What the Add button says.
+
     Signals:
         rule_changed: A new :class:`WatchRule` whenever the user changes any
             control. Never emitted by :meth:`set_rule`, which is a programmatic
@@ -94,10 +98,11 @@ class WatchRuleEditor(QWidget):
     cancelled = pyqtSignal()
 
     def __init__(self, parent: QWidget | None = None, *,
-                 compose: bool = False) -> None:
+                 compose: bool = False, kinds: bool = False, commit: str = "Track it") -> None:
         super().__init__(parent)
         self._rule = WatchRule(term="")
         self._compose = compose
+        self._kinds = kinds
         self._matched: int | None = None
         self._suppressed: int | None = None
         self._horizon_days = 7
@@ -182,6 +187,10 @@ class WatchRuleEditor(QWidget):
         look_host = QWidget()
         look_host.setLayout(look_row)
         form.addRow(self._label("Look in"), look_host)
+        self.kind_chips: "dict[str, ToggleChip]" = {}
+        if kinds:
+            form.setRowVisible(look_host, False)
+            form.addRow(self._label("Kind"), self._kind_row())
 
         outer.addLayout(form)
 
@@ -198,7 +207,7 @@ class WatchRuleEditor(QWidget):
             self.cancel_btn.setToolTip("Close without tracking anything")
             self.cancel_btn.clicked.connect(self.cancelled.emit)
             footer.addWidget(self.cancel_btn)
-            self.add_btn = QPushButton("Track it")
+            self.add_btn = QPushButton(commit)
             self.add_btn.setDefault(True)
             self.add_btn.setToolTip("Start watching for anything this matches")
             self.add_btn.clicked.connect(self._on_commit)
@@ -206,6 +215,35 @@ class WatchRuleEditor(QWidget):
             outer.addLayout(footer)
             self._update_commit_enabled()
 
+        self._refresh_summary()
+
+    def _kind_row(self) -> QWidget:
+        host = QWidget()
+        row = QHBoxLayout(host)
+        row.setSpacing(0)
+        row.setContentsMargins(0, 0, 0, 0)
+        for kind, words, segment in (("movie", "Movies", "first"), ("series", "Series", "last")):
+            chip = self.kind_chips[kind] = ToggleChip(words, enabled=True, segment=segment)
+            chip.setToolTip(f"Watch for {words.lower()} this matches")
+            chip.toggled_changed.connect(partial(self._on_kind_clicked, kind))
+            row.addWidget(chip)
+        row.addStretch()
+        return host
+
+    def _on_kind_clicked(self, kind: str, *_args) -> None:
+        """One of the two is always on: turning the last one off turns the other on."""
+        if not any(chip.is_enabled() for chip in self.kind_chips.values()):
+            next(c for k, c in self.kind_chips.items() if k != kind).set_enabled(True)
+        self._emit()
+
+    def kind(self) -> str:
+        """``"movie"``, ``"series"``, or ``"any"`` for both."""
+        on = [k for k, chip in self.kind_chips.items() if chip.is_enabled()]
+        return on[0] if len(on) == 1 else "any"
+
+    def set_kind(self, kind: str) -> None:
+        for name, chip in self.kind_chips.items():
+            chip.set_enabled(kind in (name, "any"))
         self._refresh_summary()
 
     # ── state ────────────────────────────────────────────────────────────
@@ -329,7 +367,9 @@ class WatchRuleEditor(QWidget):
         if self.description_chip.is_enabled():
             parts.append("title and description")
 
-        if self._matched is None:
+        if self._kinds:
+            parts.append({"movie": "movies only", "series": "series only"}.get(self.kind(), "movies and series"))
+        elif self._matched is None:
             parts.append("counting…")
         else:
             parts.append(f"{self._matched} "

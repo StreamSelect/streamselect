@@ -14,6 +14,7 @@ from typing import List, Optional, Sequence, Set
 from sqlalchemy import exists
 
 from streamselect.core.database import ChannelDB, ContentTagDB, TagDB
+from streamselect.core.repositories.list_order import ListOrder
 from streamselect.core.tag_source import facet_match
 from streamselect.data.conditions.text import like_ci
 
@@ -527,6 +528,7 @@ class FacetQueryMixin:
         collapse_variants: bool = False,
         media_types: Optional[Sequence[str]] = None,
         newest_first: bool = False,
+        order: Optional[ListOrder] = None,
     ) -> list:
         """Return *limit* result cards matching the faceted constraints, from *offset*.
 
@@ -584,6 +586,9 @@ class FacetQueryMixin:
                 group size.  When False (default), behaviour is exactly as before
                 this parameter was added — no change for existing callers.
 
+            order: One browse's :class:`ListOrder`, so its later pages do not group
+                the whole match set again. Collapsed path only.
+
         Returns:
             List of ``ContentCard`` value objects in clean-title
             (``detected_title``, case-insensitive) order.  Empty when no channel
@@ -615,12 +620,15 @@ class FacetQueryMixin:
                 search_text=search_text, category=category,
                 media_types=media_types, newest_first=newest_first,
             )
-            reps = reps_q.offset(offset).limit(limit).all()
+            if order is not None and offset:
+                reps = order.read(reps_q, offset, limit)
+            else:
+                reps = [tuple(row) for row in reps_q.offset(offset).limit(limit).all()]
             if not reps:
                 return []
             # Build a mapping rep_id → variant_count before re-fetching ORM rows.
-            vc_by_id = {row.rep_id: row.vc for row in reps}
-            rep_ids = [row.rep_id for row in reps]
+            vc_by_id = dict(reps)
+            rep_ids = list(vc_by_id)
             # Preserve the collapse-ordered sequence (alphabetical by title, not
             # insertion order) by doing a SELECT then restoring the order.
             rows_unordered = (

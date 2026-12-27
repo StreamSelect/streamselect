@@ -1,6 +1,6 @@
 """VOD Watch-Alert dialogs.
 
-``WatchForDialog``  — small "Watch for…" input (text + type selector).
+``WatchForDialog``  — make or change an alert, in the shared rule editor.
 ``ManageVodAlertsDialog`` — see-all + remove active watch-for rules.
 """
 
@@ -13,114 +13,53 @@ from datetime import datetime, timezone
 
 from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtWidgets import (
-    QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFrame, QHBoxLayout,
-    QLabel, QLineEdit, QPushButton, QScrollArea, QVBoxLayout, QWidget,
+    QCheckBox, QDialog, QFrame, QHBoxLayout,
+    QLabel, QPushButton, QScrollArea, QVBoxLayout, QWidget,
 )
 from loguru import logger
 
 
+from streamselect.core.vod_watch_alert_manager import stored, watch_rule
+from streamselect.core.watchlist_matching import WatchRule
 from streamselect.gui import cursor_affordance
 from streamselect.gui import series_alert_identity as _series_identity
 from streamselect.gui.dialog_chrome import dialog_buttons
 from streamselect.gui import icon_utils as _icon_utils
 from streamselect.gui import theme as _theme
+from streamselect.gui.watch_rule_editor import WatchRuleEditor
 
 
 class WatchForDialog(QDialog):
-    """Small dialog to add a new VOD watch-for rule.
+    """Make an alert for new movies and series, or change one: the TV guide's rule editor,
+    with Movies and Series in place of where in the guide to look (owner, 2026-12-27)."""
 
-    The user enters a keyword / title fragment and selects whether to watch
-    for a Movie, Series, or Any content type.
-    """
-
-    # Emitted when the user clicks "Watch" — carries the new rule dict.
+    # The new rule, or the one given with its changed fields.
     rule_added = pyqtSignal(dict)
 
-    def __init__(self, parent=None) -> None:
+    def __init__(self, parent=None, rule: dict | None = None) -> None:
         super().__init__(parent)
-        self.setWindowTitle("Watch for…")
-        self.setMinimumWidth(380)
-        self._setup_ui()
-
-    def _setup_ui(self) -> None:
+        self._rule = rule
+        self.setWindowTitle("Edit alert" if rule else "New alert")
+        self.setMinimumWidth(540)
         vl = QVBoxLayout(self)
         vl.setSpacing(10)
-
-        hdr = QLabel(f"{_icon_utils.role_html('alert')}&nbsp;Watch for new content")
+        hdr = QLabel(f"{_icon_utils.role_html('alert')}&nbsp;Alert me about new movies and series")
         _theme.style_fn(hdr, lambda: f"font-size: {_theme.FONT_XL}; font-weight: bold;")
         vl.addWidget(hdr)
+        self.editor = WatchRuleEditor(compose=True, kinds=True, commit="Save" if rule else "Track it")
+        self.editor.include_input.setPlaceholderText("Dune, Severance")
+        self.editor.exclude_input.setPlaceholderText("making of, trailer")
+        if rule:
+            self.editor.set_rule(watch_rule(rule))
+            self.editor.set_kind(rule.get("match_type", "any"))
+        self.editor.rule_committed.connect(self._on_commit)
+        self.editor.cancelled.connect(self.reject)
+        vl.addWidget(self.editor)
+        self.editor.include_input.setFocus()
 
-        hint = QLabel(
-            "Get an alert when content matching this keyword appears on any of your sources."
-        )
-        hint.setWordWrap(True)
-        _theme.style_fn(hint, lambda: f"color: {_theme.COLOR_TEXT}; font-size: {_theme.FONT_SM};")
-        vl.addWidget(hint)
-
-        sep = QFrame()
-        sep.setFrameShape(QFrame.Shape.HLine)
-        _theme.style_fn(sep, lambda: f"color: {_theme.COLOR_LINE};")
-        vl.addWidget(sep)
-
-        # --- Keyword input ---
-        lbl_kw = QLabel("Title / keyword:")
-        _theme.style_fn(lbl_kw, lambda: f"font-size: {_theme.FONT_MD};")
-        vl.addWidget(lbl_kw)
-
-        self._text_edit = QLineEdit()
-        self._text_edit.setClearButtonEnabled(True)
-        self._text_edit.setPlaceholderText("e.g.  Dune,  Breaking Bad,  Severance")
-        _theme.style_fn(self._text_edit, lambda: f"font-size: {_theme.FONT_MD}; padding: 4px 6px;")
-        vl.addWidget(self._text_edit)
-
-        # --- Type selector ---
-        type_row = QHBoxLayout()
-        lbl_type = QLabel("Content type:")
-        _theme.style_fn(lbl_type, lambda: f"font-size: {_theme.FONT_MD};")
-        type_row.addWidget(lbl_type)
-
-        self._type_combo = QComboBox()
-        self._type_combo.addItem("Any", "any")
-        self._type_combo.addItem(_icon_utils.role_icon("movie"), "Movie", "movie")
-        self._type_combo.addItem(_icon_utils.role_icon("series"), "Series", "series")
-        _theme.style_fn(self._type_combo, lambda: f"font-size: {_theme.FONT_MD};")
-        type_row.addWidget(self._type_combo)
-        type_row.addStretch()
-        vl.addLayout(type_row)
-
-        # --- Buttons ---
-        # This one built a QDialogButtonBox, never added it to a layout, and
-        # laid out its own row beside it. The row is the shared one now; the
-        # accent fill stays, applied to the button the box hands back.
-        buttons = dialog_buttons(self, ok="Watch", on_ok=self._on_watch)
-        self._watch_btn = buttons.button(QDialogButtonBox.StandardButton.Ok)
-        _icon_utils.set_button_icon(self._watch_btn, "alert")
-        _theme.style_fn(self._watch_btn, lambda: f"QPushButton {{ background: {_theme.COLOR_ACCENT};"
-            f" color: {_theme.COLOR_ON_ACCENT};"
-            f" border: none; border-radius: 4px; padding: 4px 14px;"
-            f" font-size: {_theme.FONT_MD}; }}"
-            f"QPushButton:hover {{ background: {_theme.COLOR_ACCENT_HOVER}; }}")
-        vl.addWidget(buttons)
-
-        self._text_edit.returnPressed.connect(self._on_watch)
-        self._text_edit.textChanged.connect(self._update_watch_btn)
-        self._update_watch_btn()
-
-    def _update_watch_btn(self) -> None:
-        self._watch_btn.setEnabled(bool(self._text_edit.text().strip()))
-
-    def _on_watch(self) -> None:
-        text = self._text_edit.text().strip()
-        if not text:
-            return
-        match_type = self._type_combo.currentData()
-        rule = {
-            "text": text,
-            "match_type": match_type,
-            "created": datetime.now(timezone.utc).isoformat(),
-            "alerted_ids": [],
-        }
-        self.rule_added.emit(rule)
+    def _on_commit(self, shown: WatchRule) -> None:
+        kept = self._rule or {"created": datetime.now(timezone.utc).isoformat(), "alerted_ids": []}
+        self.rule_added.emit({**kept, **stored(shown), "match_type": self.editor.kind()})
         self.accept()
 
 
@@ -149,8 +88,10 @@ class ManageVodAlertsDialog(QDialog):
 
     # Emitted when a rule OR series is removed so the host can refresh dependent views.
     changed = pyqtSignal()
-    # Emitted when the user clicks "View matches" on a rule row (text, match_type).
-    view_matches_requested = pyqtSignal(str, str)
+    # Emitted when the user clicks "View matches" on a rule row (its "created" id).
+    view_matches_requested = pyqtSignal(str)
+    # A rule was changed and saved; the host finds its matches again.
+    rule_edited = pyqtSignal(dict)
 
     def __init__(self, config, parent=None) -> None:
         super().__init__(parent)
@@ -360,9 +301,17 @@ class ManageVodAlertsDialog(QDialog):
             f"QPushButton:hover {{ color: {_theme.COLOR_ACCENT_BLUE_2}; }}")
         view_btn.setToolTip(f"Show all content matching '{text}' in the channel list")
         view_btn.clicked.connect(
-            lambda _checked=False, t=text, mt=match_type: self._view_matches(t, mt)
+            lambda _checked=False, rc=rule_created: self._view_matches(rc)
         )
         hl.addWidget(view_btn)
+
+        edit_btn = QPushButton("Edit")
+        _icon_utils.set_button_icon(edit_btn, "edit")
+        edit_btn.setFlat(True)
+        _theme.style(edit_btn, "LINK_BTN_SM")
+        edit_btn.setToolTip(f"Change the words or the kind of the alert for '{text}'")
+        edit_btn.clicked.connect(lambda _checked=False, r=rule: self._edit(r))
+        hl.addWidget(edit_btn)
 
         remove_btn = QPushButton("Remove")
         _icon_utils.set_button_icon(remove_btn, "close")
@@ -375,6 +324,17 @@ class ManageVodAlertsDialog(QDialog):
         hl.addWidget(remove_btn)
 
         return row
+
+    def _edit(self, rule: dict) -> None:
+        dialog = WatchForDialog(self, rule)
+        dialog.rule_added.connect(self._on_edited)
+        dialog.exec()
+
+    def _on_edited(self, rule: dict) -> None:
+        self._config.update_vod_watch_alert(
+            rule["created"], {k: rule[k] for k in ("text", "match_type", "match_mode", "whole_word", "exclude")})
+        self._load()
+        self.rule_edited.emit(rule)
 
     def _make_series_row(self, entry: dict, suffix: str = "") -> QWidget:
         """One monitored-series row: cleaned title + unseen badge + Stop button.
@@ -454,9 +414,9 @@ class ManageVodAlertsDialog(QDialog):
 
     # ── Actions ──────────────────────────────────────────────────────────────
 
-    def _view_matches(self, text: str, match_type: str) -> None:
+    def _view_matches(self, rule_created: str) -> None:
         """Emit view_matches_requested and close so the main window can show results."""
-        self.view_matches_requested.emit(text, match_type)
+        self.view_matches_requested.emit(rule_created)
         self.accept()
 
     def _remove(self, rule_created: str) -> None:

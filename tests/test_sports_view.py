@@ -1095,16 +1095,18 @@ def test_two_leagues_in_a_sport_each_get_a_heading_and_name_themselves_on_cards(
 
 def test_by_time_lists_every_sport_together_and_rows_name_sport_and_league(games_db, qapp, owned_widgets):
     view = _later_view(games_db, qapp, owned_widgets)
-    assert view.order_button.text() == "By sport"
-    view.order_button.click()
+    games = next(a for a in view.rank_button.order_menu().actions() if a.text() == "By start time")
+    assert not games.isChecked()
+    games.trigger()
     _settle(qapp)
     assert view.config.sports_view_state["order"] == "time"
-    assert view.order_button.text() == "By time"
     assert "sport:hockey" not in view.headers and "all:on_now" not in view.headers, \
         "nothing on: no On now band"
     for line in _lines(view):
         assert "Hockey · NHL" in [lb.text() for lb in line.findChildren(QLabel)]
-    view.order_button.click()
+    menu = {a.text(): a for a in view.rank_button.order_menu().actions()}
+    assert menu["By start time"].isChecked()
+    menu["By sport"].trigger()
     _settle(qapp)
     assert "sport:hockey" in view.headers
 

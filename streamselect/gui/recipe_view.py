@@ -99,6 +99,7 @@ from streamselect.gui.recipe_saved_widgets import (  # noqa: F401
     _SavedRecipesPanel,
 )
 from streamselect.core import app_tuning
+from streamselect.core.repositories.list_order import ListOrder
 
 if TYPE_CHECKING:
     from streamselect.core.config import Config
@@ -195,6 +196,7 @@ class RecipeView(_RecipeClusterMixin, _RecipeBrowseMixin, _RecipeSavedMixin, QWi
 
         # "Show all" lazy-pagination state.
         self._see_all_offset: int = 0
+        self._see_all_order = ListOrder()
         self._see_all_total: int = 0
         self._see_all_loading: bool = False
 

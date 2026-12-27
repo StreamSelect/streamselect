@@ -30,6 +30,8 @@ WORDS = {
     "start": "Start time",
     "channel": "Channel",
     "quality": "Quality",
+    "by_sport": "By sport",
+    "by_time": "By start time",
 }
 
 

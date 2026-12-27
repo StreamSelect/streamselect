@@ -33,7 +33,7 @@ from __future__ import annotations
 
 
 import pytest
-from PyQt6.QtWidgets import QCheckBox, QComboBox, QFormLayout, QLabel, QListWidget
+from PyQt6.QtWidgets import QCheckBox, QComboBox, QFormLayout, QLabel
 
 from streamselect.gui import theme as _theme
 from streamselect.gui.settings_dialog import SettingsDialog
@@ -143,59 +143,19 @@ def test_a_checkbox_is_not_indented_past_the_labels(dialog, qapp):
 # ---------------------------------------------------------------------------
 
 def test_the_sidebar_section_list_fits_its_rows(dialog, qapp):
-    """FAILS pre-fix: a hardcoded 200px for five rows (~110px of void).
-
-    Both directions are asserted. Only checking "not too tall" would pass a
-    clipped list, and only checking "not clipped" would pass the void this
-    started as.
-    """
+    """No dead space under the last row and none between the hint and the first, whatever
+    the number of sections (it once reserved 200px for 110px of rows)."""
     _section(dialog, qapp, "Interface")
     lst = dialog._sidebar_list
-    assert lst.count() > 0, "the list is empty — nothing to size to"
+    rows = list(lst.rows.values())
+    assert len(rows) > 2
+    assert all(b.y() == a.y() + a.height() for a, b in zip(rows, rows[1:]))
+    assert rows[0].y() == 0 and lst.height() == rows[-1].y() + rows[-1].height()
 
-    content = lst.sizeHintForRow(0) * lst.count()
-    height = lst.height()
-
-    assert height >= content, (
-        f"the list is {height}px for {content}px of rows — the last row is clipped"
-    )
-    # Frame + a row of slack. Generous enough that a padding change is not a
-    # red gate, tight enough that the original 200-for-5 could never pass.
-    assert height <= content + lst.sizeHintForRow(0) + 8, (
-        f"the list reserves {height}px for {content}px of rows "
-        f"({lst.count()} sections) — that gap is dead space under the last row"
-    )
-
-
-def test_the_sidebar_list_is_sized_from_its_rows_not_a_constant(dialog, qapp):
-    """Re-populating with fewer rows must shrink it.
-
-    A constant that happens to match today's five sections would pass the test
-    above and reopen the void the moment a section is added or removed — which
-    is exactly what happened when "sources" left this list.
-    """
-    from streamselect.gui.settings_dialog import _fit_list_to_rows
-
-    _section(dialog, qapp, "Interface")
-    lst = dialog._sidebar_list
     full = lst.height()
-
-    while lst.count() > 2:
-        lst.takeItem(lst.count() - 1)
-    _fit_list_to_rows(lst)
+    lst.set_rows(lst.specs()[:2])
     qapp.processEvents()
-
-    assert lst.height() < full, (
-        f"height stayed {lst.height()} after dropping to {lst.count()} rows — "
-        f"it is a constant, not a fit"
-    )
+    qapp.processEvents()
+    assert lst.height() < full
 
 
-def test_fitting_an_empty_list_is_a_no_op(qapp):
-    """Guard the degenerate case rather than raising on an empty model."""
-    from streamselect.gui.settings_dialog import _fit_list_to_rows
-
-    empty = QListWidget()
-    before = empty.height()
-    _fit_list_to_rows(empty)
-    assert empty.height() == before

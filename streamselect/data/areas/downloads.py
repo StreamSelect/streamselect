@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from streamselect.core.database import ChannelDB, DownloadDB, ProviderDB
+from streamselect.core.sql_batching import fetch_in_chunks
 
 
 @dataclass(frozen=True)
@@ -137,15 +138,13 @@ class DownloadsArea:
 
     def unhide_history(self, ids) -> int:
         """Show hidden rows again; how many of *ids* still exist."""
-        restored = 0
         with self._db.session_scope(background=True) as session:
-            for download_id in ids:
-                row = session.get(DownloadDB, download_id)
-                if row is None:
-                    continue
+            rows = fetch_in_chunks(
+                lambda some: session.query(DownloadDB).filter(DownloadDB.id.in_(some)).all(),
+                list(ids))
+            for row in rows:
                 row.history_cleared = False
-                restored += 1
-        return restored
+            return len(rows)
 
     def requeue_paused_by_playback(self, source_free: Callable[[str], bool]) -> None:
         """Queue again every row playback paused whose source ``source_free``."""

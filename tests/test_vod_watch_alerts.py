@@ -859,16 +859,15 @@ class TestVodRuleInteractiveActions:
             "alerted_ids": [],
         })
 
-        emitted: list[tuple[str, str]] = []
+        emitted: list[str] = []
         dlg = ManageVodAlertsDialog(cfg)
-        dlg.view_matches_requested.connect(lambda t, mt: emitted.append((t, mt)))
+        dlg.view_matches_requested.connect(emitted.append)
 
         # Simulate clicking "View" by calling _view_matches directly
-        dlg._view_matches("Blade Runner", "movie")
+        dlg._view_matches(created)
 
         assert len(emitted) == 1
-        assert emitted[0] == ("Blade Runner", "movie"), \
-            "view_matches_requested must carry the rule text and match_type"
+        assert emitted[0] == created
 
     def test_manage_dialog_remove_is_recoverable_until_close(self, qapp):
         """ManageVodAlertsDialog _remove only marks pending — no delete/changed until close.

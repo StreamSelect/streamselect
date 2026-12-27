@@ -350,7 +350,7 @@ class _FakeDlgConfig(ConfigDefaultsFallback):
 def _bare_split_dialog(qapp, split: bool = False):
     """Build a SettingsDialog skeleton via __new__ with only split-relevant widgets."""
     from PyQt6.QtWidgets import (
-        QCheckBox, QComboBox, QSpinBox, QLineEdit, QListWidget
+        QCheckBox, QComboBox, QSpinBox, QLineEdit
     )
     from streamselect.gui.settings_dialog import SettingsDialog
     from tests.conftest import wire_settings_widgets
@@ -416,7 +416,8 @@ def _bare_split_dialog(qapp, split: bool = False):
     dlg._tmdb_key_input = QLineEdit()
     dlg._tmdb_lang_input = QLineEdit()
     dlg._omdb_key_input = QLineEdit()
-    dlg._sidebar_list = QListWidget()
+    from streamselect.gui.reorder_list import ReorderList
+    dlg._sidebar_list = ReorderList()
 
     return dlg
 

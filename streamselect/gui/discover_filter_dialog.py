@@ -1,9 +1,9 @@
 """Discover shelf management dialog.
 
 Four sections mirroring the zone model:
-  1. Pinned shelves  — Move to Top / Up / Down; Unpin
-  2. Active shelves  — same reorder; Pin / Collapse
-  3. Collapsed shelves — Expand / Pin / Hide
+  1. Pinned shelves  — drag to move; Unpin / Collapse / Hide
+  2. Active shelves  — drag to move; Pin / Collapse / Hide
+  3. Collapsed shelves — Pin / Expand / Hide
   4. Hidden shelves  — Restore (the only recovery path)
 
 Global actions: Collapse all / Expand all (pinned shelves immune to Collapse all).
@@ -23,8 +23,7 @@ Cross-section transfers (Hide, Restore, Pin, etc.) are O(1): one row removed fro
 the source container, one row added to the destination -- landing under its
 family heading, which is created or pruned as that family gains or loses its
 last row there. No full-section rebuilds.
-Reorder operations (Up/Down/Top, Collapse All / Expand All) rebuild only the affected
-section(s), which are small (pinned/expanded ≤ ~5 items in practice).
+A move, Collapse all and Expand all rebuild only the section(s) they change.
 """
 
 from __future__ import annotations
@@ -33,7 +32,7 @@ from typing import TYPE_CHECKING
 
 from PyQt6.QtWidgets import (
     QDialog, QFrame, QHBoxLayout, QLabel,
-    QPushButton, QScrollArea, QSizePolicy, QVBoxLayout, QWidget,
+    QPushButton, QScrollArea, QVBoxLayout, QWidget,
 )
 
 from streamselect.gui.dialog_chrome import dialog_buttons
@@ -42,6 +41,8 @@ from streamselect.gui import deferred_config_save as _cfgsave
 from streamselect.gui import icon_utils as _icon_utils
 from streamselect.gui import theme as _theme
 from streamselect.gui.discover_workers import SHELF_FAMILY_ORDER, family_of
+from streamselect.gui.row_mover import RowMover
+from streamselect.gui.side_list import PickerRow, _Row
 
 if TYPE_CHECKING:
     from streamselect.core.database import Database
@@ -49,6 +50,7 @@ if TYPE_CHECKING:
 _ZONE_PINNED    = "pinned"
 _ZONE_EXPANDED  = "expanded"
 _ZONE_COLLAPSED = "collapsed"
+_ZONE_HIDDEN    = "hidden"
 
 
 def _heading_sheet(sub: bool) -> str:
@@ -81,36 +83,16 @@ def _divider() -> QFrame:
     return line
 
 
-class _ShelfRow(QWidget):
-    """A single row in the manage list — title + action buttons."""
-
-    def __init__(self, shelf_key: str, display_title: str, parent=None) -> None:
-        super().__init__(parent)
-        self.shelf_key = shelf_key
-
-        hl = QHBoxLayout(self)
-        hl.setContentsMargins(4, 2, 4, 2)
-        hl.setSpacing(4)
-
-        self._title_lbl = QLabel(display_title)
-        self._title_lbl.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
-        hl.addWidget(self._title_lbl)
-
-        self._buttons: list[QPushButton] = []
-
-    def add_button(self, label: str, slot, tooltip: str = "") -> QPushButton:
-        btn = QPushButton(label)
-        btn.setFixedHeight(22)
-        btn.setFlat(True)
-        _theme.style_fn(btn, lambda: f"QPushButton {{ background: {_theme.COLOR_LINE}; border: 1px solid {_theme.COLOR_BORDER}; "
-            f"border-radius: 3px; color: {_theme.COLOR_TEXT}; font-size: {_theme.FONT_SM}; padding: 1px 6px; }}"
-            f"QPushButton:hover {{ background: {_theme.COLOR_BORDER}; color: {_theme.COLOR_TEXT_HI}; }}")
-        if tooltip:
-            btn.setToolTip(tooltip)
-        btn.clicked.connect(lambda _checked=False, _s=slot: _s())
-        self.layout().addWidget(btn)
-        self._buttons.append(btn)
-        return btn
+#: What can be done to a shelf in each zone: (icon role, what it says, the zone it goes to).
+_ACTIONS = {
+    _ZONE_PINNED: (("unpin", "Unpin", _ZONE_EXPANDED), ("collapse", "Collapse", _ZONE_COLLAPSED),
+                   ("hide", "Hide", _ZONE_HIDDEN)),
+    _ZONE_EXPANDED: (("pin", "Pin", _ZONE_PINNED), ("collapse", "Collapse", _ZONE_COLLAPSED),
+                     ("hide", "Hide", _ZONE_HIDDEN)),
+    _ZONE_COLLAPSED: (("pin", "Pin", _ZONE_PINNED), ("expand", "Expand", _ZONE_EXPANDED),
+                      ("hide", "Hide", _ZONE_HIDDEN)),
+    _ZONE_HIDDEN: (("undo", "Restore", _ZONE_COLLAPSED),),
+}
 
 
 class _FamilyGroup(QWidget):
@@ -123,13 +105,15 @@ class _FamilyGroup(QWidget):
     moves a shelf between zones and never changes what Discover renders.
     """
 
-    def __init__(self, family: str, folded: bool, on_toggle, parent=None) -> None:
+    def __init__(self, family: str, folded: bool, on_toggle, on_moved, scroll=None, parent=None) -> None:
         """Build the heading and its (possibly folded) row well.
 
         Args:
             family: The family label, from ``SHELF_FAMILY_ORDER``.
             folded: Start with the rows hidden.
             on_toggle: Called ``(family, folded)`` when the heading is clicked.
+            on_moved: Called with the rows' keys in their new order.
+            scroll: The area the rows scroll in.
             parent: Qt parent.
         """
         super().__init__(parent)
@@ -151,6 +135,8 @@ class _FamilyGroup(QWidget):
         vl.addWidget(self.heading)
 
         self._rows = QWidget()
+        #: Moves a row within this family; the dialog says what a move does.
+        self.mover = RowMover(self._rows, self.rows, on_moved, scroll)
         rows_vl = QVBoxLayout(self._rows)
         rows_vl.setContentsMargins(12, 0, 0, 0)
         rows_vl.setSpacing(2)
@@ -167,8 +153,14 @@ class _FamilyGroup(QWidget):
         """How many shelf rows sit under this heading."""
         return self._rows.layout().count()
 
-    def add_row(self, row: QWidget) -> None:
+    def rows(self) -> dict[tuple, _Row]:
+        """The drawn rows by key, in order."""
+        lay = self._rows.layout()
+        return {row.spec.key: row for row in (lay.itemAt(i).widget() for i in range(lay.count()))}
+
+    def add_row(self, row: _Row) -> None:
         """Append *row* under the heading and restate the count."""
+        self.mover.wire(row)
         self._rows.layout().addWidget(row)
         self.sync_heading()
 
@@ -239,8 +231,13 @@ class DiscoverManageDialog(QDialog):
                 else:
                     self._collapsed.append(key)
 
+        #: zone -> its keys (the config's own lists) and, once built, where its rows are.
+        self._lists = {_ZONE_PINNED: self._pinned, _ZONE_EXPANDED: self._expanded,
+                       _ZONE_COLLAPSED: self._collapsed, _ZONE_HIDDEN: self._hidden}
+        self._containers: dict[str, QWidget] = {}
+
         # shelf_key → current row widget — enables O(1) cross-section transfers
-        self._row_widgets: dict[str, _ShelfRow] = {}
+        self._row_widgets: dict[str, _Row] = {}
 
         # Family headings the user folded away last time. Filtered against the
         # live table so a renamed family drops its stale fold instead of
@@ -286,23 +283,16 @@ class DiscoverManageDialog(QDialog):
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QScrollArea.Shape.NoFrame)
         inner = QWidget()
+        self._scroll = scroll
         inner_vl = QVBoxLayout(inner)
         inner_vl.setSpacing(4)
 
-        inner_vl.addWidget(_section_label("📌 Pinned shelves"))
-        self._pinned_list = self._make_list(inner_vl, self._pinned, self._build_pinned_row)
-        inner_vl.addWidget(_divider())
-
-        inner_vl.addWidget(_section_label("Active shelves"))
-        self._expanded_list = self._make_list(inner_vl, self._expanded, self._build_expanded_row)
-        inner_vl.addWidget(_divider())
-
-        inner_vl.addWidget(_section_label("── Collapsed shelves ──"))
-        self._collapsed_list = self._make_list(inner_vl, self._collapsed, self._build_collapsed_row)
-        inner_vl.addWidget(_divider())
-
-        inner_vl.addWidget(_section_label("🚫 Hidden shelves"))
-        self._hidden_list = self._make_list(inner_vl, self._hidden, self._build_hidden_row)
+        for heading, zone in (("Pinned shelves", _ZONE_PINNED), ("Active shelves", _ZONE_EXPANDED),
+                              ("Collapsed shelves", _ZONE_COLLAPSED), ("Hidden shelves", _ZONE_HIDDEN)):
+            if zone != _ZONE_PINNED:
+                inner_vl.addWidget(_divider())
+            inner_vl.addWidget(_section_label(heading))
+            self._containers[zone] = self._make_list(inner_vl, zone)
         inner_vl.addStretch()
 
         scroll.setWidget(inner)
@@ -312,42 +302,30 @@ class DiscoverManageDialog(QDialog):
         # to decide whether to re-render the shelves.
         vl.addWidget(dialog_buttons(self, ok="Close", cancel=False))
 
-    def _make_list(self, parent_layout: QVBoxLayout,
-                   keys: list[str], row_factory) -> QWidget:
+    def _make_list(self, parent_layout: QVBoxLayout, zone: str) -> QWidget:
         container = QWidget()
+        container.setProperty("zone", zone)
         vl = QVBoxLayout(container)
         vl.setContentsMargins(8, 0, 0, 0)
         vl.setSpacing(2)
-        self._fill_section(container, keys, row_factory)
+        self._fill_section(container)
         parent_layout.addWidget(container)
         return container
 
-    def _sections(self) -> tuple[QWidget, ...]:
-        """The four zone containers, in the order the dialog stacks them."""
-        return (self._pinned_list, self._expanded_list,
-                self._collapsed_list, self._hidden_list)
-
-    def _fill_section(self, container: QWidget,
-                      keys: list[str], row_factory) -> None:
-        """Build a row for every key in *container*, grouped by family.
+    def _fill_section(self, container: QWidget) -> None:
+        """Build a row for every shelf of *container*'s zone, grouped by family.
 
         Families render in ``SHELF_FAMILY_ORDER``; WITHIN a family the keys keep
         the order the config list gave them, which is the user's manual order —
         grouping regroups, it never re-sorts.
-
-        Args:
-            container: The zone section widget to fill.
-            keys: Shelf keys, in the user's stored order.
-            row_factory: Builds the row for one key (the zone's own builder).
         """
+        zone = container.property("zone")
         by_family: dict[str, list[str]] = {}
-        for key in keys:
+        for key in self._lists[zone]:
             by_family.setdefault(family_of(key), []).append(key)
         for family in SHELF_FAMILY_ORDER:
             for key in by_family.get(family, ()):
-                row = row_factory(key)
-                self._family_group(container, family).add_row(row)
-                self._row_widgets[key] = row
+                self._add_row(container, key)
         self._sync_empty_label(container)
 
     def _family_group(self, container: QWidget, family: str) -> _FamilyGroup:
@@ -375,8 +353,8 @@ class DiscoverManageDialog(QDialog):
                 return widget
             if SHELF_FAMILY_ORDER.index(widget.family) < rank:
                 insert_at = i + 1
-        group = _FamilyGroup(family, family in self._folded_families,
-                             self._on_family_folded)
+        group = _FamilyGroup(family, family in self._folded_families, self._on_family_folded,
+                             lambda order: self._on_moved(container.property("zone"), order), self._scroll)
         vl.insertWidget(insert_at, group)
         return group
 
@@ -390,7 +368,7 @@ class DiscoverManageDialog(QDialog):
             self._folded_families.add(family)
         else:
             self._folded_families.discard(family)
-        for container in self._sections():
+        for container in self._containers.values():
             for group in container.findChildren(_FamilyGroup):
                 if group.family == family and group.is_folded() != folded:
                     group.set_folded(folded)
@@ -399,157 +377,58 @@ class DiscoverManageDialog(QDialog):
         ]
         _cfgsave.save_soon(self)
 
-    # ---- Row builders -------------------------------------------------------
+    # ---- Rows ---------------------------------------------------------------
 
-    def _build_pinned_row(self, key: str) -> _ShelfRow:
-        title = self._titles.get(key, key)
-        row = _ShelfRow(key, f"📌 {title}")
-        row.add_button("↑↑ Top", lambda k=key: self._move_top(self._pinned, k, self._pinned_list, self._build_pinned_row), "Move to top")
-        row.add_button("↑ Up",   lambda k=key: self._move_up(self._pinned, k, self._pinned_list, self._build_pinned_row))
-        row.add_button("↓ Down", lambda k=key: self._move_down(self._pinned, k, self._pinned_list, self._build_pinned_row))
-        row.add_button("Unpin",  lambda k=key: self._transfer(k, self._pinned, self._pinned_list,
-                                                               self._expanded, self._expanded_list,
-                                                               self._build_expanded_row))
-        return row
+    def _add_row(self, container: QWidget, key: str) -> None:
+        """Draw *key* last under its family heading in *container*."""
+        zone, family = container.property("zone"), family_of(key)
+        row = _Row(PickerRow(
+            key=("shelf", zone, family, key), text=self._titles.get(key, key),
+            drag=zone in (_ZONE_PINNED, _ZONE_EXPANDED),
+            actions=tuple((role, words) for role, words, _to in _ACTIONS[zone])))
+        row.actionClicked.connect(self._on_action)
+        self._family_group(container, family).add_row(row)
+        self._row_widgets[key] = row
 
-    def _build_expanded_row(self, key: str) -> _ShelfRow:
-        title = self._titles.get(key, key)
-        row = _ShelfRow(key, title)
-        row.add_button("↑↑ Top",   lambda k=key: self._move_top(self._expanded, k, self._expanded_list, self._build_expanded_row))
-        row.add_button("↑ Up",     lambda k=key: self._move_up(self._expanded, k, self._expanded_list, self._build_expanded_row))
-        row.add_button("↓ Down",   lambda k=key: self._move_down(self._expanded, k, self._expanded_list, self._build_expanded_row))
-        row.add_button("Pin",      lambda k=key: self._transfer(k, self._expanded, self._expanded_list,
-                                                                 self._pinned, self._pinned_list,
-                                                                 self._build_pinned_row))
-        row.add_button("Collapse", lambda k=key: self._transfer(k, self._expanded, self._expanded_list,
-                                                                 self._collapsed, self._collapsed_list,
-                                                                 self._build_collapsed_row))
-        return row
+    def _on_action(self, row_key: tuple, role: str) -> None:
+        _shelf, zone, _family, key = row_key
+        self._transfer(key, zone, next(to for r, _words, to in _ACTIONS[zone] if r == role))
 
-    def _build_collapsed_row(self, key: str) -> _ShelfRow:
-        title = self._titles.get(key, key)
-        row = _ShelfRow(key, title)
-        row.add_button("Expand", lambda k=key: self._transfer(k, self._collapsed, self._collapsed_list,
-                                                               self._expanded, self._expanded_list,
-                                                               self._build_expanded_row))
-        row.add_button("Pin",    lambda k=key: self._transfer(k, self._collapsed, self._collapsed_list,
-                                                               self._pinned, self._pinned_list,
-                                                               self._build_pinned_row))
-        row.add_button("Hide",   lambda k=key: self._transfer(k, self._collapsed, self._collapsed_list,
-                                                               self._hidden, self._hidden_list,
-                                                               self._build_hidden_row))
-        return row
-
-    def _build_hidden_row(self, key: str) -> _ShelfRow:
-        title = self._titles.get(key, key)
-        row = _ShelfRow(key, title)
-        row.add_button("Restore", lambda k=key: self._transfer(k, self._hidden, self._hidden_list,
-                                                                self._collapsed, self._collapsed_list,
-                                                                self._build_collapsed_row))
-        return row
-
-    # ---- List operations ----------------------------------------------------
-
-    def _move_top(self, lst: list[str], key: str, container: QWidget, row_factory) -> None:
-        """Move *key* to the top of its family — the top of the group it is drawn in."""
-        if key not in lst:
-            return
-        lst.remove(key)
-        family = family_of(key)
-        at = next((i for i, k in enumerate(lst) if family_of(k) == family), 0)
-        lst.insert(at, key)
-        self._reload_section(container, lst, row_factory)
+    def _on_moved(self, zone: str, order: list[tuple]) -> None:
+        """A shelf was moved within its family; *order* is that family's rows as they now go.
+        They share out the places the family already had, so no other family's shelf moves."""
+        keys, moving = self._lists[zone], [k[-1] for k in order]
+        fresh = iter(moving)
+        keys[:] = [next(fresh) if k in moving else k for k in keys]
+        focused = next((k for k in moving if self._row_widgets[k].hasFocus()), None)
+        self._reload_section(zone)
+        if focused is not None:
+            self._row_widgets[focused].setFocus()
         self._commit()
 
-    def _move_up(self, lst: list[str], key: str, container: QWidget, row_factory) -> None:
-        self._swap_within_family(lst, key, -1, container, row_factory)
-
-    def _move_down(self, lst: list[str], key: str, container: QWidget, row_factory) -> None:
-        self._swap_within_family(lst, key, +1, container, row_factory)
-
-    def _swap_within_family(self, lst: list[str], key: str, step: int,
-                            container: QWidget, row_factory) -> None:
-        """Swap *key* with its nearest same-family neighbour in *step*'s direction.
-
-        Rows are DRAWN grouped by family, so swapping with the raw list
-        neighbour moves the key past a row in another family and nothing
-        visibly happens — Up/Down would silently no-op at every family
-        boundary. Walking to the next member of the same family is what makes
-        the button do what it looks like it does.
-
-        Args:
-            lst: The zone's config list, reordered in place.
-            key: The shelf being moved.
-            step: -1 for up, +1 for down.
-            container: The zone section to re-render.
-            row_factory: The zone's row builder.
-        """
-        if key not in lst:
-            return
-        family = family_of(key)
-        idx = lst.index(key)
-        probe = idx + step
-        while 0 <= probe < len(lst):
-            if family_of(lst[probe]) == family:
-                lst[idx], lst[probe] = lst[probe], lst[idx]
-                self._reload_section(container, lst, row_factory)
-                self._commit()
-                return
-            probe += step
-
-    def _transfer(self, key: str,
-                  src_list: list[str], src_container: QWidget,
-                  dst_list: list[str], dst_container: QWidget,
-                  dst_factory) -> None:
-        """Move a shelf between sections — O(1): one row removed, one row added.
+    def _transfer(self, key: str, source: str, to: str) -> None:
+        """Move a shelf between zones — O(1): one row removed, one row added.
 
         The row lands under its family heading in the destination, which is
         created if it is that family's first row there and pruned when its last
-        row leaves.  Still O(1): only the moving row's own two groups are
-        touched, never a sibling row and never a section rebuild.
-
-        Enforces ``pin ⟹ expand``: when the destination is the pinned list, the
-        key is also removed from the expanded and collapsed lists so the config
-        lists remain mutually exclusive.  The row widget in those containers is
-        detached the same way if the key somehow appeared in more than one
-        visual section (config-inconsistency repair path).
+        row leaves. A key is in one zone only, so it leaves every other list.
         """
-        if key in src_list:
-            src_list.remove(key)
-        if key not in dst_list:
-            dst_list.append(key)
+        for zone, keys in self._lists.items():
+            if key in keys and zone != to:
+                keys.remove(key)
+        if key not in self._lists[to]:
+            self._lists[to].append(key)
 
-        # If the destination is pinned, ensure the key is not duplicated in
-        # expanded or collapsed (mutual-exclusion invariant).
-        if dst_list is self._pinned:
-            for extra_list, extra_container in (
-                (self._expanded,  self._expanded_list),
-                (self._collapsed, self._collapsed_list),
-            ):
-                if key in extra_list:
-                    extra_list.remove(key)
-                    # Remove the stale row widget from that container too.
-                    extra_row = self._row_widgets.pop(key, None)
-                    if extra_row:
-                        self._detach_row(extra_row)
-                    self._sync_empty_label(extra_container)
-
-        # Remove old row from source container
         old_row = self._row_widgets.pop(key, None)
         if old_row:
             self._detach_row(old_row)
-        self._sync_empty_label(src_container)
+        self._sync_empty_label(self._containers[source])
 
-        # Add new row under its family heading in the destination, then remove
-        # the placeholder if one existed
-        new_row = dst_factory(key)
-        self._family_group(dst_container, family_of(key)).add_row(new_row)
-        self._row_widgets[key] = new_row
-        self._sync_empty_label(dst_container)
-
+        self._add_row(self._containers[to], key)
+        self._sync_empty_label(self._containers[to])
         self._commit()
 
-    def _detach_row(self, row: _ShelfRow) -> None:
+    def _detach_row(self, row: _Row) -> None:
         """Take *row* out of whatever holds it, pruning an emptied family heading.
 
         A heading with no rows left is noise the user has to read past, so it
@@ -583,28 +462,28 @@ class DiscoverManageDialog(QDialog):
         container.layout().addWidget(empty)
 
     def _sync_empty_label(self, container: QWidget) -> None:
-        """Show (none) label when no _ShelfRow remains; remove it when rows exist.
+        """Show (none) label when no row remains; remove it when rows exist.
 
         Searches the whole subtree: a row now lives inside its family group
         rather than directly under the section, and a folded group's rows are
         hidden but still present — a folded section is not an empty one.
         """
-        has_rows = bool(container.findChildren(_ShelfRow))
+        has_rows = bool(container.findChildren(_Row))
         placeholder = container.findChild(QLabel, "_empty_placeholder")
         if has_rows and placeholder:
             placeholder.setParent(None)
         elif not has_rows and not placeholder:
             self._add_empty_label(container)
 
-    def _reload_section(self, container: QWidget,
-                        keys: list[str], row_factory) -> None:
-        """Full rebuild — used only for reorder (Up/Down/Top) and Collapse/Expand All."""
+    def _reload_section(self, zone: str) -> None:
+        """Draw a whole zone again: after a move, and for Collapse all and Expand all."""
+        container = self._containers[zone]
         vl = container.layout()
         while vl.count():
             item = vl.takeAt(0)
             if item.widget():
                 item.widget().setParent(None)
-        self._fill_section(container, keys, row_factory)
+        self._fill_section(container)
 
     # ---- Global actions -----------------------------------------------------
 
@@ -614,8 +493,8 @@ class DiscoverManageDialog(QDialog):
             self._expanded.remove(key)
             if key not in self._collapsed:
                 self._collapsed.append(key)
-        self._reload_section(self._expanded_list, self._expanded, self._build_expanded_row)
-        self._reload_section(self._collapsed_list, self._collapsed, self._build_collapsed_row)
+        self._reload_section(_ZONE_EXPANDED)
+        self._reload_section(_ZONE_COLLAPSED)
         self._commit()
 
     def _expand_all(self) -> None:
@@ -624,6 +503,6 @@ class DiscoverManageDialog(QDialog):
             self._collapsed.remove(key)
             if key not in self._expanded:
                 self._expanded.append(key)
-        self._reload_section(self._collapsed_list, self._collapsed, self._build_collapsed_row)
-        self._reload_section(self._expanded_list, self._expanded, self._build_expanded_row)
+        self._reload_section(_ZONE_COLLAPSED)
+        self._reload_section(_ZONE_EXPANDED)
         self._commit()

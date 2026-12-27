@@ -30,8 +30,7 @@ from loguru import logger
 from streamselect.core.quality_vocab import quality_display
 from streamselect.gui.empty_state import EmptyState
 from streamselect.gui import deferred_config_save as _cfgsave
-from streamselect.gui import icon_utils as _icon_utils
-from streamselect.gui import icons as _icons
+from streamselect.gui import icon_utils as _icon_utils, icons as _icons
 from streamselect.gui import downloaded_scope as _dl_scope
 from streamselect.gui import ui_phase as _phase
 from streamselect.gui import channel_transparency as _transparency

@@ -23,6 +23,8 @@ What is asserted here is what would break:
 from __future__ import annotations
 
 import pytest
+from PyQt6.QtCore import Qt
+from PyQt6.QtTest import QTest
 
 
 @pytest.fixture()
@@ -83,7 +85,7 @@ class TestFamilyHeadings:
         config.discover_expanded_shelves = list(_FOUR_FAMILIES)
         dlg = _dialog(config, owned_widgets)
 
-        groups = _groups(dlg._expanded_list)
+        groups = _groups(dlg._containers["expanded"])
         labels = [g.family for g in groups]
         assert labels == ["Discover", "Platforms", "Collections", "Genres"], (
             f"families must render in the SHELF_FAMILIES order "
@@ -108,7 +110,7 @@ class TestFamilyHeadings:
         config.discover_expanded_shelves = list(_FOUR_FAMILIES)
         dlg = _dialog(config, owned_widgets)
 
-        container = dlg._expanded_list
+        container = dlg._containers["expanded"]
         container.resize(480, container.sizeHint().height())
         container.layout().activate()
 
@@ -132,11 +134,11 @@ class TestFamilyHeadings:
         config.discover_hidden_shelves = ["platform:Netflix"]
         dlg = _dialog(config, owned_widgets)
 
-        assert [g.family for g in _groups(dlg._expanded_list)] == ["Genres"], (
+        assert [g.family for g in _groups(dlg._containers["expanded"])] == ["Genres"], (
             "a section with only genre shelves must show one heading"
         )
-        assert [g.family for g in _groups(dlg._hidden_list)] == ["Platforms"]
-        assert _groups(dlg._pinned_list) == [], (
+        assert [g.family for g in _groups(dlg._containers["hidden"])] == ["Platforms"]
+        assert _groups(dlg._containers["pinned"]) == [], (
             "an empty section must show no family headings at all"
         )
 
@@ -153,7 +155,7 @@ class TestFolding:
         config.discover_expanded_shelves = list(_FOUR_FAMILIES)
         dlg = _dialog(config, owned_widgets)
 
-        collections = next(g for g in _groups(dlg._expanded_list)
+        collections = next(g for g in _groups(dlg._containers["expanded"])
                            if g.family == "Collections")
         open_h = collections.sizeHint().height()
         heading_h = collections.heading.sizeHint().height()
@@ -178,7 +180,7 @@ class TestFolding:
         config.discover_expanded_shelves = list(_FOUR_FAMILIES)
         dlg = _dialog(config, owned_widgets)
 
-        next(g for g in _groups(dlg._expanded_list)
+        next(g for g in _groups(dlg._containers["expanded"])
              if g.family == "Collections").heading.click()
 
         assert config.discover_manage_folded_families == ["Collections"], (
@@ -188,12 +190,12 @@ class TestFolding:
 
         reopened = _dialog(config, owned_widgets)
         restored = {g.family: g.is_folded()
-                    for g in _groups(reopened._expanded_list)}
+                    for g in _groups(reopened._containers["expanded"])}
         assert restored["Collections"] is True, "the fold must be restored"
         assert restored["Genres"] is False, (
             "only the folded family may come back folded"
         )
-        folded = next(g for g in _groups(reopened._expanded_list)
+        folded = next(g for g in _groups(reopened._containers["expanded"])
                       if g.family == "Collections")
         assert folded.sizeHint().height() <= folded.heading.sizeHint().height(), (
             "a restored fold must render as the heading alone"
@@ -206,7 +208,7 @@ class TestFolding:
         dlg = _dialog(config, owned_widgets)
         before = list(config.discover_expanded_shelves)
 
-        next(g for g in _groups(dlg._expanded_list)
+        next(g for g in _groups(dlg._containers["expanded"])
              if g.family == "Collections").heading.click()
 
         assert config.discover_expanded_shelves == before, (
@@ -237,22 +239,19 @@ class TestTransferKeepsFamilies:
 
         untouched = {k: dlg._row_widgets[k]
                      for k in ("genre:Action", "genre:Drama")}
-        assert [g.family for g in _groups(dlg._collapsed_list)] == [
+        assert [g.family for g in _groups(dlg._containers["collapsed"])] == [
             "Platforms", "Genres"]
 
-        dlg._transfer("platform:Netflix",
-                      dlg._collapsed, dlg._collapsed_list,
-                      dlg._hidden, dlg._hidden_list,
-                      dlg._build_hidden_row)
+        dlg._transfer("platform:Netflix", "collapsed", "hidden")
 
-        hidden_groups = _groups(dlg._hidden_list)
+        hidden_groups = _groups(dlg._containers["hidden"])
         assert [g.family for g in hidden_groups] == ["Platforms"], (
             "the moved row must create its family heading in the destination"
         )
         assert hidden_groups[0].row_count() == 1
         assert "(1)" in hidden_groups[0].heading.text()
 
-        assert [g.family for g in _groups(dlg._collapsed_list)] == ["Genres"], (
+        assert [g.family for g in _groups(dlg._containers["collapsed"])] == ["Genres"], (
             "the emptied Platforms heading must go with its last row"
         )
         for key, widget in untouched.items():
@@ -266,15 +265,12 @@ class TestTransferKeepsFamilies:
         config.discover_hidden_shelves = ["platform:Max", "genre:Action"]
         dlg = _dialog(config, owned_widgets, zones={"platform:Netflix": "collapsed"})   # derived (F47)
 
-        platforms = next(g for g in _groups(dlg._collapsed_list)
+        platforms = next(g for g in _groups(dlg._containers["collapsed"])
                          if g.family == "Platforms")
 
-        dlg._transfer("platform:Max",
-                      dlg._hidden, dlg._hidden_list,
-                      dlg._collapsed, dlg._collapsed_list,
-                      dlg._build_collapsed_row)
+        dlg._transfer("platform:Max", "hidden", "collapsed")
 
-        groups = _groups(dlg._collapsed_list)
+        groups = _groups(dlg._containers["collapsed"])
         assert [g.family for g in groups] == ["Platforms"], (
             "a second platform must not open a second Platforms heading"
         )
@@ -289,12 +285,9 @@ class TestTransferKeepsFamilies:
         collapsed = ["platform:Netflix"]   # the default zone: comes from the zone map, never config (F47)
         dlg = _dialog(config, owned_widgets, zones=dict.fromkeys(collapsed, "collapsed"))
 
-        dlg._transfer("platform:Netflix",
-                      dlg._collapsed, dlg._collapsed_list,
-                      dlg._pinned, dlg._pinned_list,
-                      dlg._build_pinned_row)
+        dlg._transfer("platform:Netflix", "collapsed", "pinned")
 
-        assert [g.family for g in _groups(dlg._pinned_list)] == [
+        assert [g.family for g in _groups(dlg._containers["pinned"])] == [
             "Platforms", "Collections"], (
             "Platforms outranks Collections in SHELF_FAMILIES, so a heading "
             "created by a transfer must be inserted above it"
@@ -315,13 +308,12 @@ class TestReorderWithinFamily:
         ]
         dlg = _dialog(config, owned_widgets)
 
-        dlg._move_up(dlg._expanded, "genre:Drama",
-                     dlg._expanded_list, dlg._build_expanded_row)
+        QTest.keyClick(dlg._row_widgets["genre:Drama"], Qt.Key.Key_Up, Qt.KeyboardModifier.ControlModifier)
 
-        genres = next(g for g in _groups(dlg._expanded_list)
+        genres = next(g for g in _groups(dlg._containers["expanded"])
                       if g.family == "Genres")
         rows = genres._rows.layout()
-        drawn = [rows.itemAt(i).widget().shelf_key for i in range(rows.count())]
+        drawn = [rows.itemAt(i).widget().spec.key[-1] for i in range(rows.count())]
         assert drawn == ["genre:Drama", "genre:Action"], (
             f"Drama must rise above Action inside Genres, got {drawn}"
         )

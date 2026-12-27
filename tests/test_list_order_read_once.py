@@ -70,3 +70,17 @@ def test_a_row_hidden_or_gone_since_is_left_out_and_keeps_its_place(library):
         RepositoryFactory(s), {"collapse_variants": True, "adult_mode": "all", "list_order": order}, 10, 5)
     assert [d.id for d in dtos] == ["HD11", "HD13", "HD14"]
     assert taken == 5 and more                  # else the list would stop here, short of its end
+
+
+def test_a_recipes_later_pages_match_the_old_ones_and_group_once(library):
+    channels, s, groupings = library
+    tags = RepositoryFactory(s).tags
+
+    def page(offset, order=None):
+        return [(c.channel_id, c.variant_count) for c in tags.sample_channels_by_tag_facets(
+            {}, {}, limit=5, offset=offset, collapse_variants=True, order=order)]
+    each = [page(off) for off in range(5, 25, 5)]
+    groupings.clear()
+    order = ListOrder()
+    assert [page(off, order) for off in range(5, 25, 5)] == each and each[0]
+    assert len(groupings) == 1

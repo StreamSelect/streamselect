@@ -163,7 +163,7 @@ class _FakeSettingsConfig(ConfigDefaultsFallback):
 
 def _bare_dialog(qapp):
     """Build a bare SettingsDialog skeleton for load/save testing."""
-    from PyQt6.QtWidgets import QComboBox, QCheckBox, QSpinBox, QLineEdit, QListWidget
+    from PyQt6.QtWidgets import QComboBox, QCheckBox, QSpinBox, QLineEdit
     from streamselect.gui.settings_dialog import SettingsDialog
     from tests.conftest import wire_settings_widgets
 
@@ -216,7 +216,8 @@ def _bare_dialog(qapp):
     dlg._tmdb_key_input = QLineEdit()
     dlg._tmdb_lang_input = QLineEdit()
     dlg._omdb_key_input = QLineEdit()
-    dlg._sidebar_list = QListWidget()
+    from streamselect.gui.reorder_list import ReorderList
+    dlg._sidebar_list = ReorderList()
 
     return dlg
 

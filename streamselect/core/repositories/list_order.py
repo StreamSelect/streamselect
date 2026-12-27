@@ -31,6 +31,13 @@ class ListOrder:
             copies.append(count)
         self._ids, self._copies = ids, copies
 
+    def read(self, query, offset: int, limit: int) -> list[tuple[str, int]]:
+        """The page at *offset* of *query* (rows of ``(channel id, copies)``), which runs
+        whole the first time and not again."""
+        if not self.known:
+            self.learn(query.all())
+        return self.page(offset, limit)
+
     def page(self, offset: int, limit: int) -> list[tuple[str, int]]:
         end = offset + limit
         return list(zip((self._ids or [])[offset:end], self._copies[offset:end]))

@@ -19,10 +19,8 @@ from __future__ import annotations
 import pytest
 
 from tests.conftest import ConfigDefaultsFallback
-from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import (
-    QApplication, QCheckBox, QComboBox, QLineEdit, QListWidget,
-    QSpinBox,
+    QApplication, QCheckBox, QComboBox, QLineEdit, QSpinBox,
 )
 
 from streamselect.gui.settings_dialog import SettingsDialog, _ALL_SIDEBAR_SECTIONS, _SECTIONS
@@ -139,7 +137,8 @@ def _full_dialog(qapp) -> SettingsDialog:
     dlg._remember_search_check = QCheckBox()
     dlg._refresh_all_inactive_check = QCheckBox()
     dlg._update_check_enabled_check = QCheckBox()
-    dlg._sidebar_list = QListWidget()
+    from streamselect.gui.reorder_list import ReorderList
+    dlg._sidebar_list = ReorderList()
 
     return dlg
 
@@ -345,16 +344,12 @@ def test_sidebar_sections_load_from_config(qapp):
     dlg._load_values()
 
     # All known sections should appear (the load appends missing ones)
-    list_section_ids = [
-        dlg._sidebar_list.item(i).data(Qt.ItemDataRole.UserRole)
-        for i in range(dlg._sidebar_list.count())
-    ]
+    rows = dlg._sidebar_list.specs()
+    list_section_ids = [row.key[1] for row in rows]
     # The first three should be in config order
     assert list_section_ids[:3] == ["alerts", "queue", "favorites"]
     # "alerts" is visible, "queue" is not
-    assert dlg._sidebar_list.item(0).checkState() == Qt.CheckState.Checked   # alerts
-    assert dlg._sidebar_list.item(1).checkState() == Qt.CheckState.Unchecked  # queue
-    assert dlg._sidebar_list.item(2).checkState() == Qt.CheckState.Checked   # favorites
+    assert [bool(row.tick) for row in rows[:3]] == [True, False, True]
 
 
 def test_sidebar_sections_save_to_config(qapp):
@@ -367,9 +362,9 @@ def test_sidebar_sections_save_to_config(qapp):
     dlg._load_values()
 
     # Un-check the first item
-    first_item = dlg._sidebar_list.item(0)
-    first_sid = first_item.data(Qt.ItemDataRole.UserRole)
-    first_item.setCheckState(Qt.CheckState.Unchecked)
+    key, row = next(iter(dlg._sidebar_list.rows.items()))
+    first_sid = key[1]
+    row.box.click()
 
     dlg._save_values()
 

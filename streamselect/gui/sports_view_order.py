@@ -23,6 +23,10 @@ _TIPS = {
     RANK_OWN: "Sports and leagues in the order you dragged them into. To drag one, click the sliders "
               "button beside the search box and use its handle",
 }
+_GAME_TIPS = {
+    "by_sport": "Grouped by sport, then league",
+    "by_time": "Every sport in one list, by start time",
+}
 #: ``Config.sports_view_state``: every sport ("hockey") and league ("hockey/NHL") you placed.
 OWN_ORDER = "own_order"
 
@@ -40,7 +44,7 @@ def placed(old: list[str], moved: list[str]) -> list[str]:
 
 class SportsOrderMixin:
     """See the module docstring. The host supplies ``_state``, ``_save``, ``_render``,
-    ``_split``, ``_clock`` and ``_watch``."""
+    ``_split``, ``_clock``, ``ordering``, ``guide_shown`` and ``_watch``."""
 
     _watch: dict
 
@@ -94,10 +98,21 @@ class SportsOrderMixin:
     # ── choosing ───────────────────────────────────────────────────────────
 
     def _make_rank_button(self) -> OrderButton:
-        button = self.rank_button = OrderButton(
-            lambda: [OrderPart("", tuple(_TIPS), self.rank, self._set_rank, _TIPS)], _TIPS[self.rank])
+        button = self.rank_button = OrderButton(self._order_parts, _TIPS[self.rank])
         button.say(self.rank)
         return button
+
+    def _order_parts(self) -> list[OrderPart]:
+        """The sports' and leagues' order, then the games' (the guide's are always by time)."""
+        parts = [OrderPart("Sports and leagues", tuple(_TIPS), self.rank, self._set_rank, _TIPS)]
+        if not self.guide_shown:
+            parts.append(OrderPart("Games", tuple(_GAME_TIPS), f"by_{self.ordering}", self._set_ordering, _GAME_TIPS))
+        return parts
+
+    def _set_ordering(self, choice: str) -> None:
+        self._state()["order"] = choice.removeprefix("by_")
+        self._save()
+        QTimer.singleShot(0, self._render)
 
     def _set_rank(self, rank: str) -> None:
         self._state()["rank"] = rank

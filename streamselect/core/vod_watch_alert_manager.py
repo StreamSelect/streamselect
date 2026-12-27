@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING
 from PyQt6.QtCore import QObject, pyqtSignal
 from loguru import logger
 
+from streamselect.core.watchlist_matching import PHRASE, WatchRule, matches
 from streamselect.data.watch_patterns import vod_candidates
 
 if TYPE_CHECKING:
@@ -25,6 +26,26 @@ if TYPE_CHECKING:
 def _rule_id(rule: dict) -> str:
     """Stable identifier for a rule — the created timestamp (ISO) is unique per add."""
     return rule.get("created", "")
+
+
+def watch_rule(rule: dict) -> WatchRule:
+    """What the rule editor shows for a stored rule."""
+    return WatchRule(term=rule.get("text") or "", whole_word=rule.get("whole_word", False),
+                     exclude=tuple(rule.get("exclude") or ()), match_mode=rule.get("match_mode", PHRASE))
+
+
+def stored(rule: WatchRule) -> dict:
+    """The other way: the fields a stored rule keeps of *rule*."""
+    return {"text": rule.term, "whole_word": rule.whole_word, "exclude": list(rule.exclude),
+            "match_mode": rule.match_mode}
+
+
+def one_search(rule: dict) -> bool:
+    """True when typing the rule's words in the search box finds what it matches."""
+    if "match_mode" not in rule:
+        return True
+    shown = watch_rule(rule)
+    return len(shown.terms) == 1 and not shown.exclude
 
 
 def _matches_rule(channel_name: str, detected_title: str | None,
@@ -51,13 +72,13 @@ def _matches_rule(channel_name: str, detected_title: str | None,
     if match_type == "series" and channel_media_type != "series":
         return False
 
-    keyword = (rule.get("text") or "").casefold().strip()
-    if not keyword:
-        return False
-
     # Match on detected_title first (prefix-stripped bare title), then full name.
-    target = (detected_title or channel_name or "").casefold()
-    return keyword in target
+    target = detected_title or channel_name or ""
+    if "match_mode" in rule:
+        return matches(target, watch_rule(rule))
+    # Made before alerts had the full editor: anywhere in the title, commas and all.
+    keyword = (rule.get("text") or "").casefold().strip()
+    return bool(keyword) and keyword in target.casefold()
 
 
 class VodWatchAlertManager(QObject):
@@ -87,6 +108,7 @@ class VodWatchAlertManager(QObject):
     # Private signal — marshals worker→main thread
     _notify_match = pyqtSignal(str, str, str, str)  # rule_created, channel_id, ch_name, rule_text
     _notify_baseline = pyqtSignal(str, object)  # rule_created, list[channel_id]
+    _notify_rebase = pyqtSignal(str, object)      # the same, for a rule just edited
 
     def __init__(
         self,
@@ -105,6 +127,7 @@ class VodWatchAlertManager(QObject):
         # Wire private signal to main-thread slot
         self._notify_match.connect(self._on_new_match)
         self._notify_baseline.connect(self._on_baseline_ready)
+        self._notify_rebase.connect(self._on_rebase_ready)
 
     # ------------------------------------------------------------------
     # Public API
@@ -146,6 +169,11 @@ class VodWatchAlertManager(QObject):
         """
         self._executor.submit(self._worker_check_rules, [rule], None, True)
 
+    def rebase_rule(self, rule: dict) -> None:
+        """An edited rule: its matches become what it finds now. One it had already found
+        and you have not looked at stays new; nothing alerts for what was there before."""
+        self._executor.submit(self._worker_check_rules, [{**rule, "alerted_ids": []}], None, True, True)
+
     def check_provider(self, provider_id: str) -> None:
         """Check rules against channels belonging to *provider_id* only.
 
@@ -167,7 +195,7 @@ class VodWatchAlertManager(QObject):
 
     def _worker_check_rules(
         self, rules: list[dict], provider_id: str | None = None,
-        baseline: bool = False,
+        baseline: bool = False, edited: bool = False,
     ) -> None:
         """Scan channels against every rule.
 
@@ -179,6 +207,7 @@ class VodWatchAlertManager(QObject):
                 ``_notify_baseline`` instead of one ``_notify_match`` per hit,
                 so seeding costs one config write and no notifications. Same
                 query and same matcher either way; only the reporting differs.
+            edited: With *baseline*: the hits replace the rule's matches.
         """
         try:
             # Scoped to visible sources: disabled or expired ones never surface.
@@ -220,7 +249,7 @@ class VodWatchAlertManager(QObject):
                     "from now on",
                     rule.get("text"), len(baseline_ids),
                 )
-                self._notify_baseline.emit(rule_created, baseline_ids)
+                (self._notify_rebase if edited else self._notify_baseline).emit(rule_created, baseline_ids)
 
     # ------------------------------------------------------------------
     # Main-thread slot
@@ -248,6 +277,11 @@ class VodWatchAlertManager(QObject):
                 open_target=f"alert-rule:{rule_created}",
             )
 
+        self.new_matches_found.emit()
+
+    def _on_rebase_ready(self, rule_created: str, channel_ids: object) -> None:
+        """Main-thread slot for :meth:`rebase_rule`."""
+        self.config.rebase_vod_alert_matches(rule_created, list(channel_ids or []))
         self.new_matches_found.emit()
 
     def _on_baseline_ready(self, rule_created: str, channel_ids: object) -> None:

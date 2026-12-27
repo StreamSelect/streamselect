@@ -1458,6 +1458,8 @@ class Config(_WatchStateMixin, _ConfigMigrationsMixin, BaseModel):
     # Each entry is a plain dict:
     #   {"text": str,              # keyword / title to watch for
     #    "match_type": str,        # "movie" | "series" | "any"
+    #    "match_mode", "whole_word", "exclude": the rule editor's fields; absent on a rule
+    #        made before 1.17, which matches its text anywhere in the title
     #    "created": str,           # ISO timestamp (used as stable id)
     #    "alerted_ids": list[str], # channel_db_ids already alerted (dedup / toast-once)
     #    "viewed_ids": list[str]}  # SUBSET of alerted_ids the user has acknowledged.

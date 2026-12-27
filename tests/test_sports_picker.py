@@ -233,7 +233,8 @@ def test_a_league_not_seen_before_starts_ticked(games_db, qapp, owned_widgets):
 def test_by_time_follows_the_ticks_and_goes_to_the_sports_first_game(games_db, qapp, owned_widgets):
     view = _make(games_db, qapp, owned_widgets)
     _long(view, qapp)
-    view._toggle_order()
+    view._set_ordering("by_time")
+    _settle(qapp)
     _name(qapp, view, BALL)
     _wait_scroll(qapp)
     first = next(r for r in view.rows if r.game.id == 9001)

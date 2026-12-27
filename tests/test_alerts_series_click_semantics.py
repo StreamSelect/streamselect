@@ -357,6 +357,7 @@ class TestCreateSectionWiring:
         host._on_add_watch_for = MagicMock()
         host._open_vod_alerts_dialog = MagicMock()
         host.show_channel_details_by_id = MagicMock()
+        host.show_sports_league = MagicMock()
         host._on_vod_rule_view_matches = MagicMock()
         host._on_vod_rule_show_matches = MagicMock()
         host._on_vod_rule_remove = MagicMock()

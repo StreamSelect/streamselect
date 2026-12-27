@@ -210,6 +210,23 @@ class _WatchStateMixin:
         ]
         self.save()
 
+    def update_vod_watch_alert(self, rule_created: str, fields: dict) -> None:
+        """Change a rule's words or kind; its id and its matches stay."""
+        self.vod_watch_alerts = [{**r, **fields} if r.get("created") == rule_created else r
+                                 for r in self.vod_watch_alerts]
+        self.save()
+
+    def rebase_vod_alert_matches(self, rule_created: str, channel_ids: list) -> None:
+        """An edited rule finds *channel_ids*: they replace its matches, and those not looked
+        at yet stay new."""
+        rule = next((r for r in self.vod_watch_alerts if r.get("created") == rule_created), None)
+        if rule is None:
+            return
+        fresh = set(rule.get("alerted_ids") or []) - set(rule.get("viewed_ids") or [])
+        ids = list(dict.fromkeys(channel_ids))
+        self.update_vod_watch_alert(rule_created, {
+            "alerted_ids": ids, "viewed_ids": [i for i in ids if i not in fresh]})
+
     def record_vod_alert_match(self, rule_created: str, channel_id: str) -> None:
         """Append *channel_id* to the rule's ``alerted_ids`` list and save."""
         updated = []

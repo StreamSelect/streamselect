@@ -78,7 +78,6 @@ def test_settings_leaves_out_the_downloads_page_but_still_saves_its_values(qapp,
 
 
 def test_the_sidebar_list_hides_downloads_and_saving_keeps_its_place(qapp, hidden):
-    from PyQt6.QtCore import Qt
 
     from tests.test_settings_tab_layout import _FakeConfig, _full_dialog
 
@@ -88,8 +87,7 @@ def test_the_sidebar_list_hides_downloads_and_saving_keeps_its_place(qapp, hidde
     cfg.sidebar_visible_sections = ["alerts", "downloads", "queue", "favorites"]
     dlg.config = cfg
     dlg._load_values()
-    shown = [dlg._sidebar_list.item(i).data(Qt.ItemDataRole.UserRole)
-             for i in range(dlg._sidebar_list.count())]
+    shown = [row.key[1] for row in dlg._sidebar_list.specs()]
     assert "downloads" not in shown and "recordings" in shown
 
     dlg._save_values()

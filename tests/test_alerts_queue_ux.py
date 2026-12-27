@@ -164,6 +164,7 @@ class TestShowMatchesHandler:
             "_set_search_text_silently": MagicMock(),
             "switch_to_list_view": MagicMock(),
             "load_channels": MagicMock(),
+            "_show_found_by": lambda _created: False,
         }
         base.update(extra)
         return types.SimpleNamespace(**base)

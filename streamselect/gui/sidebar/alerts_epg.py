@@ -15,10 +15,11 @@ from __future__ import annotations
 
 from PyQt6.QtWidgets import QTreeWidget, QTreeWidgetItem
 from PyQt6.QtCore import Qt, QSize, QTimer
-from streamselect.core import watchlist
+from streamselect.core import app_tuning, watchlist
 from streamselect.core.epg_utils import now_utc as _now_utc, is_local_today as _is_local_today, to_local as _to_local
 from streamselect.gui import icon_utils as _icon_utils
 from streamselect.gui import icons as _icons
+from streamselect.gui import theme as _theme
 from streamselect.gui.epg_widgets import _PROG_START_ROLE, _PROG_STOP_ROLE
 from streamselect.gui.relative_time import humanize_remaining, humanize_until
 from streamselect.gui.sidebar.alerts_rows import TITLE_INDENT, _AlertRow
@@ -39,6 +40,7 @@ from streamselect.gui.sidebar.alerts_common import (
 )
 from streamselect.gui import deferred_config_save as _cfgsave
 from streamselect.gui.recording_indicators import indicator_for
+from streamselect.gui.token_color import to_qcolor
 from streamselect.gui.tuned_timer import TunedTimer
 
 #: A group-header row (``_add_parent``) has no single channel by the shared
@@ -543,6 +545,24 @@ class EpgGroupMixin:
                       prog_stop=prog_stop, title=title)
             self.alerts_tree.setItemWidget(child, 0, row)
 
+        def _add_children(parent_item, title, live_items, later) -> None:
+            """The group's channels, those on now first. Past the user's limit one line says
+            how many are left: the heading counts them all, so the list must account for them."""
+            airings = [(a, True) for a in live_items] + [(a, False) for a in later]
+            room = app_tuning.value("alert_channels")
+            for a, live in airings[:room]:
+                _add_child(parent_item, a[2], a[1], a[3], title, _when(a), live=live,
+                           started_at=_started_at(a) if live else None,
+                           quality=_quality(a), region=_region(a),
+                           prog_start=_prog_start(a), prog_stop=_prog_stop(a))
+            if len(airings) > room:
+                rest = QTreeWidgetItem([f"and {len(airings) - room} more"])
+                rest.setFlags(Qt.ItemFlag.ItemIsEnabled)
+                rest.setForeground(0, to_qcolor(_theme.COLOR_MUTED_2))
+                rest.setToolTip(0, "The guide's Watchlist lists every one. How many show here is "
+                                   "in Settings, Watch Alerts")
+                parent_item.addChild(rest)
+
         def _add_direct(ch_name, time_str, channel_db_id, title,
                         when=None, live=False, started_at=None,
                         quality="", region="",
@@ -593,15 +613,7 @@ class EpgGroupMixin:
                         prog_start=_prog_start(lead), prog_stop=_prog_stop(lead),
                         channel_db_id=lead[3],
                     )
-                    for a in live_items[:10]:
-                        _add_child(hdr, a[2], a[1], a[3], title, _when(a), live=True,
-                                   started_at=_started_at(a),
-                                   quality=_quality(a), region=_region(a),
-                                   prog_start=_prog_start(a), prog_stop=_prog_stop(a))
-                    for a in up_items[:5]:
-                        _add_child(hdr, a[2], a[1], a[3], title, _when(a), live=False,
-                                   quality=_quality(a), region=_region(a),
-                                   prog_start=_prog_start(a), prog_stop=_prog_stop(a))
+                    _add_children(hdr, title, live_items, up_items)
 
         if upcoming_only:
             self._add_upcoming_heading(len(upcoming_only))
@@ -633,10 +645,7 @@ class EpgGroupMixin:
                         channel_db_id=lead[3],
                     )
                     self._upcoming_items.append(hdr)
-                    for a in airings[:10]:
-                        _add_child(hdr, a[2], a[1], a[3], title, _when(a), live=False,
-                                   quality=_quality(a), region=_region(a),
-                                   prog_start=_prog_start(a), prog_stop=_prog_stop(a))
+                    _add_children(hdr, title, [], airings)
 
         self._apply_upcoming_collapse()
         self._reveal_epg_subsection()

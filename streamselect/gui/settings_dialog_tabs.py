@@ -4,11 +4,10 @@ etc. are the dialog's own attributes.
 """
 from __future__ import annotations
 
-from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import (
     QVBoxLayout, QHBoxLayout, QWidget,
     QFormLayout, QComboBox, QCheckBox, QDoubleSpinBox, QSpinBox, QLineEdit,
-    QPushButton, QLabel, QGroupBox, QListWidget, QTimeEdit,
+    QPushButton, QLabel, QGroupBox, QTimeEdit,
 )
 
 from streamselect.core.media_mix import format_media_share
@@ -16,7 +15,7 @@ from streamselect.core.preference_engine import RecScoringSettings
 from streamselect.gui.settings_text_size import add_text_size_row
 from streamselect.gui.start_view import add_start_view_row
 from streamselect.gui.time_display_settings import add_time_format_rows
-from streamselect.gui import icon_utils as _icon_utils
+from streamselect.gui.reorder_list import ReorderList
 from streamselect.gui import theme as _theme
 from streamselect.gui import theme_palettes
 from streamselect.gui.middle_click_actions import MIDDLE_CLICK_ACTIONS
@@ -851,32 +850,15 @@ class SettingsTabsMixin:
         sidebar_layout.addLayout(density_form)
 
         hint = QLabel(
-            "Check sections to show them. Use the arrows to reorder.\n"
-            "All changes apply immediately when you click OK or Apply."
+            "Tick a section to show it. Drag it by its handle to move it.\n"
+            "Changes apply when you click OK or Apply."
         )
         hint.setWordWrap(True)
         _theme.style_fn(hint, lambda: f"color: {_theme.COLOR_TEXT}; font-size: {_theme.FONT_MD};")
         sidebar_layout.addWidget(hint)
 
-        self._sidebar_list = QListWidget()
-        self._sidebar_list.setAccessibleName("Sections and their order")
-        self._sidebar_list.setToolTip("Tick a section to show it in the sidebar; drag it, or "
-                                      "use Move Up and Move Down, to change its place.")
-        self._sidebar_list.setDragDropMode(QListWidget.DragDropMode.InternalMove)
-        self._sidebar_list.setDefaultDropAction(Qt.DropAction.MoveAction)
+        self._sidebar_list = ReorderList("Sections and their order")
         sidebar_layout.addWidget(self._sidebar_list)
-
-        arrow_row = QHBoxLayout()
-        for text, role, slot in (("Move Up", "move_up", self._sidebar_move_up),
-                                 ("Move Down", "move_down", self._sidebar_move_down)):
-            btn = QPushButton(text)
-            _icon_utils.set_button_icon(btn, role)
-            btn.setToolTip(f"{text} the selected item")
-            btn.setFixedWidth(110)
-            btn.clicked.connect(slot)
-            arrow_row.addWidget(btn)
-        arrow_row.addStretch()
-        sidebar_layout.addLayout(arrow_row)
 
         layout.addWidget(sidebar_group)
 
@@ -962,17 +944,3 @@ class SettingsTabsMixin:
         layout.addWidget(alerts_group)
         layout.addStretch()
         return tab
-
-    def _sidebar_move_up(self) -> None:
-        row = self._sidebar_list.currentRow()
-        if row > 0:
-            item = self._sidebar_list.takeItem(row)
-            self._sidebar_list.insertItem(row - 1, item)
-            self._sidebar_list.setCurrentRow(row - 1)
-
-    def _sidebar_move_down(self) -> None:
-        row = self._sidebar_list.currentRow()
-        if 0 <= row < self._sidebar_list.count() - 1:
-            item = self._sidebar_list.takeItem(row)
-            self._sidebar_list.insertItem(row + 1, item)
-            self._sidebar_list.setCurrentRow(row + 1)

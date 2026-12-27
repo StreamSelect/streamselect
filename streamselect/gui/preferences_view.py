@@ -22,6 +22,8 @@ from streamselect.data.layer import Data
 from streamselect.core.media_mix import format_media_share
 from streamselect.core.preference_engine import AttributeWeights, ScoredChannel
 from streamselect.gui import theme as _theme
+from streamselect.gui.reorder_list import ReorderList
+from streamselect.gui.side_list import PickerRow
 from streamselect.gui import icon_utils as _icon_utils
 from streamselect.gui import deferred_config_save as _cfgsave
 from streamselect.gui.shown_separately import set_shown_separately
@@ -452,11 +454,9 @@ class PreferencesView(QWidget):
             "<b>Preferred prefixes</b>  <small>(ordered — first match wins)</small>"
         ))
 
-        self._ver_prefix_list = QListWidget()
-        self._ver_prefix_list.setMaximumHeight(100)
-        self._ver_prefix_list.setToolTip(
-            "Channels whose prefix matches the top entry get the highest preference score"
-        )
+        self._ver_prefix_list = ReorderList("Preferred prefixes, the first one that matches wins")
+        self._ver_prefix_list.changed.connect(self._save_version_prefixes)
+        self._ver_prefix_list.actionClicked.connect(self._remove_version_prefix)
         ver_vl.addWidget(self._ver_prefix_list)
 
         prefix_btn_row = QHBoxLayout()
@@ -472,30 +472,6 @@ class PreferencesView(QWidget):
         add_prefix_btn.setFixedWidth(48)
         add_prefix_btn.clicked.connect(self._add_version_prefix)
         prefix_btn_row.addWidget(add_prefix_btn)
-
-        rm_prefix_btn = QPushButton()
-        rm_prefix_btn.setFixedWidth(28)
-        _icon_utils.set_button_icon(rm_prefix_btn, "close")
-        rm_prefix_btn.setIconSize(QSize(13, 13))
-        rm_prefix_btn.setToolTip("Remove selected prefix")
-        rm_prefix_btn.clicked.connect(self._remove_version_prefix)
-        prefix_btn_row.addWidget(rm_prefix_btn)
-
-        up_btn = QPushButton()
-        up_btn.setFixedWidth(28)
-        _icon_utils.set_button_icon(up_btn, "move_up")
-        up_btn.setIconSize(QSize(13, 13))
-        up_btn.setToolTip("Move selected prefix up (higher priority)")
-        up_btn.clicked.connect(lambda: self._move_version_prefix(-1))
-        prefix_btn_row.addWidget(up_btn)
-
-        dn_btn = QPushButton()
-        dn_btn.setFixedWidth(28)
-        _icon_utils.set_button_icon(dn_btn, "move_down")
-        dn_btn.setIconSize(QSize(13, 13))
-        dn_btn.setToolTip("Move selected prefix down")
-        dn_btn.clicked.connect(lambda: self._move_version_prefix(1))
-        prefix_btn_row.addWidget(dn_btn)
 
         prefix_btn_row.addStretch()
         ver_vl.addLayout(prefix_btn_row)
@@ -536,9 +512,7 @@ class PreferencesView(QWidget):
         _cfgsave.save_soon(self)
 
     def _refresh_version_prefs_ui(self) -> None:
-        self._ver_prefix_list.clear()
-        for p in self.config.preferred_version_prefixes:
-            self._ver_prefix_list.addItem(p)
+        self._show_version_prefixes(self.config.preferred_version_prefixes)
         quality = self.config.preferred_version_quality or ""
         idx = self._ver_quality_combo.findText(quality)
         if idx < 0:
@@ -547,42 +521,30 @@ class PreferencesView(QWidget):
         self._ver_quality_combo.setCurrentIndex(idx)
         self._ver_quality_combo.blockSignals(False)
 
+    def _show_version_prefixes(self, prefixes: list[str]) -> None:
+        self._ver_prefix_list.set_rows(
+            PickerRow(key=("prefix", p), text=p, drag=True, actions=(("close", f"Remove {p}"),))
+            for p in prefixes)
+
+    def _version_prefixes(self) -> list[str]:
+        return [row.key[1] for row in self._ver_prefix_list.specs()]
+
+    def _save_version_prefixes(self) -> None:
+        self.config.preferred_version_prefixes = self._version_prefixes()
+        _cfgsave.save_soon(self)
+
     def _add_version_prefix(self) -> None:
         text = self._ver_prefix_input.text().strip().upper()
         if not text:
             return
-        prefixes = list(self.config.preferred_version_prefixes)
-        if text not in prefixes:
-            prefixes.append(text)
-            self.config.preferred_version_prefixes = prefixes
-            _cfgsave.save_soon(self)
-            self._ver_prefix_list.addItem(text)
+        if text not in self._version_prefixes():
+            self._show_version_prefixes([*self._version_prefixes(), text])
+            self._save_version_prefixes()
         self._ver_prefix_input.clear()
 
-    def _remove_version_prefix(self) -> None:
-        row = self._ver_prefix_list.currentRow()
-        if row < 0:
-            return
-        prefixes = list(self.config.preferred_version_prefixes)
-        if row < len(prefixes):
-            prefixes.pop(row)
-            self.config.preferred_version_prefixes = prefixes
-            _cfgsave.save_soon(self)
-            self._ver_prefix_list.takeItem(row)
-
-    def _move_version_prefix(self, delta: int) -> None:
-        row = self._ver_prefix_list.currentRow()
-        prefixes = list(self.config.preferred_version_prefixes)
-        new_row = row + delta
-        if row < 0 or not (0 <= new_row < len(prefixes)):
-            return
-        prefixes[row], prefixes[new_row] = prefixes[new_row], prefixes[row]
-        self.config.preferred_version_prefixes = prefixes
-        _cfgsave.save_soon(self)
-        self._ver_prefix_list.clear()
-        for p in prefixes:
-            self._ver_prefix_list.addItem(p)
-        self._ver_prefix_list.setCurrentRow(new_row)
+    def _remove_version_prefix(self, key: tuple, _role: str) -> None:
+        self._show_version_prefixes([p for p in self._version_prefixes() if p != key[1]])
+        self._save_version_prefixes()
 
     def _on_quality_changed(self, text: str) -> None:
         if text.startswith("None"):
