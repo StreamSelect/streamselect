@@ -326,6 +326,7 @@ def test_search_goes_to_a_broadcast_in_a_league_with_no_games(games_db, qapp, ow
     assert set(view.picker.rows) == {("sport", "cricket"), ("league", "cricket", "Big Bash"), key}
     _name(qapp, view, key)
     _wait_scroll(qapp)
+    assert [e["words"] for e in view.config.search_history["sports"]] == ["tonight"], "it led somewhere"
     cards = [c for c in view._body.findChildren(BroadcastCard) if c.isVisibleTo(view._body)]
     assert len(cards) == 1 and 0 <= _top(view, cards[0]) < view._scroll.height()
 

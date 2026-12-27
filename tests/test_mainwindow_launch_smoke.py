@@ -88,6 +88,19 @@ assert "provider_editor" not in win.__dict__, "Sources editor must not build at 
 win.sources_manager_view.start_new_source()
 assert win.__dict__.get("provider_editor") is not None
 
+# A result opened from the list puts what is in the search box in its history.
+from PyQt6.QtCore import Qt
+from PyQt6.QtGui import QStandardItem, QStandardItemModel
+_rows = QStandardItemModel()
+_rows.appendRow(QStandardItem("a heading: it has no channel id"))
+_rows.appendRow(QStandardItem("a result"))
+_rows.item(1).setData("a-channel-id", Qt.ItemDataRole.UserRole)
+win._set_search_text_silently("hook")
+win.channels_list.clicked.emit(_rows.index(0, 0))
+assert win.config.search_history == {}, win.config.search_history
+win.channels_list.clicked.emit(_rows.index(1, 0))
+assert [e["words"] for e in win.config.search_history["search"]] == ["hook"]
+
 # CLOSE IT. The window was built and walked away from, so closeEvent — every
 # registered cleanup, the view deactivation sweep, db.close() — ran in no test
 # that boots a real window. An exception or an init-order fault anywhere in

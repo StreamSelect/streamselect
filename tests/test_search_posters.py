@@ -297,6 +297,7 @@ def test_a_search_posters_buttons_reach_the_app(qapp):
             self.queued = []
             self.not_interested = []
             self.notification_manager = MagicMock()
+            self._search_history = MagicMock()
 
         def _on_details_queue_toggle(self, channel_id):
             self.queued.append(channel_id)
@@ -313,6 +314,8 @@ def test_a_search_posters_buttons_reach_the_app(qapp):
 
     host = _Host()
     host._ensure_poster_grid()
+    host._poster_grid.cardClicked.emit("a-channel")
+    host._search_history.used.assert_called_once()
     try:
         host._poster_grid.cardQueueToggled.emit("movie-1")
         assert host.queued == ["movie-1"]

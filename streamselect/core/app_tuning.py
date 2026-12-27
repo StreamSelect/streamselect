@@ -126,6 +126,11 @@ SPECS: tuple[AppSpec, ...] = (
        "The first search for games waits this long after the channel list shows. Applies at "
        "the next start.", True),
     # Interface
+    _s("search_recent", "Latest searches on top:", "interface", "n", 1, 20, 5, " searches",
+       "How many of your latest searches head the list under a search box. While you type, up "
+       "to this many that match are offered."),
+    _s("search_earlier", "Earlier searches below them:", "interface", "n", 0, 500, 50, " searches",
+       "How many more searches each list keeps. The oldest are forgotten."),
     _s("see_all_cards", "Titles behind \"See all\":", "interface", "n", 60, 5000, 500, " titles",
        "The most titles a Discover row opens into. More take longer to show."),
     _s("recipe_cards", "Titles a recipe previews:", "interface", "n", 12, 300, 60, " titles",

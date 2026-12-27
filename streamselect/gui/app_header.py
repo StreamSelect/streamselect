@@ -25,8 +25,10 @@ from PyQt6.QtCore import Qt, QTimer, pyqtSignal as _pyqtSignal
 from PyQt6.QtGui import QMouseEvent
 from PyQt6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QWidget
 
+from streamselect.core.search_history import SEARCH
 from streamselect.gui import cursor_affordance
 from streamselect.gui import icon_utils as _icon_utils
+from streamselect.gui import search_history_list as _search_history
 from streamselect.gui import theme as _theme
 from streamselect.gui.chips import FilterChip, ToggleChip
 from streamselect.gui.scoped_filter_box import ScopedFilterBox
@@ -224,6 +226,10 @@ class _AppHeaderMixin:
         self.search_input.textChanged.connect(self._on_search_text_changed)
         self.search_input.returnPressed.connect(self._on_search_submitted)
         layout.addWidget(self.search_input, 1)
+        self._search_history = _search_history.attach(self.search_input, self, SEARCH)
+        if (rows := self.__dict__.get("channels_list")) is not None:
+            for opened in (rows.clicked, rows.doubleClicked):       # a heading has no channel id
+                opened.connect(lambda index: index.data(Qt.ItemDataRole.UserRole) and self._search_history.used())
 
         layout.addWidget(self._create_view_switcher())
         layout.addStretch(1)

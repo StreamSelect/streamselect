@@ -23,8 +23,10 @@ from streamselect.core.epg_utils import later_times, now_utc, when_text
 from streamselect.core.guide_hidden import SHOW, GuideHidden
 from streamselect.core.guide_shows import ON_NOW, by_start
 from streamselect.core.quality_vocab import quality_tier_rank
+from streamselect.core.search_history import GUIDE as _GUIDE_SEARCHES
 from streamselect.gui import deferred_config_save as _cfgsave
 from streamselect.gui import icon_utils as _icon_utils
+from streamselect.gui import search_history_list as _search_history
 from streamselect.gui import theme as _theme
 from streamselect.gui.channel_list_delegate import DENSITY_COMPACT
 from streamselect.gui.chips import ToggleChip, chip_track
@@ -130,6 +132,7 @@ class _EpgWhatsOnMixin(_EpgOnNowMixin):
         self.on_now_search.setToolTip("Finds what is on now and everything after it, by title, description,\n"
                                       "channel or region")
         self.on_now_search.filterChanged.connect(self._on_now_searched)
+        self.search_history = _search_history.attach(self.on_now_search, self, _GUIDE_SEARCHES)
         row.addWidget(self.on_now_search)
 
         self.list_chip = ToggleChip("List", segment="first")
@@ -168,6 +171,8 @@ class _EpgWhatsOnMixin(_EpgOnNowMixin):
         column.setSpacing(0)
         rows = self._make_show_list()
         rows.verticalScrollBar().valueChanged.connect(self._read_on)
+        rows.picked.connect(self.search_history.used)
+        rows.played.connect(self.search_history.used)
         self.column_heads = GuideColumnHeads(rows)
         self.column_heads.picked.connect(self._set_show_order)
         column.addWidget(self.column_heads)
@@ -180,6 +185,8 @@ class _EpgWhatsOnMixin(_EpgOnNowMixin):
                                           removable=False, name="Every channel")
         self.all_channels.picked.connect(self._emit_channel_selected)
         self.all_channels.played.connect(self._play_channel)
+        self.all_channels.picked.connect(self.search_history.used)
+        self.all_channels.played.connect(self.search_history.used)
         self.all_channels.pinToggled.connect(self._pin_from_guide)
         self.all_channels.groupToggled.connect(self._collapse_channels)
         self.all_channels.menuRequested.connect(self._guide_menu)

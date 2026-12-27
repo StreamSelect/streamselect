@@ -26,8 +26,10 @@ from PyQt6.QtWidgets import QWidget
 from streamselect.core import sports_catalog
 from streamselect.core.epg_utils import to_local
 from streamselect.core.games.listing_text import norm
+from streamselect.core.search_history import SPORTS
 from streamselect.data.games_alerts import alerts_for
 from streamselect.data.games_read import ENDING, ON_NOW, UPCOMING, game_state
+from streamselect.gui import search_history_list as _search_history
 from streamselect.gui import theme as _theme
 from streamselect.gui.broadcast_card import BroadcastCard
 from streamselect.gui.side_list import ALL_TICKED, NONE, SOME, PickerRow
@@ -78,6 +80,8 @@ class SportsPickingMixin:
         picker.allClicked.connect(lambda: self._set_hidden(set()))
         picker.noneClicked.connect(lambda: self._set_hidden(self._every_league()))
         picker.searchChanged.connect(self._on_search)
+        self.search_history = _search_history.attach(picker.search, self, SPORTS)
+        picker.nameClicked.connect(self.search_history.used)
         picker.collapsedChanged.connect(self._on_collapsed)
         picker.editingChanged.connect(self._redraw_list)
         return picker

@@ -1475,6 +1475,10 @@ class Config(_WatchStateMixin, _ConfigMigrationsMixin, BaseModel):
     # Keys: query (str), provider_id (str|None), hidden_mode (bool),
     #       genre_filter (str|None), person_filter (str|None).
     remember_search: bool = True
+    # The searches made in each place, {place: [{"words", "at", "uses"}]} (core/search_history.py).
+    search_history: dict = Field(default_factory=dict, json_schema_extra=PROFILE)
+    search_history_enabled: bool = Field(default=True, json_schema_extra=PROFILE)
+    search_history_order: str = Field(default="newest", json_schema_extra=PROFILE)  # the earlier ones; or "most_used"
     last_search_state: dict = Field(default_factory=dict)
 
     # VOD Watch Alerts — keyword/title rules that fire when matching content appears.

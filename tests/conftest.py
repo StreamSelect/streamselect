@@ -3596,6 +3596,21 @@ def wire_settings_widgets(dlg) -> None:
     wire_settings_tray_widgets(dlg)
     wire_settings_sports_widgets(dlg)
     wire_settings_subscription_widgets(dlg)
+    wire_settings_search_history_widget(dlg)
+
+
+def wire_settings_search_history_widget(dlg) -> None:
+    """Settings ▸ Interface ▸ Search's "Remember searches", on a skeleton dialog."""
+    from streamselect.gui.settings_search_history import build_widget
+    build_widget(dlg)
+
+
+def mock_settings_search_history_widget(dlg) -> None:
+    """MagicMock flavor of :func:`wire_settings_search_history_widget` (Qt-free skeletons)."""
+    from unittest.mock import MagicMock
+
+    dlg._search_history_check = MagicMock()
+    dlg._search_history_check.isChecked.return_value = True
 
 
 def wire_settings_subscription_widgets(dlg) -> None:

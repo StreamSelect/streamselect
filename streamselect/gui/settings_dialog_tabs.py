@@ -22,6 +22,7 @@ from streamselect.gui import theme_palettes
 from streamselect.gui.middle_click_actions import MIDDLE_CLICK_ACTIONS
 from streamselect.gui.settings_network_group import build_network_group
 from streamselect.gui.settings_player_rows import RIGHT_CLICK_OPTIONS, RIGHT_CLICK_TIP, add_player_rows
+from streamselect.gui import settings_search_history as _settings_search_history
 from streamselect.gui import settings_subscription as _settings_subscription
 
 # Channel-list row densities — single source of truth. It lives HERE, and
@@ -661,7 +662,11 @@ class SettingsTabsMixin:
             "context chips when you change them, and restores them the next time\n"
             "you launch the app or return to the channel list."
         )
-        search_form.addRow(self._remember_search_check)
+        both = QHBoxLayout()
+        both.addWidget(self._remember_search_check)
+        both.addWidget(_settings_search_history.build_widget(self))
+        both.addStretch(1)
+        search_form.addRow(both)
 
         search_hint = QLabel(
             "Restores the query text, source filter (if any), All/Hidden toggle, "

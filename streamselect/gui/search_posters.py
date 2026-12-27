@@ -247,6 +247,8 @@ class _SearchPostersMixin:
         grid.setGeometry(self.channels_list.rect())
         self.channels_list.installEventFilter(_CoverParent(grid))
         poster_actions.connect_host(grid.card_signals(), self)   # the same actions as Discover's
+        for opened in (grid.cardClicked, grid.cardDoubleClicked):
+            opened.connect(self._search_history.used)
         grid.loadMoreRequested.connect(self.channel_model.fetchMore)
         self.discover_view.zoomChanged.connect(self._on_poster_zoom_changed)
         model = self.channel_model

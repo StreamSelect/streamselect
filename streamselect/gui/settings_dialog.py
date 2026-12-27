@@ -15,6 +15,7 @@ from streamselect.core.preference_engine import RecScoringSettings
 from streamselect.gui.settings_text_size import load_text_size, save_text_size
 from streamselect.gui.start_view import load_start_view, save_start_view
 from streamselect.gui.time_display_settings import load_time_format, save_time_format
+from streamselect.gui import settings_search_history as _settings_search_history
 from streamselect.gui import settings_subscription as _settings_subscription
 from streamselect.gui.dialog_chrome import dialog_buttons
 from streamselect.gui.middle_click_actions import DEFAULT_MIDDLE_CLICK_ACTION
@@ -651,6 +652,7 @@ class SettingsDialog(SettingsTabsMixin, SettingsMetadataTabMixin, SettingsDownlo
         self._remember_search_check.blockSignals(True)
         self._remember_search_check.setChecked(getattr(c, "remember_search", True))
         self._remember_search_check.blockSignals(False)
+        _settings_search_history.load(self, c)
 
         # Sources
         self._refresh_all_inactive_check.blockSignals(True)
@@ -862,6 +864,7 @@ class SettingsDialog(SettingsTabsMixin, SettingsMetadataTabMixin, SettingsDownlo
 
         # Search
         c.remember_search = self._remember_search_check.isChecked()
+        _settings_search_history.save(self, c)
 
         # Sources
         c.refresh_all_includes_inactive = self._refresh_all_inactive_check.isChecked()
