@@ -298,6 +298,12 @@ def test_quality_labels_are_judged_by_what_played(tmp_path):
         assert ll.quality_label_ids(s, provider_id=source.provider_id, verdict=ll.BELOW) == [ids["FHD"]]
 
 
-def test_suggestions_are_headed_as_settings_names_them():
-    from streamselect.gui.epg_watchlist_mixin import GROUP_LABELS
+def test_suggestions_are_headed_as_settings_names_them_and_say_why_they_are_there(timeline):
+    from streamselect.gui.epg_watchlist_mixin import GROUP_LABELS, GROUP_TIPS
     assert GROUP_LABELS["suggested"] == "Suggested channels"
+    rows = (TimelineRow(CHANNELS["one"]),)
+    timeline.set_groups([TimelineGroup("Favorites", rows),
+                         TimelineGroup(GROUP_LABELS["suggested"], rows, GROUP_TIPS["suggested"])])
+    favorites, suggested = (QPoint(20, top + 10) for top, _label in timeline.headings)
+    assert timeline.tip(suggested) == "These often show content you watch for"
+    assert timeline.tip(favorites) == ""

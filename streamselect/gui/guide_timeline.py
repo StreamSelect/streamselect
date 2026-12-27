@@ -67,6 +67,7 @@ class TimelineRow:
 class TimelineGroup:
     label: str
     rows: tuple[TimelineRow, ...]
+    tip: str = ""                         # the heading's tooltip
 
 
 def blocks_of(programmes, wanted) -> tuple[Block, ...]:
@@ -383,7 +384,8 @@ class GuideTimeline(QWidget):
         """What the pointer is over, in words."""
         i, part, block = self._at(pos)
         if i is None:
-            return ""
+            return next((group.tip for (top, _label), group in zip(self.headings, self.groups)
+                         if top <= pos.y() < top + HEADING_H and pos.x() < NAME_W), "")
         row = self.placed[i][1]
         if part == "pin":
             return "Unpin this channel" if row.pinned else "Pin this channel, so it always stays here"

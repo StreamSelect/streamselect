@@ -39,6 +39,7 @@ DISMISSED_FOR = timedelta(days=7)
 #: ``data/guide_pages.your_channels`` groups, as headed here.
 GROUP_LABELS = {"pinned": "Pinned", "favourites": "Favorites", "often": "Watched most",
                 "suggested": "Suggested channels"}
+GROUP_TIPS = {"suggested": "These often show content you watch for"}
 
 
 class _EpgWatchlistMixin(_EpgChannelMaps):
@@ -317,7 +318,8 @@ class _EpgWatchlistMixin(_EpgChannelMaps):
                 page["states"][cid], cid in pinned,
                 f"{n} show{'' if n == 1 else 's'} you watch for in the next week" if n else "")
 
-        self.timeline.set_groups([TimelineGroup(GROUP_LABELS[name], tuple(row(cid) for cid in ids))
+        self.timeline.set_groups([TimelineGroup(GROUP_LABELS[name], tuple(row(cid) for cid in ids),
+                                               GROUP_TIPS.get(name, ""))
                                   for name, ids in page["groups"]])
         if not page["groups"]:
             self.channels_note.setText("Channels you pin, mark as favorites or play often are listed here.")

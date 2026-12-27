@@ -10,7 +10,7 @@ ENTRY = WhatsNewEntry(
         "Scroll sideways to see later programmes: the bar at the bottom, Shift and the mouse wheel, or the left and right arrow keys.",
         "Pointing at a programme on your channels' timeline shows its title and times, without the long description.",
         "In On Now, a description in the tooltip runs over several short lines instead of one very long one.",
-        "The channels suggested under yours are now headed \"Suggested channels\".",
+        "The channels suggested under yours are now headed \"Suggested channels\"; point at the heading to see why they are there.",
     ),
     test_steps=(
         "Open the guide's Watching tab: half-hour programmes show their titles, long ones on two lines.",
