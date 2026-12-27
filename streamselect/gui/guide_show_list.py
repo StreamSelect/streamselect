@@ -7,6 +7,8 @@ press and tooltip asks the delegate which part of the row it hit.
 
 from __future__ import annotations
 
+import textwrap
+
 from PyQt6.QtCore import QEvent, QItemSelection, QItemSelectionModel, QPoint, Qt, pyqtSignal
 from PyQt6.QtWidgets import QAbstractItemView, QFrame, QListView, QToolTip
 
@@ -14,6 +16,9 @@ from streamselect.core.epg_utils import fmt_time, now_utc, remaining_str
 from streamselect.gui import cursor_affordance
 from streamselect.gui.guide_rows import CHANNEL, HEADER, NAMELESS, ROW_ROLE, SHOW, GuideRow, GuideRowDelegate, GuideRowsModel
 from streamselect.gui.recording_indicators import indicator_for
+
+#: Characters to a line of a description in a tooltip: Qt draws plain text unwrapped.
+_TIP_CHARS = 70
 
 
 class GuideShowList(QListView):
@@ -157,7 +162,7 @@ class GuideShowList(QListView):
         if part == "quality":
             return row.channel.quality_tip
         times = f"{fmt_time(row.start)}–{fmt_time(row.stop)} · {remaining_str(row.stop, now_utc())}"
-        about = f"\n{row.airing.description}" if row.kind == SHOW and row.airing.description else ""
+        about = "\n" + textwrap.fill(row.airing.description, _TIP_CHARS) if row.kind == SHOW and row.airing.description else ""
         return f"{row.title}\n{row.channel.name or row.channel.title}\n{times}{about}\nDouble-click to play"
 
     # ── keyboard ───────────────────────────────────────────────────────────

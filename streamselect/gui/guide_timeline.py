@@ -46,7 +46,6 @@ class Block(NamedTuple):
     title: str
     start: datetime
     stop: datetime
-    description: str = ""
     wanted: bool = False
 
 
@@ -74,7 +73,7 @@ def blocks_of(programmes, wanted) -> tuple[Block, ...]:
             if p.start_time <= out[-1].start:
                 continue
             out[-1] = out[-1]._replace(stop=p.start_time)
-        out.append(Block(p.title or "", p.start_time, p.stop_time, p.description or "", bool(wanted(p))))
+        out.append(Block(p.title or "", p.start_time, p.stop_time, bool(wanted(p))))
     return tuple(out)
 
 
@@ -332,8 +331,7 @@ class GuideTimeline(QWidget):
         if block is not None:
             now = self._clock()
             left = f" · {remaining_str(block.stop, now)}" if block.start <= now else ""
-            about = f"\n{block.description}" if block.description else ""
-            return f"{block.title}\n{fmt_time(block.start)}–{fmt_time(block.stop)}{left}{about}\nDouble-click to play"
+            return f"{block.title}\n{fmt_time(block.start)}–{fmt_time(block.stop)}{left}\nDouble-click to play"
         if part != "name":
             return NO_GUIDE[row.state][1] if not row.blocks else ""
         lines = [row.channel.name or row.channel.title, row.channel.quality_tip, row.note,

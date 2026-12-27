@@ -3,6 +3,7 @@ Sports and Library Breakdown took over from it."""
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import datetime, timedelta
 from types import SimpleNamespace
 
@@ -175,6 +176,21 @@ def test_the_part_under_the_pointer_is_the_part_drawn_there(timeline, qtbot):
         QTest.mouseClick(timeline, Qt.MouseButton.LeftButton, pos=remove.center())
     assert pinned.args == ["one", True] and removed.args == ["one"]
     assert "Next" in timeline.tip(timeline.block_rect(top, row.blocks[1]).center())
+
+
+def test_a_long_description_never_makes_a_screen_wide_tooltip(on_now, timeline):
+    long = "Evelyn accuses her son of stealing from a toy shop as a child. " * 6
+    show = prog("one", "Two and a Half Men")
+    show.description = long
+    told = blocks_of([show], lambda _p: False)
+    timeline.set_groups([TimelineGroup("Favorites", (TimelineRow(CHANNELS["one"], told),))])
+    tip = timeline.tip(timeline.block_rect(timeline.placed[0][0], told[0]).center())
+    assert "Two and a Half Men" in tip and "Evelyn" not in tip
+
+    show = on_now.rows[1]
+    show = replace(show, airing=replace(show.airing, description=long))
+    lines = on_now.tip(show, "").splitlines()
+    assert "Evelyn" in on_now.tip(show, "") and max(map(len, lines)) <= 70
 
 
 def test_a_channel_without_a_guide_says_so_clear_of_the_now_line(timeline, monkeypatch):
