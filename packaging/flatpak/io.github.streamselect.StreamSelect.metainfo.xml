@@ -11,12 +11,12 @@
   </description>
   <launchable type="desktop-id">io.github.streamselect.StreamSelect.desktop</launchable>
   <url type="homepage">https://github.com/StreamSelect/streamselect</url>
-  <developer id="io.github.StreamSelect">
+  <developer id="io.github.streamselect">
     <name>StreamSelect</name>
   </developer>
   <content_rating type="oars-1.1"/>
   <releases>
-    <release version="1.0.1" date="2026-11-12"/>
+    <!-- The Flatpak build writes the app's own version and the build date here. -->
     <release version="1.0.0" date="2026-11-07"/>
   </releases>
 </component>

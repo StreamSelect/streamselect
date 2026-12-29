@@ -205,6 +205,10 @@ modules:
         ${FLATPAK_DEST}/share/applications/io.github.streamselect.StreamSelect.desktop
       - install -Dm644 packaging/flatpak/io.github.streamselect.StreamSelect.metainfo.xml
         ${FLATPAK_DEST}/share/metainfo/io.github.streamselect.StreamSelect.metainfo.xml
+      # Software centers show this version, so it comes from the app, never by hand.
+      - v=$(sed -n 's/^__version__ = "\(.*\)"/\1/p' streamselect/__init__.py) && test -n "$v" &&
+        sed -i "s|<release version=.*|<release version=\"$v\" date=\"$(date -u +%F)\"/>|"
+        ${FLATPAK_DEST}/share/metainfo/io.github.streamselect.StreamSelect.metainfo.xml
       - install -Dm644 packaging/icon/streamselect.svg
         ${FLATPAK_DEST}/share/icons/hicolor/scalable/apps/io.github.streamselect.StreamSelect.svg
       - for s in 16 32 64 128 256 512; do install -Dm644 packaging/icon/streamselect-${s}.png

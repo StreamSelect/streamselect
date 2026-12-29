@@ -8,10 +8,15 @@ missing grant makes the app start with an empty library rather than fail.
 
 from __future__ import annotations
 
+import shutil
+import subprocess
+import sys
+import xml.etree.ElementTree as ET
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
+import pytest
 import yaml
 
 from streamselect.core import app_paths, runtime_env
@@ -101,3 +106,18 @@ def test_files_the_manifest_installs_exist() -> None:
                  "io.github.streamselect.StreamSelect.metainfo.xml"):
         assert (_FLATPAK / name).is_file(), name
     assert (_ROOT / "packaging" / "icon" / "streamselect.svg").is_file()
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="runs the Linux build's own shell commands")
+def test_the_store_listing_gives_the_apps_version(tmp_path) -> None:
+    """Runs the manifest's metainfo commands: software centers showed 1.0.1 for months."""
+    from streamselect import __version__
+
+    app = next(m for m in _manifest()["modules"] if isinstance(m, dict) and m["name"] == "streamselect")
+    commands = [c for c in app["build-commands"] if "metainfo" in c]
+    assert len(commands) == 2
+    for command in commands:
+        subprocess.run([shutil.which("sh"), "-c", command], cwd=_ROOT, check=True,
+                       env={"FLATPAK_DEST": str(tmp_path), "PATH": "/usr/bin:/bin"})
+    listing = ET.parse(next(tmp_path.rglob("*.metainfo.xml")))
+    assert [r.get("version") for r in listing.iter("release")] == [__version__]
