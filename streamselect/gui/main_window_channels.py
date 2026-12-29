@@ -33,7 +33,7 @@ from streamselect.gui import deferred_config_save as _cfgsave
 from streamselect.gui import icon_utils as _icon_utils, icons as _icons
 from streamselect.gui import downloaded_scope as _dl_scope
 from streamselect.gui import ui_phase as _phase
-from streamselect.gui import channel_transparency as _transparency, subtitle_actions
+from streamselect.gui import audio_language_actions, channel_transparency as _transparency, subtitle_actions
 from streamselect.gui.channel_transparency import AT_LEAST as _transparency_at_least
 from streamselect.gui.qt_text_utils import escape_mnemonic
 
@@ -1103,9 +1103,8 @@ class _ChannelListMixin:
             ctx.has_unavailable = queue_section.has_unavailable() if queue_section else False
 
         handlers = self._build_handlers(ctx)
-        # "Show N versions" needs ctx.variant_options (fetched alongside the rest
-        # of the DB-pass context) and the anchor point — added here rather than
-        # in _build_handlers since gx/gy aren't part of that method's signature.
+        # These two also need the anchor point, which _build_handlers isn't given.
+        # "Show N versions" reads ctx.variant_options from the DB pass.
         handlers["show_versions"] = lambda: self._show_variant_picker_menu(ctx, gx, gy)
         handlers["exclude_collection"] = lambda: self._exclude_collection_from_menu(ctx, gx, gy)
         menu = build_channel_menu(ctx, handlers, parent=self)
@@ -1211,6 +1210,7 @@ class _ChannelListMixin:
                 else (lambda: self._watch_channel_from_list(cid))
             ),
             "find_subtitles": lambda: subtitle_actions.find_for_channel(self, cid),
+            "fix_audio": lambda: audio_language_actions.open_for(self, cid),
             "browse_series": lambda: self.browse_series_by_id(cid),
             "monitor_series": (
                 (lambda: self._unmonitor_series(cid))

@@ -10,7 +10,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from streamselect.core import subtitle_choices
-from streamselect.core.stream_info import language_name
+from streamselect.core.audio_corrections import corrected_audio
+from streamselect.core.stream_info import track_language
 
 LIVE_PROPS = ["track-list", "playlist-pos", "playlist-count", "sub-delay"]
 _CHANNEL_NAMES = {1: "mono", 2: "stereo", 6: "5.1", 8: "7.1"}
@@ -53,7 +54,7 @@ def _label(track: dict) -> str:
     pick = subtitle_choices.for_path(track.get("external-filename"))
     if pick is not None:
         return f"{pick.language} · {pick.label} (chosen for this copy)"
-    parts = [language_name(track["lang"])] if track.get("lang") else [f"Track {track.get('id')}"]
+    parts = [track_language(track) or f"Track {track.get('id')}"]
     parts.append(track.get("title"))
     if track.get("forced"):
         parts.append("forced")
@@ -76,7 +77,8 @@ def _tracks(tracks: list, kind: str) -> tuple[LiveTrack, ...]:
 
 
 def live_playback_from_props(key: str | None, props: dict,
-                             queue_titles: list | None = None) -> LivePlayback:
+                             queue_titles: list | None = None,
+                             audio_fixes: list | None = None) -> LivePlayback:
     """Turn mpv's answers into what the menu shows.
 
     Args:
@@ -85,6 +87,7 @@ def live_playback_from_props(key: str | None, props: dict,
         queue_titles: This window's queued titles in order, if StreamSelect started a queue.
             Ignored unless it lines up with mpv's playlist: an item that failed to
             queue would otherwise put the wrong name beside "Next".
+        audio_fixes: The user's audio-language corrections for what is playing.
 
     Returns:
         The window's live state.
@@ -102,7 +105,8 @@ def live_playback_from_props(key: str | None, props: dict,
         key=key,
         sub_delay_ms=round(delay * 1000) if isinstance(delay := props.get("sub-delay"), (int, float)) else 0,
         readable=isinstance(tracks, list),
-        audio=_tracks(tracks or [], "audio"),
+        audio=_tracks(corrected_audio([t for t in tracks or [] if isinstance(t, dict) and t.get("type") == "audio"],
+                                      audio_fixes or []), "audio"),
         subs=_tracks(tracks or [], "sub"),
         position=pos + 1 if has_pos else 0,
         count=count,

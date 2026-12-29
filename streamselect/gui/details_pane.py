@@ -78,6 +78,7 @@ class DetailsPaneWidget(QWidget):
     watchlist_changed          = pyqtSignal()           # the agenda's bell changed the watchlist (D60)
     channel_tags_requested     = pyqtSignal(str)        # channel_id — triggers async tags load
     stream_probe_requested     = pyqtSignal()           # "Get stream details" pressed (PLAYED-2)
+    audio_fix_requested        = pyqtSignal(str)        # content id — an Audio line's right-click
     weights_requested          = pyqtSignal(str)        # channel_id — triggers async taste-weight load
     poster_enlarged            = pyqtSignal(QPixmap)    # full-res pixmap — open lightbox
     play_episode_requested     = pyqtSignal()           # play the episode shown in the pane (read current_episode)
@@ -788,16 +789,15 @@ class DetailsPaneWidget(QWidget):
         self._meta.collection_exclude_requested.connect(self.collection_exclude_requested)
         self._meta.collection_include_requested.connect(self.collection_include_requested)
         self._meta.manage_exclusions_requested.connect(self.manage_filters_requested)
-        # Source chip (title block) + its id-chip copy status feedback.
         self._meta.status_message.connect(self.status_message)
 
-        # Cast / director / crew person chips
         self._cast.person_clicked.connect(self.person_filter_requested)
 
-        # Tag / collection chips — left-click filters, right-click opens Discover.
         self._details.tag_filter_clicked.connect(self.tag_filter_requested)
         self._details.tag_discover_clicked.connect(self.tag_discover_requested)
         self._details.probe_requested.connect(self.stream_probe_requested)
+        self._details.audio_fix_requested.connect(lambda: self.audio_fix_requested.emit(
+            getattr(self.current_episode or self.current_channel, "id", "")))
 
         # Similar titles
         s = self._similar

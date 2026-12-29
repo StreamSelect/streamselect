@@ -249,6 +249,9 @@ ORIGINAL_COLUMNS: dict[str, frozenset[str]] = {
     "user_ratings": frozenset({
         "channel_id", "rated_at", "rating",
     }),
+    "audio_corrections": frozenset({
+        "content_id", "corrected_at", "fingerprint", "tracks",
+    }),
     "subtitle_choices": frozenset({
         "chosen_at", "content_id", "delay_ms", "fingerprint", "label",
         "language", "path", "source", "url",

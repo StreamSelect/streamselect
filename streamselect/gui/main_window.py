@@ -14,7 +14,7 @@ from loguru import logger
 from streamselect.gui.row_activation import connect_row_activation
 from concurrent.futures import ThreadPoolExecutor
 from streamselect.gui import deferred_config_save as _cfgsave
-from streamselect.gui import stream_probe_action as _stream_probe_action, subtitle_actions
+from streamselect.gui import audio_language_actions, stream_probe_action as _stream_probe_action, subtitle_actions
 from streamselect.gui import poster_actions, start_view
 from streamselect.core import feature_gates as _gates, watchlist
 from streamselect.core.build_info import window_title
@@ -745,8 +745,7 @@ class MainWindow(_HistoryMixin, _ProviderMixin, _SourceAddMixin, _EmptyStateMixi
         self.details_pane.person_filter_requested.connect(self._on_person_filter_requested)
         self.details_pane.tag_filter_requested.connect(self._on_tag_filter_requested)
         self.details_pane.tag_discover_requested.connect(self._on_tag_discover_requested)
-        # Title block's source chip: the existing scoped load, same as the Sources
-        # sidebar's provider selection — no new filtering path.
+        # Title block's source chip: the Sources sidebar's own scoped load.
         self.details_pane.status_message.connect(lambda msg: self.status(msg, ms=0))
         self.details_pane.similar_titles_requested.connect(self._fetch_similar_titles)
         self.details_pane.similar_preview_requested.connect(self._show_similar_lightbox)
@@ -755,6 +754,7 @@ class MainWindow(_HistoryMixin, _ProviderMixin, _SourceAddMixin, _EmptyStateMixi
         self.details_pane.channel_tags_requested.connect(self._on_channel_tags_requested)
         self.details_pane.stream_probe_requested.connect(
             lambda: _stream_probe_action.request_probe(self))
+        self.details_pane.audio_fix_requested.connect(lambda cid: audio_language_actions.open_for(self, cid))
         subtitle_actions.connect(self)
         self.details_pane.weights_requested.connect(self._on_weights_requested)
         self._versions_loaded.connect(self._on_versions_loaded)

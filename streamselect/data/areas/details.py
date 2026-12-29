@@ -73,6 +73,19 @@ class DetailsArea(Area):
         """The stored stream measurement, or None."""
         return self._read(lambda r: r.stream_info.get(channel_id))
 
+    def audio_languages(self, content_id: str):
+        """A copy's or an episode's audio tracks for the correction window, or None."""
+        return self._read(lambda r: r.stream_info.audio_languages(content_id))
+
+    def audio_fixes(self, content_id: str) -> list:
+        """The user's audio-language corrections for what a player window is playing."""
+        return self._read(lambda r: r.stream_info.audio_fixes().get(content_id, []))
+
+    def correct_audio(self, content_id: str, languages: list, whole_series: bool) -> None:
+        """Store the user's language per audio track (None = as the file says)."""
+        with self._db.session_scope() as session:
+            RepositoryFactory(session).stream_info.correct_audio(content_id, languages, whole_series)
+
     def episode_over_series(self, episode_id: str) -> tuple:
         """``(series channel id, episode DTO)`` to show one episode over its series."""
         return self._read(lambda r: (r.stream_info.series_copy_of_episode(episode_id),

@@ -16,13 +16,14 @@ Technical carried is a row here.
 from __future__ import annotations
 
 from PyQt6.QtCore import Qt, pyqtSignal
-from PyQt6.QtWidgets import QLabel, QPushButton, QVBoxLayout, QWidget
+from PyQt6.QtWidgets import QLabel, QMenu, QPushButton, QVBoxLayout, QWidget
 
 from streamselect.core.content_labels import content_type_display
 from streamselect.core.stream_info import display_rows, measured_caption, summarize
 from streamselect.core.tag_provenance import group_label, guess_reason, strongest_kind
 from streamselect.core.time_display import iso_date_text
 from streamselect.gui import cursor_affordance
+from streamselect.gui import icon_utils as _icon_utils
 from streamselect.gui import theme as _theme
 from streamselect.gui.qt_text_utils import escape_mnemonic
 from streamselect.gui.detail_chips import (
@@ -90,6 +91,9 @@ class _DetailsSection(CollapsibleMixin, QWidget):
     tag_discover_clicked = pyqtSignal(str, str)
     #: "Get stream details" pressed — measure the stream without playing it.
     probe_requested = pyqtSignal()
+
+    #: "Wrong audio language?" picked on an Audio line.
+    audio_fix_requested = pyqtSignal()
 
     def __init__(self, config, parent=None):
         super().__init__(parent)
@@ -287,11 +291,18 @@ class _DetailsSection(CollapsibleMixin, QWidget):
         ordered += sorted(f for f in rows if f not in _FACET_DISPLAY_ORDER and f not in tail)
         ordered += [f for f in tail if f in rows]
         # Measured rows first: what the stream really is outranks any claim.
+        row_kind = ""
         for r, (key, text) in enumerate(self._stream_rows):
+            row_kind = key or row_kind             # a second track's row carries no key
             if key:
                 grid.addWidget(make_key(key), r, 0, Qt.AlignmentFlag.AlignTop)
             value = QLabel(text)
             _theme.style(value, "DETAIL_TEXT")
+            if row_kind == "Audio":
+                value.setToolTip("Right-click if this is the wrong language")
+                value.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+                value.customContextMenuRequested.connect(
+                    lambda pos, at=value: self._audio_menu().exec(at.mapToGlobal(pos)))
             widgets = [value]
             if r == 0:
                 cap = QLabel(f"· {self._stream_caption}")
@@ -329,6 +340,13 @@ class _DetailsSection(CollapsibleMixin, QWidget):
         # "Get stream details" button is what fills it.
         self.setVisible(self._has_copy)
         self._sync_probe_button()
+
+    def _audio_menu(self) -> QMenu:
+        menu = QMenu(self)
+        menu.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        menu.addAction(_icon_utils.role_icon("audio_language"), "Wrong audio language?",
+                       self.audio_fix_requested.emit)
+        return menu
 
     def set_probe_available(self, available: bool) -> None:
         """Hide the probe button where there is no stream to measure (a series

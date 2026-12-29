@@ -86,6 +86,7 @@ class ChannelsArea:
                 "watch_progress": int(channel.watch_progress or 0),
                 "watch_completed": bool(channel.watch_completed),
                 "content_key": content_key,
+                "audio_known": repos.stream_info.audio_languages(channel_id) is not None,
                 "variant_count": len(versions) + 1,
                 "variant_options": versions,
                 "collections": repos.tags.collection_choices_for(

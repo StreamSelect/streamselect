@@ -6,6 +6,7 @@ page's "Timings and limits" group, like every page's (``app_tuning``).
 
 from __future__ import annotations
 
+from loguru import logger
 from PyQt6.QtCore import pyqtSignal
 from PyQt6.QtWidgets import (
     QCheckBox, QComboBox, QGroupBox, QHBoxLayout, QLabel, QLineEdit, QPushButton, QVBoxLayout, QWidget,
@@ -157,7 +158,8 @@ class SubtitlesSettingsPage(QWidget):
             found = subtitle_search.check_source(text, wait_s)
         except subtitle_search.SubtitleSourceError as e:
             found = str(e)
-        except Exception:
+        except Exception as e:
+            logger.warning("Subtitle source not checked: {}", type(e).__name__)
             found = "That address couldn't be checked"
         try:
             self._checked.emit(found)

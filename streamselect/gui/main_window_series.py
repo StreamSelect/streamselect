@@ -32,7 +32,7 @@ from streamselect.core.provider_loader import SeriesLoadThread
 from streamselect.core.repositories.dtos import EpisodeDTO
 from streamselect.gui import icons as _icons
 from streamselect.gui import icon_utils as _icon_utils
-from streamselect.gui import subtitle_actions
+from streamselect.gui import audio_language_actions, subtitle_actions
 from streamselect.gui import theme as _theme
 from streamselect.gui.qt_text_utils import escape_mnemonic
 
@@ -615,6 +615,10 @@ class _SeriesMixin:
                     find = QAction(_icon_utils.role_icon("subtitles"), "Find subtitles", menu)
                     find.triggered.connect(lambda: subtitle_actions.find_for_episode(self, episode.id))
                     menu.insertAction(mark_action, find)
+                language = QAction(_icon_utils.role_icon("audio_language"), "Wrong audio language?", menu)
+                language.setToolTip("Say which language this episode, or the whole series, is really in")
+                language.triggered.connect(lambda: audio_language_actions.open_for(self, episode.id))
+                menu.insertAction(mark_action, language)
                 menu.insertSeparator(mark_action)
             else:
                 # Multi-select: offer Play All Selected above the mark action.

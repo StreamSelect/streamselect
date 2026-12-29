@@ -6,7 +6,10 @@ from datetime import datetime
 from loguru import logger
 from sqlalchemy import func, or_
 
-from streamselect.core.database import ChannelDB, StreamInfoDB
+from streamselect.core.audio_corrections import AudioLanguages, corrected_info, fixes_for
+from streamselect.core.database import AudioCorrectionDB, ChannelDB, EpisodeDB, StreamInfoDB
+from streamselect.core.region_codes import CODE_FACETS
+from streamselect.core.repositories.title_fingerprint import title_fingerprint
 from streamselect.core.sql_batching import fetch_in_chunks
 from streamselect.core.stream_info import audio_contradicts_prefix, summarize
 
@@ -16,13 +19,101 @@ class StreamInfoRepository:
 
     def __init__(self, session):
         self.session = session
+        self._fixes: dict[str, list] | None = None
+
+    # ── Audio languages the user corrected ──────────────────────────────────
+
+    def audio_fixes(self) -> dict[str, list]:
+        """``{channel or episode id: its corrections}``, a series' spread over its episodes.
+        Read once per session; there are only as many as the user made."""
+        if self._fixes is None:
+            rows = [r for r in self.session.query(AudioCorrectionDB).all()
+                    if title_fingerprint(self.session, r.content_id) == r.fingerprint]
+            own = {r.content_id: list(r.tracks or []) for r in rows}
+            self._fixes = {}
+            for series_id, fixes in own.items():
+                for episode_id in self._episode_ids(series_id):
+                    self._fixes[episode_id] = fixes
+            self._fixes.update(own)
+        return self._fixes
+
+    def _episode_ids(self, series_id: str) -> list[str]:
+        """The episodes of a series copy; [] for any other id."""
+        return [i for (i,) in self.session.query(EpisodeDB.id).join(
+            ChannelDB, (ChannelDB.source_id == EpisodeDB.series_id)
+            & (ChannelDB.provider_id == EpisodeDB.provider_id)).filter(
+            ChannelDB.id == series_id, ChannelDB.media_type == "series")]
+
+    def _record(self, row: StreamInfoDB) -> dict:
+        return {"info": corrected_info(row.info, self.audio_fixes().get(row.channel_id, [])),
+                "source": row.source, "measured_at": row.measured_at}
+
+    def audio_languages(self, content_id: str) -> AudioLanguages | None:
+        """What the correction window needs, or None when no audio was ever read."""
+        record = self.get(content_id)
+        tracks = ((record or {}).get("info") or {}).get("audio") or []
+        series_id = self.series_copy_of_episode(content_id)
+        shown = self.session.get(ChannelDB, series_id or content_id)
+        if not tracks or shown is None:
+            return None
+        title = shown.detected_title or shown.name or ""
+        if series_id:
+            title = f"{title} · {self.session.get(EpisodeDB, content_id).title or 'Episode'}"
+        named = [value for kind, value, _c in CODE_FACETS.get((shown.detected_prefix or "").upper(), ())
+                 if kind == "language"]
+        return AudioLanguages(
+            content_id, title, tracks, suggested=named[0] if named else "", episode=bool(series_id),
+            whole_series=bool(series_id) and self.session.get(AudioCorrectionDB, content_id) is None
+            and content_id in self.audio_fixes())
+
+    def correct_audio(self, content_id: str, languages: "list[str | None]",
+                      whole_series: bool = False) -> None:
+        """Store the user's language per audio track (None = as the file says), for this
+        copy or for every episode of its series copy, and re-tag what it is found under."""
+        record = self.session.get(StreamInfoDB, content_id)
+        if record is None:
+            raise LookupError("the stream's audio was never read")
+        series_id = self.series_copy_of_episode(content_id)
+        target = series_id if whole_series and series_id else content_id
+        fixes = fixes_for((record.info or {}).get("audio") or [], languages)
+        if target != content_id:
+            self._store_fixes(content_id, None)            # the series' word covers it now
+        # An episode set back to the file's word keeps an empty row while its series has one.
+        covered = series_id and target == content_id and self.session.get(AudioCorrectionDB, series_id)
+        self._store_fixes(target, fixes if fixes or covered else None)
+        self.session.flush()
+        self._fixes = None
+        self._retag(series_id or content_id)
+
+    def _store_fixes(self, content_id: str, fixes: "list | None") -> None:
+        row = self.session.get(AudioCorrectionDB, content_id)
+        if fixes is None:
+            if row is not None:
+                self.session.delete(row)
+            return
+        fingerprint = title_fingerprint(self.session, content_id)
+        if fingerprint is None:
+            raise LookupError("the title is no longer in the library")
+        if row is None:
+            row = AudioCorrectionDB(content_id=content_id)
+            self.session.add(row)
+        row.fingerprint, row.tracks, row.corrected_at = fingerprint, fixes, datetime.utcnow()
+
+    def _retag(self, channel_id: str) -> None:
+        """Rebuild the tags this copy's measurements prove, from the corrected records."""
+        from streamselect.core.repositories.tag import TagRepository
+        tags = TagRepository(self.session)
+        tags.drop_feeders([channel_id], ("played_tracks", "provider_probe"))
+        self.session.flush()
+        for record in self.get_many([channel_id, *self._episode_ids(channel_id)]).values():
+            tags.apply_measured_tags(channel_id, record["info"], record["source"])
 
     def get(self, channel_id: str) -> dict | None:
         """``{"info", "source", "measured_at"}`` as plain data, or None."""
         row = self.session.get(StreamInfoDB, channel_id)
         if row is None:
             return None
-        return {"info": row.info, "source": row.source, "measured_at": row.measured_at}
+        return self._record(row)
 
     def get_many(self, channel_ids: list[str]) -> dict[str, dict]:
         """``{channel_id: record}`` for every channel that has one, in one query."""
@@ -32,8 +123,7 @@ class StreamInfoRepository:
             lambda ids: self.session.query(StreamInfoDB)
                                     .filter(StreamInfoDB.channel_id.in_(ids)).all(),
             list(channel_ids))
-        return {r.channel_id: {"info": r.info, "source": r.source, "measured_at": r.measured_at}
-                for r in rows}
+        return {r.channel_id: self._record(r) for r in rows}
 
     def prefix_exempt_ids(self, excluded_prefixes) -> set[str]:
         """Channels a Global Exclusion would hide by prefix, but whose measured
@@ -50,10 +140,12 @@ class StreamInfoRepository:
                         ChannelDB.detected_exclusion_code.in_(list(excluded_prefixes))))
             .all()
         )
+        fixes = self.audio_fixes()
         return {
             cid for cid, info, prefix in rows
             if audio_contradicts_prefix(
-                (summarize({"info": info}) or {}).get("audio", ()), prefix)
+                (summarize({"info": corrected_info(info, fixes.get(cid, []))}) or {}).get("audio", ()),
+                prefix)
         }
 
     def upsert_provider_records(self, pairs) -> None:
@@ -84,6 +176,7 @@ class StreamInfoRepository:
         row.source = source
         row.measured_at = datetime.utcnow()
         row.fingerprint = self._current_name(channel_id)
+        info = corrected_info(info, self.audio_fixes().get(channel_id, []))
         # Searchable: a language heard in the stream becomes a language tag.
         # Episodes have no channel row to tag (their ids miss the channel join).
         from streamselect.core.repositories.tag import TagRepository
@@ -98,7 +191,6 @@ class StreamInfoRepository:
 
     def _current_name(self, item_id: str) -> "str | None":
         """The name a measurement is about: the channel's, or the episode's title."""
-        from streamselect.core.database import EpisodeDB
         ch = self.session.get(ChannelDB, item_id)
         if ch is not None:
             return ch.name
@@ -144,7 +236,6 @@ class StreamInfoRepository:
 
     def series_copy_of_episode(self, episode_id: str) -> "str | None":
         """The ``ChannelDB.id`` of the series copy an episode belongs to, or None."""
-        from streamselect.core.database import EpisodeDB
         ep = self.session.get(EpisodeDB, episode_id)
         if ep is None:
             return None

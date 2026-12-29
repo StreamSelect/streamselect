@@ -40,6 +40,22 @@ class StreamInfoDB(Base):
     fingerprint = Column(String)
 
 
+class AudioCorrectionDB(Base):
+    """The user's own word on a stream's audio languages (``core/audio_corrections.py``).
+
+    ``content_id`` is a channel's or an episode's id, or a series' channel id for all its
+    episodes; an episode's own row wins over its series', and an empty ``tracks`` there
+    means "as the file says". ``fingerprint`` is the title it was made for: a source can
+    give the id to another title, and then the row no longer counts.
+    """
+    __tablename__ = "audio_corrections"
+
+    content_id   = Column(String, primary_key=True)
+    fingerprint  = Column(String, nullable=False)
+    tracks       = Column(JSONEncoded, nullable=False)
+    corrected_at = Column(DateTime, nullable=False, default=datetime.utcnow)
+
+
 class PlaybackEventDB(Base):
     """One play attempt's outcome (Source Analytics Q6).
 

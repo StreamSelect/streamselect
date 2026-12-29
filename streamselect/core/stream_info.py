@@ -224,6 +224,11 @@ def language_name(code: str | None) -> str:
             or code.upper())
 
 
+def track_language(track: dict) -> str:
+    """An audio track's language: the user's correction, else what the file says, else ""."""
+    return track.get("corrected") or (language_name(track["lang"]) if track.get("lang") else "")
+
+
 _LANGUAGE_NAMES = frozenset(AUDIO_LANG_WORD_MAP.values()) | frozenset(ISO_639_1_LANGUAGE_NAMES.values())
 
 
@@ -233,6 +238,11 @@ def _codec(name: str | None) -> str:
 
 def _channels(n: Any) -> str:
     return {1: "mono", 2: "2.0", 6: "5.1", 8: "7.1"}.get(n, f"{n}ch") if n else ""
+
+
+def track_format(track: dict) -> str:
+    """An audio track's codec and speakers: "AC-3 5.1"."""
+    return " ".join(b for b in (_codec(track.get("codec")), _channels(track.get("channels"))) if b)
 
 
 def _rate(kbps: Any) -> str:
@@ -257,6 +267,14 @@ def resolution_label(height: Any) -> str | None:
 # "says 4K · plays 1080p" note. A claim not listed here is not judged.
 _CLAIM_MIN_HEIGHT = {"4K": 2000, "UHD": 2000, "2160P": 2000, "FHD": 1000, "1080P": 1000,
                      "HD": 680, "720P": 680}
+
+
+def _corrected_note(track: dict) -> str:
+    """"corrected by you (file says English)" as a second line, or "" for an uncorrected track."""
+    if not track.get("corrected"):
+        return ""
+    said = f"file says {language_name(track['lang'])}" if track.get("lang") else "the file doesn't say"
+    return f"\ncorrected by you ({said})"          # its own line: the pane is narrow
 
 
 def display_rows(info: dict, *, claimed_quality: str | None = None) -> list[tuple[str, str]]:
@@ -287,11 +305,11 @@ def display_rows(info: dict, *, claimed_quality: str | None = None) -> list[tupl
         text = _codec(v["codec"]) + (f" {v['profile']}" if v.get("profile") else "")
         rows.append(("Video", text))
     for i, a in enumerate(info.get("audio") or []):
-        bits = [language_name(a.get("lang")), _codec(a.get("codec")), _channels(a.get("channels"))]
+        bits = [track_language(a) or "Unknown", track_format(a)]
         if a.get("bitrate_kbps"):
             bits.append(_rate(a["bitrate_kbps"]))
-        rows.append(("Audio" if i == 0 else "", " ".join(b for b in bits[:3] if b)
-                     + (f" · {bits[3]}" if len(bits) > 3 else "")))
+        rows.append(("Audio" if i == 0 else "", " ".join(b for b in bits[:2] if b)
+                     + (f" · {bits[2]}" if len(bits) > 2 else "") + _corrected_note(a)))
     subs = info.get("subs") or []
     if subs:
         rows.append(("Subtitles", " · ".join(_sub_label(s) for s in subs)))
@@ -310,8 +328,8 @@ def measured_tags(info: dict | None, source: str = "played") -> list[tuple[str, 
     # Provenance follows the source: heard while streaming is OBSERVED; the
     # provider's own ffprobe is a statement by the provider, ranked below it.
     feeder = "provider_probe" if source == "provider" else "played_tracks"
-    out = [("language", language_name(a.get("lang")), feeder)
-           for a in info.get("audio") or [] if a.get("lang")]
+    out = [("language", name, feeder)
+           for a in info.get("audio") or [] if (name := track_language(a))]
     out += [("subtitle", language_name(s.get("lang")), feeder)
             for s in info.get("subs") or [] if s.get("lang")]
     return list(dict.fromkeys(out))
@@ -378,7 +396,7 @@ def summarize(record: dict | None) -> dict | None:
         "width": v.get("width"),
         "height": v.get("height"),
         "audio": tuple(dict.fromkeys(
-            language_name(a.get("lang")) for a in info.get("audio") or [] if a.get("lang"))),
+            name for a in info.get("audio") or [] if (name := track_language(a)))),
         "subs": tuple(_sub_label(s) for s in info.get("subs") or []),
         "at": record.get("measured_at"),
         "source": record.get("source", ""),

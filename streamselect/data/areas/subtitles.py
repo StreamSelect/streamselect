@@ -8,22 +8,12 @@ from sqlalchemy import select
 
 from streamselect.core.database import ChannelDB, EpisodeDB
 from streamselect.core.playback_models import StreamInfoDB
+from streamselect.core.repositories.title_fingerprint import title_fingerprint
 from streamselect.core.subtitle_choices import ChosenSubtitle
 from streamselect.core.subtitle_models import SubtitleChoiceDB
 from streamselect.core.subtitle_ranking import FoundSubtitle, release_kind
 from streamselect.core.subtitle_search import WantedTitle
 from streamselect.data.areas.base import Area
-
-
-def _fingerprint(session, content_id: str) -> str | None:
-    """Which title an id stands for today; None when the library no longer has it."""
-    channel = session.execute(select(ChannelDB.detected_title, ChannelDB.name)
-                              .where(ChannelDB.id == content_id)).first()
-    if channel is not None:
-        return (channel.detected_title or channel.name or "").casefold()
-    episode = session.execute(select(EpisodeDB.series_id, EpisodeDB.season_num, EpisodeDB.episode_num)
-                              .where(EpisodeDB.id == content_id)).first()
-    return "|".join(str(part) for part in episode) if episode is not None else None
 
 
 def _length_s(text: str | None) -> float | None:
@@ -52,7 +42,7 @@ class SubtitlesArea(Area):
         with self._db.session_scope() as session:
             keep, gone = [], []
             for row in session.scalars(select(SubtitleChoiceDB)).all():
-                if _fingerprint(session, row.content_id) == row.fingerprint:
+                if title_fingerprint(session, row.content_id) == row.fingerprint:
                     keep.append(_picked(row))
                 else:
                     gone.append(row.path)
@@ -88,7 +78,7 @@ class SubtitlesArea(Area):
         """Remember *found*, saved at *path*. A file picked again keeps its timing; another
         one starts at zero. Returns the pick and the file it replaces, if that is another."""
         with self._db.session_scope() as session:
-            fingerprint = _fingerprint(session, content_id)
+            fingerprint = title_fingerprint(session, content_id)
             if fingerprint is None:
                 raise LookupError("the title is no longer in the library")
             row = session.get(SubtitleChoiceDB, content_id)

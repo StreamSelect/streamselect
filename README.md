@@ -86,6 +86,8 @@ Get the latest build from the [releases page](https://github.com/StreamSelect/st
 flatpak install --user https://streamselect.github.io/streamselect/streamselect.flatpakref
 ```
 
+It works on any desktop, not just KDE. The first install also downloads the KDE runtime, a shared set of libraries (about 700 MB) that Flatpak keeps apart from your system. Updates don't download it again.
+
 If you already installed StreamSelect from a downloaded file, remove that copy first with `flatpak uninstall --user io.github.streamselect.StreamSelect`. Your library and settings stay.
 
 **macOS says the app is "damaged":** it isn't. The app isn't signed, so macOS blocks it. Move it to Applications, then run:

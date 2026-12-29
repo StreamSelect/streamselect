@@ -104,6 +104,10 @@
     {
       "entry": "streamselect/gui/epg_always_on_mixin.py::_EpgAlwaysOnMixin._group_heading_menu",
       "reason": "Always On's group heading (expand, collapse) - a group, not a channel row."
+    },
+    {
+      "entry": "streamselect/gui/details_facts.py::_DetailsSection._audio_menu",
+      "reason": "one fact's line (the audio track's language) in the details pane - not a channel row."
     }
   ]
 }

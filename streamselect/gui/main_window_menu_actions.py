@@ -732,9 +732,15 @@ class _MenuActionsMixin:
             logger.warning("Couldn't read the player for its menu: {}", error)
             self._on_playback_menu_read(LivePlayback(key=key))
 
+        def read(data) -> LivePlayback:
+            props = player_manager.get_properties(LIVE_PROPS, key=key)
+            at = props.get("playlist-pos")
+            content = self._playing_content(key, at + 1 if isinstance(at, int) else 0)
+            return live_playback_from_props(
+                key, props, titles, data.details.audio_fixes(content[1]) if content else [])
+
         self._run_data(
-            lambda _data: live_playback_from_props(
-                key, player_manager.get_properties(LIVE_PROPS, key=key), titles),
+            read,
             self._on_playback_menu_read, token_ref=self._playback_menu_token, on_error=failed)
 
     def _playing_content(self, key: str | None, position: int) -> tuple[str, str] | None:

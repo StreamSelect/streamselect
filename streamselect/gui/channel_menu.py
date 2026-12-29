@@ -109,6 +109,7 @@ class ChannelMenuContext:
     # ITS source is inactive (gates reactivate_play / disables play).
     version_prefix: str = ""
     subtitles_on: bool = False        # Settings → Subtitles is on (config, main thread)
+    audio_known: bool = False         # its audio tracks were read (played, checked or reported)
     source_inactive: bool = False
     # Disabled first action, rendered by build_channel_menu when non-empty — the
     # ONE header mechanism (never a second): "versions" uses it for the picked
@@ -484,8 +485,7 @@ ACTIONS: dict[str, ChannelAction] = {
         applies=lambda c: c.is_single and c.channel_found and c.media_type in ("movie", "series"),
     ),
     # ── Title actions ────────────────────────────────────────────────────────
-    # Both read ctx.title (detected_title, falling back to the raw name); hidden
-    # when unresolvable — an action that would search/copy "" is noise.
+    # Both read ctx.title; hidden when it is empty.
     "search_title": ChannelAction(
         id="search_title",
         label=lambda c: "Search this title",
@@ -501,9 +501,7 @@ ACTIONS: dict[str, ChannelAction] = {
         applies=lambda c: c.is_single and c.channel_found and bool(c.title),
     ),
     # ── Collapsed-row variant picker ────────────────────────────────────────
-    # Only on a row that IS a collapsed content_key representative with other
-    # variants. Opens a menu of the sibling (quality, language, source) options
-    # fetched with the menu context — see ChannelMenuContext.variant_options.
+    # Only on a collapsed row with other variants (ChannelMenuContext.variant_options).
     "show_versions": ChannelAction(
         id="show_versions",
         label=lambda c: f"Show {c.variant_count} versions",
@@ -519,13 +517,15 @@ ACTIONS: dict[str, ChannelAction] = {
         tooltip="Look for subtitles on the internet, in the details panel",
         applies=lambda c: c.subtitles_on and c.is_single and c.channel_found and c.media_type == "movie",
     ),
-    # A DIFFERENT grouping than show_versions above: this one governs whether the
-    # recommendation engine's own cross-source dedup (rec_dedupe_overrides,
-    # preference_engine.build_dedup_key — a temporary title-heuristic, distinct
-    # from the content_key siblings show_versions reads) folds this title into a
-    # sibling's row. Reuses ctx.variant_count (the content_key count) as the
-    # gate/label rather than threading a second count through the context —
-    # see the design notes's duplication ledger for the two counts' delta.
+    "fix_audio": ChannelAction(
+        id="fix_audio",
+        label=lambda c: "Wrong audio language?",
+        icon="audio_language",
+        tooltip="Say which language this copy is really in",
+        applies=lambda c: c.is_single and c.channel_found and c.audio_known,
+    ),
+    # A DIFFERENT grouping than show_versions: the recommendation engine's own dedup
+    # (rec_dedupe_overrides). Its label reuses the content_key count (duplication ledger).
     "show_separately": ChannelAction(
         id="show_separately",
         label=lambda c: f"Show {c.variant_count} versions separately",
