@@ -10,6 +10,7 @@ from loguru import logger
 from streamselect.core import app_paths, profile_store
 from streamselect.core.config_migrations import _ConfigMigrationsMixin
 from streamselect.core.config_watch_state import _WatchStateMixin
+from streamselect.core.subtitle_defaults import default_sources, system_language
 
 from streamselect.core.config_storage import (
     DERIVED_PATHS, atomic_yaml_write, default_database_url, derived_path_defaults,
@@ -1455,6 +1456,11 @@ class Config(_WatchStateMixin, _ConfigMigrationsMixin, BaseModel):
     search_history_enabled: bool = Field(default=True, json_schema_extra=PROFILE)
     search_history_order: str = Field(default="newest", json_schema_extra=PROFILE)  # the earlier ones; or "most_used"
     last_search_state: dict = Field(default_factory=dict)
+    # Subtitles from the internet (gui/settings_subtitles_page.py): asked for, never automatic.
+    subtitle_search_enabled: bool = Field(default=False, json_schema_extra=PROFILE)
+    subtitle_remember_shift: bool = Field(default=True, json_schema_extra=PROFILE)
+    subtitle_languages: list = Field(default_factory=system_language, json_schema_extra=PROFILE)  # best first
+    subtitle_sources: list = Field(default_factory=default_sources, json_schema_extra=PROFILE)  # {name, url, enabled}
 
     # VOD Watch Alerts — keyword/title rules that fire when matching content appears.
     # Each entry is a plain dict:

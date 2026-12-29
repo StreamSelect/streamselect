@@ -22,6 +22,7 @@ from streamselect.gui.middle_click_actions import DEFAULT_MIDDLE_CLICK_ACTION
 from streamselect.gui.settings_dialog_tabs import SettingsTabsMixin
 from streamselect.gui.settings_metadata_tab import SettingsMetadataTabMixin
 from streamselect.gui.settings_downloads_tab import SettingsDownloadsTabMixin
+from streamselect.gui.settings_subtitles_page import SUBTITLES_HELP, SubtitlesSettingsPage
 from streamselect.gui.settings_tray_tab import SettingsTrayTabMixin
 from streamselect.gui.settings_recording_tab import SettingsRecordingTabMixin
 from streamselect.gui.settings_app_tuning import AppTuningRows
@@ -217,6 +218,7 @@ SECTIONS: tuple[tuple[str, str, str, str, str], ...] = (
      "Which player StreamSelect uses, how aggressively it buffers, and when a movie "
      "or episode counts as \"watched\". If streams stutter or drop, the "
      "Buffering profile here is the first thing to try. Auto-reconnect is always on."),
+    ("subtitles", "Subtitles", "subtitles", "_build_subtitles_tab", SUBTITLES_HELP),
     ("recording", "Recording", "record", "_build_recording_tab",
      "The default start/end padding a scheduled recording gets when you "
      "record a programme from the guide — signed, so trimming a pregame hour "
@@ -652,6 +654,7 @@ class SettingsDialog(SettingsTabsMixin, SettingsMetadataTabMixin, SettingsDownlo
         )
         self._update_check_enabled_check.blockSignals(False)
         self._load_tray_values(c)
+        self._subtitles_page.load(c)
 
         # EPG
         epg_idx = self._epg_interval_combo.findData(c.epg_default_refresh_interval)
@@ -852,6 +855,7 @@ class SettingsDialog(SettingsTabsMixin, SettingsMetadataTabMixin, SettingsDownlo
 
         # System Tray
         self._save_tray_values(c)
+        self._subtitles_page.save(c)
 
         # EPG
         epg_val = self._epg_interval_combo.currentData()
@@ -920,6 +924,10 @@ class SettingsDialog(SettingsTabsMixin, SettingsMetadataTabMixin, SettingsDownlo
 
         c.save()
         logger.info("Settings saved")
+
+    def _build_subtitles_tab(self) -> SubtitlesSettingsPage:
+        self._subtitles_page = SubtitlesSettingsPage(self._executor)
+        return self._subtitles_page
 
     def _build_sports_tab(self) -> SportsSettingsPage:
         """Settings ▸ Sports (gui/settings_sports_tab.py)."""

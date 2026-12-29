@@ -150,9 +150,13 @@ class _SeriesPlaybackMixin:
         """The episode a player window is playing, for the details pane's live timer:
         a queue's current entry (as of the last progress save) or the one started.
         Through ``_playing_content``, the one reader of what a window plays."""
-        info = self.__dict__.get("_watch_tracking", {}).get(key) or {}
-        content = self._playing_content(key, int(info.get("last_seen_pos", 0)) + 1)
+        content = self._content_in_window(key)
         return content[1] if content and content[0] == "episode" else None
+
+    def _content_in_window(self, key) -> tuple[str, str] | None:
+        """``("episode" | "channel", id)`` in a player window, as of the last progress save."""
+        info = self.__dict__.get("_watch_tracking", {}).get(key) or {}
+        return self._playing_content(key, int(info.get("last_seen_pos", 0)) + 1)
 
     def play_episode_by_id(self, episode_id: str, start_seconds: int | None = None) -> None:
         """Resolve an episode_id to a PlayableEpisodeDTO and route through play_episode().
@@ -459,7 +463,8 @@ class _SeriesPlaybackMixin:
         """
         self.notification_manager.dismiss(notif_id)
         logger.info(f"Playing first episode: {title}")
-        if self._play_checked(stream_url, title, provider_id=provider_id, start_seconds=start_seconds):
+        if self._play_checked(stream_url, title, provider_id=provider_id, start_seconds=start_seconds,
+                              channel_id=str(episode_id or "")):
             # Begin polling mpv for the live playback-health readout (the episode
             # path doesn't go through play_media, so it must arm the readout too).
             # Order is load-bearing (PLAY-15): arm clears the pending record,
@@ -530,6 +535,7 @@ class _SeriesPlaybackMixin:
                         if self.player_manager.queue(
                             ep.stream_url, ep.title, QueueMode.APPEND,
                             provider_id=provider_id,
+                            content_id=getattr(ep, "content_id", None) or getattr(ep, "id", ""),
                         ):
                             queued_count += 1
                             logger.debug(f"Queued E{getattr(ep, 'episode_num', '?')}: {ep.title}")

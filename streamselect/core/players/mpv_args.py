@@ -66,11 +66,13 @@ LIVE_RECONNECT_OPTION = ("stream-lavf-o-append", "reconnect_at_eof=1")
 
 
 def file_options(start_seconds: int = 0, subtitles_off: bool = False,
-                 live_reconnect: bool = False) -> dict[str, str]:
+                 live_reconnect: bool = False,
+                 subtitles: dict[str, str] | None = None) -> dict[str, str]:
     """The mpv options that belong to one stream rather than to the window.
 
     The one list both launch routes read: ``loadfile``'s per-file options
-    string and a standalone process's command line.
+    string and a standalone process's command line. *subtitles* are the options of the
+    file the user picked (``subtitle_choices.player_options``).
     """
     options: dict[str, str] = {}
     if start_seconds > 0:
@@ -80,15 +82,26 @@ def file_options(start_seconds: int = 0, subtitles_off: bool = False,
     if live_reconnect:
         name, value = LIVE_RECONNECT_OPTION
         options[name] = value
-    return options
+    return {**options, **(subtitles or {})}
 
 
-def loadfile_command(url: str, options: dict[str, str]) -> list:
-    """The IPC command that plays *url* in a running window: ``loadfile <url> replace
+#: Options that carry free text: a title, a path.
+_FREE_TEXT = ("force-media-title", "sub-files-append")
+
+
+def _option(name: str, value: str) -> str:
+    """One ``key=value`` of a ``loadfile``. The list is comma-separated and has NO backslash
+    escapes: "A rey muerto\\, rey puesto" was refused and the episode silently never queued.
+    mpv's own quoting, ``%<byte length>%<value>``, carries any character."""
+    return f"{name}=%{len(value.encode('utf-8'))}%{value}" if name in _FREE_TEXT else f"{name}={value}"
+
+
+def loadfile_command(url: str, options: dict[str, str], mode: str = "replace") -> list:
+    """The IPC command that plays *url* in a running window: ``loadfile <url> <mode>
     <index> <options>``, the options one comma-separated ``key=value`` string."""
-    command: list = ["loadfile", url, "replace"]
+    command: list = ["loadfile", url, mode]
     if options:
-        command += [0, ",".join(f"{k}={v}" for k, v in options.items())]
+        command += [0, ",".join(_option(k, v) for k, v in options.items())]
     return command
 
 

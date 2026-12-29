@@ -107,6 +107,7 @@ class ChannelMenuContext:
     # region/prefix code, read by the play/show_details label hooks, and whether
     # ITS source is inactive (gates reactivate_play / disables play).
     version_prefix: str = ""
+    subtitles_on: bool = False        # Settings → Subtitles is on (config, main thread)
     source_inactive: bool = False
     # Disabled first action, rendered by build_channel_menu when non-empty — the
     # ONE header mechanism (never a second): "versions" uses it for the picked
@@ -499,18 +500,23 @@ ACTIONS: dict[str, ChannelAction] = {
         applies=lambda c: c.is_single and c.channel_found and bool(c.title),
     ),
     # ── Collapsed-row variant picker ────────────────────────────────────────
-    # Only appears on a row that IS a collapsed content_key representative with
-    # other variants (Settings → Interface → "Collapse quality/language
-    # versions"); variant_count is 1 (default) everywhere else, so this action
-    # is invisible when the setting is off. Opens a menu of the sibling
-    # (quality, language, source) options fetched alongside the rest of the
-    # menu context — see ChannelMenuContext.variant_options.
+    # Only on a row that IS a collapsed content_key representative with other
+    # variants. Opens a menu of the sibling (quality, language, source) options
+    # fetched with the menu context — see ChannelMenuContext.variant_options.
     "show_versions": ChannelAction(
         id="show_versions",
         label=lambda c: f"Show {c.variant_count} versions",
         icon="versions",
         tooltip="Pick a specific quality/language/source version of this title",
         applies=lambda c: c.is_single and c.channel_found and c.variant_count > 1,
+    ),
+    # Movies here; an episode has it in the series list and the player's menu.
+    "find_subtitles": ChannelAction(
+        id="find_subtitles",
+        label=lambda c: "Find subtitles",
+        icon="subtitles",
+        tooltip="Look for subtitles on the internet, in the details panel",
+        applies=lambda c: c.subtitles_on and c.is_single and c.channel_found and c.media_type == "movie",
     ),
     # A DIFFERENT grouping than show_versions above: this one governs whether the
     # recommendation engine's own cross-source dedup (rec_dedupe_overrides,
@@ -535,11 +541,6 @@ ACTIONS: dict[str, ChannelAction] = {
     # title-level (see the project rules, "Judgment applies to the title").
     "browse_series": ChannelAction(
         id="browse_series",
-        # Was a bare string, not a callable — build_channel_menu's unconditional
-        # ``action_def.label(ctx)`` raised TypeError the moment a real handler
-        # was provided (every production surface via _build_handlers), so this
-        # action has never actually rendered where it applies. Found migrating
-        # "alerts_series" onto it (MENU-1); see the design notes
         label=_browse_series_label,
         icon="series",
         tooltip="Open every season and episode of this series",

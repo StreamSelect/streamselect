@@ -30,7 +30,7 @@ from streamselect.core.url_cycle import UrlCycler, rebase_stream_url
 from streamselect.gui import icon_utils as _icon_utils, icons as _icons
 from streamselect.gui import playback_start_watch as _startwatch
 from streamselect.gui import stream_capture as _stream_capture
-from streamselect.gui import stream_switch as _stream_switch
+from streamselect.gui import stream_switch as _stream_switch, subtitle_actions
 from streamselect.gui.watch_capture import _WatchCaptureMixin
 from streamselect.core.stream_validation import validate_stream_url
 
@@ -1086,8 +1086,7 @@ class _StreamingMixin(_WatchCaptureMixin):
     def _bg_query_playback_health(self, key: str | None = None) -> None:
         """Worker (executor — NO widget access): query mpv, marshal result back.
 
-        Always emits (even on failure) so the result slot can clear the in-flight
-        flag; emits ``(key, None)`` on any error.
+        Always emits, ``(key, None)`` on any error, so the slot clears the in-flight flag.
 
         Args:
             key: Instance key to query; None targets the most-recently-used window.
@@ -1101,6 +1100,7 @@ class _StreamingMixin(_WatchCaptureMixin):
         except Exception as e:
             logger.debug(f"playback-health probe failed: {e}")
             props = None
+        subtitle_actions.capture_shift(self, key)
         self._playback_health_ready.emit((key, props))
 
     def _refresh_details_after_playback_stopped(self, key) -> None:

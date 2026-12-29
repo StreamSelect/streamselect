@@ -134,7 +134,7 @@ def test_the_episode_is_laid_over_its_series_in_the_real_pane(db, qapp, owned_wi
     host._run_data = inline_run_data(db)
     host.show_channel_details_by_id = show_channel
     host._episode_display_title = lambda ep: _SeriesMixin._episode_display_title(host, ep)
-    host._on_playing_episode_read = lambda found: _MenuActionsMixin._on_playing_episode_read(host, found)
+    host._on_playing_episode_read = lambda *a: _MenuActionsMixin._on_playing_episode_read(host, *a)
     _MenuActionsMixin.show_episode_details_by_id(host, "e1")
 
     assert pane.current_episode is not None and pane.current_episode.id == "e1"

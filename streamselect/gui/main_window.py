@@ -14,7 +14,7 @@ from loguru import logger
 from streamselect.gui.row_activation import connect_row_activation
 from concurrent.futures import ThreadPoolExecutor
 from streamselect.gui import deferred_config_save as _cfgsave
-from streamselect.gui import stream_probe_action as _stream_probe_action
+from streamselect.gui import stream_probe_action as _stream_probe_action, subtitle_actions
 from streamselect.gui import poster_actions, start_view
 from streamselect.core import feature_gates as _gates, watchlist
 from streamselect.core.build_info import window_title
@@ -276,7 +276,6 @@ class MainWindow(_HistoryMixin, _ProviderMixin, _SourceAddMixin, _EmptyStateMixi
         self._layout_save_debounce.setInterval(500)
         self._layout_save_debounce.timeout.connect(self._persist_layout_now)
 
-        # Filter state
         self.current_filter_state = None
         
         # Cleanup registry — callables called in closeEvent; register new managers here
@@ -542,6 +541,7 @@ class MainWindow(_HistoryMixin, _ProviderMixin, _SourceAddMixin, _EmptyStateMixi
         # The filter counts (3.5 s of tag scans) and the maintenance tasks wait
         # for the first list: at the same time they held it to 4.2 s (2026-12-15).
         self._after_first_list(self.initialize_filter_stats, 0)
+        self._after_first_list(self._apply_subtitle_settings, 500)
 
         # Test provider connections in background
         self.test_all_providers()
@@ -755,6 +755,7 @@ class MainWindow(_HistoryMixin, _ProviderMixin, _SourceAddMixin, _EmptyStateMixi
         self.details_pane.channel_tags_requested.connect(self._on_channel_tags_requested)
         self.details_pane.stream_probe_requested.connect(
             lambda: _stream_probe_action.request_probe(self))
+        subtitle_actions.connect(self)
         self.details_pane.weights_requested.connect(self._on_weights_requested)
         self._versions_loaded.connect(self._on_versions_loaded)
         self._similar_titles_loaded.connect(self._on_similar_titles_loaded)
@@ -770,7 +771,6 @@ class MainWindow(_HistoryMixin, _ProviderMixin, _SourceAddMixin, _EmptyStateMixi
         self.channel_state_bus = ChannelStateBus(reread=self._on_action_state_requested)
         self.channel_state_bus.subscribe(self._on_channel_state_echo)
         self.channel_state_bus.subscribe(self.details_pane.on_channel_state)   # D60: Similar / versions rows
-        # Discover is built earlier, in setup_ui — before this bus exists.
         self.channel_state_bus.subscribe(self.discover_view.on_channel_state)   # D60: card badges
 
         self.main_splitter.addWidget(self.details_pane)

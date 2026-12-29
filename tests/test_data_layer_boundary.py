@@ -45,10 +45,12 @@ _INSIDE_DIRS = ("data", "core/repositories", "core/migrations", "scripts")
 _INSIDE_FILES = {"core/database.py", "core/db_base.py", "core/schema_migrations.py",
                  "core/games/models.py", "core/playback_models.py",
                  "core/channel_index_policy.py", "core/tag_source.py",
-                 "core/user_state.py", "core/db_lock.py", "core/guide_copies.py"}
+                 "core/user_state.py", "core/db_lock.py", "core/guide_copies.py",
+                 "core/subtitle_models.py"}
 _SCHEMA_MODULES = {"streamselect.core.database", "streamselect.core.db_base",
                    "streamselect.core.games.models", "streamselect.core.playback_models",
-                   "streamselect.core.user_state", "streamselect.core.guide_copies"}
+                   "streamselect.core.user_state", "streamselect.core.guide_copies",
+                   "streamselect.core.subtitle_models"}
 _SA_BUILDERS = {"select", "text", "update", "delete", "insert"}
 
 

@@ -478,6 +478,7 @@ class MPVPlayer(PlayerPlugin):
         deep_buffer: bool = False,
         channel_id: str = "",
         live: bool = False,
+        subtitles: dict[str, str] | None = None,
     ) -> bool:
         """Play *url* in the instance identified by *instance_key*.
 
@@ -527,6 +528,7 @@ class MPVPlayer(PlayerPlugin):
                 unless *deep_buffer* is True.
             live: A live channel. With ``live_subtitles_off`` set, it starts with
                 no subtitle track (live captions are typed as it airs, and lag).
+            subtitles: Options of the subtitle file picked for it.
 
         Returns:
             True if the stream was handed off to mpv, False on failure.
@@ -539,7 +541,7 @@ class MPVPlayer(PlayerPlugin):
         subtitles_off = live and self.config.live_subtitles_off
         # What this one stream needs, whichever way it ends up being started. Every
         # launch below takes exactly this, so no route can drop part of it.
-        launch: dict = {"start_seconds": start_seconds, "subtitles_off": subtitles_off,
+        launch: dict = {"start_seconds": start_seconds, "subtitles_off": subtitles_off, "subtitles": subtitles,
                         "live_reconnect": live and not getattr(self.config, "mpv_args_override_all", False)}
         launch_args: list[str] | None = None   # None: the window's usual args will do
 
@@ -592,9 +594,10 @@ class MPVPlayer(PlayerPlugin):
         return self._launch_new_instance(url, title, **launch)
 
     def _load_into(self, key: str, url: str, title: str, *, start_seconds: int = 0,
-                   subtitles_off: bool = False, live_reconnect: bool = False, **_launch_only) -> bool:
+                   subtitles_off: bool = False, live_reconnect: bool = False,
+                   subtitles: dict[str, str] | None = None, **_launch_only) -> bool:
         """Load *url* into the running window *key* over IPC and title it."""
-        command = loadfile_command(url, file_options(start_seconds, subtitles_off, live_reconnect))
+        command = loadfile_command(url, file_options(start_seconds, subtitles_off, live_reconnect, subtitles))
         if not self._send_ipc_command({"command": command, "request_id": 1}, key):
             return False
         self._send_ipc_command(
@@ -609,6 +612,7 @@ class MPVPlayer(PlayerPlugin):
         title: str,
         mode: QueueMode = QueueMode.APPEND_PLAY,
         instance_key: str = "__shared__",
+        subtitles: dict[str, str] | None = None,
     ) -> bool:
         """Add URL to playlist queue in the specified instance.
 
@@ -632,7 +636,7 @@ class MPVPlayer(PlayerPlugin):
 
         if not self.single_instance:
             logger.warning("Queue mode requires single-instance mode")
-            return self.play(url, title, instance_key=instance_key)
+            return self.play(url, title, instance_key=instance_key, subtitles=subtitles)
 
         key = instance_key if instance_key != "__shared__" else (self._last_key or _SHARED_KEY)
         if not self._ensure_instance_running(key):
@@ -647,15 +651,8 @@ class MPVPlayer(PlayerPlugin):
         }
         mpv_mode = mode_map.get(mode, "append-play")
 
-        # mpv's per-file options are a comma-separated key=value list with NO
-        # backslash escapes — "A rey muerto\\, rey puesto" was rejected as an
-        # invalid parameter and the episode silently never queued. mpv's own
-        # quoting is "%<byte length>%<value>", which carries any character.
-        quoted = f"%{len(title.encode('utf-8'))}%{title}"
-        command = {
-            "command": ["loadfile", url, mpv_mode, 0, f"force-media-title={quoted}"],
-            "request_id": 1,
-        }
+        options = {"force-media-title": title, **(subtitles or {})}
+        command = {"command": loadfile_command(url, options, mpv_mode), "request_id": 1}
 
         if self._send_ipc_command(command, key, check_error=True):
             logger.info(f"Queued to mpv [{key}]: {title}")
@@ -674,6 +671,7 @@ class MPVPlayer(PlayerPlugin):
         record_path: str = "",
         subtitles_off: bool = False,
         live_reconnect: bool = False,
+        subtitles: dict[str, str] | None = None,
     ) -> bool:
         """Launch a standalone (no-IPC) mpv process for *url*.
 
@@ -708,7 +706,7 @@ class MPVPlayer(PlayerPlugin):
             cmd = ([_resolve_mpv_binary(), f"--force-media-title={title}",
                     "--msg-level=all=warn,cplayer=info"] + extra_args)
             cmd += [f"--{k}={v}" for k, v in
-                    file_options(start_seconds, subtitles_off, live_reconnect).items()]
+                    file_options(start_seconds, subtitles_off, live_reconnect, subtitles).items()]
             cmd.append(url)
 
             logger.info(f"Launching new mpv instance: {' '.join(cmd[:3])}...")

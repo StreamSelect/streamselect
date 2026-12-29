@@ -36,7 +36,7 @@ from PyQt6.QtWidgets import QApplication
 from streamselect.core.config import dev_mode_enabled as _dev_mode_enabled
 from streamselect.core.players.live_playback import LIVE_PROPS, LivePlayback, live_playback_from_props
 from streamselect.gui import deferred_config_save as _cfgsave
-from streamselect.gui import playback_menu
+from streamselect.gui import playback_menu, subtitle_actions
 from streamselect.gui.playback_watch_queue import queue_place, reveal_queue_row
 from streamselect.gui import icon_utils as _icon_utils
 from streamselect.gui import settings_apply as _settings_apply
@@ -691,6 +691,9 @@ class _MenuActionsMixin:
         if view is not None:
             view.settings_changed()
 
+    def _apply_subtitle_settings(self) -> None:
+        subtitle_actions.apply_settings(self)
+
     def _apply_image_cache_setting(self) -> None:
         """Give the poster cache its new disk limit; trimming runs on its own workers."""
         cache = self.__dict__.get("image_cache")
@@ -794,24 +797,27 @@ class _MenuActionsMixin:
 
     def _show_playing_details(self, content: tuple[str, str]) -> None:
         """Fill the details pane with what's playing, opening the pane if it's collapsed."""
-        splitter = self.__dict__.get("main_splitter")
-        if splitter is not None and splitter.is_panel_collapsed(self._DETAILS_PANEL):
-            self._toggle_details_from_menu()
+        self._open_details_panel()
         kind, content_id = content
         if kind == "channel":
             self.show_channel_details_by_id(content_id)
             return
         self.show_episode_details_by_id(content_id)
 
-    def show_episode_details_by_id(self, episode_id: str) -> None:
+    def _open_details_panel(self) -> None:
+        splitter = self.__dict__.get("main_splitter")
+        if splitter is not None and splitter.is_panel_collapsed(self._DETAILS_PANEL):
+            self._toggle_details_from_menu()
+
+    def show_episode_details_by_id(self, episode_id: str, on_shown=None) -> None:
         """Show one episode in the details pane, over its series, as the series list
         does — for surfaces that know only the episode (the playback menu, History)."""
         self._run_data(
             lambda data: data.details.episode_over_series(episode_id),
-            self._on_playing_episode_read,
+            lambda found: self._on_playing_episode_read(found, on_shown),
             on_error=lambda e: logger.warning("Couldn't load the episode's details: {}", e))
 
-    def _on_playing_episode_read(self, found: tuple) -> None:
+    def _on_playing_episode_read(self, found: tuple, on_shown=None) -> None:
         """Main thread: show the series, then lay the episode over it as the tree does."""
         series_id, episode = found
         if not (series_id and episode):
@@ -822,6 +828,8 @@ class _MenuActionsMixin:
             pane = self.details_pane
             pane.show_episode(episode, pane.current_channel, self._episode_display_title(episode))
             self._load_stream_info(episode.id)
+            if on_shown is not None:
+                on_shown()
 
         self.show_channel_details_by_id(series_id, on_shown=show_episode)
 

@@ -31,6 +31,7 @@ from streamselect.gui import icon_utils as _icon_utils
 from streamselect.gui import theme as _theme
 from streamselect.gui.details_versions import ChannelVersion, _VersionSection
 from streamselect.gui.details_similar import _SimilarSection
+from streamselect.gui.details_subtitles import SubtitlesSection
 
 
 class DetailsPaneWidget(QWidget):
@@ -387,6 +388,7 @@ class DetailsPaneWidget(QWidget):
         )
         # A series root has no stream to probe — its episodes do (show_episode).
         self._details.set_probe_available(getattr(channel, "media_type", None) != "series")
+        self.subtitles.show_for(channel.id if getattr(channel, "media_type", None) == "movie" else None)
         self._action_bar.update_favorite(channel.is_favorite)
         _is_series = getattr(channel, "media_type", None) == MediaType.SERIES
         # Primary button caption: a SERIES root drills in (🗂 Browse); movies/live
@@ -490,6 +492,7 @@ class DetailsPaneWidget(QWidget):
         self.current_episode = episode
         self._details.load_stream_info(None)   # the series' measurement is not this episode's
         self._details.set_probe_available(True)  # an episode IS a stream
+        self.subtitles.show_for(episode.id)
         self._in_episode_mode = True
         self._meta.set_episode_mode(True)
 
@@ -672,22 +675,20 @@ class DetailsPaneWidget(QWidget):
         # for the app's lifetime, repainted by every theme switch.
         self._action_bar = _ActionBar(self.config, parent=self)
         self._action_bar.hide()
+        self.subtitles = SubtitlesSection(self.config)
         self._plot     = _PlotSection()
         self._versions.setContentsMargins(0, 8, 0, 0)
         self._cast     = _CastSection(self.config)
         self._details  = _DetailsSection(self.config)
         self._similar  = _SimilarSection(self.config)
 
-        # Restore collapse state. Every section that owns a CollapsibleHeader
-        # is listed here — Overview included, since the shared header made
-        # collapsing it cheap, so "remembers its state" is true of all of
-        # them rather than of the four that happened to have hand-rolled it.
+        # Restore collapse state: every section that owns a CollapsibleHeader.
         # "Available in" (_versions) is NOT one of these (DETAILS-3c): it is
         # the copy you are on plus every sibling, always visible, never
         # collapsible — the shared header never applied to it the way it did
         # to the other five.
         self._collapsible_sections = (
-            self._plot, self._cast, self._details, self._similar,
+            self.subtitles, self._plot, self._cast, self._details, self._similar,
         )
         for section in self._collapsible_sections:
             section.restore_collapse_state(self.config.details_pane_collapsed_sections)
@@ -697,7 +698,7 @@ class DetailsPaneWidget(QWidget):
         # poster's left rail by set_action_buttons() below.
         for widget in (
             self._poster, self._meta, self._source_notice_lbl, self._versions,
-            self._plot, self._cast, self._details, self._similar,
+            self.subtitles, self._plot, self._cast, self._details, self._similar,
         ):
             self._content_layout.addWidget(widget)
 
@@ -738,13 +739,14 @@ class DetailsPaneWidget(QWidget):
         self._sync_content_width()
         main_layout.addWidget(scroll)
 
-        # Resizable width range — NOT a fixed width.  setFixedWidth() pins
-        # min==max so the enclosing QSplitter handle can't drag-resize the pane
-        # at all (the "details resize bar does nothing" bug); the saved width is
-        # already applied by MainWindow via main_splitter.setSizes(), and live
-        # drags persist through the debounced layout save.
+        # A width range, NOT setFixedWidth(), which would stop the splitter handle from
+        # resizing the pane. MainWindow applies and saves the width.
         self.setMinimumWidth(300)
         self.setMaximumWidth(500)
+
+    def reveal(self, section: QWidget) -> None:
+        """Scroll *section* into view."""
+        self._scroll.ensureWidgetVisible(section)
 
     def _sync_content_width(self) -> None:
         """Pin the content widget's max width to the viewport — the container ceiling."""
@@ -825,9 +827,7 @@ class DetailsPaneWidget(QWidget):
         ab.trailer_youtube_clicked.connect(self._on_trailer_youtube)
 
         # Collapse state persistence
-        # One connection per section, from the same tuple that restored them —
-        # so a seventh section cannot be restored-but-never-saved, which is what
-        # a hand-listed pair of blocks eventually produces.
+        # One connection per section, from the same tuple that restored them.
         for section in self._collapsible_sections:
             section._header.toggled.connect(
                 lambda _collapsed, sec=section: sec.save_state(self)

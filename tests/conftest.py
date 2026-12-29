@@ -3632,6 +3632,20 @@ def wire_settings_widgets(dlg) -> None:
     wire_settings_sports_widgets(dlg)
     wire_settings_subscription_widgets(dlg)
     wire_settings_search_history_widget(dlg)
+    wire_settings_subtitles_page(dlg)
+
+
+def wire_settings_subtitles_page(dlg) -> None:
+    """Settings ▸ Subtitles, on a skeleton dialog."""
+    from streamselect.gui.settings_subtitles_page import SubtitlesSettingsPage
+    dlg._subtitles_page = SubtitlesSettingsPage()
+
+
+def mock_settings_subtitles_page(dlg) -> None:
+    """MagicMock flavor of :func:`wire_settings_subtitles_page` (Qt-free skeletons)."""
+    from unittest.mock import MagicMock
+
+    dlg._subtitles_page = MagicMock()
 
 
 def wire_settings_search_history_widget(dlg) -> None:

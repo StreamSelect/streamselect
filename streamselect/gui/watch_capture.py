@@ -55,6 +55,7 @@ from datetime import datetime
 from loguru import logger
 from PyQt6.QtCore import QObject, QTimer, pyqtSignal
 
+from streamselect.gui import subtitle_actions
 from streamselect.gui.queue_end_prompt import asks_now
 
 
@@ -283,6 +284,7 @@ class _WatchCaptureMixin:
                   ``last_seen_pos`` update is applied to the *live* dict via
                   ``_update_last_seen_pos``.
         """
+        subtitle_actions.capture_shift(self, key)
         try:
             queue = info.get("queue")
             if queue:

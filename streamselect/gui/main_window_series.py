@@ -32,6 +32,7 @@ from streamselect.core.provider_loader import SeriesLoadThread
 from streamselect.core.repositories.dtos import EpisodeDTO
 from streamselect.gui import icons as _icons
 from streamselect.gui import icon_utils as _icon_utils
+from streamselect.gui import subtitle_actions
 from streamselect.gui import theme as _theme
 
 import re
@@ -609,6 +610,10 @@ class _SeriesMixin:
                 menu.insertAction(
                     mark_action, self._make_favorite_episode_action(menu, item, episode)
                 )
+                if self.config.subtitle_search_enabled is True:
+                    find = QAction(_icon_utils.role_icon("subtitles"), "Find subtitles", menu)
+                    find.triggered.connect(lambda: subtitle_actions.find_for_episode(self, episode.id))
+                    menu.insertAction(mark_action, find)
                 menu.insertSeparator(mark_action)
             else:
                 # Multi-select: offer Play All Selected above the mark action.

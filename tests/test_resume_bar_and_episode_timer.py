@@ -113,6 +113,7 @@ def test_a_window_reports_the_episode_it_is_playing_now():
     from streamselect.gui.main_window_series_playback import _SeriesPlaybackMixin
     host = SimpleNamespace()
     host._playing_content = lambda k, p: _MenuActionsMixin._playing_content(host, k, p)
+    host._content_in_window = lambda k: _SeriesPlaybackMixin._content_in_window(host, k)
     queue = [{"content_id": "e1", "media_type": "episode"}, {"content_id": "e2", "media_type": "episode"}]
     host._watch_tracking = {"k": {"queue": queue, "last_seen_pos": 1}}
     host._playing_episodes = {"k": "e1"}
@@ -136,6 +137,7 @@ def test_the_playback_poll_tells_the_pane_which_episode_is_playing(qapp):
     host._playing_channels = {}
     host._playing_episodes = {"k1": "ep1"}
     host._playing_content = lambda k, p: _MenuActionsMixin._playing_content(host, k, p)
+    host._content_in_window = lambda k: _SeriesPlaybackMixin._content_in_window(host, k)
     host._playing_episode_id = lambda k: _SeriesPlaybackMixin._playing_episode_id(host, k)
     host.player_manager = MagicMock()
     host.player_manager.active_keys.return_value = ["k1"]

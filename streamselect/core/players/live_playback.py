@@ -9,9 +9,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from streamselect.core import subtitle_choices
 from streamselect.core.stream_info import language_name
 
-LIVE_PROPS = ["track-list", "playlist-pos", "playlist-count"]
+LIVE_PROPS = ["track-list", "playlist-pos", "playlist-count", "sub-delay"]
 _CHANNEL_NAMES = {1: "mono", 2: "stereo", 6: "5.1", 8: "7.1"}
 
 
@@ -38,6 +39,7 @@ class LivePlayback:
     content: tuple[str, str] | None = None      # ("episode" | "channel", id) now playing
     watch_queue_place: int | None = None        # 1-based; None = what's playing isn't queued
     watch_queue_total: int | None = None        # None = the Watch Queue section isn't open
+    sub_delay_ms: int = 0                       # subtitles shown this much later
 
 
 def _proper_title(title: object) -> str | None:
@@ -48,6 +50,9 @@ def _proper_title(title: object) -> str | None:
 
 def _label(track: dict) -> str:
     """"English · Commentary · AAC · 5.1", or "Track 2" if it names nothing."""
+    pick = subtitle_choices.for_path(track.get("external-filename"))
+    if pick is not None:
+        return f"{pick.language} · {pick.label} (chosen for this copy)"
     parts = [language_name(track["lang"])] if track.get("lang") else [f"Track {track.get('id')}"]
     parts.append(track.get("title"))
     if track.get("forced"):
@@ -95,6 +100,7 @@ def live_playback_from_props(key: str | None, props: dict,
     next_title = titles[pos + 1] if titles and pos + 1 < count else None
     return LivePlayback(
         key=key,
+        sub_delay_ms=round(delay * 1000) if isinstance(delay := props.get("sub-delay"), (int, float)) else 0,
         readable=isinstance(tracks, list),
         audio=_tracks(tracks or [], "audio"),
         subs=_tracks(tracks or [], "sub"),

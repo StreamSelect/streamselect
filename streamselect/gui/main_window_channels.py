@@ -33,7 +33,7 @@ from streamselect.gui import deferred_config_save as _cfgsave
 from streamselect.gui import icon_utils as _icon_utils, icons as _icons
 from streamselect.gui import downloaded_scope as _dl_scope
 from streamselect.gui import ui_phase as _phase
-from streamselect.gui import channel_transparency as _transparency
+from streamselect.gui import channel_transparency as _transparency, subtitle_actions
 from streamselect.gui.channel_transparency import AT_LEAST as _transparency_at_least
 
 
@@ -1085,6 +1085,7 @@ class _ChannelListMixin:
             _unviewed = getattr(self.config, "is_vod_match_unviewed", None)
             ctx.has_unviewed_match = bool(_unviewed(cid)) if callable(_unviewed) else False
         ctx.playback_resume_mode = getattr(self.config, "playback_resume_mode", "resume")
+        ctx.subtitles_on = getattr(self.config, "subtitle_search_enabled", False) is True
 
         surface = ctx.surface
         if surface == "favorites":
@@ -1209,6 +1210,7 @@ class _ChannelListMixin:
                 if ctx.is_watched
                 else (lambda: self._watch_channel_from_list(cid))
             ),
+            "find_subtitles": lambda: subtitle_actions.find_for_channel(self, cid),
             "browse_series": lambda: self.browse_series_by_id(cid),
             "monitor_series": (
                 (lambda: self._unmonitor_series(cid))
@@ -1256,9 +1258,7 @@ class _ChannelListMixin:
             "bulk_hide": lambda: self._bulk_hide_channels(ids),
         }
 
-        # clear_unavailable's handler is surface-specific (favorites vs queue own
-        # separate lists) — never derived from which section happens to exist; a
-        # dead prior pass here always got overwritten by this one anyway.
+        # Surface-specific: favorites and queue own separate lists.
         if surface == "queue" and queue_section is not None:
             handlers["clear_unavailable"] = queue_section.clearUnavailableClicked.emit
         elif surface == "favorites" and fav_section is not None:

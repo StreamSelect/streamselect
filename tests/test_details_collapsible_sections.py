@@ -45,7 +45,7 @@ def test_all_six_sections_are_collapsible(pane):
     nodeid) — see ``test_overview_and_also_available_gained_the_ability``
     below for the same note.
     """
-    assert len(pane._collapsible_sections) == 4  # Overview, Cast, Details, Similar (DETAILS-3d)
+    assert len(pane._collapsible_sections) == 5  # Subtitles, Overview, Cast, Details, Similar
     for section in pane._collapsible_sections:
         assert isinstance(section._header, CollapsibleHeader)
 

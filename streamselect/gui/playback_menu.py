@@ -14,6 +14,7 @@ from PyQt6.QtWidgets import QMenu
 
 from streamselect.core.players.live_playback import LivePlayback, LiveTrack
 from streamselect.gui import deferred_config_save as _cfgsave
+from streamselect.gui import subtitle_actions
 from streamselect.gui.settings_player_rows import (
     DECODER_OPTIONS, DECODER_TIP, DOWNMIX_OPTIONS, DOWNMIX_TIP, LIVE_SUBTITLES_LABEL,
     LIVE_SUBTITLES_TIP, NORMALIZE_LABEL, NORMALIZE_TIP,
@@ -110,11 +111,12 @@ def _add_setting_menu(host: Any, menu: QMenu, title: str, field: str, options, t
 
 
 def _add_track_menu(host: Any, menu: QMenu, live: LivePlayback, title: str, prop: str,
-                    tracks: tuple[LiveTrack, ...], allow_off: bool) -> None:
-    """Add one submenu of tracks; long lists are why these aren't flat like the settings."""
+                    tracks: tuple[LiveTrack, ...], allow_off: bool) -> QMenu:
+    """Add one submenu of tracks; long lists are why these aren't flat like the settings.
+    Returns the menu that anything more about them goes in."""
     if not tracks:
         menu.addAction(f"{title}: none in this stream").setEnabled(False)
-        return
+        return menu
     current = next((t.label for t in tracks if t.selected), "Off")
     sub = menu.addMenu(_text(f"{title}: {current}"))
     sub.setToolTipsVisible(True)
@@ -131,6 +133,7 @@ def _add_track_menu(host: Any, menu: QMenu, live: LivePlayback, title: str, prop
             ["set_property", prop, v], live.key, f"{title}: {name}"))
         group.addAction(action)
         sub.addAction(action)
+    return sub
 
 
 def _add_live_section(host: Any, menu: QMenu, live: LivePlayback) -> None:
@@ -146,7 +149,8 @@ def _add_live_section(host: Any, menu: QMenu, live: LivePlayback) -> None:
         _add_watch_queue(host, menu, live)
         menu.addSeparator()
         _add_track_menu(host, menu, live, "Audio track", "aid", live.audio, allow_off=False)
-        _add_track_menu(host, menu, live, "Subtitles", "sid", live.subs, allow_off=True)
+        subtitles = _add_track_menu(host, menu, live, "Subtitles", "sid", live.subs, allow_off=True)
+        subtitle_actions.add_player_items(host, subtitles, live)
     menu.addSeparator()
 
 

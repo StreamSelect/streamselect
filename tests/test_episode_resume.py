@@ -280,7 +280,7 @@ class TestStartSecondsThreadedThroughLaunchPath:
         )
 
         host._play_checked.assert_called_once_with(
-            "http://x/ep", "Title", provider_id="p1", start_seconds=125
+            "http://x/ep", "Title", provider_id="p1", start_seconds=125, channel_id=""
         )
 
     def test_do_launch_episode_defaults_start_seconds_to_zero(self, qapp):
@@ -291,7 +291,7 @@ class TestStartSecondsThreadedThroughLaunchPath:
         host._do_launch_episode("notif-1", "http://x/ep", "Title", None, provider_id="p1")
 
         host._play_checked.assert_called_once_with(
-            "http://x/ep", "Title", provider_id="p1", start_seconds=0
+            "http://x/ep", "Title", provider_id="p1", start_seconds=0, channel_id=""
         )
 
     def test_launch_player_for_episode_threads_start_seconds_into_signal(self, qapp):

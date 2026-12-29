@@ -4,6 +4,7 @@ from typing import Optional
 from urllib.parse import urlsplit
 from loguru import logger
 
+from streamselect.core import subtitle_choices
 from streamselect.core.config import Config
 from streamselect.core.connection_accountant import AcquireResult, ConnectionAccountant
 
@@ -322,6 +323,7 @@ class PlayerManager:
             url, title, instance_key=key, start_seconds=start_seconds,
             open_ended_buffer=open_ended_buffer,
             deep_buffer=deep_buffer, channel_id=channel_id, live=live,
+            **self._subtitles_for(channel_id),
         )
 
         if result:
@@ -392,6 +394,7 @@ class PlayerManager:
         title: str,
         mode: QueueMode = QueueMode.APPEND_PLAY,
         provider_id: str | None = None,
+        content_id: str = "",
     ) -> bool:
         """Add URL to playlist queue.
 
@@ -404,6 +407,7 @@ class PlayerManager:
                 correct instance key under Split Streams (must match the key of
                 the currently-playing episode so the append lands in the right
                 window).
+            content_id: The episode's id, for the subtitles picked for it.
 
         Returns:
             True if successful, False otherwise.
@@ -413,7 +417,14 @@ class PlayerManager:
             return False
 
         key = self._resolve_instance_key(provider_id)
-        return self.player.queue(url, title, mode, instance_key=key)
+        return self.player.queue(url, title, mode, instance_key=key,
+                                 **self._subtitles_for(content_id))
+
+    @staticmethod
+    def _subtitles_for(content_id: str) -> dict:
+        """The player argument for the subtitles picked for a title, or none at all."""
+        options = subtitle_choices.player_options(content_id)
+        return {"subtitles": options} if options else {}
 
     def stop(self, key: str | None = None) -> bool:
         """Stop playback

@@ -326,6 +326,19 @@ LANGUAGE_REGION_VARIANTS: dict[tuple[str, str], str] = {
 }
 
 
+#: Subtitle sources' language codes that the maps above lack, or read as something else
+#: ("mal" is Malayalam to them): ISO 639-2, plus OpenSubtitles' own POB, POM, SPL and ZH*.
+SUBTITLE_LANGUAGE_CODES: dict[str, str] = {
+    "afr": "Afrikaans", "aze": "Azerbaijani", "bel": "Belarusian", "bos": "Bosnian",
+    "bre": "Breton", "epo": "Esperanto", "eus": "Basque", "gle": "Irish", "glg": "Galician",
+    "hye": "Armenian", "kan": "Kannada", "kat": "Georgian", "kaz": "Kazakh", "khm": "Khmer",
+    "mal": "Malayalam", "mkd": "Macedonian", "mon": "Mongolian", "mya": "Burmese",
+    "nep": "Nepali", "oci": "Occitan", "sin": "Sinhala", "swa": "Swahili", "uzb": "Uzbek",
+    "pob": "Portuguese (Brazil)", "pom": "Portuguese (Mozambique)", "spl": "Latin American Spanish",
+    "zhc": "Chinese (Cantonese)", "zhe": "Chinese (Bilingual)", "zht": "Chinese (Traditional)",
+}
+
+
 def language_family(name: str) -> str:
     """The language *name* is a regional kind of ("Spanish (Mexico)" and "Latin American
     Spanish" are Spanish), or *name* itself."""

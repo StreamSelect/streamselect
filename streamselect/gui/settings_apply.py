@@ -57,6 +57,8 @@ HANDLERS: tuple[str, ...] = (
     "_apply_menu_bar_setting",
     # Settings → System Tray: shows or removes the tray icon.
     "_apply_tray_setting",
+    # Settings → Subtitles: takes the picks into use, and shows or hides the pane's section.
+    "_apply_subtitle_settings",
     "_sync_split_toggle",
     # THE Discover reload. Several settings change what its shelves contain —
     # the VE-1 dead-signal axis, the PLAT-1 platform-shelf threshold — and

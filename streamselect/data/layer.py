@@ -31,6 +31,7 @@ from streamselect.data.areas.recommendations import RecommendationsArea
 from streamselect.data.areas.sources import SourcesArea
 from streamselect.data.areas.sports import SportsArea
 from streamselect.data.areas.stream_retry import StreamRetryArea
+from streamselect.data.areas.subtitles import SubtitlesArea
 from streamselect.data.areas.user_state import UserStateArea
 from streamselect.data.areas.watch import WatchArea
 
@@ -69,5 +70,6 @@ class Data:
         self.sources = SourcesArea(db)
         self.sports = SportsArea(db)
         self.stream_retry = StreamRetryArea(db)
+        self.subtitles = SubtitlesArea(db)
         self.user_state = UserStateArea(db)
         self.watch = WatchArea(db)

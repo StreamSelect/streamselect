@@ -460,6 +460,8 @@ def test_settings_dialog_saves_partial_threshold(tmp_path):
     # EPG widgets — mock flavor: this skeleton is deliberately Qt-free.
     from tests.conftest import mock_settings_epg_widgets
     mock_settings_epg_widgets(dialog)
+    from tests.conftest import mock_settings_subtitles_page
+    mock_settings_subtitles_page(dialog)
 
     dialog._meta_enabled_check = MagicMock()
     dialog._meta_enabled_check.isChecked.return_value = True

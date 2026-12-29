@@ -60,6 +60,11 @@ def image_cache_dir() -> Path:
     return cache_dir() / "images"
 
 
+def subtitles_dir() -> Path:
+    """The subtitle files picked for movies and episodes."""
+    return data_dir() / "subtitles"
+
+
 def deep_cache_dir() -> Path:
     """Default scratch folder for deep-cache ``.ts`` recordings."""
     return cache_dir() / "deepcache"

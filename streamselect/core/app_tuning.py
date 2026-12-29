@@ -90,6 +90,20 @@ SPECS: tuple[AppSpec, ...] = (
     _s("deep_cache_gb", "Deep buffering keeps at most:", "playback", "n", 1, 500, 20, " GB",
        "Room on disk for titles played with deep buffering. The oldest go first, and it needs "
        "twice this much free to start.", True),
+    # Subtitles
+    _s("subtitle_show", "Best matches to show:", "subtitles", "n", 1, 20, 3, "",
+       "How many are listed at first. The rest are behind \"Show more\"."),
+    _s("subtitle_compare", "Compare the timing of:", "subtitles", "n", 0, 30, 8, " files",
+       "This many of the likeliest files are downloaded in a search, to see which agree on when "
+       "the lines are shown. More is surer and slower.", True),
+    _s("subtitle_agree", "Timing agrees within:", "subtitles", "s", 0, 30, 2, " s",
+       "Two files whose last lines end this close together count as having the same timing", True),
+    _s("subtitle_step", "Each timing step:", "subtitles", "n", 10, 5000, 100, " ms",
+       "How far \"earlier\" and \"later\" in the player's menu move the subtitles", True),
+    _s("subtitle_wait", "Wait for a source:", "subtitles", "s", 2, 60, 10, " s",
+       "A source that takes longer to answer is skipped", True),
+    _s("subtitle_max_mb", "Largest subtitle file:", "subtitles", "n", 1, 20, 2, " MB",
+       "Anything larger is not a subtitle file and is not downloaded", True),
     # Recording
     _s("record_minutes", "Without a guide, record for:", "recording", "hm", 5, 720, 120, "",
        "How long a recording runs when the channel's guide doesn't say when the programme ends, "
