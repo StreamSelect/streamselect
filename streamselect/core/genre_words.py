@@ -105,7 +105,7 @@ GENRE_WORDS: dict[str, str] = {
 #: naming two genres.
 GENRE_STRINGS: dict[str, tuple[str, ...]] = {
     "teen drama": ("Drama",), "psychologiczny": ("Drama",), "obyczajowy": ("Drama",),
-    "urdu drama": ("Drama",), "kostiumowy": ("Drama", "History"),
+    "urdu drama": ("Drama",), "dramat obyczajowy": ("Drama",), "kostiumowy": ("Drama", "History"),
     "kriminalare": ("Crime",), "szpiegowski": ("Thriller",),
     "thriller. intriga": ("Thriller",), "وإثار": ("Thriller",),
     "nachrichten": ("News",), "nyhed": ("News",), "animering": ("Animation",),
@@ -201,15 +201,22 @@ def resolve_genres(segment: str) -> list[str]:
 
     Whole-string match first (:func:`normalize_genre`, after folding Arabic
     presentation forms and marks). A string that is not itself a known genre
-    is then read word by word (this module's word tables), so "Comedy طنز
+    or one of its names in another language (``genre_translations``) is then
+    read word by word (this module's word tables), so "Comedy طنز
     اجتماعی" yields Comedy and Drama and "Comedy | Drama | Romance" yields
     three, instead of each becoming a genre of its own. Latin text folds only
     when every word is a genre. A string with no known word passes through
     unchanged (capture generously) — except an approved not-a-genre value, a
     platform name, or a six-plus-word description, which resolve to none.
     """
+    from streamselect.core.genre_translations import with_also
+    return with_also(_resolve(segment))
+
+
+def _resolve(segment: str) -> list[str]:
     from streamselect.core.filter_utils import (_GENRE_NORM, _KNOWN_GENRES_LOWER, html,
                                           normalize_genre)
+    from streamselect.core.genre_translations import TRANSLATED
 
     direct = normalize_genre(segment)
     if direct.lower() in _KNOWN_GENRES_LOWER:
@@ -224,11 +231,13 @@ def resolve_genres(segment: str) -> list[str]:
         return list(GENRE_STRINGS[folded])
     if folded in NOT_GENRES or platform_named_as_genre(segment):
         return []
+    if folded in TRANSLATED:
+        return [TRANSLATED[folded]]
     words = [w for w in WORD_SPLIT_RE.split(folded) if w]
     found: list[str] = []
     for word in words:                                # any language, in order
         hit = (_GENRE_NORM.get(word) or _KNOWN_GENRES_LOWER.get(word)
-               or GENRE_WORDS.get(word))
+               or GENRE_WORDS.get(word) or TRANSLATED.get(word))
         if hit:
             found.append(hit)
     if not found and len(words) >= DESCRIPTION_MIN_WORDS and not words_to_genres(folded):
@@ -260,9 +269,10 @@ def genres_in_category_name(category: str | None) -> list[str]:
     """
     from streamselect.core.filter_utils import (_GENRE_NORM, _GENRE_SEG_SEP_RE, _KNOWN_GENRES_LOWER,
                                           _split_compound, recognized_genre)
+    from streamselect.core.genre_translations import TRANSLATED, with_also
 
     def named(text: str) -> str | None:
-        for table in (_GENRE_NORM, _KNOWN_GENRES_LOWER, GENRE_PHRASES, GENRE_WORDS, CATEGORY_WORDS):
+        for table in (_GENRE_NORM, _KNOWN_GENRES_LOWER, GENRE_PHRASES, GENRE_WORDS, CATEGORY_WORDS, TRANSLATED):
             if text in table:
                 return table[text]              # "" = a format word ("tv show")
         return None
@@ -298,7 +308,7 @@ def genres_in_category_name(category: str | None) -> list[str]:
                         break
                 before = genre or None
                 i += step
-    return concerts_are_music(out, category or "")
+    return with_also(concerts_are_music(out, category or ""))
 
 
 #: A stage show: the French "SPECTACLE / CONCERT" label holds stand-up specials

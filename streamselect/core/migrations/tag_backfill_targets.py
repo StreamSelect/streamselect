@@ -117,11 +117,16 @@ def music_label_ids(db) -> list[str]:
 
 
 def category_word_ids(db) -> list[str]:
-    """Movies and series whose category names a kind among other words (version 25)."""
+    """Movies and series missing a genre their category names among other words (versions 25, 26)."""
     from streamselect.core.genre_words import genres_in_category_name
+    ids: set[str] = set()
     with db.session_scope(commit=False) as session:
-        named = [c for (c,) in session.execute(text(
-            "SELECT DISTINCT category FROM channels WHERE media_type IN ('movie', 'series')"))
-            if genres_in_category_name(c)]
-        find = text("SELECT id FROM channels WHERE category = :c AND media_type IN ('movie', 'series')")
-        return [r[0] for c in named for r in session.execute(find, {"c": c})]
+        tag_ids = {v: i for i, v in session.execute(text("SELECT id, value FROM tags WHERE type = 'genre'"))}
+        find = text("SELECT id FROM channels c WHERE category = :c AND media_type IN ('movie', 'series') "
+                    "AND NOT EXISTS (SELECT 1 FROM content_tags t "
+                    "                WHERE t.channel_key = c.channel_key AND t.tag_id = :t)")
+        for (category,) in session.execute(text(
+                "SELECT DISTINCT category FROM channels WHERE media_type IN ('movie', 'series')")).all():
+            for genre in genres_in_category_name(category):
+                ids.update(r[0] for r in session.execute(find, {"c": category, "t": tag_ids.get(genre, -1)}))
+    return sorted(ids)

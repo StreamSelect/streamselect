@@ -64,7 +64,9 @@ if TYPE_CHECKING:
 #: 4: R3 — "TV Show" retired (format words carry no genre, so
 #: its titles become Uncategorized); broadcaster "entertainment" labels ->
 #: Entertainment; pop culture / celebrities -> Talk Show.
-CURRENT_VERSION: int = 4
+#: 5: a genre's names in other languages are aliases of it
+#: (``genre_translations``); Suspense titles are Thrillers too.
+CURRENT_VERSION: int = 5
 
 
 class TagCaseMergeTask:
@@ -178,6 +180,7 @@ def _fold_vocabulary(session) -> int:
     """
     from streamselect.core.config import BASE_PREFIX_GROUPS
     from streamselect.core.filter_utils import KNOWN_GENRES
+    from streamselect.core.genre_translations import TRANSLATED_GENRES
     from streamselect.core.genre_words import platform_named_as_genre, resolve_genres
     from streamselect.core.region_codes import LANGUAGE_ONLY_CODES
     from streamselect.core.repositories.tag import TagRepository
@@ -196,7 +199,7 @@ def _fold_vocabulary(session) -> int:
             keep = [tag_id("platform", platform_named_as_genre(value))]
         elif ttype == "genre":
             targets = resolve_genres(value)
-            if targets == [value] or not all(g in KNOWN_GENRES for g in targets):
+            if targets == [value] or not KNOWN_GENRES | TRANSLATED_GENRES >= set(targets):
                 continue
             keep = [tag_id("genre", g) for g in targets]
         elif value.upper() in LANGUAGE_ONLY_CODES and value.upper() in group_of:

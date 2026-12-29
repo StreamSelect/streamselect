@@ -846,13 +846,13 @@ _GENRE_NORM: dict[str, str] = {
 def normalize_genre(genre: str) -> str:
     """Return the canonical English genre label for a raw genre string.
 
-    Applies the :data:`_GENRE_NORM` lookup a genre clicked in the details
-    pane goes through. HTML entities are unescaped first so provider strings
+    :data:`_GENRE_NORM`, then ``genre_translations``. HTML entities are unescaped first so provider strings
     like ``"Action &amp; Adventure"`` and ``"Action & Adventure"`` both
     resolve to the same canonical label (bug A — duplicate shelves).
     """
+    from streamselect.core.genre_translations import translated_genre
     unescaped = html.unescape(genre)
-    return _GENRE_NORM.get(unescaped.lower(), unescaped)
+    return _GENRE_NORM.get(unescaped.lower(), translated_genre(unescaped) or unescaped)
 
 
 # Splits comma- or slash-delimited raw provider genre strings into individual

@@ -18,7 +18,7 @@ from tests.library_builder import seed
     ("|PL| ŚWIĄTECZNE", ["Christmas"]), ("|FR| DE NOËL", ["Christmas"]), ("|EN| CHRISTMAS MOVIES", ["Christmas"]),
     ("|GR| GREECE CARTOONS SUB", ["Animation"]), ("|EXYU| WESTERN FILMOVI", ["Western"]),
     ("|AR| افلام اجنبي رعب", ["Horror"]), ("|AR| القرآن الكريم", ["Religious"]),
-    ("|ES| NIÑOS/ANIMACION", ["Kids"]), ("|EN| SCI-FI MOVIES", ["Science Fiction"]),
+    ("|ES| NIÑOS/ANIMACION", ["Kids", "Animation"]), ("|EN| SCI-FI MOVIES", ["Science Fiction"]),
     ("|EN| ACTION & ADVENTURE MOVIES", ["Action & Adventure"]),      # one kind, never split in two
     ("|FR| SCI-FI ET FANTAISIE", ["Sci-Fi & Fantasy"]), ("|ES| SCI-FI Y FANTASÍA", ["Sci-Fi & Fantasy"]),
     ("|PL| SCI-FI I FANTASY", ["Sci-Fi & Fantasy"]), ("|NL| SCI-FI AND FANTASTISCH", ["Sci-Fi & Fantasy"]),

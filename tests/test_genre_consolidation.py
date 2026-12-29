@@ -64,6 +64,7 @@ def test_representative_fold_per_class(raw: str, expected: str, klass: str):
     ("Biografi",           "Biography"),    # was mis-mapped to History
     ("biografi",           "Biography"),    # lowercased key (same fix)
     ("tävling",            "Game Show"),    # was mis-mapped to Reality
+    ("underhållning",      "Entertainment"),  # was mis-mapped to Talk Show, then kept raw
     ("children & family",  "Family"),       # compound; was mis-mapped to Kids
 ])
 def test_correction_remaps(raw: str, expected: str):
@@ -72,7 +73,7 @@ def test_correction_remaps(raw: str, expected: str):
     )
 
 
-@pytest.mark.parametrize("raw", ["variety", "underhållning", "اجتماعی"])
+@pytest.mark.parametrize("raw", ["variety", "اجتماعی"])
 def test_correction_now_raw(raw: str):
     """These mappings were removed — the value must pass through unchanged."""
     assert normalize_genre(raw) == raw, (

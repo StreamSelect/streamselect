@@ -282,7 +282,8 @@ def _set_backfill_active(active: bool) -> None:
 #   25 — a movie or series category that names its kind among other words
 #       ("KINDER FILME", "CHRISTMAS MOVIES") gives that genre (owner, 2026-12-29).
 #       Targeted: ``tag_backfill_targets.category_word_ids``.
-CURRENT_TAG_BACKFILL_VERSION = 25
+#   26 — the same, for a genre's names in 28 languages (``genre_translations``).
+CURRENT_TAG_BACKFILL_VERSION = 26
 
 #: A library already at version 24 only needs the rows those categories hold.
 _TARGETED_CATEGORY_WORD_FLOOR: int = 24
