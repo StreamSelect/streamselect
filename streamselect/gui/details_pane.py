@@ -238,7 +238,7 @@ class DetailsPaneWidget(QWidget):
 
     def apply_action_state(self, state: ChannelActionState) -> None:
         """Called from main_window when the async DB load completes."""
-        self._versions.set_watch(state)      # another copy of this title counts too
+        self._versions.set_state(state)      # any version of the title: its button's marks
         if not self.current_channel or self.current_channel.id != state.channel_id:
             return  # stale response — user already moved on
         self._action_bar.load(state)

@@ -53,17 +53,30 @@ def connect_host(signals: Mapping[str, object], host) -> None:
         "play": host.play_channel_by_id,
         "middle": host._dispatch_middle_click,
         "menu": host._on_rec_channel_context_menu,
-        "queue": host._on_details_queue_toggle,
+        "queue": partial(toggle_queued, host),
         "not_interested": partial(not_interested_with_undo, host),
     }
     for action in CARD_SIGNALS:
         signals[action].connect(slots[action])
 
 
+def toggle_queued(host, channel_id: str) -> None:
+    """A poster is the title: off takes whichever versions are queued off, on adds this one."""
+    removed = host.data.queue.remove_title(channel_id)
+    for cid in removed:
+        host._remove_sidebar_row("queue", cid)
+        host.channel_state_bus.publish(cid, in_queue=False)
+    if not removed:
+        host._on_details_queue_toggle(channel_id)
+
+
 def not_interested_with_undo(host, channel_id: str, suppressed: bool) -> None:
     """Mark or clear Not interested from a poster; marking offers Undo."""
-    host._not_interested(channel_id, suppressed)
-    if suppressed:
-        host.notification_manager.show(
-            title="Marked Not interested", type="info", auto_dismiss_ms=6000,
-            actions=[("Undo", lambda: host._not_interested(channel_id, False))])
+    if not suppressed:      # lit by any version, so cleared on each one that has it
+        for cid in host.data.user_state.not_interested_versions(channel_id):
+            host._not_interested(cid, False)
+        return
+    host._not_interested(channel_id, True)
+    host.notification_manager.show(
+        title="Marked Not interested", type="info", auto_dismiss_ms=6000,
+        actions=[("Undo", lambda: host._not_interested(channel_id, False))])

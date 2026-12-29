@@ -16,6 +16,7 @@ words and a provider category are two more fields on it.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from functools import partial
 
 from loguru import logger
 from PyQt6.QtCore import QEvent, QObject, QTimer, Qt, pyqtSignal
@@ -23,6 +24,7 @@ from PyQt6.QtGui import QPainter
 from PyQt6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QWidget
 
 from streamselect.core.discovery_engine import ContentCard
+from streamselect.core.title_marks import with_marks
 from streamselect.gui import channel_list_section_band as _band
 from streamselect.gui import cursor_affordance
 from streamselect.gui import deferred_config_save as _cfgsave
@@ -216,6 +218,8 @@ class _SearchPostersMixin:
         self._poster_refresh_timer.setInterval(30)
         self._poster_refresh_timer.timeout.connect(self._refresh_poster_grid)
         self._poster_generation = None
+        self._poster_marks: dict = {}       # your marks, by title, for the posters on screen
+        self._poster_marks_token = [0]
         # Deferred: the list and model this reads are built later in setup_ui.
         QTimer.singleShot(0, self._sync_search_posters)
 
@@ -272,7 +276,28 @@ class _SearchPostersMixin:
             self._poster_refresh_timer.start()
 
     def _refresh_poster_grid(self) -> None:
-        """Redraw the grid from the model's rows; new results go back to the top."""
+        """Redraw the grid from the model's rows, then read your marks on their titles."""
+        self._draw_poster_grid()
+        titles = [(c.id, c.content_key) for _r, kind, c in self.channel_model.display_rows()
+                  if kind == "channel"]
+        self._run_data(lambda data: data.discover.title_marks(titles), self._on_poster_marks,
+                       token_ref=self._poster_marks_token,
+                       on_error=lambda e: logger.warning(f"Poster marks could not be read: {e}"))
+
+    def _on_poster_marks(self, marks: dict) -> None:
+        if marks != self._poster_marks:
+            self._poster_marks = marks
+            self._draw_poster_grid()
+
+    def _refresh_poster_marks(self, channel_id: str, _delta: dict) -> None:
+        """Bus subscriber: one version's mark changed, so its title's posters may too."""
+        self._schedule_poster_refresh()
+        self._run_data(lambda data: data.discover.marks_of_channel(channel_id),
+                       lambda marks: self.discover_view.update_cards(partial(with_marks, marks=marks)),
+                       on_error=lambda e: logger.warning(f"Poster marks could not be read: {e}"))
+
+    def _draw_poster_grid(self) -> None:
+        """The model's rows as posters; new results go back to the top."""
         model = self.channel_model
         cards: list = []
         bands: list = []
@@ -283,7 +308,7 @@ class _SearchPostersMixin:
                 bands.append((len(cards), (row, kind), self._poster_band_height(kind)))
         generation = model.generation
         self._poster_grid.show_rows(
-            cards, bands, keep_scroll=generation == self._poster_generation)
+            with_marks(cards, self._poster_marks), bands, keep_scroll=generation == self._poster_generation)
         self._poster_generation = generation
         self._poster_grid.set_has_more(model.canFetchMore())
         self._sync_poster_grid_visibility()

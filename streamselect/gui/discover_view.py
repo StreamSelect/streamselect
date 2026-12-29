@@ -965,20 +965,21 @@ class DiscoverView(DiscoverGroupsMixin, DiscoverTilesMixin, QWidget):
                 "queue": self.queueToggleRequested, "not_interested": self.notInterestedToggled}
 
     def on_channel_state(self, channel_id: str, delta: dict) -> None:
-        """Bus subscriber (D60): a card's badges (liked, favourite, Watch Later,
-        watched) take a change made elsewhere. Only shelves holding the card are
-        rebuilt, through the same ``set_cards(replace=True)`` path zoom uses."""
+        """Bus subscriber (D60): a card's badges take a change made elsewhere."""
         from dataclasses import replace
 
         from streamselect.gui.channel_state_bus import row_changes
+        self.update_cards(lambda cards: [
+            replace(c, **row_changes(delta, c)) if c.channel_id == channel_id else c for c in cards])
+
+    def update_cards(self, change) -> None:
+        """Pass each shelf's cards through *change*, and redraw the shelves it altered."""
         for shelf_key, cards in list(self._shelf_data_cache.items()):
-            if not any(c.channel_id == channel_id for c in cards):
+            if (new := change(cards)) == cards:
                 continue
-            cards = [replace(c, **row_changes(delta, c)) if c.channel_id == channel_id else c
-                     for c in cards]
-            self._shelf_data_cache[shelf_key] = cards
+            self._shelf_data_cache[shelf_key] = new
             if shelf := self._shelf_widgets.get(shelf_key):
-                shelf.set_cards(cards, image_cache=self._image_cache, config=self._config, replace=True)
+                shelf.set_cards(new, image_cache=self._image_cache, config=self._config, replace=True)
                 QTimer.singleShot(120, self._trigger_image_load_all)
 
     # ---- Manage dialog ------------------------------------------------------

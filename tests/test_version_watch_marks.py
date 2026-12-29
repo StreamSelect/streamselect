@@ -11,7 +11,7 @@ from PyQt6.QtWidgets import QApplication, QPushButton
 from streamselect.core.config import Config
 from streamselect.core.database import Database
 from streamselect.data.layer import Data
-from streamselect.gui import icon_utils, theme
+from streamselect.gui import icon_utils, theme, version_marks
 from streamselect.gui.details_actions import ChannelActionState
 from streamselect.gui.details_versions import ChannelVersion, _VersionSection
 from tests.library_builder import seed
@@ -42,11 +42,21 @@ def chip(section, cid):
     return next(c for c in chips(section) if c.property("cv_cid") == cid)
 
 
+def roles(button):
+    """The icons a chip ends with, in order."""
+    lay = button.layout()
+    found = [icon_utils.label_role(lay.itemAt(i).widget()) for i in range(lay.count())] if lay else []
+    return [r for r in found if r]
+
+
 def role(button):
-    """The icon a chip ends with, drawn beside its words or after its quality badge."""
-    if button.layout() is None:
-        return icon_utils.button_role(button)
-    return icon_utils.label_role(button.layout().itemAt(button.layout().count() - 1).widget())
+    """A chip's one icon, or None."""
+    assert len(roles(button)) < 2
+    return next(iter(roles(button)), None)
+
+
+def words(button):
+    return button.text() or button.accessibleName()
 
 
 def count_pixels(button, token):
@@ -61,7 +71,7 @@ def test_a_started_version_ends_with_a_pie_and_an_untouched_one_does_not(section
     assert chip(section, "fr").toolTip().startswith("Can be resumed from 92:17, 82% in\n")
     assert count_pixels(chip(section, "fr"), "COLOR_PLAYBACK_IN_PROGRESS") > 10
     assert count_pixels(chip(section, "pl"), "COLOR_PLAYBACK_IN_PROGRESS") == 0
-    assert chip(section, "fr").text() == "France (FR)"             # the icon alone, no number
+    assert words(chip(section, "fr")) == "France (FR)"             # the icon alone, no number
 
 
 def test_the_mark_comes_after_a_quality_badge_and_fits_inside_the_button(section):
@@ -96,8 +106,8 @@ def test_a_version_tucked_away_marks_the_button_it_is_behind(section):
     assert role(bucket) == "partial_watched"
     section.load([copy("a", "FR"), copy("b", "FR", progress=60, percent=50)], {}, copy("nl", "NL"))
     merged = chip(section, "a")
-    assert merged.text().endswith("×2") and role(merged) == "partial_watched"
-    assert merged.toolTip().startswith("One of these: can be resumed from 1:00, 50% in\n")
+    assert words(merged).endswith("×2") and role(merged) == "partial_watched"
+    assert merged.toolTip().startswith("Among these:\nCan be resumed from 1:00, 50% in\n")
 
 
 def test_a_region_button_shows_the_furthest_version_inside(section):
@@ -117,15 +127,15 @@ def test_a_version_on_an_expired_source_cannot_be_resumed(section):
 
 def test_stopping_a_version_marks_it_while_the_page_is_open(section):
     versions = [copy("fr", "FR")]
-    section.set_watch(ChannelActionState("nl", media_type="movie", watch_progress=60, watch_percent=40))
+    section.set_state(ChannelActionState("nl", media_type="movie", watch_progress=60, watch_percent=40))
     section.load(versions, {}, copy("nl", "NL"))
-    current = next(c for c in chips(section) if c.text().startswith("Netherlands"))
+    current = next(c for c in chips(section) if words(c).startswith("Netherlands"))
     assert role(current) == "partial_watched"                      # read before the versions came
-    section.set_watch(ChannelActionState("fr", media_type="movie", watch_progress=600, watch_percent=80))
+    section.set_state(ChannelActionState("fr", media_type="movie", watch_progress=600, watch_percent=80))
     assert role(chip(section, "fr")) == "partial_watched_q3"
     section.load(versions, {}, copy("nl", "NL"))                   # drawn again: still there
     assert role(chip(section, "fr")) == "partial_watched_q3"
-    section.set_watch(ChannelActionState("fr", media_type="movie", watch_percent=100, watch_completed=True))
+    section.set_state(ChannelActionState("fr", media_type="movie", watch_percent=100, watch_completed=True))
     assert role(chip(section, "fr")) == "watched"
 
 
@@ -140,5 +150,35 @@ def test_the_versions_read_from_the_library_carry_their_place(tmp_path):
     (row,) = Data(db).details.versions(nl, Config(config_dir=tmp_path))
     version = ChannelVersion(**row)
     assert (version.media_type, version.watch_progress) == ("movie", 5537)
-    assert _VersionSection._can_resume(version)
+    assert version_marks.can_resume(version)
     db.close()
+
+
+def test_each_version_shows_its_own_marks_and_no_other_versions(section):
+    section.load([copy("fr", "FR", is_favorite=True, user_rating=1, progress=60, percent=50),
+                  copy("pl", "PL", user_rating=-1, is_rec_suppressed=True), copy("es", "ES")], {}, copy("nl", "NL"))
+    fr = chip(section, "fr")
+    assert roles(fr) == ["partial_watched", "favorite", "like"]
+    assert fr.toolTip().startswith("Can be resumed from 1:00, 50% in\nIn Favorites\nYou liked this\n")
+    assert roles(chip(section, "pl")) == ["dislike", "not_interested"] and roles(chip(section, "es")) == []
+    current = next(c for c in chips(section) if words(c).startswith("Netherlands"))
+    assert roles(current) == []
+
+
+def test_queueing_the_open_version_marks_its_button(section):
+    section.load([copy("fr", "FR")], {}, copy("nl", "NL"))
+    section.set_state(ChannelActionState("nl", in_queue=True, is_favorite=True))
+    current = next(c for c in chips(section) if words(c).startswith("Netherlands"))
+    assert roles(current) == ["favorite", "watch_later_on"] and roles(chip(section, "fr")) == []
+
+
+def test_every_mark_at_once_still_fits_the_pane(section):
+    full = {"progress": 60, "percent": 50, "is_favorite": True, "user_rating": 1, "detected_quality": "SD",
+            "measured": {"audio": ["French"], "height": 576, "source": "played"}}
+    nl = copy("nl", "NL", **full)
+    nl.in_queue = True
+    section.load([copy("fr", "FR")], {}, nl)
+    section.show()
+    current = next(c for c in chips(section) if len(roles(c)) == 4)
+    right = current.mapTo(section, current.rect().topRight()).x()
+    assert right <= section.width() and section.minimumSizeHint().width() <= 401

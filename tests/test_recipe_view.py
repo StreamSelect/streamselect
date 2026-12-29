@@ -960,6 +960,8 @@ class _RecordingProviders:
 
 
 class _RecordingRepos:
+    session = None      # read only for the marks on cards, and these return none
+
     def __init__(self):
         self.tags = _RecordingTags()
         self.providers = _RecordingProviders()

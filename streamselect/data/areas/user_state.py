@@ -23,6 +23,14 @@ class UserStateArea:
             if suppressed:
                 repos.ratings.clear(channel_id)
 
+    def not_interested_versions(self, channel_id: str) -> list[str]:
+        """The versions of the title that are marked Not interested."""
+        from streamselect.data.card_judgments import version_ids
+        from streamselect.data.conditions.user_state import rec_suppressed
+        with self._db.session_scope(commit=False) as session:
+            return [cid for (cid,) in session.query(ChannelDB.id).filter(
+                ChannelDB.id.in_(version_ids(session, channel_id)), rec_suppressed(ChannelDB))]
+
     def toggle_rating(self, channel_id: str, rating: int) -> int:
         """Set a like (1) or dislike (-1); the rating already set clears it. Returns the
         rating now stored (0 = none). A rating clears Not Interested."""

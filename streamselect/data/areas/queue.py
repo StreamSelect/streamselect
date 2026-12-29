@@ -125,6 +125,16 @@ class QueueArea:
         with self._db.session_scope() as session:
             RepositoryFactory(session).queue.remove(channel_id)
 
+    def remove_title(self, channel_id: str) -> list[str]:
+        """Take every version of the title off the queue; the ids that were on it."""
+        from streamselect.data.card_judgments import version_ids
+        with self._db.session_scope() as session:
+            queue = RepositoryFactory(session).queue
+            queued = [cid for cid in version_ids(session, channel_id) if queue.is_queued(cid)]
+            for cid in queued:
+                queue.remove(cid)
+        return queued
+
     def toggle(self, channel_id: str) -> bool:
         """Queue the channel, or take it off if queued. True when it is now queued."""
         with self._db.session_scope() as session:

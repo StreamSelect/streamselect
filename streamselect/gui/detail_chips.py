@@ -269,27 +269,40 @@ def add_quality_badge(btn: QPushButton, colour_token: str, *, bold: bool = False
     return btn
 
 
-def add_chip_mark(btn: QPushButton, role: str, colour_token: str) -> QPushButton:
-    """End a chip with one small icon, whether or not it carries a quality badge.
+def add_chip_marks(btn: QPushButton, marks: list, colour_token: str, *, bold: bool = False) -> QPushButton:
+    """End a chip with small icons, whether or not it carries a quality badge.
 
     Args:
         btn: A finished chip (after :func:`add_quality_badge`).
-        role: The icon's role in ``icons``.
-        colour_token: Name of the ``theme`` colour of the icon.
+        marks: ``version_marks.Mark`` rows, drawn in order; none leaves *btn* alone.
+        colour_token: Name of the ``theme`` colour of the chip's words.
+        bold: Bold the words.
 
     Returns:
         *btn*, mutated in place.
     """
-    line = btn.fontMetrics().height()
-    if btn.layout() is None:
-        btn.setIconSize(QSize(line, line))
-        icon_utils.set_button_icon(btn, role, color=lambda: getattr(theme, colour_token), trailing=True)
+    if not marks:
         return btn
-    icon = QLabel()
-    theme.style_fn(icon, lambda: f"color: {getattr(theme, colour_token)}; background: transparent;")
-    icon_utils.set_label_icon(icon, role, px=line)
-    btn.layout().addWidget(icon)
-    btn.setMinimumWidth(btn.layout().sizeHint().width())
+    layout = btn.layout()
+    if layout is None:
+        words = QLabel(btn.text().replace("&&", "&"))
+        theme.style_fn(words, lambda: (
+            f"color: {getattr(theme, colour_token)}; font-size: {theme.FONT_MD};"
+            f" background: transparent; font-weight: {'bold' if bold else 'normal'};"))
+        btn.setAccessibleName(words.text())
+        btn.setText("")
+        layout = QHBoxLayout(btn)
+        layout.setContentsMargins(8, 2, 8, 2)
+        layout.setSpacing(5)
+        layout.addWidget(words)
+    for mark in marks:
+        icon = QLabel()
+        theme.style_fn(icon, lambda token=mark.colour_token: (
+            f"color: {getattr(theme, token)}; background: transparent;"))
+        icon_utils.set_label_icon(icon, mark.role)
+        layout.addWidget(icon)
+    btn.setMinimumWidth(layout.sizeHint().width())
+    btn.setMinimumHeight(make_chip("x").sizeHint().height())
     return btn
 
 

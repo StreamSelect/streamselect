@@ -769,9 +769,9 @@ class MainWindow(_HistoryMixin, _ProviderMixin, _SourceAddMixin, _EmptyStateMixi
         # action-state fetch (details_pane.action_state_requested's handler)
         # as the bus's tier-2 authoritative re-read.
         self.channel_state_bus = ChannelStateBus(reread=self._on_action_state_requested)
-        self.channel_state_bus.subscribe(self._on_channel_state_echo)
-        self.channel_state_bus.subscribe(self.details_pane.on_channel_state)   # D60: Similar / versions rows
-        self.channel_state_bus.subscribe(self.discover_view.on_channel_state)   # D60: card badges
+        for heard in (self._on_channel_state_echo, self._refresh_poster_marks,    # D60: rows, posters
+                      self.details_pane.on_channel_state, self.discover_view.on_channel_state):
+            self.channel_state_bus.subscribe(heard)
 
         self.main_splitter.addWidget(self.details_pane)
 

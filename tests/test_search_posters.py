@@ -298,6 +298,8 @@ def test_a_search_posters_buttons_reach_the_app(qapp):
             self.not_interested = []
             self.notification_manager = MagicMock()
             self._search_history = MagicMock()
+            self.data = MagicMock()
+            self.data.queue.remove_title.return_value = []     # no version is queued yet
 
         def _on_details_queue_toggle(self, channel_id):
             self.queued.append(channel_id)

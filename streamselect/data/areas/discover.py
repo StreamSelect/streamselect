@@ -31,6 +31,21 @@ class DiscoverArea(Area):
                                                sk=sk, fk=fk, af=af, ek=ek)
         return self._read_session(read)
 
+    def title_marks(self, titles: list) -> dict:
+        """Your marks on each ``(channel_id, content_key)``, from any of its versions."""
+        from streamselect.data.card_judgments import title_marks
+        return self._read_session(title_marks, titles)
+
+    def marks_of_channel(self, channel_id: str) -> dict:
+        """:meth:`title_marks` for the title *channel_id* is a version of."""
+        from streamselect.core.database import ChannelDB
+        from streamselect.data.card_judgments import title_marks
+
+        def read(session):
+            key = session.query(ChannelDB.content_key).filter(ChannelDB.id == channel_id).scalar()
+            return title_marks(session, [(channel_id, key)])
+        return self._read_session(read)
+
     def has_your_lists(self, config) -> bool:
         """Whether Watch Alerts, Continue Watching or Up Next has a title."""
         from streamselect.data.discover_queue_shelf import alert_ids, split_queue

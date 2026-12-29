@@ -84,8 +84,9 @@ def test_marking_offers_undo_and_undo_clears_it():
 
 def test_clearing_needs_no_undo():
     host = MagicMock()
+    host.data.user_state.not_interested_versions.return_value = ["m2"]   # another version has it
     poster_actions.not_interested_with_undo(host, "m1", False)
-    host._not_interested.assert_called_once_with("m1", False)
+    host._not_interested.assert_called_once_with("m2", False)
     host.notification_manager.show.assert_not_called()
 
 
@@ -121,3 +122,14 @@ def test_clicking_the_bookmark_shows_it_took_at_once(qapp):
         assert not w._queue_btn.isChecked()
     finally:
         destroy_widget(w)
+
+
+def test_a_lit_bookmark_takes_off_whichever_versions_are_queued():
+    host = MagicMock()
+    host.data.queue.remove_title.return_value = ["m2", "m3"]
+    poster_actions.toggle_queued(host, "m1")
+    host._on_details_queue_toggle.assert_not_called()
+    assert [c.args for c in host._remove_sidebar_row.call_args_list] == [("queue", "m2"), ("queue", "m3")]
+    host.data.queue.remove_title.return_value = []
+    poster_actions.toggle_queued(host, "m1")
+    host._on_details_queue_toggle.assert_called_once_with("m1")

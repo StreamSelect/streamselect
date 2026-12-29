@@ -1,47 +1,66 @@
-"""Your judgment of each title on a Discover card: liked, disliked or not interested.
+"""Your marks on a title, read for its posters: liked, disliked, not interested,
+favourite, in the queue, watched, part-watched.
 
 Owner: "content that I've rated should show my rating on it, so I know what I've
-already seen." A judgment is stored per ROW (``user_channel_state.user_rating`` for like/dislike,
-``channels.is_rec_suppressed`` for Not Interested) but belongs to the TITLE, so it
-is collapsed at read on the stored ``content_key`` (CLAUDE.md "Judgment applies to
-the title"): a title you disliked under one source shows it under every source.
-One query for a page of cards, at the card dispatcher.
+already seen", and (2026-12-29) a poster shows every mark whichever version has it.
+Marks are stored per ROW but a poster is the TITLE, so they are collapsed at read
+on the stored ``content_key`` (CLAUDE.md "Judgment applies to the title").
 """
 
 from __future__ import annotations
-from streamselect.data.conditions.user_state import rated, rec_suppressed
-
-from dataclasses import replace
 
 from sqlalchemy import or_
 
 from streamselect.core.content_identity import title_key
+from streamselect.core.title_marks import TitleMarks, with_marks
+
+
+def title_marks(session, titles) -> "dict[str, TitleMarks]":
+    """Marks for each ``(channel_id, content_key)`` of *titles*, by ``title_key``.
+    Every title asked about is in the answer."""
+    from streamselect.core.database import ChannelDB, WatchQueueDB
+    from streamselect.core.user_state import UserChannelStateDB
+
+    titles = list(titles)
+    if not titles:
+        return {}
+    asked = or_(ChannelDB.content_key.in_({key for _, key in titles if key}),
+                ChannelDB.id.in_({cid for cid, _ in titles}))
+    found: dict[str, dict] = {title_key(key, cid): {} for cid, key in titles}
+
+    def of(key, cid) -> dict:
+        return found.setdefault(title_key(key, cid), {})
+
+    s = UserChannelStateDB
+    for cid, key, rating, suppressed, favorite, watched, position, percent in (
+            session.query(ChannelDB.id, ChannelDB.content_key, s.user_rating, s.is_rec_suppressed,
+                          s.is_favorite, s.watch_completed, s.watch_progress, s.watch_percent)
+            .join(s, s.channel_id == ChannelDB.id).filter(asked)):
+        m = of(key, cid)
+        if rating:
+            m["rating"] = min(m.get("rating", 1), rating)
+        for name, on in (("is_rec_suppressed", suppressed), ("is_favorite", favorite), ("watched", watched)):
+            if on:
+                m[name] = True
+        if position:
+            m["progress"] = max(m.get("progress", 0.0), (percent or 0) / 100)
+    for cid, key in (session.query(ChannelDB.id, ChannelDB.content_key)
+                     .join(WatchQueueDB, WatchQueueDB.channel_id == ChannelDB.id)
+                     .filter(WatchQueueDB.episode_id.is_(None), asked)):
+        of(key, cid)["in_queue"] = True
+    return {k: TitleMarks(**m) for k, m in found.items()}
 
 
 def with_judgments(session, cards: list) -> list:
-    """*cards* with ``user_rating`` / ``is_rec_suppressed`` set from your judgments."""
+    """*cards* showing your marks on their titles. One read for a page of cards."""
+    return with_marks(cards, title_marks(session, [(c.channel_id, c.content_key) for c in cards]))
+
+
+def version_ids(session, channel_id: str) -> list[str]:
+    """*channel_id* and every other version of its title."""
     from streamselect.core.database import ChannelDB
 
-    if not cards:
-        return cards
-    keys = {c.content_key for c in cards if c.content_key}
-    ids = {c.channel_id for c in cards}
-    rows = (session.query(ChannelDB.id, ChannelDB.content_key, ChannelDB.user_rating, ChannelDB.is_rec_suppressed)
-            .filter(or_(ChannelDB.content_key.in_(keys), ChannelDB.id.in_(ids)))
-            .filter(or_(rated(ChannelDB), rec_suppressed(ChannelDB)))
-            .all())
-    rating: dict[str, int] = {}
-    suppressed: set[str] = set()
-    for cid, key, r, supp in rows:
-        k = title_key(key, cid)
-        if r:            # a dislike anywhere outweighs a like elsewhere
-            rating[k] = min(rating.get(k, 1), r)
-        if supp:
-            suppressed.add(k)
-    out = []
-    for c in cards:
-        k = title_key(c.content_key, c.channel_id)
-        r, s = rating.get(k, 0), k in suppressed
-        out.append(replace(c, user_rating=r, is_rec_suppressed=s, is_liked=c.is_liked or r == 1)
-                   if (r or s) else c)
-    return out
+    key = session.query(ChannelDB.content_key).filter(ChannelDB.id == channel_id).scalar()
+    if not key:
+        return [channel_id]
+    return [cid for (cid,) in session.query(ChannelDB.id).filter(ChannelDB.content_key == key)]

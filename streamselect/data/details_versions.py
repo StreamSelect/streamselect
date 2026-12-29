@@ -103,6 +103,7 @@ def version_rows(session, channel_id: str, config) -> "list[dict] | None":
         return None
     repos = RepositoryFactory(session)
     queue_ids = repos.queue.get_queued_ids()
+    ratings = ratings_map(session)
     provider_names = {p.id: p.name for p in repos.providers.get_all()}
     hidden_provider_ids = set(repos.providers.get_hidden_provider_ids())
     # "Offline" (is_inactive) means an ENABLED source whose account has merely
@@ -164,6 +165,8 @@ def version_rows(session, channel_id: str, config) -> "list[dict] | None":
         "is_favorite": bool(ch.is_favorite),
         "in_history": bool(ch.play_count),
         "media_type": ch.media_type or "",
+        "user_rating": ratings.get(ch.id, 0),
+        "is_rec_suppressed": bool(ch.is_rec_suppressed),
         "watch_progress": int(ch.watch_progress or 0),
         "watch_percent": int(ch.watch_percent or 0),
         "watch_completed": bool(ch.watch_completed),
