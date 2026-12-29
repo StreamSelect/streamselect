@@ -31,7 +31,7 @@ def test_row_changes_speaks_each_rows_field_names():
     from streamselect.gui.details_versions import ChannelVersion
     v = ChannelVersion(channel_id="a", name="A", in_queue=False)
     assert row_changes({"rating": -1, "is_suppressed": True, "watch_completed": True}, v) == {
-        "user_rating": -1, "is_rec_suppressed": True, "watch_completed": True}
+        "user_rating": -1, "is_rec_suppressed": True, "watch_completed": True, "watch_percent": 100, "watch_progress": 0}
     card = ContentCard(channel_id="a", title="A", media_type="movie", thumbnail_url=None,
                        rating=None, year=None, progress_fraction=0.4)
     assert row_changes({"rating": 1, "watch_completed": True}, card) == {

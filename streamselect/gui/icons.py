@@ -259,6 +259,12 @@ def effective_watch_pct(watch_percent: int, watch_progress: int) -> int:
     return watch_percent or (1 if watch_progress > 0 else 0)
 
 
+#: Each watch glyph's drawn icon.
+WATCH_GLYPH_ROLES = {watched_icon: "watched", partial_watched_q1_icon: "partial_watched_q1",
+                     partial_watched_icon: "partial_watched", partial_watched_q3_icon: "partial_watched_q3",
+                     episode_icon: "episode"}
+
+
 def watch_progress_glyph(
     watch_percent: int,
     watch_completed: bool,
@@ -450,9 +456,7 @@ def watch_icon(glyph: str, muted: bool) -> object:
 
     # Drawn from the one icon set: each watch glyph maps to its mdi6 role.
     from streamselect.gui import icon_utils as _icon_utils  # local: icon_utils imports this module
-    role = {watched_icon: "watched", partial_watched_q1_icon: "partial_watched_q1",
-            partial_watched_icon: "partial_watched", partial_watched_q3_icon: "partial_watched_q3",
-            episode_icon: "episode"}.get(glyph, "episode")
+    role = WATCH_GLYPH_ROLES.get(glyph, "episode")
     icon = _icon_utils.role_icon(role, _theme.COLOR_MUTED if muted else _theme.COLOR_TEXT)
     _WATCH_ICON_CACHE[cache_key] = icon
     return icon

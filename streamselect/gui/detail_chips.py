@@ -39,7 +39,7 @@ from PyQt6.QtWidgets import QGridLayout, QHBoxLayout, QLabel, QPushButton, QWidg
 from streamselect.core.quality_vocab import QUALITY_TOKENS
 from streamselect.core.region_codes import REGION_FULL_NAMES
 from streamselect.gui import chip_row, cursor_affordance
-from streamselect.gui import icons
+from streamselect.gui import icon_utils, icons
 from streamselect.gui import theme
 from streamselect.gui.flow_layout import FlowLayout
 from streamselect.gui.qt_text_utils import escape_mnemonic
@@ -266,6 +266,30 @@ def add_quality_badge(btn: QPushButton, colour_token: str, *, bold: bool = False
 
     btn.setMinimumWidth(layout.sizeHint().width())
     btn.setMinimumHeight(make_chip("x").sizeHint().height())
+    return btn
+
+
+def add_chip_mark(btn: QPushButton, role: str, colour_token: str) -> QPushButton:
+    """End a chip with one small icon, whether or not it carries a quality badge.
+
+    Args:
+        btn: A finished chip (after :func:`add_quality_badge`).
+        role: The icon's role in ``icons``.
+        colour_token: Name of the ``theme`` colour of the icon.
+
+    Returns:
+        *btn*, mutated in place.
+    """
+    line = btn.fontMetrics().height()
+    if btn.layout() is None:
+        btn.setIconSize(QSize(line, line))
+        icon_utils.set_button_icon(btn, role, color=lambda: getattr(theme, colour_token), trailing=True)
+        return btn
+    icon = QLabel()
+    theme.style_fn(icon, lambda: f"color: {getattr(theme, colour_token)}; background: transparent;")
+    icon_utils.set_label_icon(icon, role, px=line)
+    btn.layout().addWidget(icon)
+    btn.setMinimumWidth(btn.layout().sizeHint().width())
     return btn
 
 

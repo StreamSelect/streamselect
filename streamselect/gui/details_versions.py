@@ -23,8 +23,9 @@ from streamselect.gui import icon_utils as _icon_utils
 from streamselect.gui import icons as _icons
 from streamselect.gui import theme as _theme
 from streamselect.gui.detail_chips import (
-    add_quality_badge, display_code, make_chip, make_flow, make_key, make_label_grid,
+    add_chip_mark, add_quality_badge, display_code, make_chip, make_flow, make_key, make_label_grid,
 )
+from streamselect.gui.details_actions import ChannelActionState, resume_state
 from streamselect.gui.details_version_groups import (
     DEFAULT_VISIBLE_REGIONS as VISIBLE_REGIONS,
     group_by_region,
@@ -87,6 +88,8 @@ class ChannelVersion:
     user_rating: int = 0            # +1 liked, -1 disliked, 0 no rating
     is_rec_suppressed: bool = False # "Not interested" set on this channel
     watch_completed: bool = False   # finished watching
+    watch_progress: int = 0         # seconds to resume from, 0 for none
+    watch_percent: int = 0          # how far in
     # How THIS source files this copy — tag_decomposer's "collection" facet off
     # the provider category, falling back to the raw category string (DETAILS-3c).
     # Used only for the merge-menu entry text and the filing tooltip; never on
@@ -196,6 +199,8 @@ class _VersionSection(QWidget):
         # (widget-owns-closure-owns-self is a reference cycle the Qt
         # top-level-widget leak guard catches; see _on_chip_clicked).
         self._versions_by_id: dict = {}
+        # The open copy's watch state, which can arrive before its versions do.
+        self._watch_states: dict[str, ChannelActionState] = {}
         self._preferred_channel_id: str | None = None
         self._setup()
 
@@ -275,6 +280,11 @@ class _VersionSection(QWidget):
             for v in ([current] if current else []) + active + filtered + offline
         }
 
+        self._watch_states = {cid: s for cid, s in self._watch_states.items()
+                              if current and cid == current.channel_id}
+        for state in self._watch_states.values():
+            self._take_watch(current, state)
+
         # A source glyph is only information when more than one ENABLED
         # source is in play — with one it repeats the same symbol on every
         # chip and crowds out the thing that actually varies (region/quality).
@@ -316,6 +326,21 @@ class _VersionSection(QWidget):
 
     def clear(self) -> None:
         self.load([])
+
+    def set_watch(self, state: ChannelActionState) -> None:
+        """A copy's stored watch state was read again: redraw its mark if it moved."""
+        self._watch_states[state.channel_id] = state
+        shown = self._versions_by_id.get(state.channel_id)
+        if shown is not None and self._take_watch(shown, state):
+            self._render()
+
+    @staticmethod
+    def _take_watch(v: ChannelVersion, state: ChannelActionState) -> bool:
+        """Copy *state*'s watch fields onto *v*; True when that changed them."""
+        new = (state.watch_progress, state.watch_percent, state.watch_completed)
+        old = (v.watch_progress, v.watch_percent, v.watch_completed)
+        v.watch_progress, v.watch_percent, v.watch_completed = new
+        return new != old
 
     def _on_pref_nudge_clicked(self) -> None:
         if self._preferred_channel_id:
@@ -379,6 +404,7 @@ class _VersionSection(QWidget):
         chip = make_chip(self._chip_label(self._current), "COLOR_TEXT_HI", selected=True, bold=True)
         add_quality_badge(chip, "COLOR_TEXT_HI", bold=True)
         chip.setToolTip(self._chip_tooltip(self._current, "The copy shown above"))
+        self._add_watch_mark(chip, [self._current])
         return chip
 
     # ------------------------------------------------------------------ #
@@ -430,6 +456,7 @@ class _VersionSection(QWidget):
         # over self, which is a widget<->closure reference cycle the Qt
         # top-level-widget leak guard catches.
         chip.setProperty("cv_region_code", group.code)
+        self._add_watch_mark(chip, list(group.versions))
         chip.clicked.connect(self._on_region_chip_clicked)
         return chip
 
@@ -476,6 +503,7 @@ class _VersionSection(QWidget):
     def _make_bucket_summary_chip(self, word: str, n: int) -> QPushButton:
         chip = make_chip(f"+{n} {word}", "COLOR_TEXT", dashed=True)
         chip.setToolTip(f"Show the {n} {word} copies")
+        self._add_watch_mark(chip, self._filtered_versions if word == "filtered" else self._offline_versions)
         chip.setProperty("cv_bucket", word)
         chip.clicked.connect(self._on_bucket_toggle_clicked)
         return chip
@@ -557,6 +585,34 @@ class _VersionSection(QWidget):
         if v.provider_id and self._show_source_icons:
             icon = self._provider_map.get(v.provider_id, {}).get("icon", "")
         return f"{icon} {name}" if icon else name
+
+    @staticmethod
+    def _can_resume(v: ChannelVersion) -> bool:
+        """The Resume button's own rule, for a copy that can be played at all."""
+        return not v.is_inactive and resume_state(
+            v.media_type, v.watch_progress, v.watch_completed)[0]
+
+    def _add_watch_mark(self, chip: QPushButton, versions: list) -> None:
+        """End *chip* with a pie when one of *versions* can be resumed (the
+        furthest one in), else a tick when one was watched to the end; nothing
+        otherwise. The tooltip says it in words."""
+        started = [v for v in versions if self._can_resume(v)]
+        if started:
+            v = max(started, key=lambda v: v.watch_percent)
+            glyph = _icons.watch_progress_glyph(v.watch_percent, False, 0)
+            minutes, seconds = divmod(v.watch_progress, 60)
+            words = f"Can be resumed from {minutes}:{seconds:02d}"
+            if v.watch_percent:
+                words += f", {v.watch_percent}% in"
+            token = "COLOR_PLAYBACK_IN_PROGRESS"
+        elif any(v.watch_completed and v.media_type != "live" for v in versions):
+            glyph, words, token = _icons.watched_icon, "Watched", "COLOR_OK"
+        else:
+            return
+        if len(versions) > 1:
+            words = f"One of these: {words[0].lower()}{words[1:]}"
+        add_chip_mark(chip, _icons.WATCH_GLYPH_ROLES[glyph], token)
+        chip.setToolTip(f"{words}\n{chip.toolTip()}")
 
     def _audio_note(self, v: ChannelVersion) -> str:
         """"English audio" when the measured audio contradicts the language the
@@ -657,6 +713,7 @@ class _VersionSection(QWidget):
                 chip.setProperty("cv_merge_cids", ",".join(m.channel_id for m in members))
             else:
                 chip.setToolTip(tooltip_fn(anchor))
+            self._add_watch_mark(chip, members)
             chip.clicked.connect(self._on_chip_clicked)
             chip.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
             chip.customContextMenuRequested.connect(self._on_chip_context_menu)
@@ -708,6 +765,12 @@ class _VersionSection(QWidget):
         actions = {}
         for v in members:
             act = menu.addAction(self._menu_entry_text(v))
+            if self._can_resume(v):
+                act.setIcon(_icon_utils.role_icon(
+                    _icons.WATCH_GLYPH_ROLES[_icons.watch_progress_glyph(v.watch_percent, False, 0)],
+                    _theme.COLOR_PLAYBACK_IN_PROGRESS))
+            elif v.watch_completed:
+                act.setIcon(_icon_utils.role_icon("watched", _theme.COLOR_OK))
             actions[act] = v.channel_id
         chosen = menu.exec(QCursor.pos())
         menu.deleteLater()

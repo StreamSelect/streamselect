@@ -5,8 +5,7 @@ from typing import TYPE_CHECKING, Optional
 from loguru import logger
 
 from PyQt6.QtWidgets import (
-    QWidget, QVBoxLayout, QHBoxLayout, QScrollArea, QFrame, QLabel,
-)
+    QWidget, QVBoxLayout, QHBoxLayout, QScrollArea, QFrame, QLabel)
 from PyQt6.QtCore import Qt, QEvent, pyqtSignal
 from PyQt6.QtGui import QPixmap
 
@@ -239,6 +238,7 @@ class DetailsPaneWidget(QWidget):
 
     def apply_action_state(self, state: ChannelActionState) -> None:
         """Called from main_window when the async DB load completes."""
+        self._versions.set_watch(state)      # another copy of this title counts too
         if not self.current_channel or self.current_channel.id != state.channel_id:
             return  # stale response — user already moved on
         self._action_bar.load(state)
