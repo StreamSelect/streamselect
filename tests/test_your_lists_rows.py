@@ -1,4 +1,4 @@
-"""Discover's top rows: Watch Alerts, Continue Watching, Up Next, and "Start in".
+"""Discover's top rows: Watch Alerts, Continue Watching, Up Next, and "Open on startup".
 
 Design "Opening on Your Lists" (HQ1-HQ13): the one Watch Queue shelf split into
 the titles you have started (most recent first) and the ones you have not (queue
@@ -119,7 +119,7 @@ def test_a_profile_with_the_old_queue_shelf_gets_the_three_rows_in_its_place(tmp
     assert cfg.discover_pinned_shelves == ["genre:Drama", ALERTS, CONTINUE, UP_NEXT]
 
 
-# ── Start in ─────────────────────────────────────────────────────────────
+# ── Open on startup ─────────────────────────────────────────────────────────────
 
 
 def _window(choice, *, last="browse", has_titles=True):
@@ -130,8 +130,12 @@ def _window(choice, *, last="browse", has_titles=True):
 
 
 @pytest.mark.parametrize("choice,last,has_titles,expected", [
-    ("auto", "browse", True, "discover"),
-    ("auto", "browse", False, None),
+    ("your_lists", "browse", True, "discover"),
+    ("your_lists", "browse", False, None),
+    ("auto", "sports", True, "sports"),             # the old default means the new one
+    ("auto", "browse", True, None),
+    ("sports", "browse", True, "sports"),
+    ("last", "recipe", True, "recipe"),
     ("discover", "browse", False, "discover"),
     ("epg", "browse", False, "epg"),
     ("browse", "browse", True, None),
@@ -152,7 +156,7 @@ def test_start_in_opens_the_chosen_view(choice, last, has_titles, expected):
 def test_automatic_stays_put_when_the_user_already_moved():
     from streamselect.gui import start_view
 
-    w = _window("auto")
+    w = _window("your_lists")
     w._run_data = lambda fn, on_result, on_error=None: (setattr(w, "view_mode", "epg"),
                                                          on_result(True))
     start_view.apply(w)
@@ -166,9 +170,12 @@ def test_the_view_showing_at_close_is_remembered():
     w.view_mode = "discover"
     start_view.remember(w)
     assert w.config.last_view == "discover"
-    w.view_mode = "recipe"                  # not a start view: kept as it was
+    w.view_mode = "sources_manager"         # not a main view: kept as it was
     start_view.remember(w)
     assert w.config.last_view == "discover"
+    w.view_mode, w._series_return_view = "series", "recipe"     # a series opened from Recipe
+    start_view.remember(w)
+    assert w.config.last_view == "recipe"
 
 
 def test_has_your_lists_reads_the_rows(lib_db, tmp_path):
@@ -195,8 +202,17 @@ def test_the_start_in_row_is_drawn_in_the_form(qtbot):
     host.show()
     qtbot.waitExposed(host)
     label = form.labelForField(combo)
-    assert label.text() == "Start in:" and combo.isVisible()
+    assert label.text() == "Open on startup:" and combo.isVisible()
     assert combo.width() > 0 and combo.geometry().left() > label.geometry().right()
-    assert [combo.itemText(i) for i in range(combo.count())][0] == "Automatic"
-    start_view.load_start_view(combo, SimpleNamespace(start_view="last"))
-    assert combo.currentText() == "Last view used"
+    assert [combo.itemText(i) for i in range(combo.count())][0] == "Last view used"
+    for stored, shown in (("last", "Last view used"), ("auto", "Last view used"), ("your_lists", "Automatic"),
+                          ("epg", "EPG")):
+        start_view.load_start_view(combo, SimpleNamespace(start_view=stored))
+        assert combo.currentText() == shown
+
+
+def test_a_new_profile_opens_on_the_last_view_used(tmp_path):
+    from streamselect.core.config import Config
+    from streamselect.gui import start_view
+
+    assert start_view.chosen(Config(config_dir=tmp_path)) == "last"

@@ -606,7 +606,7 @@ class Config(_WatchStateMixin, _ConfigMigrationsMixin, BaseModel):
     discover_dashboard_seeded: bool = Field(default=False, json_schema_extra=PROFILE)
     discover_folded_groups: list = Field(default_factory=list, json_schema_extra=PROFILE)  # Genres/Decades headings the user collapsed
     discover_hidden_shelves: list = Field(default_factory=list)
-    start_view: str = Field("auto", json_schema_extra=PROFILE)   # Settings → Content → Start in (gui/start_view.py)
+    start_view: str = Field("last", json_schema_extra=PROFILE)   # Settings → Startup & Updates (gui/start_view.py)
     last_view: str = Field("browse", json_schema_extra=PROFILE)  # the view showing at the last close
     discover_shelf_order: list = Field(default_factory=list)  # manual order within expanded zone
     discover_manage_folded_families: list = Field(default_factory=list)  # Manage-shelves dialog ONLY: folded family headings. Never a zone — folding hides rows in that dialog and changes nothing Discover renders.
@@ -789,7 +789,7 @@ class Config(_WatchStateMixin, _ConfigMigrationsMixin, BaseModel):
     # When True, bundled (.app) builds check GitHub Releases for a newer version
     # on startup and offer an assisted download.  Source runs are never
     # auto-checked (only the manual "Check for updates" action).  Toggle lives in
-    # Settings → Interface → Updates.
+    # Settings → Startup & Updates.
     update_check_enabled: bool = True
     # ISO-8601 UTC timestamp of the last automatic check.  Throttles automatic
     # checks to at most once / 24 h; "" = never checked.

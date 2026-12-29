@@ -188,7 +188,7 @@ SPECS: tuple[AppSpec, ...] = (
        "How many values show before \"Show all\""),
     _s("recent_days", "\"Played recently\" means the last:", "interface", "days", 1, 365, 30, " days",
        "Used in a source's Analytics"),
-    _s("update_check", "Look for a new version every:", "interface", "h", 1, 720, 24, " h",
+    _s("update_check", "Look for a new version every:", "startup", "h", 1, 720, 24, " h",
        "How often the app asks whether a newer version is out"),
     _s("poster_smallest", "Smallest poster size:", "interface", "n", 40, 100, 60, " %",
        "Where the poster size slider starts. Applies when the app next starts.", True),

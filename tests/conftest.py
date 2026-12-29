@@ -1380,7 +1380,7 @@ def mock_settings_density_widget(dlg) -> None:
     dlg._text_size_combo = MagicMock()
     dlg._text_size_combo.currentData.return_value = 1.0
     dlg._start_view_combo = MagicMock()
-    dlg._start_view_combo.currentData.return_value = "auto"
+    dlg._start_view_combo.currentData.return_value = "last"
     dlg._time_format_combo = MagicMock()
     dlg._time_format_combo.currentData.return_value = "system"
     dlg._date_format_combo = MagicMock()

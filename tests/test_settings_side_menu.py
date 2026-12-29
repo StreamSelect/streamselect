@@ -165,7 +165,7 @@ def test_scrolling_asks_qt_where_things_are_once_not_every_step(dialog, qapp, mo
 def test_the_highlight_follows_a_real_scroll_by_itself(dialog, qapp):
     dialog._nav.scroll.verticalScrollBar().triggerAction(QAbstractSlider.SliderAction.SliderToMaximum)
     QTest.qWait(150)
-    assert dialog._nav.section_id(dialog._nav.current_row()) == "sidebar"
+    assert dialog._nav.section_id(dialog._nav.current_row()) == SECTIONS[-1][0]
 
 
 def test_the_wheel_over_a_value_scrolls_the_page_and_keeps_the_value(dialog, qapp):

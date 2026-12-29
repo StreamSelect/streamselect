@@ -23,6 +23,7 @@ from streamselect.gui.settings_dialog_tabs import SettingsTabsMixin
 from streamselect.gui.settings_metadata_tab import SettingsMetadataTabMixin
 from streamselect.gui.settings_downloads_tab import SettingsDownloadsTabMixin
 from streamselect.gui.settings_subtitles_page import SUBTITLES_HELP, SubtitlesSettingsPage
+from streamselect.gui.settings_startup_tab import SettingsStartupTabMixin
 from streamselect.gui.settings_tray_tab import SettingsTrayTabMixin
 from streamselect.gui.settings_recording_tab import SettingsRecordingTabMixin
 from streamselect.gui.settings_app_tuning import AppTuningRows
@@ -255,8 +256,8 @@ SECTIONS: tuple[tuple[str, str, str, str, str], ...] = (
      "connection it competes with playback — which is why it defaults to "
      "once a day rather than hourly."),
     ("interface", "Interface", "palette", "_build_interface_tab",
-     "Search memory, how the channel list looks, source-refresh behavior "
-     "and update checks. Which sidebar sections show, and Watch Alerts, "
+     "Search memory, how the channel list looks and source-refresh "
+     "behavior. Which sidebar sections show, and Watch Alerts, "
      "have pages of their own."),
     ("metadata", "Metadata & API Keys", "info", "_build_metadata_tab",
      "TMDb/OMDb API keys, how long fetched metadata is cached, and EPG guide "
@@ -268,6 +269,9 @@ SECTIONS: tuple[tuple[str, str, str, str, str], ...] = (
      "effect as soon as you click OK or Apply. Hiding a section does not "
      "lose anything — it stops being built, and comes back exactly as it "
      "was when you show it again."),
+    ("startup", "Startup & Updates", "software_update", "_build_startup_tab",
+     "Which view StreamSelect opens on, and whether it looks for a newer "
+     "version of itself."),
 )
 
 #: Kept as the ``(id, label, builder)`` triples and the help mapping the rest of
@@ -298,7 +302,7 @@ def _comma_list(text: str) -> list[str]:
     return list(dict.fromkeys(p for p in map(str.strip, text.split(",")) if p))
 
 
-class SettingsDialog(SettingsTabsMixin, SettingsMetadataTabMixin, SettingsDownloadsTabMixin, SettingsRecordingTabMixin,
+class SettingsDialog(SettingsTabsMixin, SettingsStartupTabMixin, SettingsMetadataTabMixin, SettingsDownloadsTabMixin, SettingsRecordingTabMixin,
                      SettingsTrayTabMixin, QDialog):
     """Modal settings dialog: side menu, every section on one long page, explanations.
 
@@ -314,7 +318,7 @@ class SettingsDialog(SettingsTabsMixin, SettingsMetadataTabMixin, SettingsDownlo
     # collapse-variants were all saved by OK and then never applied, so the
     # setting looked dead until something else re-rendered the list.
     settings_applied = pyqtSignal()
-    check_updates_requested = pyqtSignal()  # "Check for updates now" clicked (Interface → Updates)
+    check_updates_requested = pyqtSignal()  # "Check for updates now" clicked (Startup & Updates)
     # Metadata tab TMDb/OMDb "Test" buttons: (provider_name, (success, message)) —
     # emitted by the executor worker (streamselect/gui/settings_dialog_tabs.py), the
     # connected slot is the only code that touches the result-badge widgets

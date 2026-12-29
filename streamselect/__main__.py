@@ -138,7 +138,7 @@ def main():
     # ...and until the first channel list, which they slowed as well (2026-12-15).
     window._after_first_list(_bg_loads.release_launch_loads, 0)
     from streamselect.gui import start_view
-    start_view.apply(window)          # Settings → Start in (Browse is already showing)
+    start_view.apply(window)          # Settings → Open on startup (Browse is already showing)
     if kept_sources:
         window.restore_sources(kept_sources)
 

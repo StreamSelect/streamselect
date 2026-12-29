@@ -585,7 +585,7 @@ class MainWindow(_HistoryMixin, _ProviderMixin, _SourceAddMixin, _EmptyStateMixi
 
         # Automatic update check — packaged builds only (the Flatpak too), so a
         # source-run developer is never nagged. The manual "Check for updates now" button
-        # (Settings → Interface → Updates) always works regardless of this gate.
+        # (Settings → Startup & Updates) always works regardless of this gate.
         # Deferred 3 s so startup work and the first paint finish first.
         if is_installed_build() and getattr(self.config, "update_check_enabled", True):
             QTimer.singleShot(3000, self.update_checker.check_async)
@@ -2074,7 +2074,7 @@ class MainWindow(_HistoryMixin, _ProviderMixin, _SourceAddMixin, _EmptyStateMixi
         Helpers set config fields with ``_persist=False`` so only the one
         ``config.save()`` here runs: one write per drag, not hundreds.
         """
-        start_view.remember(self)      # "Start in: Last view used"
+        start_view.remember(self)      # "Open on startup: Last view used"
         self.save_splitter_sizes(_persist=False)
         self.save_sidebar_section_sizes(_persist=False)
         self._save_filter_panel_width(_persist=False)

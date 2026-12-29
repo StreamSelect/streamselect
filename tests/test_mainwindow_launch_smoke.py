@@ -101,6 +101,17 @@ assert win.config.search_history == {}, win.config.search_history
 win.channels_list.clicked.emit(_rows.index(1, 0))
 assert [e["words"] for e in win.config.search_history["search"]] == ["hook"]
 
+# Reopening each main view the way launch does ("Open on startup: Last view used").
+from streamselect.gui import start_view
+win.__dict__.pop("_first_source_pending", None)
+for _name, _mode in (("discover", "discover"), ("epg", "epg"), ("sports", "sports"), ("recipe", "recipe")):
+    win.config.start_view, win.config.last_view = "auto", _name
+    start_view.apply(win)
+    assert win.view_mode == _mode, (_name, win.view_mode)
+    win.config.last_view = ""
+    start_view.remember(win)
+    assert win.config.last_view == _name
+
 # CLOSE IT. The window was built and walked away from, so closeEvent — every
 # registered cleanup, the view deactivation sweep, db.close() — ran in no test
 # that boots a real window. An exception or an init-order fault anywhere in

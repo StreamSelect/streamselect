@@ -13,7 +13,6 @@ from PyQt6.QtWidgets import (
 from streamselect.core.media_mix import format_media_share
 from streamselect.core.preference_engine import RecScoringSettings
 from streamselect.gui.settings_text_size import add_text_size_row
-from streamselect.gui.start_view import add_start_view_row
 from streamselect.gui.time_display_settings import add_time_format_rows
 from streamselect.gui.reorder_list import ReorderList
 from streamselect.gui import theme as _theme
@@ -305,7 +304,6 @@ class SettingsTabsMixin:
         shelves_group = QGroupBox("Discover shelves")
         shelves_form = QFormLayout(shelves_group)
         shelves_form.setSpacing(8)
-        self._start_view_combo = add_start_view_row(shelves_form)   # which view the app opens on
 
         shelf_threshold_row = QHBoxLayout()
         self._platform_shelf_min_spin = QSpinBox()
@@ -793,28 +791,6 @@ class SettingsTabsMixin:
         sources_form.addRow(self._refresh_all_inactive_check)
 
         layout.addWidget(sources_group)
-
-        updates_group = QGroupBox("Updates")
-        updates_layout = QVBoxLayout(updates_group)
-        updates_layout.setSpacing(8)
-
-        self._update_check_enabled_check = QCheckBox("Automatically check for updates")
-        self._update_check_enabled_check.setToolTip(
-            "When on, the packaged app checks GitHub for a newer release on startup\n"
-            "(at most once a day) and offers to download it. Running from source is\n"
-            "never auto-checked — use the button below to check on demand."
-        )
-        updates_layout.addWidget(self._update_check_enabled_check)
-
-        check_now_row = QHBoxLayout()
-        self._check_updates_btn = QPushButton("Check for updates now")
-        self._check_updates_btn.setToolTip("Check GitHub Releases for a newer version right now.")
-        self._check_updates_btn.clicked.connect(self.check_updates_requested.emit)
-        check_now_row.addWidget(self._check_updates_btn)
-        check_now_row.addStretch()
-        updates_layout.addLayout(check_now_row)
-
-        layout.addWidget(updates_group)
 
         layout.addStretch()
         return tab
