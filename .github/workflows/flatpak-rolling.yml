@@ -21,6 +21,7 @@ concurrency:
 
 permissions:
   contents: write  # upload the asset to the rolling release
+  actions: write   # start flatpak-updates.yml for a version tag
 
 jobs:
   build:
@@ -43,3 +44,10 @@ jobs:
         run: scripts/upload_to_rolling.sh StreamSelect.flatpak
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Put a version tag's Flatpak on the update address
+        # Not for a pre-release (v1.2.0-rc1): everyone would be updated to it.
+        if: github.ref_type == 'tag' && !contains(github.ref_name, '-')
+        run: gh workflow run flatpak-updates.yml --ref main -f tag="$GITHUB_REF_NAME"
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

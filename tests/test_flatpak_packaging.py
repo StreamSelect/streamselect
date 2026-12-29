@@ -121,3 +121,22 @@ def test_the_store_listing_gives_the_apps_version(tmp_path) -> None:
                        env={"FLATPAK_DEST": str(tmp_path), "PATH": "/usr/bin:/bin"})
     listing = ET.parse(next(tmp_path.rglob("*.metainfo.xml")))
     assert [r.get("version") for r in listing.iter("release")] == [__version__]
+
+
+def test_the_update_address_is_the_same_everywhere() -> None:
+    """The site builder, the README and the app id must name one address: a wrong
+    one installs fine and then never updates."""
+    script = (_FLATPAK / "build_update_site.sh").read_text()
+    url = next(line.split("=", 1)[1] for line in script.splitlines() if line.startswith("url="))
+    assert f"{url}/streamselect.flatpakref" in (_ROOT / "README.md").read_text()
+    assert f"app={_manifest()['app-id']}" in script
+
+
+def test_a_version_tag_starts_the_update_workflow() -> None:
+    flows = _ROOT / ".github" / "workflows"
+    steps = yaml.safe_load((flows / "flatpak-rolling.yml").read_text())["jobs"]["publish"]["steps"]
+    step = next(s for s in steps if "flatpak-updates.yml" in s.get("run", ""))
+    assert "github.ref_type == 'tag'" in step["if"] and "'-'" in step["if"], "no pre-releases"
+    # PyYAML reads the bare key ``on`` as True.
+    updates = yaml.safe_load((flows / "flatpak-updates.yml").read_text())
+    assert "tag" in updates[True]["workflow_dispatch"]["inputs"]

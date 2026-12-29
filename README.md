@@ -76,9 +76,17 @@ Get the latest build from the [releases page](https://github.com/StreamSelect/st
 
 | Platform | File | Notes |
 |---|---|---|
-| Linux | `StreamSelect.flatpak` | `flatpak install --user StreamSelect.flatpak` |
+| Linux | `StreamSelect.flatpak` | See below: one command, and it stays up to date. |
 | macOS (Apple Silicon) | `.dmg` | Not signed. See below. |
 | Windows | `StreamSelect-windows-x64.zip` | Unzip and run. The least tested of the three. |
+
+**Linux:** run this once. After that, `flatpak update` or your software center brings new versions.
+
+```bash
+flatpak install --user https://streamselect.github.io/streamselect/streamselect.flatpakref
+```
+
+If you already installed StreamSelect from a downloaded file, remove that copy first with `flatpak uninstall --user io.github.streamselect.StreamSelect`. Your library and settings stay.
 
 **macOS says the app is "damaged":** it isn't. The app isn't signed, so macOS blocks it. Move it to Applications, then run:
 
@@ -100,7 +108,7 @@ Double-click anything to play it. Right-click for everything else. Press `?` for
 
 - Downloading movies and episodes is built but hidden while it's tested.
 - Xtream accounts only. An Xtream M3U link works, but a plain M3U playlist file or a non-Xtream M3U URL doesn't.
-- The app checks for new versions and takes you to the download, but it doesn't install them itself.
+- The app checks for new versions and takes you to the download, but it doesn't install them itself. On Linux, Flatpak does.
 
 ## Run from source
 

@@ -1,0 +1,68 @@
+name: Flatpak updates (Linux)
+
+# Puts one release's Flatpak on the update address (GitHub Pages), signed, so
+# `flatpak update` finds it. flatpak-rolling.yml starts this after a version
+# tag's Flatpak is on its release; by hand, give the tag. It runs on main and
+# not on the tag, because Pages only accepts deployments from main.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release to publish, e.g. v1.18.1"
+        required: true
+
+concurrency:
+  group: flatpak-updates
+  cancel-in-progress: false
+
+permissions:
+  contents: write   # replace the release's bundle with the one that updates
+  pages: write
+  id-token: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      TAG: ${{ inputs.tag }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Install the Flatpak tools
+        run: sudo apt-get update -q && sudo apt-get install -yq flatpak ostree
+
+      - name: Download the release's Flatpak
+        run: gh release download "$TAG" -p StreamSelect.flatpak
+
+      - name: Build and sign the site
+        env:
+          SIGNING_KEY: ${{ secrets.FLATPAK_SIGNING_KEY }}
+        run: |
+          export GNUPGHOME="$RUNNER_TEMP/gnupg"; mkdir -m 700 "$GNUPGHOME"
+          printf '%s\n' "$SIGNING_KEY" | gpg --batch --quiet --import
+          KEY="$(gpg --list-secret-keys --with-colons | awk -F: '$1=="fpr"{print $10; exit}')"
+          test -n "$KEY" || { echo "::error::FLATPAK_SIGNING_KEY is missing"; exit 1; }
+          packaging/flatpak/build_update_site.sh StreamSelect.flatpak site "$KEY"
+          rm -rf "${RUNNER_TEMP:?}/gnupg"
+
+      - name: Check the signatures as a user's computer would
+        run: |
+          sed "s|^Url=.*|Url=file://$PWD/site/repo/|" site/streamselect.flatpakrepo > "$RUNNER_TEMP/check.flatpakrepo"
+          flatpak remote-add --user check "$RUNNER_TEMP/check.flatpakrepo"
+          flatpak remote-info --user check io.github.streamselect.StreamSelect
+
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: site
+          retention-days: 1
+
+      - id: deploy
+        uses: actions/deploy-pages@v4
+
+      - name: Give the release the bundle that updates itself
+        # The shared uploader reads the tag from these; this run itself is on main.
+        run: GITHUB_REF_TYPE=tag GITHUB_REF_NAME="$TAG" scripts/upload_to_rolling.sh StreamSelect.flatpak
