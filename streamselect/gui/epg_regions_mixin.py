@@ -17,6 +17,7 @@ from streamselect.core.region_codes import one_code_per_place
 from streamselect.gui import deferred_config_save as _cfgsave
 from streamselect.gui.details_versions import resolve_category_name
 from streamselect.gui.epg_hidden_mixin import _EpgHiddenMixin
+from streamselect.gui.qt_text_utils import escape_mnemonic
 from streamselect.gui.region_picker import Region, RegionPicker
 
 #: Where ``epg_filter_state`` keeps which regions are collapsed: {code: bool}, and whether
@@ -177,7 +178,7 @@ class _EpgRegionsMixin(_EpgHiddenMixin):
 
     def _region_heading_menu(self, row, global_pos) -> None:
         menu = QMenu(self)
-        menu.addAction(f"{'Expand' if row.shut else 'Collapse'} {row.label}", lambda: self._on_now_toggled(row))
+        menu.addAction(escape_mnemonic(f"{'Expand' if row.shut else 'Collapse'} {row.label}"), lambda: self._on_now_toggled(row))
         menu.addSeparator()
         menu.addAction("Expand all", lambda: self._collapse_groups(False))
         menu.addAction("Collapse all", lambda: self._collapse_groups(True))

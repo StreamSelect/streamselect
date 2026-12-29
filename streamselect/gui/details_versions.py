@@ -818,7 +818,7 @@ class _VersionSection(QWidget):
         hide_act = None
         if not v.is_inactive:
             menu.addSeparator()
-            hide_act = menu.addAction(f"Hide this {prefix} version")
+            hide_act = menu.addAction(escape_mnemonic(f"Hide this {prefix} version"))
             hide_act.setToolTip(f"Hides only: {v.name}")
             hide_act.setIcon(_icon_utils.role_icon("hide"))
         menu.addSeparator()
@@ -826,7 +826,7 @@ class _VersionSection(QWidget):
         # Admin rows — no icon (blank column signals a different tier). ONE row: a
         # "Filter out ALL" / "Hide the category" pair both sent this same request
         # while their tooltips promised two different behaviours.
-        exclude_act = menu.addAction(f'Exclude all "{prefix}" content')
+        exclude_act = menu.addAction(escape_mnemonic(f'Exclude all "{prefix}" content'))
         exclude_act.setToolTip(f"Hides every {prefix} copy everywhere — undo from the notice or Global Exclusions")
         menu.addSeparator()
 
@@ -846,11 +846,11 @@ class _VersionSection(QWidget):
         header = f"{full} ({prefix}) — excluded" if full else f"{prefix} — excluded"
 
         menu = QMenu(self)
-        title_act = menu.addAction(header)
+        title_act = menu.addAction(escape_mnemonic(header))
         title_act.setEnabled(False)
         menu.addSeparator()
 
-        restore_act = menu.addAction(f'Include "{prefix}" content again')
+        restore_act = menu.addAction(escape_mnemonic(f'Include "{prefix}" content again'))
         menu.addSeparator()
         # "Global Exclusions" is the app's one name for this surface — never
         # "filters", which is what this said while emitting into a dead stub.

@@ -9,6 +9,7 @@ be found and reversed there.
 from __future__ import annotations
 
 from streamselect.gui import deferred_config_save as _cfgsave
+from streamselect.gui.qt_text_utils import escape_mnemonic
 
 
 class _ExclusionActionsMixin:
@@ -100,6 +101,6 @@ class _ExclusionActionsMixin:
 
         menu = QMenu(self)
         for pid, name, value, n in ctx.collections:
-            act = menu.addAction(f"{value} · {name} ({n:,} channels)" if name else f"{value} ({n:,} channels)")
+            act = menu.addAction(escape_mnemonic(f"{value} · {name} ({n:,} channels)" if name else f"{value} ({n:,} channels)"))
             act.triggered.connect(lambda _c=False, p=pid, v=value: self._on_collection_exclude(p, v))
         menu.exec(QPoint(gx, gy))

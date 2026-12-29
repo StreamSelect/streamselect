@@ -13,6 +13,7 @@ import html as _html
 
 from streamselect.gui import theme as _theme
 from streamselect.gui.flow_layout import FlowLayout, enable_height_for_width
+from streamselect.gui.qt_text_utils import escape_mnemonic
 
 # Status icon role for each step state — the same roles the migration view uses.
 _STEP_ROLE: dict[StepStatus, str] = {
@@ -189,7 +190,7 @@ class NotificationCard(QFrame):
                 # growing a second action-button mechanism.
                 label, callback = action[0], action[1]
                 keep_open = action[2] if len(action) > 2 else False
-                btn = QPushButton(label)
+                btn = QPushButton(escape_mnemonic(label))
                 _theme.style_fn(btn, lambda: f"QPushButton {{ font-size: {_theme.FONT_MD}; font-weight: bold; border: 1px solid {_theme.COLOR_MUTED_2};"
                     " border-radius: 3px; padding: 2px 8px; }"
                     f"QPushButton:hover {{ background: {_theme.OVERLAY_15}; }}")

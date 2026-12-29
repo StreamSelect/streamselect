@@ -23,6 +23,7 @@ from streamselect.core import app_tuning, runtime_env, tray_state, watchlist
 from streamselect.core.epg_utils import now_utc
 from streamselect.gui import theme
 from streamselect.gui.icon_utils import role_icon, role_pixmap
+from streamselect.gui.qt_text_utils import escape_mnemonic
 from streamselect.gui.tuned_timer import TunedTimer
 
 #: Settings switch per notification kind.
@@ -270,12 +271,12 @@ class TrayController(QObject):
         if self.playing():
             m.addSection("Playing")
             for title in self.playing().values():
-                m.addAction(role_icon("play"), title or "A stream", self._host.show_from_tray)
+                m.addAction(role_icon("play"), escape_mnemonic(title or "A stream"), self._host.show_from_tray)
             m.addAction(role_icon("stop_playback"), "Stop playback", self.stop_playback)
         for heading, items in sections:
             m.addSection(heading)
             for item in items:
-                m.addAction(role_icon(_item_icon(item)), item.label(), lambda i=item: self.open_item(i))
+                m.addAction(role_icon(_item_icon(item)), escape_mnemonic(item.label()), lambda i=item: self.open_item(i))
         if not sections:
             m.addSection("Your alerts")
             m.addAction(f"Nothing alerted in the {tray_state.ahead_text()}").setEnabled(False)

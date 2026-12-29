@@ -21,6 +21,7 @@ from streamselect.core.games.auto_record import usual_length
 from streamselect.core.time_display import clock_text
 from streamselect.data.games_read import GameDTO, best_feed
 from streamselect.gui.game_card import preferred_feed_id
+from streamselect.gui.qt_text_utils import escape_mnemonic
 
 
 def record_choice(game: GameDTO, preferred_key: Optional[str]):
@@ -41,7 +42,7 @@ def add_record_action(menu: QMenu, view, game: GameDTO) -> None:
     if feed is None:
         return
     start, end = record_window(game, view.sports.get(game.sport))
-    act = menu.addAction(f"Record this game  ({feed.title})")
+    act = menu.addAction(escape_mnemonic(f"Record this game  ({feed.title})"))
     act.setToolTip(f"Records {feed.title} from {clock_text(to_local(start))} until about "
                    f"{clock_text(to_local(end))}, with a few minutes either side. StreamSelect has to "
                    "be running; it takes this source's connection, with a countdown if you're "

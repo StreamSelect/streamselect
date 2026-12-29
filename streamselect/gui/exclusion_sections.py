@@ -31,6 +31,7 @@ from PyQt6.QtWidgets import (
 
 from streamselect.gui import icon_utils as _icon_utils
 from streamselect.gui import theme as _theme
+from streamselect.gui.qt_text_utils import escape_mnemonic
 
 #: The narrowest a grid cell may get before the grid drops a column.
 _MIN_CELL_PX = 210
@@ -173,7 +174,7 @@ class TagExclusionSection(QWidget):
         hl = QHBoxLayout(cell)
         hl.setContentsMargins(2, 1, 2, 1)
         hl.setSpacing(6)
-        cb = QCheckBox(label.replace("&", "&&"))  # a lone & is a Qt shortcut marker
+        cb = QCheckBox(escape_mnemonic(label))  # a lone & is a Qt shortcut marker
         cb.setChecked(checked)
         _theme.style(cb, "FILTER_ITEM_TEXT")
         hl.addWidget(cb)

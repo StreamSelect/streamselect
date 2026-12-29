@@ -21,6 +21,7 @@ from streamselect.gui import theme as _theme
 from streamselect.gui.detail_chips import SECTION_INDENT, make_chip
 from streamselect.gui.details_section_header import CollapsibleHeader, CollapsibleMixin
 from streamselect.gui.qt_size_utils import no_width_force
+from streamselect.gui.qt_text_utils import escape_mnemonic
 
 #: Titles whose results are kept while you browse: each holds the files it compared.
 _KEPT_SEARCHES = 5
@@ -212,7 +213,7 @@ class SubtitlesSection(CollapsibleMixin, QWidget):
         lay.addWidget(label)
 
     def _draw_found(self, lay, found: FoundSubtitle) -> None:
-        button = QRadioButton(f"{found.language} · {found.label}")
+        button = QRadioButton(escape_mnemonic(f"{found.language} · {found.label}"))
         button.setToolTip("\n".join(p for p in (found.name, f"From {found.source}" if found.source else "") if p))
         no_width_force(button)
         button.clicked.connect(lambda _checked, f=found: self.picked.emit(f))

@@ -27,6 +27,7 @@ from streamselect.gui import cursor_affordance
 from streamselect.gui import deferred_config_save as _cfgsave
 from streamselect.gui import icon_utils as _icon_utils
 from streamselect.gui import theme as _theme
+from streamselect.gui.qt_text_utils import escape_mnemonic
 
 
 class CollapsibleHeader(QWidget):
@@ -72,7 +73,8 @@ class CollapsibleHeader(QWidget):
         self._chevron.clicked.connect(self.toggle)
         row.addWidget(self._chevron)
 
-        self._title = QPushButton(title)
+        self._title_text = title        # the button's own text has its "&" doubled
+        self._title = QPushButton(escape_mnemonic(title))
         self._title.setFlat(True)
         _theme.style(self._title, "DETAIL_SECTION_TITLE")
         cursor_affordance.set_clickable(self._title)
@@ -128,7 +130,7 @@ class CollapsibleHeader(QWidget):
         # tooltip that could be on any of seven headers tells you nothing you
         # could not already see.
         verb = "Expand" if self._collapsed else "Collapse"
-        tip = f"{verb} {self._title.text()}"
+        tip = f"{verb} {self._title_text}"
         if self._hint:
             tip = f"{tip} — {self._hint}"
         self._chevron.setToolTip(tip)
@@ -138,11 +140,12 @@ class CollapsibleHeader(QWidget):
 
     def set_title(self, title: str) -> None:
         """Rename the section — and its tooltip with it, which names the title."""
-        self._title.setText(title)
+        self._title_text = title
+        self._title.setText(escape_mnemonic(title))
         self._sync()
 
     def title(self) -> str:
-        return self._title.text()
+        return self._title_text
 
     def set_summary(self, summary: str, tooltip: str = "") -> None:
         """The right-aligned count. Empty string hides it."""

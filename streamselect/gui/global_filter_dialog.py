@@ -28,14 +28,14 @@ from loguru import logger
 
 from streamselect.core.config import Config
 from streamselect.data.layer import Data
-from streamselect.gui import cursor_affordance
-from streamselect.gui import icon_utils as _icon_utils
+from streamselect.gui import cursor_affordance, icon_utils as _icon_utils
 from streamselect.gui.dialog_chrome import dialog_buttons
 from streamselect.gui.exclusion_sections import (
     SectionCollapser, TagExclusionSection, genre_mode_choice, load_tag_counts,
     ExclusionToggles, collection_pairs, collection_section, remember_dialog_size, restore_dialog_size,
 )
 from streamselect.gui.fonts import monospace_family
+from streamselect.gui.qt_text_utils import escape_mnemonic
 from streamselect.gui.scoped_filter_box import ScopedFilterBox
 from streamselect.gui import theme as _theme
 
@@ -289,7 +289,7 @@ class _GroupSection(_ExpandableSection, QWidget):
 
             full_name = "" if name.startswith("\0") else name
             label = f"[{'·'.join(codes)}] {full_name}" if full_name else prefix
-            cb = QCheckBox(label)
+            cb = QCheckBox(escape_mnemonic(label))
             cb.setChecked(any(c.upper() in self._initial_checked for c in codes))
             _theme.style_fn(cb, lambda: f"font-size: {_theme.FONT_LG}; font-family: '{monospace_family()}';")
             cb.stateChanged.connect(self._on_prefix_changed)
@@ -637,7 +637,7 @@ class GlobalFilterDialog(QDialog):
         hidden = list(self._config.global_filter_excluded_prefixes)
         self._hidden_row.setVisible(bool(hidden))
         for prefix in hidden:
-            chip = QPushButton(f"{prefix} ×")
+            chip = QPushButton(escape_mnemonic(f"{prefix} ×"))
             chip.setFlat(True)
             _theme.style_fn(chip, lambda: f"QPushButton {{ font-size: {_theme.FONT_MD}; color: {_theme.COLOR_TEXT}; border: 1px solid {_theme.COLOR_BORDER};"
                 " border-radius: 3px; padding: 1px 6px; }"
@@ -899,7 +899,7 @@ class GlobalFilterDialog(QDialog):
             rl    = QHBoxLayout(row)
             rl.setContentsMargins(2, 2, 2, 2)
             rl.setSpacing(8)
-            cb = QCheckBox(name)
+            cb = QCheckBox(escape_mnemonic(name))
             cb.setChecked(name in excluded)
             _theme.style(cb, "FILTER_ITEM_TEXT")
             rl.addWidget(cb)

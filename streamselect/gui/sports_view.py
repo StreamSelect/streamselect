@@ -45,6 +45,7 @@ from streamselect.gui import deferred_config_save as _cfgsave
 from streamselect.gui import icon_utils as _icon_utils
 from streamselect.gui import theme as _theme
 from streamselect.gui.chips import ToggleChip
+from streamselect.gui.qt_text_utils import escape_mnemonic
 from streamselect.gui.sports_freshness import build_freshness_row, listings_text
 from streamselect.gui.content_view import ContentView
 from streamselect.gui.flow_layout import FlowLayout
@@ -717,7 +718,7 @@ class SportsView(SportsGuideMixin, SportsPickingMixin, SportsRecordingsMixin, Sp
         bell = self._alert_bell(g, over=playable)
         alerted = bell.covering and not playable
         if openable:
-            row = QPushButton(g.matchup)
+            row = QPushButton(escape_mnemonic(g.matchup))
             row.setProperty("alerted", "true" if alerted else "false")
             row.setProperty("open", "true" if is_open else "false")
             _theme.style(row, "GAME_FEED_ROW")

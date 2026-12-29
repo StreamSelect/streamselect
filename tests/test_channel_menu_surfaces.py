@@ -225,7 +225,7 @@ def test_versions_inactive_source_order_matches_the_old_menu(qapp):
     menu = build_channel_menu(ctx, handlers, parent=None)
     texts = _texts(menu)
     assert texts == [
-        "US", "Reactivate source & play", "Show details for US version",
+        "US", "Reactivate source && play", "Show details for US version",
         "Add to Favorites", "Add to Watch Queue",
     ], texts
 

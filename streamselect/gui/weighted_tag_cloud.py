@@ -40,6 +40,7 @@ from streamselect.gui import icon_utils as _icon_utils
 from streamselect.gui import theme as _theme
 from streamselect.gui.flow_layout import FlowContainer
 from streamselect.gui.scoped_filter_box import ScopedFilterBox
+from streamselect.gui.qt_text_utils import escape_mnemonic
 
 def _half_size(font_token: str) -> str:
     """About half the ROW height (0.6 x the name size), floored at FONT_SM."""
@@ -195,7 +196,7 @@ class _TagButton(QPushButton):
             # weighted size "Frank Welker 51" read as one giant label.
             self._build_counted(count_str, name_html, font_token, color)
         else:
-            self.setText(label)
+            self.setText(escape_mnemonic(label))
             if mark_role:
                 _icon_utils.set_button_icon(self, mark_role)
         self.adjustSize()

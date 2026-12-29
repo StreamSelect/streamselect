@@ -26,6 +26,7 @@ from PyQt6.QtWidgets import (
 
 from streamselect.gui import icon_utils as _icon_utils
 from streamselect.gui import theme as _theme
+from streamselect.gui.qt_text_utils import escape_mnemonic
 
 
 class ToggleChip(QPushButton):
@@ -355,7 +356,7 @@ class FilterDropdown(QPushButton):
 
         for group_name in sorted(self.groups.keys()):
             count = self.groups[group_name]
-            checkbox = QCheckBox(f"{group_name} ({count:,})")
+            checkbox = QCheckBox(escape_mnemonic(f"{group_name} ({count:,})"))
             checkbox.setChecked(group_name in self.selected_groups)
             checkbox.stateChanged.connect(
                 lambda state, name=group_name: self.on_checkbox_changed(name, state)

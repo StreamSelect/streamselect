@@ -14,6 +14,7 @@ from PyQt6.QtCore import QPoint, Qt, pyqtSignal
 from PyQt6.QtWidgets import QCheckBox, QFrame, QHBoxLayout, QLabel, QScrollArea, QVBoxLayout, QWidget
 
 from streamselect.gui import theme as _theme
+from streamselect.gui.qt_text_utils import escape_mnemonic
 from streamselect.gui.region_picker import RegionPicker
 from streamselect.gui.scoped_filter_box import ScopedFilterBox
 from streamselect.gui.tool_view import clear_layout
@@ -95,7 +96,7 @@ class _Column(QWidget):
         for choice in choices:
             line = QHBoxLayout()
             line.setContentsMargins(_INDENT_PX if choice.under else 0, 0, 0, 0)
-            check = QCheckBox(f"{choice.value}  ({choice.count:,})")
+            check = QCheckBox(escape_mnemonic(f"{choice.value}  ({choice.count:,})"))
             check.setToolTip(f"{choice.count:,} channel{'' if choice.count == 1 else 's'}")
             check.toggled.connect(lambda on, v=choice.value: self.ticked.emit(v, on))
             line.addWidget(check)

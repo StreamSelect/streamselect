@@ -13,6 +13,7 @@ from __future__ import annotations
 from PyQt6.QtWidgets import QMenu, QMessageBox
 
 from streamselect.data.discover_shelves import _RECIPE_PREFIX, _USER_CAT_PREFIX
+from streamselect.gui.qt_text_utils import escape_mnemonic
 
 
 def show_shelf_menu(view, shelf_key: str, global_pos) -> None:
@@ -23,9 +24,9 @@ def show_shelf_menu(view, shelf_key: str, global_pos) -> None:
     menu = QMenu(view)
     title = shelf._title
     if shelf._collapsed:
-        menu.addAction(f"Expand {title}", lambda: view._on_expand_requested(shelf_key))
+        menu.addAction(escape_mnemonic(f"Expand {title}"), lambda: view._on_expand_requested(shelf_key))
     else:
-        menu.addAction(f"Collapse {title}", lambda: view._on_collapse_requested(shelf_key))
+        menu.addAction(escape_mnemonic(f"Collapse {title}"), lambda: view._on_collapse_requested(shelf_key))
     if view._shelf_zones.get(shelf_key) == "pinned":
         menu.addAction("Unpin", lambda: view._on_unpin_requested(shelf_key))
     else:

@@ -31,6 +31,7 @@ from streamselect.core.playback_resume import has_saved_place
 from streamselect.gui import icon_utils as _icon_utils
 from streamselect.gui import theme as _theme
 from streamselect.gui.channel_menu_layouts import SURFACE_LAYOUTS
+from streamselect.gui.qt_text_utils import escape_mnemonic
 
 __all__ = [
     "ChannelMenuContext",
@@ -905,7 +906,7 @@ def add_channel_action(menu: QMenu, token: str, ctx: ChannelMenuContext, handler
     action_def = ACTIONS[token]
     # Parent the QAction to the menu (not to parent widget) so Qt owns
     # the object and it is not garbage-collected while the menu is open.
-    act = QAction(action_def.label(ctx), menu)
+    act = QAction(escape_mnemonic(action_def.label(ctx)), menu)
     act.setToolTip(action_def.tooltip(ctx) if callable(action_def.tooltip) else action_def.tooltip)
 
     # QAction.setIcon() reserves a uniform icon column: frequent actions
@@ -965,7 +966,7 @@ def build_channel_menu(
     menu = QMenu(parent)
 
     if ctx.header:
-        header_act = QAction(ctx.header, menu)
+        header_act = QAction(escape_mnemonic(ctx.header), menu)
         header_act.setEnabled(False)
         menu.addAction(header_act)
         menu.addSeparator()

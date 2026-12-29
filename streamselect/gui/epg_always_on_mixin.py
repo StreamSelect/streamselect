@@ -21,6 +21,7 @@ from streamselect.gui.order_button import OrderButton, OrderPart
 from streamselect.gui.always_on_list import AlwaysOnList, GroupPicker, loop_rows
 from streamselect.gui.epg_regions_mixin import NARROW_PX
 from streamselect.gui.guide_rows import HEADER, GuideRow
+from streamselect.gui.qt_text_utils import escape_mnemonic
 from streamselect.gui.region_picker import Region
 from streamselect.gui.scoped_filter_box import ScopedFilterBox
 
@@ -236,7 +237,7 @@ class _EpgAlwaysOnMixin:
             self._collapse_loop_groups({g.code: collapse for g in self._loop_groups})
             self.always_on_list.scrollToTop()
         menu = QMenu(self)
-        menu.addAction(f"{'Expand' if row.shut else 'Collapse'} {row.label}", lambda: self._always_on_toggled(row))
+        menu.addAction(escape_mnemonic(f"{'Expand' if row.shut else 'Collapse'} {row.label}"), lambda: self._always_on_toggled(row))
         menu.addSeparator()
         menu.addAction("Expand all", lambda: every(False))
         menu.addAction("Collapse all", lambda: every(True))

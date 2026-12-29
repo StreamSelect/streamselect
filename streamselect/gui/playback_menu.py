@@ -15,6 +15,7 @@ from PyQt6.QtWidgets import QMenu
 from streamselect.core.players.live_playback import LivePlayback, LiveTrack
 from streamselect.gui import deferred_config_save as _cfgsave
 from streamselect.gui import subtitle_actions
+from streamselect.gui.qt_text_utils import escape_mnemonic
 from streamselect.gui.settings_player_rows import (
     DECODER_OPTIONS, DECODER_TIP, DOWNMIX_OPTIONS, DOWNMIX_TIP, LIVE_SUBTITLES_LABEL,
     LIVE_SUBTITLES_TIP, NORMALIZE_LABEL, NORMALIZE_TIP,
@@ -31,14 +32,9 @@ def _change(host: Any, field: str, value: object, message: str) -> None:
     host.status(message, ms=4000)
 
 
-def _text(value: str) -> str:
-    """Menu text for a title: a bare & would underline the next letter and vanish."""
-    return value.replace("&", "&&")
-
-
 def _add_line(menu: QMenu, text: str) -> None:
     """Add a line that only informs, which is why it is not clickable."""
-    menu.addAction(_text(text)).setEnabled(False)
+    menu.addAction(escape_mnemonic(text)).setEnabled(False)
 
 
 def _add_play_queue(host: Any, menu: QMenu, live: LivePlayback) -> None:
@@ -53,12 +49,12 @@ def _add_play_queue(host: Any, menu: QMenu, live: LivePlayback) -> None:
         return (live.queue_titles[index] if live.queue_titles else None) or f"Item {index + 1}"
 
     now = f"Play queue: {live.position} of {live.count}"
-    sub = menu.addMenu(_text(f"{now} · {live.current_title}" if live.current_title else now))
+    sub = menu.addMenu(escape_mnemonic(f"{now} · {live.current_title}" if live.current_title else now))
     sub.setToolTipsVisible(True)
     group = QActionGroup(sub)
     group.setExclusive(True)
     for index in range(live.count):
-        action = QAction(_text(f"{index + 1}. {name(index)}"), sub, checkable=True)
+        action = QAction(escape_mnemonic(f"{index + 1}. {name(index)}"), sub, checkable=True)
         playing = index == live.position - 1
         action.setChecked(playing)
         action.setEnabled(not playing)
@@ -69,7 +65,7 @@ def _add_play_queue(host: Any, menu: QMenu, live: LivePlayback) -> None:
     if live.position == live.count:
         _add_line(menu, "Last in the play queue")
     else:
-        following = menu.addAction(_text(f"Next: {name(live.position)}"))
+        following = menu.addAction(escape_mnemonic(f"Next: {name(live.position)}"))
         following.setToolTip("Jump to this item")
         following.triggered.connect(
             lambda _c: host._jump_play_queue(live.key, live.position, name(live.position)))
@@ -94,14 +90,14 @@ def _add_setting_menu(host: Any, menu: QMenu, title: str, field: str, options, t
     """Add a submenu of exclusive choices for one setting, naming the current one."""
     current = getattr(host.config, field, options[0][0])
     current_label = next((label for value, label in options if value == current), options[0][1])
-    sub = menu.addMenu(f"{title}: {current_label}")
+    sub = menu.addMenu(escape_mnemonic(f"{title}: {current_label}"))
     sub.setToolTipsVisible(True)
     sub.menuAction().setEnabled(enabled)
     sub.menuAction().setToolTip(tip if enabled else _OVERRIDE_TIP)
     group = QActionGroup(sub)
     group.setExclusive(True)
     for value, label in options:
-        action = QAction(label, sub, checkable=True)
+        action = QAction(escape_mnemonic(label), sub, checkable=True)
         action.setChecked(value == current)
         action.setToolTip(tip)
         action.triggered.connect(
@@ -118,7 +114,7 @@ def _add_track_menu(host: Any, menu: QMenu, live: LivePlayback, title: str, prop
         menu.addAction(f"{title}: none in this stream").setEnabled(False)
         return menu
     current = next((t.label for t in tracks if t.selected), "Off")
-    sub = menu.addMenu(_text(f"{title}: {current}"))
+    sub = menu.addMenu(escape_mnemonic(f"{title}: {current}"))
     sub.setToolTipsVisible(True)
     group = QActionGroup(sub)
     group.setExclusive(True)
@@ -126,7 +122,7 @@ def _add_track_menu(host: Any, menu: QMenu, live: LivePlayback, title: str, prop
     if allow_off:
         choices.append(("no", "Off", not any(t.selected for t in tracks)))
     for value, label, selected in choices:
-        action = QAction(_text(label), sub, checkable=True)
+        action = QAction(escape_mnemonic(label), sub, checkable=True)
         action.setChecked(selected)
         action.setToolTip("Changes this player window only")
         action.triggered.connect(lambda _c, v=value, name=label: host._send_player_command(

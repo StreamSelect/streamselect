@@ -13,6 +13,7 @@ from streamselect.gui import icon_utils as _icon_utils
 from streamselect.gui import theme as _theme
 from streamselect.gui.details_section_header import CollapsibleHeader, CollapsibleMixin
 from streamselect.gui.details_versions import ChannelVersion, resolve_category_name
+from streamselect.gui.qt_text_utils import escape_mnemonic
 
 
 def _icon_btn() -> str:
@@ -253,7 +254,7 @@ class _SimilarSection(CollapsibleMixin, QWidget):
         # 3. Prefix chip — right-click opens context menu to add to global exclusions
         if prefix:
             full_name = resolve_category_name(prefix, self.config) or prefix
-            chip = QPushButton(prefix)
+            chip = QPushButton(escape_mnemonic(prefix))
             chip.setFixedHeight(18)
             _theme.style(chip, "CATEGORY_CHIP_SM")
             chip.setToolTip(full_name)
@@ -388,10 +389,10 @@ class _SimilarSection(CollapsibleMixin, QWidget):
         header = f"{full} ({prefix})" if full else prefix
 
         menu = QMenu(self)
-        title_act = menu.addAction(header)
+        title_act = menu.addAction(escape_mnemonic(header))
         title_act.setEnabled(False)
         menu.addSeparator()
-        excl_act = menu.addAction(f"Add '{prefix}' to Global Exclusions")
+        excl_act = menu.addAction(escape_mnemonic(f"Add '{prefix}' to Global Exclusions"))
         excl_act.setToolTip(
             f"Hides all {prefix} content from recommendations, Similar Titles, and Discovery"
         )

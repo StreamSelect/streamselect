@@ -35,6 +35,7 @@ from streamselect.gui import downloaded_scope as _dl_scope
 from streamselect.gui import ui_phase as _phase
 from streamselect.gui import channel_transparency as _transparency, subtitle_actions
 from streamselect.gui.channel_transparency import AT_LEAST as _transparency_at_least
+from streamselect.gui.qt_text_utils import escape_mnemonic
 
 
 
@@ -1129,10 +1130,9 @@ class _ChannelListMixin:
             variant_id = opt.get("id")
             if not variant_id:
                 continue
-            act = QAction(label, menu)
+            act = QAction(escape_mnemonic(label), menu)
             act.triggered.connect(
-                lambda checked=False, vid=variant_id: self.play_channel_by_id(vid)
-            )
+                lambda checked=False, vid=variant_id: self.play_channel_by_id(vid))
             menu.addAction(act)
         if not menu.actions():
             return

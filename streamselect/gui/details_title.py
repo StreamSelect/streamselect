@@ -418,7 +418,7 @@ class _MetadataSection(QWidget):
 
         if metadata.runtime:
             h, m = divmod(metadata.runtime, 60)
-            self._byline_runtime = f"{h}h {m}m" if h else f"{m}m"
+            self._byline_runtime = f"{h}h {m}m" if h else f"{m} minute{'' if m == 1 else 's'}"
             self._refresh_byline()
 
         if metadata.content_rating:
@@ -618,12 +618,12 @@ class _MetadataSection(QWidget):
         if not pid or not value:
             return
         menu = QMenu(self)
-        header = menu.addAction(f"{value} ({self._source_name})" if self._source_name else value)
+        header = menu.addAction(escape_mnemonic(f"{value} ({self._source_name})" if self._source_name else value))
         header.setEnabled(False)
         menu.addSeparator()
         excluded = self.collection_excluded(pid, value)
-        toggle = menu.addAction(f'Include the "{value}" collection again' if excluded
-                                else f'Exclude the "{value}" collection')
+        toggle = menu.addAction(escape_mnemonic(f'Include the "{value}" collection again' if excluded
+                                else f'Exclude the "{value}" collection'))
         toggle.setToolTip("Every channel this source files under this collection, everywhere")
         menu.addSeparator()
         manage = menu.addAction("Manage Global Exclusions…")

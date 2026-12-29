@@ -24,6 +24,7 @@ from streamselect.gui.badge_utils import make_region_chip
 from streamselect.gui.detail_chips import make_chip
 from streamselect.gui.game_card import CARD_WIDTH, PlayLine
 from streamselect.gui.progress_paint import ProgressBar, elapsed_pct
+from streamselect.gui.qt_text_utils import escape_mnemonic
 
 GUIDE_WORD, NAME_WORD = "GUIDE", "NAME"
 
@@ -112,7 +113,7 @@ class BroadcastCard(QFrame):
             v.setContentsMargins(0, 2, 0, 0)
             v.setSpacing(0)
             for ch in self.item.channels[1:]:
-                row = QPushButton(f"[{ch.region}] {ch.station}" if ch.region else ch.station)
+                row = QPushButton(escape_mnemonic(f"[{ch.region}] {ch.station}" if ch.region else ch.station))
                 row.setToolTip(f"Click to play\n{ch.name}\n{ch.collection}")
                 _theme.style(row, "GAME_FEED_ROW")
                 cursor_affordance.set_clickable(row)

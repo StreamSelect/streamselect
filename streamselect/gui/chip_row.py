@@ -143,6 +143,7 @@ def row_min_height() -> int:
 from streamselect.gui import theme as _theme
 from streamselect.gui import icons as _icons
 from streamselect.gui import icon_utils as _icon_utils
+from streamselect.gui.qt_text_utils import escape_mnemonic
 
 #: The two row shapes. Stored at ``Config.sidebar_row_density``.
 DENSITY_COMPACT = "compact"
@@ -515,7 +516,7 @@ def chip_widget(kind: str, text: str) -> QWidget:
     Not interactive: flat, unfocusable and mouse-transparent, so the hosting
     list item keeps every click even on a row that carries a real button.
     """
-    chip = QPushButton(text)
+    chip = QPushButton(escape_mnemonic(text))
     chip.setFlat(True)
     chip.setFocusPolicy(Qt.FocusPolicy.NoFocus)
     chip.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)

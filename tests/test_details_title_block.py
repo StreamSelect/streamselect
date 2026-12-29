@@ -100,7 +100,7 @@ def test_byline_runtime_under_an_hour_has_no_hours_segment(qapp):
     section.load_basic(_stub_movie(detected_year=None))
     section.load_metadata(MetadataResult(runtime=48))
 
-    assert section._byline_lbl.text() == "MOVIE · 48M"
+    assert section._byline_lbl.text() == "MOVIE · 48 MINUTES"
 
 
 def test_genre_chips_use_the_facet_genre_chip_sheet(qapp):

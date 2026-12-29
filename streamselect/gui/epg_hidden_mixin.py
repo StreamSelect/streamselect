@@ -15,6 +15,7 @@ from streamselect.core.region_codes import one_code_per_place
 from streamselect.gui import deferred_config_save as _cfgsave
 from streamselect.gui import theme as _theme
 from streamselect.gui.epg_channel_maps import _EpgChannelMaps
+from streamselect.gui.qt_text_utils import escape_mnemonic
 
 
 class _EpgHiddenMixin(_EpgChannelMaps):
@@ -73,15 +74,15 @@ class _EpgHiddenMixin(_EpgChannelMaps):
         prompt.setStyleSheet("font-weight: bold;")
         lay.addWidget(prompt)
         if title:
-            btn_show = QPushButton(f'Hide show: "{title}"')
+            btn_show = QPushButton(escape_mnemonic(f'Hide show: "{title}"'))
             btn_show.clicked.connect(lambda: (self._hide_titles([title]), dlg.accept()))
             lay.addWidget(btn_show)
         if ch_id and ch_name:
-            btn_ch = QPushButton(f'Hide channel: "{ch_name}"')
+            btn_ch = QPushButton(escape_mnemonic(f'Hide channel: "{ch_name}"'))
             btn_ch.clicked.connect(lambda: (self._hide_channels([ch_id]), dlg.accept()))
             lay.addWidget(btn_ch)
         if category:
-            btn_cat = QPushButton(f"Hide every channel in {self._country_name(category)}")
+            btn_cat = QPushButton(escape_mnemonic(f"Hide every channel in {self._country_name(category)}"))
             btn_cat.clicked.connect(lambda: (self._tick_region(category, False), dlg.accept()))
             lay.addWidget(btn_cat)
         cancel = QPushButton("Cancel")

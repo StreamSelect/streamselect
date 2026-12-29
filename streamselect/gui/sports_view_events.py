@@ -17,6 +17,7 @@ from streamselect.gui import theme as _theme
 from streamselect.gui.broadcast_card import BroadcastCard
 from streamselect.gui.flow_layout import FlowLayout
 from streamselect.gui.game_card import GameLine
+from streamselect.gui.qt_text_utils import escape_mnemonic
 from streamselect.gui.side_list import PickerRow
 
 #: The section's key: its heading, its collapsed state and its row in the side list.
@@ -79,7 +80,7 @@ class SportsEventsMixin:
 
     def _event_line(self, event, when: str, *, first: bool, times: list, network: bool) -> GameLine:
         line = GameLine(when, first=first, times=times)
-        row = QPushButton(event.title.replace("&", "&&"))
+        row = QPushButton(escape_mnemonic(event.title))
         _theme.style(row, "GAME_FEED_ROW")
         row.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
         channels = "\n".join(c.name for c in event.channels)

@@ -31,6 +31,7 @@ from streamselect.gui.chunked_construction import build_chunked
 from streamselect.gui.filter_panel_chip_seam import _ChipSeamMixin
 from streamselect.gui.filter_group_row import _Section, UNTAGGED_LABELS
 from streamselect.gui import deferred_config_save as _cfgsave
+from streamselect.gui.qt_text_utils import escape_mnemonic
 
 # ── Main FilterPanel ───────────────────────────────────────────────────────────
 
@@ -939,19 +940,18 @@ class FilterPanel(_ChipSeamMixin, QWidget):
         _theme.style_fn(menu, lambda: f"QMenu {{ background:{_theme.COLOR_LINE_DARK}; color:{_theme.COLOR_TEXT}; border:1px solid {_theme.COLOR_BORDER}; }}"
             f"QMenu::item:selected {{ background:{_theme.COLOR_BORDER}; }}")
 
-        only_act = menu.addAction(f"Only '{item_key}'")
+        only_act = menu.addAction(escape_mnemonic(f"Only '{item_key}'"))
         only_act.setToolTip("Show only this group — clears all other filters")
         only_act.triggered.connect(lambda: self.select_only_group(item_key, section_key))
 
-        solo_act = menu.addAction(f"Check only '{item_key}'")
+        solo_act = menu.addAction(escape_mnemonic(f"Check only '{item_key}'"))
         solo_act.triggered.connect(lambda: self._check_only(item_key, section_key))
 
         if section_key in self._GLOBALLY_EXCLUDABLE:
             menu.addSeparator()
-            excl_act = menu.addAction(f"Exclude '{item_key}' globally…")
+            excl_act = menu.addAction(escape_mnemonic(f"Exclude '{item_key}' globally…"))
             excl_act.triggered.connect(
-                lambda: self._exclude_globally(item_key, section_key)
-            )
+                lambda: self._exclude_globally(item_key, section_key))
 
         menu.exec(pos)
 

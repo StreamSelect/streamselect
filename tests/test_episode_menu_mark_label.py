@@ -20,7 +20,7 @@ from streamselect.gui.main_window_series import _SeriesMixin
 class _Host(_SeriesMixin, QWidget):
     def __init__(self):
         super().__init__()
-        self.config = SimpleNamespace(autoplay_season_episodes=False)
+        self.config = SimpleNamespace(autoplay_season_episodes=False, subtitle_search_enabled=False)
         self.series_tree = QTreeWidget(self)
         self.series_tree.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
 

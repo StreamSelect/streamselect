@@ -20,6 +20,7 @@ from streamselect.gui import cursor_affordance
 from streamselect.gui.dialog_chrome import dialog_buttons
 from streamselect.gui import icon_utils as _icon_utils
 from streamselect.gui import theme as _theme
+from streamselect.gui.qt_text_utils import escape_mnemonic
 
 
 class NewFacetValuesDialog(QDialog):
@@ -89,7 +90,7 @@ class NewFacetValuesDialog(QDialog):
                 display = value_labels.get(value, value)
                 if display != value:
                     display = f"{display}  ({value})"
-                cb = QCheckBox(display)
+                cb = QCheckBox(escape_mnemonic(display))
                 cb.setChecked(True)
                 _theme.style_fn(cb, lambda: f"font-size: {_theme.FONT_LG}; color: {_theme.COLOR_TEXT};")
                 il.addWidget(cb)

@@ -17,6 +17,7 @@ from __future__ import annotations
 from loguru import logger
 from PyQt6.QtCore import Qt
 
+from streamselect.gui.qt_text_utils import escape_mnemonic
 from streamselect.gui.sidebar.history import _ROLE_EPISODE_ID
 
 
@@ -85,7 +86,7 @@ class _HistoryMixin:
                           QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, self)
         box.setDefaultButton(QMessageBox.StandardButton.No)
         if also is not None:
-            box.setCheckBox(QCheckBox(also, box))   # parented: an unowned box is freed under the dialog
+            box.setCheckBox(QCheckBox(escape_mnemonic(also), box))   # parented: an unowned box is freed under the dialog
         if box.exec() != QMessageBox.StandardButton.Yes:
             return
         extra = also is not None and box.checkBox().isChecked()

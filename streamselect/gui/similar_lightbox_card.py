@@ -42,6 +42,7 @@ from streamselect.gui.cursor_affordance import set_clickable
 from streamselect.gui.flow_layout import FlowLayout
 from streamselect.gui.lightbox_breadcrumb import LightboxBreadcrumb
 from streamselect.gui.lightbox_facets import LensChrome, cast_links_html, genre_chips
+from streamselect.gui.qt_text_utils import escape_mnemonic
 from streamselect.gui.trail_map_view import _ElidedTitleLabel
 from streamselect.gui.lightbox_keyhints import LightboxKeyHints
 from streamselect.gui.sim_badges import make_sim_badges
@@ -825,7 +826,7 @@ class _LightboxCard(QFrame):
 
         label = " · ".join(p for p in (src or name, tag) if p)
         visible = f"{icon}  {label}".strip() if icon else label
-        row = QPushButton(visible)
+        row = QPushButton(escape_mnemonic(visible))
         row.setFlat(True)
         _theme.style_fn(row, lambda: _theme.lightbox_version_row(color))
         detail = f"{name} · {src}" if src else name

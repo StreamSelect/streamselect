@@ -37,6 +37,7 @@ from streamselect.gui.weighted_tag_cloud import (
     _TagButton,
     _count_to_font_token,
 )
+from streamselect.gui.qt_text_utils import escape_mnemonic
 
 
 # ---------------------------------------------------------------------------
@@ -327,7 +328,7 @@ class _ClusterTile(QFrame):
         display = _facet_display(facet)
 
         # Labelled, facet-colored header (word = the non-color cue; color = accent).
-        self._hdr_btn.setText(display)
+        self._hdr_btn.setText(escape_mnemonic(display))
         self._hdr_btn.setStyleSheet(
             f"QPushButton {{ border: none; background: transparent; color: {color};"
             f" font-size: {_theme.FONT_LG}; font-weight: bold; letter-spacing: 1px;"

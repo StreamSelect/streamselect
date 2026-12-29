@@ -29,6 +29,7 @@ from PyQt6.QtWidgets import (
 
 from streamselect.gui import icon_utils as _icon_utils
 from streamselect.gui import theme as _theme
+from streamselect.gui.qt_text_utils import escape_mnemonic
 from streamselect.gui.recipe_widgets import (
     _ROLE_ORDER,
     _facet_chip_style,
@@ -147,7 +148,7 @@ class _IngredientFlow(QWidget):
                 role.show()
             # Words say "excluded" (colour is never the only cue); the trailing
             # close icon says the chip removes itself on click.
-            chip = QPushButton(f"not {value}" if excluded else value)
+            chip = QPushButton(escape_mnemonic(f"not {value}" if excluded else value))
             chip.setStyleSheet(_facet_chip_style(_facet_color(facet_type), excluded=excluded))
             _icon_utils.set_button_icon(chip, "close", trailing=True)
             chip.setToolTip(f"Click to remove '{value}' from the recipe")

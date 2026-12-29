@@ -34,6 +34,7 @@ from streamselect.gui import icons as _icons
 from streamselect.gui import icon_utils as _icon_utils
 from streamselect.gui import subtitle_actions
 from streamselect.gui import theme as _theme
+from streamselect.gui.qt_text_utils import escape_mnemonic
 
 import re
 
@@ -582,9 +583,9 @@ class _SeriesMixin:
 
             label_suffix = f" ({len(selected_episode_items)} episodes)" if len(selected_episode_items) > 1 else ""
             if target_watched:
-                mark_action = QAction(_icon_utils.role_icon("watched"), f"Mark as Watched{label_suffix}", self)
+                mark_action = QAction(_icon_utils.role_icon("watched"), escape_mnemonic(f"Mark as Watched{label_suffix}"), self)
             else:
-                mark_action = QAction(_icon_utils.role_icon("episode"), f"Mark as Unwatched{label_suffix}", self)
+                mark_action = QAction(_icon_utils.role_icon("episode"), escape_mnemonic(f"Mark as Unwatched{label_suffix}"), self)
 
             mark_action.triggered.connect(
                 lambda: self._toggle_episodes_watched(selected_episode_items, target_watched)
@@ -696,7 +697,7 @@ class _SeriesMixin:
         from PyQt6.QtGui import QAction
         is_fav = bool(getattr(episode, "is_favorite", False))
         label = "Unfavorite Episode" if is_fav else "Favorite Episode"
-        action = QAction(_icon_utils.role_icon("unfavorite" if is_fav else "favorite"), label, parent_menu)
+        action = QAction(_icon_utils.role_icon("unfavorite" if is_fav else "favorite"), escape_mnemonic(label), parent_menu)
         action.triggered.connect(lambda: self._toggle_episode_favorite(item, episode))
         return action
 

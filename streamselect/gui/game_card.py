@@ -45,6 +45,7 @@ from streamselect.gui.channel_menu import ChannelMenuContext, add_channel_action
 from streamselect.gui.chip_row import CHIP_LANG, measured_chip, quality_badge
 from streamselect.gui.detail_chips import make_chip
 from streamselect.gui.progress_paint import ProgressBar, elapsed_pct
+from streamselect.gui.qt_text_utils import escape_mnemonic
 
 #: Width of a closed card (SV-Q22: fixed for now, revisit after use).
 CARD_WIDTH = 280
@@ -91,7 +92,7 @@ def add_report_actions(menu: QMenu, feed: GameFeedDTO, report) -> None:
     ticked one takes it back. ``report(kind, on)`` emits.
     """
     for label, kind in (("Nothing showing", DIDNT_PLAY), ("Not this game", WRONG_CONTENT)):
-        act = menu.addAction(label)
+        act = menu.addAction(escape_mnemonic(label))
         act.setCheckable(True)
         act.setChecked(kind in feed.reported)
         act.triggered.connect(lambda on, k=kind: report(k, on))
@@ -196,7 +197,7 @@ class ChannelRow(QWidget):
     def _add_hide_actions(self, menu: QMenu, league: str) -> None:
         for label, scope in ((f"Hide this channel from {league} games", HIDE_CHANNEL),
                              (f"Hide \u201c{self.feed.station}\u201d from {league} games", HIDE_COLLECTION)):
-            menu.addAction(label).triggered.connect(lambda _=False, s=scope: self.hideRequested.emit(self.feed, s))
+            menu.addAction(escape_mnemonic(label)).triggered.connect(lambda _=False, s=scope: self.hideRequested.emit(self.feed, s))
         menu.addSeparator()
         add_channel_action(menu, "hide", ChannelMenuContext([self.feed.channel_id], surface="game"),
                            lambda: self.hideRequested.emit(self.feed, HIDE_EVERYWHERE))
@@ -211,10 +212,10 @@ class ChannelRow(QWidget):
         reports (``add_report_actions``)."""
         menu = QMenu(self)
         menu.addAction("Play").triggered.connect(lambda: self.play.emit(self.feed.channel_id))
-        menu.addAction(f"Clear PREFERRED for {league} games" if self._preferred
-                       else f"Make PREFERRED for {league} games").triggered.connect(
+        menu.addAction(escape_mnemonic(f"Clear PREFERRED for {league} games" if self._preferred
+                       else f"Make PREFERRED for {league} games")).triggered.connect(
             lambda: self.prefer.emit(None if self._preferred else self.feed))
-        self._add_hide_actions(menu.addMenu(f"Hide from {league} games"), league)
+        self._add_hide_actions(menu.addMenu(escape_mnemonic(f"Hide from {league} games")), league)
         menu.addSeparator()
         if self.feed.reported_before and not self.feed.report:
             day = reported_before_words(self.feed.reported_before)[0].removeprefix("reported ")
@@ -465,7 +466,7 @@ class AlertBell(QPushButton):
         """The game's alert items, then the view's (recording): the one game menu."""
         menu.setToolTipsVisible(True)
         for kind, side, label in self._kinds:
-            act = menu.addAction(label)
+            act = menu.addAction(escape_mnemonic(label))
             act.setCheckable(True)
             act.setChecked(self._has(kind, side))
             act.triggered.connect(lambda on, k=kind, s=side: self.toggled_rule.emit(self.game, k, s, on))

@@ -19,6 +19,7 @@ from streamselect.core.games.auto_record import length_of
 from streamselect.gui import icon_utils as _icon_utils
 from streamselect.gui import theme as _theme
 from streamselect.gui.cursor_affordance import set_clickable
+from streamselect.gui.qt_text_utils import escape_mnemonic
 from streamselect.core.games.recorded import game_recording
 from streamselect.core.sports_catalog import team_name
 
@@ -97,7 +98,7 @@ class SportsRecordingsMixin:
             if not side and kind == EITHER_SIDE:
                 continue
             rule = rule_for(kind, game, side)
-            act = menu.addAction(label)
+            act = menu.addAction(escape_mnemonic(label))
             act.setCheckable(True)
             act.setChecked((rule.sides, rule.mode, rule.event) in have)
             act.setToolTip("Schedules each matching game when it is found, up to two days "

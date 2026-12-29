@@ -22,6 +22,7 @@ from streamselect.gui.dialog_chrome import dialog_buttons
 from streamselect.core.config import Config
 from streamselect.gui import icon_utils as _icon_utils
 from streamselect.gui import theme as _theme
+from streamselect.gui.qt_text_utils import escape_mnemonic
 
 if TYPE_CHECKING:
     from streamselect.core.database import Database
@@ -358,9 +359,9 @@ class CategoryPickerDialog(QDialog):
         # Update label to include category name
         name = self._selected_category
         if name:
-            self._excl_cb.setText(
+            self._excl_cb.setText(escape_mnemonic(
                 f"Add “{name}” to Global Exclusions (hide everywhere)"
-            )
+            ))
 
     def _apply_quick_pick(self, name: str, mood: str | None, exclude: bool) -> None:
         """Pre-fill name, mood, and exclusion from a quick-pick shortcut."""
