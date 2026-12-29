@@ -140,12 +140,34 @@ GENRE_FIELD_PLATFORMS: dict[str, str] = {"gain": "GAİN"}
 #: A "genre" this many words long with no genre word in it is a description.
 DESCRIPTION_MIN_WORDS = 6
 
+#: Words a CATEGORY name uses for a kind of title, in many languages: ordinary
+#: dictionary words, never one source's category names. Read only by
+#: :func:`genres_in_category_name`. A word that is also a genre elsewhere
+#: (``_GENRE_NORM``, ``GENRE_WORDS``) is not repeated here.
+CATEGORY_WORDS: dict[str, str] = {
+    word: genre for genre, words in {
+        "Kids": "kinderen kinderfilm kinderfilms kinderfilme barnfilm barnfilmer barnefilm "
+                "børnefilm lapset lasten enfants niños ninos infantil infantiles crianças criancas "
+                "bambini figli copii dzieci bajki bajka dětské detské çocuk cocuk çocuklar "
+                "fëmijë femije djeca deca dječji djecji detsa деца дети детские παιδικά للاطفال",
+        "Christmas": "christmas xmas noël noel kerst kerstmis kerstfilm kerstfilms weihnacht "
+                     "weihnachten weihnachts weihnachtsfilme navidad natale natal julfilm julfilmer "
+                     "świąteczne swiateczne božićni bozicni vánoční vianočné karácsonyi crăciun "
+                     "craciun рождество рождественские коледа χριστούγεννα χριστουγεννιάτικα",
+        "Animation": "cartoon cartoons cartoni crtani zeichentrick zeichentrickfilme tekenfilm "
+                     "tekenfilms tegnefilm tegnefilmer kreskówki мультфильмы",
+        "Fantasy": "fantaisie fantastisch fantastische",
+        "Religious": "religious bible biblical biblique bíblico biblico quran koran قرآن القرآن",
+    }.items() for word in words.split()
+}
+
 # Keys are compared in folded form, so fold them once here: an entry typed
 # with a Persian yeh still matches a string written with an Arabic one.
 GENRE_WORDS = {fold_text(k): v for k, v in GENRE_WORDS.items()}
 GENRE_PHRASES = {fold_text(k): v for k, v in GENRE_PHRASES.items()}
 GENRE_STRINGS = {fold_text(k): v for k, v in GENRE_STRINGS.items()}
 NOT_GENRES = frozenset(fold_text(k) for k in NOT_GENRES)
+CATEGORY_WORDS = {fold_text(k): v for k, v in CATEGORY_WORDS.items()}
 
 
 def platform_named_as_genre(segment: str) -> str | None:
@@ -219,6 +241,64 @@ def resolve_genres(segment: str) -> list[str]:
     seen: set[str] = set()
     out = [g for g in found if not (g in seen or seen.add(g))]
     return out or [direct]
+
+
+#: The most words one genre name has ("sci-fi og fantasy" is three).
+_LONGEST_NAME = 5
+#: "And" between two genres: "SCI-FI ET FANTAISIE" is the one genre Sci-Fi & Fantasy.
+_AND_WORDS = frozenset({"&", "+", "and", "et", "y", "e", "i", "en", "und", "og", "och", "si", "și", "ve", "и", "και", "و"})
+
+
+def genres_in_category_name(category: str | None) -> list[str]:
+    """The kinds of title a movie or series category names among other words.
+
+    ``filter_utils.genres_from_category`` reads a piece that IS a genre
+    ("HORROR"); this reads the pieces where the genre is one word of several
+    ("KINDER FILME", "DANSKE BØRNEFILM"). The longest name wins, so "ACTION &
+    ADVENTURE MOVIES" is that one genre and not two. For movies and series only:
+    on a live channel "Religious" is a category users exclude.
+    """
+    from streamselect.core.filter_utils import (_GENRE_NORM, _GENRE_SEG_SEP_RE, _KNOWN_GENRES_LOWER,
+                                          _split_compound, recognized_genre)
+
+    def named(text: str) -> str | None:
+        for table in (_GENRE_NORM, _KNOWN_GENRES_LOWER, GENRE_PHRASES, GENRE_WORDS, CATEGORY_WORDS):
+            if text in table:
+                return table[text]              # "" = a format word ("tv show")
+        return None
+
+    # {Action, Adventure} -> "Action & Adventure", for each combined genre there is.
+    combined = {frozenset(named(half.lower()) or half for half in g.split(" & ")): g
+                for g in _KNOWN_GENRES_LOWER.values() if " & " in g}
+    out: list[str] = []
+    for piece in _split_compound((category or "").strip("# ")):
+        for leaf in _GENRE_SEG_SEP_RE.split(piece):
+            if not leaf.strip() or recognized_genre(leaf):
+                continue
+            words = [w for w in (w.strip("()[].:;|·،؛\"'") for w in fold_text(leaf).split()) if w]
+            i, before = 0, None                 # before: the genre an "and" would join on to
+            while i < len(words):
+                if words[i] in _AND_WORDS and before:
+                    i += 1
+                    continue
+                step, joined = 1, i > 0 and words[i - 1] in _AND_WORDS
+                for size in range(min(_LONGEST_NAME, len(words) - i), 0, -1):
+                    text = " ".join(words[i:i + size])
+                    genre = named(text)
+                    if genre is None and size == 1 and text.startswith("و") and len(text) > 3:
+                        genre = named(text[1:])         # "و" = "and", written joined
+                    if genre is not None:
+                        step = size
+                        both = combined.get(frozenset({before, genre})) if joined else None
+                        if both:
+                            out.remove(before)
+                            genre = both
+                        if genre and genre not in out:
+                            out.append(genre)
+                        break
+                before = genre or None
+                i += step
+    return concerts_are_music(out, category or "")
 
 
 #: A stage show: the French "SPECTACLE / CONCERT" label holds stand-up specials

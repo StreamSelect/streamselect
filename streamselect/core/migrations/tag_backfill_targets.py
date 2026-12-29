@@ -114,3 +114,14 @@ def music_label_ids(db) -> list[str]:
     with db.session_scope(commit=False) as session:
         return [r[0] for r in session.execute(text(
             "SELECT id FROM channels WHERE category LIKE '%concert%' OR category LIKE '%musica%'"))]
+
+
+def category_word_ids(db) -> list[str]:
+    """Movies and series whose category names a kind among other words (version 25)."""
+    from streamselect.core.genre_words import genres_in_category_name
+    with db.session_scope(commit=False) as session:
+        named = [c for (c,) in session.execute(text(
+            "SELECT DISTINCT category FROM channels WHERE media_type IN ('movie', 'series')"))
+            if genres_in_category_name(c)]
+        find = text("SELECT id FROM channels WHERE category = :c AND media_type IN ('movie', 'series')")
+        return [r[0] for c in named for r in session.execute(find, {"c": c})]

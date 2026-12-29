@@ -16,7 +16,7 @@ from __future__ import annotations
 import hashlib
 import json
 
-RECORDED = {"fingerprint": "0897c1e2ab8fe060", "tag_backfill": 24}
+RECORDED = {"fingerprint": "abe10f5f66b0c443", "tag_backfill": 25}
 
 
 def _fingerprint() -> str:
@@ -35,6 +35,7 @@ def _fingerprint() -> str:
         "genre_norm": fu._GENRE_NORM, "bad_tokens": fu._BAD_GENRE_TOKENS,
         "phrases": gw.GENRE_PHRASES, "words": gw.GENRE_WORDS, "strings": gw.GENRE_STRINGS,
         "not_genres": gw.NOT_GENRES, "field_platforms": gw.GENRE_FIELD_PLATFORMS,
+        "category_words": gw.CATEGORY_WORDS,
     }
     blob = json.dumps({k: canon(v) for k, v in tables.items()}, ensure_ascii=False, sort_keys=True)
     return hashlib.sha256(blob.encode()).hexdigest()[:16]

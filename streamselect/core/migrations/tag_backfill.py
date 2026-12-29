@@ -279,7 +279,13 @@ def _set_backfill_active(active: bool) -> None:
 #   24 — CONCERT(S) / MUSICA / MUSIC CONCERTS labels give Concerts and Music
 #       (owner, 2026-12-13). Targeted: ``tag_backfill_targets.music_label_ids``,
 #       re-run beside the quality-led collector.
-CURRENT_TAG_BACKFILL_VERSION = 24
+#   25 — a movie or series category that names its kind among other words
+#       ("KINDER FILME", "CHRISTMAS MOVIES") gives that genre (owner, 2026-12-29).
+#       Targeted: ``tag_backfill_targets.category_word_ids``.
+CURRENT_TAG_BACKFILL_VERSION = 25
+
+#: A library already at version 24 only needs the rows those categories hold.
+_TARGETED_CATEGORY_WORD_FLOOR: int = 24
 
 #: A library already at version 20 only needs its quality-led prefixes re-run.
 _TARGETED_QUALITY_PREFIX_FLOOR: int = 20
@@ -422,12 +428,19 @@ class TagBackfillTask:
             qprefix_ids = (sorted(set(targets.quality_led_prefix_ids(self._db))
                                   | set(targets.music_label_ids(self._db)))
                            if stored_version >= _TARGETED_REGION_LANGUAGE_FLOOR else [])
+            word_ids = (targets.category_word_ids(self._db)
+                        if stored_version >= _TARGETED_REGION_LANGUAGE_FLOOR else [])
+            qprefix_ids = sorted(set(qprefix_ids) | set(word_ids))
             disney_ids = sorted(set(disney_ids) | set(qprefix_ids))
             review_ids = sorted(set(review_ids) | set(disney_ids))
             decorated_ids = sorted(set(decorated_ids) | set(review_ids))
             brand_ids = sorted(set(brand_ids) | set(decorated_ids))
             heading_ids = sorted(set(heading_ids) | set(brand_ids))
-            if stored_version >= _TARGETED_QUALITY_PREFIX_FLOOR:
+            if stored_version >= _TARGETED_CATEGORY_WORD_FLOOR:
+                logger.info("TagBackfillTask: library at version {} — targeted "
+                            "category-word re-tag only", stored_version)
+                channel_ids = word_ids
+            elif stored_version >= _TARGETED_QUALITY_PREFIX_FLOOR:
                 logger.info("TagBackfillTask: library at version {} — targeted "
                             "quality-led prefix re-tag only", stored_version)
                 channel_ids = qprefix_ids
@@ -832,6 +845,7 @@ def _collect_tags(
         List of ``(type, value, feeder)`` tuples ready for
         :meth:`~streamselect.core.repositories.tag.TagRepository.set_content_tags`.
     """
+    from streamselect.core.genre_words import genres_in_category_name
     from streamselect.core.tag_decomposer import (
         decompose,
         decompose_ai_provenance,
@@ -851,6 +865,9 @@ def _collect_tags(
             "provider_category", category, config=config, headings=category_headings
         ):
             feeder_map[(tag_type, tag_value)].add("provider_category")
+        if media_type in ("movie", "series"):      # "KINDER FILME": a kind among other words
+            for genre in genres_in_category_name(category):
+                feeder_map[("genre", genre)].add("provider_category")
 
     # Feeder 2: header (source_category = the ##...## label)
     if source_category:
