@@ -295,3 +295,22 @@ def test_names_line_up_from_a_game_with_languages_to_one_without(qapp, owned_wid
     chip = next(w for w in lang_row.findChildren(QWidget) if w.toolTip().startswith("Audio language"))
     flagged = lists[1].rows[1]
     assert x(chip) < x(flagged.report_icon) < x(flagged.name), "language, then the flag, then the name"
+
+
+def test_a_report_keeps_what_said_the_game_was_on(games_db, qapp, owned_widgets):
+    """A wrong claim should later count against what made it: the guide or the name."""
+    from dataclasses import replace
+
+    from streamselect.core.config import Config
+    from streamselect.gui.sports_view import SportsView
+
+    cfg = Config()
+    view = owned_widgets.own(SportsView(games_db, cfg, inline_run_data(games_db), clock=lambda: LIVE_AT))
+    view.on_activate()
+    game = _card(view, "Sabres").game
+    feed = game.playable[0]
+    for cid, from_guide in (("by_name", False), ("by_guide", True)):
+        view._report(game, replace(feed, channel_id=cid, from_guide=from_guide), WRONG_CONTENT)
+    _settle(qapp)
+    stored = cfg.game_channel_prefs["hockey/NHL"][CHANNEL_REPORTS]
+    assert [stored[c][0]["said_by"] for c in ("by_name", "by_guide")] == ["name", "guide"]

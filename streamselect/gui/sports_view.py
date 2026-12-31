@@ -854,12 +854,15 @@ class SportsView(SportsGuideMixin, SportsPickingMixin, SportsRecordingsMixin, Sp
 
     def _report(self, game: GameDTO, feed, kind: str) -> None:
         """Record a report against the channel, for this league (``CHANNEL_REPORTS``);
-        its collection and name ride along, for adding reports up later."""
+        its collection and name ride along, for adding reports up later, and what said
+        this game was on it: its guide or its name (owner, 2026-12-31: a wrong claim should
+        count against what made it)."""
         self._open_order.clear()          # a report / hide re-ranks the list on purpose
         if not feed.channel_id:
             return
         entry = {"kind": kind, "at": self._clock().isoformat(),
-                 "collection": feed.collection_key, "name": feed.name}
+                 "collection": feed.collection_key, "name": feed.name,
+                 "said_by": "guide" if feed.from_guide else "name"}
         if kind == WRONG_CONTENT:
             entry["game"] = game_key(game)
         self._prefs(game.league_key).setdefault(CHANNEL_REPORTS, {}).setdefault(feed.channel_id, []).append(entry)
