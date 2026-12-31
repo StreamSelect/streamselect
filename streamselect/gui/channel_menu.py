@@ -642,10 +642,10 @@ ACTIONS: dict[str, ChannelAction] = {
     ),
     "hide": ChannelAction(
         id="hide",
-        # On a game's channel row the hides beside it are for that league only.
-        label=lambda c: "Hide this channel everywhere\u2026" if c.surface == "game" else "Hide",
+        # A live row is often named for what is on: say it is the channel that goes (owner, 2026-12-31).
+        label=lambda c: "Hide this channel everywhere" if c.media_type == "live" or c.surface == "game" else "Hide",
         icon="hide",
-        tooltip="Hide this channel from the channel list",
+        tooltip="Hides it everywhere, whatever it shows. To undo: Hidden, above the channel list, then right-click it",
         applies=lambda c: c.is_single and c.channel_found and not c.is_hidden,
     ),
     "category": ChannelAction(
@@ -955,7 +955,6 @@ def build_channel_menu(
         parent: Qt parent widget for the ``QMenu``.
 
     Returns the ``QMenu``; the caller positions and executes it.
-
     A separator is emitted only between two real actions, so none leads, trails
     or doubles whichever actions are skipped.
 
@@ -964,6 +963,7 @@ def build_channel_menu(
     """
     layout = SURFACE_LAYOUTS.get(ctx.surface, [])
     menu = QMenu(parent)
+    menu.setToolTipsVisible(True)
 
     if ctx.header:
         header_act = QAction(escape_mnemonic(ctx.header), menu)

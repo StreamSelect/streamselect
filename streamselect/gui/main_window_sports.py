@@ -32,7 +32,7 @@ class _SportsViewMixin:
             view.channelSelected.connect(self.show_channel_details_by_id)
             view.channelMenuRequested.connect(lambda cid, at: self._show_channel_menu(
                 [cid], "sports_event", at.x(), at.y()))
-            # The card's "Hide this channel everywhere…" is the app's own Hide.
+            # The card's "Hide this channel everywhere" is the app's own Hide.
             view.hideEverywhereRequested.connect(lambda cid: self._bulk_hide_channels([cid]))
             view.alertsChanged.connect(self._refresh_sports_alerts)
             # First-time help: the Sports tour, then one-off tips (sports_tips).

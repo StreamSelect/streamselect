@@ -244,7 +244,7 @@ def test_hiding_a_channel_takes_its_card_away(view, db, qapp):
     assert not [c for c in view.findChildren(BroadcastCard) if c.isVisible()]
 
 
-def test_the_menu_offers_details_and_the_channel_id(qapp):
+def test_the_menu_offers_details_and_the_channel_id(qapp, owned_widgets):
     from streamselect.gui.channel_menu import ChannelMenuContext, build_channel_menu
     from streamselect.gui.channel_menu_layouts import SURFACE_LAYOUTS
 
@@ -252,8 +252,10 @@ def test_the_menu_offers_details_and_the_channel_id(qapp):
     copied = []
     handlers = {k: (lambda: None) for k in SURFACE_LAYOUTS["sports_event"]}
     handlers["copy_channel_id"] = lambda: copied.append(True)
-    menu = build_channel_menu(ctx, handlers)
+    menu = owned_widgets.own(build_channel_menu(ctx, handlers))
     texts = [a.text() for a in menu.actions() if a.text()]
+    hide = next(a for a in menu.actions() if a.text() == "Hide this channel everywhere")
+    assert "To undo" in hide.toolTip() and menu.toolTipsVisible(), "what goes, and how to get it back"
     assert texts[0] == "Show details" and texts[-1] == "Copy channel id"
     menu.actions()[-1].trigger()
     assert copied == [True]
