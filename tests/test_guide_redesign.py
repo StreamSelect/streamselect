@@ -294,9 +294,11 @@ def test_events_no_league_claimed_are_read_once_each(tmp_path):
         lib.session.add(GameFeedDB(game_id=game.id, channel_id=taken.id, source="p", collection="C", name="A vs B"))
     with db.session_scope(commit=False) as s:
         assert s.query(ChannelDB).count() == 6
-        found = load_other_events(s, set(), now, length=timedelta(hours=4), ahead=timedelta(hours=30))
-        assert load_other_events(s, {"p"}, now, length=timedelta(hours=4), ahead=timedelta(hours=30)) == []
-    assert [(e.title, e.league, len(e.channels)) for e in found] == [
+        found = load_other_events(s, set(), now, length=timedelta(hours=4), ahead=timedelta(hours=30),
+                                  same_start=timedelta(minutes=15))
+        assert load_other_events(s, {"p"}, now, length=timedelta(hours=4), ahead=timedelta(hours=30),
+                                  same_start=timedelta(minutes=15)) == []
+    assert [(e.title, e.network, len(e.channels)) for e in found] == [
         ("Dog Show", "Network A", 2), ("Cyclocross", "Network A", 1)]
 
 

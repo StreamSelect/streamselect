@@ -507,6 +507,13 @@ ACTIONS: dict[str, ChannelAction] = {
         tooltip="Copy this channel's id to the clipboard",
         applies=lambda c: c.is_single and c.channel_found,
     ),
+    "why_here": ChannelAction(
+        id="why_here",
+        label=lambda c: "Why is this here?\u2026",
+        icon="info",
+        tooltip="What the app worked out about this event, and from which listings",
+        applies=lambda c: c.is_single and c.channel_found,
+    ),
     # ── Collapsed-row variant picker ────────────────────────────────────────
     # Only on a collapsed row with other variants (ChannelMenuContext.variant_options).
     "show_versions": ChannelAction(
@@ -890,13 +897,6 @@ def _resolve_menu_icon(
     * colour — ``action.icon_color(ctx)`` when set, else ``None`` (the default
       muted/gray).  Only the resume affordance returns the orange accent, keeping
       the menu monotone with a single colour cue.
-
-    Args:
-        action: The registry action definition.
-        ctx: The menu context.
-
-    Returns:
-        ``(glyph, colour_token_or_None)``.
     """
     glyph = action.icon_fn(ctx) if action.icon_fn else action.icon
     color = action.icon_color(ctx) if (glyph and action.icon_color) else None

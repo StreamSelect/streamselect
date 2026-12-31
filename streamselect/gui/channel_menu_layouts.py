@@ -242,7 +242,7 @@ SURFACE_LAYOUTS: dict[str, list[str]] = {
     ],
     # An event card or line of the Sports view ("Everything else", other broadcasts).
     "sports_event": [
-        "show_details",
+        "show_details", "why_here",
         "sep",
         "record", "record_window",
         "watch_recording", "stop_recording", "extend_recording",

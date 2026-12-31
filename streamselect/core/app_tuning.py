@@ -152,6 +152,9 @@ SPECS: tuple[AppSpec, ...] = (
     # Sports
     _s("events_ahead", "List other events up to:", "sports", "h", 1, 168, 30, " h ahead",
        "How far ahead the Sports page's Everything else section looks"),
+    _s("events_same_start", "One event if listings start within:", "sports", "min", 0, 60, 15, " min",
+       "Listings of the same two teams that start this close together are one event. Two schools' women's and "
+       "men's games are often on the same day, so keep it short.", True),
     _s("sports_guide_channels", "Channels a game lists before scrolling:", "sports", "n", 3, 100, 10, " channels",
        "In the Sports guide, a game you open lists this many channels at once; scroll the list for the rest"),
     _s("sports_repaint", "Update the Sports page every:", "sports", "s", 15, 600, 60, " s",

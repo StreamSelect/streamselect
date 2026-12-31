@@ -69,11 +69,14 @@ class SportsGuideMixin:
         return box
 
     def _fit_toolbar(self, row: QBoxLayout | None = None) -> None:
-        """On a narrow page the controls go under List | Guide."""
+        """Where they don't fit beside List | Guide, the controls go under it."""
         if row is None and self.toolbar is not None:
             row = self.toolbar.layout()
         if row is not None:
-            down = self.width() < NARROW_PX
+            parts = [row.itemAt(i).widget().sizeHint().width() for i in range(row.count())]
+            edges = self._layout.contentsMargins()
+            room = self._scroll.viewport().width() - edges.left() - edges.right()
+            down = self.width() < NARROW_PX or sum(parts) + row.spacing() * (len(parts) - 1) > room
             row.setDirection(QBoxLayout.Direction.TopToBottom if down else QBoxLayout.Direction.LeftToRight)
 
     def _show_view(self, view: str) -> None:

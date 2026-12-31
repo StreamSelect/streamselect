@@ -34,7 +34,7 @@ from streamselect.gui import theme as _theme
 from streamselect.gui.broadcast_card import BroadcastCard
 from streamselect.gui.side_list import ALL_TICKED, NONE, SOME, PickerRow
 from streamselect.gui.sports_picker import SportsPicker, StripItem
-from streamselect.gui.sports_view_events import KEY as EVENTS_KEY
+from streamselect.gui.sports_view_events import KEY as EVENTS_KEY, section_key
 from streamselect.gui.sports_view_guide import LIST, NARROW_PX
 from streamselect.gui.sports_view_own_leagues import ADD_KEY
 
@@ -164,6 +164,7 @@ class SportsPickingMixin:
     def _on_collapsed(self, on: bool) -> None:
         self._state()[COLLAPSED] = on
         self._save()
+        QTimer.singleShot(0, self._fit_toolbar)    # the games just got wider or narrower
 
     # ── going to a row ─────────────────────────────────────────────────────
 
@@ -198,7 +199,7 @@ class SportsPickingMixin:
     def _folds_over(self, key: tuple) -> set[str]:
         """Every section key that could be hiding *key*."""
         if key[0] == EVENTS_KEY:
-            return {EVENTS_KEY}
+            return {section_key(key[1])} | ({f"sport:{key[1]}"} if key[1] else set())
         by_time = self._by_time
         prefix = "all" if by_time else ":".join(key[1:3])
         out = {f"sport:{key[1]}"} | ({f"{key[1]}:league:{key[2]}"} if len(key) > 2 else set())
@@ -233,7 +234,7 @@ class SportsPickingMixin:
     def _widget_of(self, key: tuple) -> Optional[QWidget]:
         """What to scroll to for *key*: its own widget, else its league's or sport's heading."""
         if key[0] == EVENTS_KEY:
-            return self.headers.get(EVENTS_KEY)
+            return self.headers.get(section_key(key[1]), self.headers.get(EVENTS_KEY))   # By time: one list
         if key[0] == "broadcast":
             card = next((c for c in self._body.findChildren(BroadcastCard)
                          if c.isVisibleTo(self._body) and (c.item.league_key, c.item.title)

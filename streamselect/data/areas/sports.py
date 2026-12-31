@@ -36,7 +36,8 @@ class SportsArea:
                     load_league_watch(session), load_broadcasts(session, sports, hidden, now),
                     load_alerts(session, RECORD), confirmed_teams(session),
                     load_other_events(session, hidden, now, length=event_duration(),
-                                      ahead=app_tuning.span("events_ahead")),
+                                      ahead=app_tuning.span("events_ahead"),
+                                      same_start=app_tuning.span("events_same_start")),
                     load_unlisted(session, sports, hidden, now),
                     [g for sp in sports for g in load_games(session, sp, hidden, 3, 3) if g.replay])
 

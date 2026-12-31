@@ -87,8 +87,9 @@ class League:
     #: Names in its listings the user said are no team (leagues they added only).
     not_teams: tuple[str, ...] = ()
     #: Its teams are schools, which also meet in other leagues (men's, women's, other
-    #: sports): two of them never name the league, from the list's ``schools: true``.
-    schools: bool = False
+    #: sports): two of them never name the league. From the list's ``schools:``: "men's" or
+    #: "women's" where the same schools have both, else "yes"; "" for a league of clubs.
+    schools: str = ""
 
 
 @dataclass(frozen=True)
@@ -197,7 +198,7 @@ def _parse(data: dict) -> Catalog:
             leagues.append(League(key, str(name), _strs(lb.get("words")), bool(lb.get("gates")),
                                   bool(lb.get("shared")), finder, renamed, bool(lb.get("capitals")), int(lb.get("rest_days") or 0),
                                   "nicknames" in lb, tuple(map(str, lb.get("nicknames") or ())), _strs(lb.get("not_words")),
-                                  schools=bool(lb.get("schools"))))
+                                  schools=str(lb.get("schools") or "")))
         sports.append(Sport(str(key), str(body.get("name") or key), words, tuple(leagues)))
         for w in words:
             by_word.setdefault(w, []).append(_Entry(order, key, None))

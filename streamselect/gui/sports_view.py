@@ -131,6 +131,7 @@ class SportsView(SportsGuideMixin, SportsPickingMixin, SportsRecordingsMixin, Sp
         self._token: list[int] = [0]
         self._raw: list[GameDTO] = []
         self._unlisted: list = []           # games to come that nothing names (sports_view_days)
+        self._several_open: set[tuple] = set()   # lines of several games at once opened (sports_view_events)
         self._broadcasts: list = []         # other broadcasts on now (sports_view_broadcasts)
         self._history: dict = {}
         self._alerts: list = []                 # on games and teams
@@ -417,6 +418,8 @@ class SportsView(SportsGuideMixin, SportsPickingMixin, SportsRecordingsMixin, Sp
             self._nothing_shown()
         elif self.guide_shown:
             self._render_guide(shown, now)
+        elif self.only_several:
+            self._render_only_several()
         elif self.ordering == ORDER_TIME:
             self._render_by_time(shown, now, folded)
         else:
@@ -428,7 +431,7 @@ class SportsView(SportsGuideMixin, SportsPickingMixin, SportsRecordingsMixin, Sp
                     self._render_sport(sport, mine, now, folded)
             if not shown:
                 self._message("No games listed right now", "")
-        if not self.guide_shown:
+        if not self.guide_shown and not self.only_several:
             self._render_events(now, folded)
         self._layout.addStretch(1)
         self.rendered.emit()
@@ -479,6 +482,7 @@ class SportsView(SportsGuideMixin, SportsPickingMixin, SportsRecordingsMixin, Sp
                 self._layout = outer
             self._layout.addWidget(panel)
             self.headers[f"{key}:panel"] = panel
+        self._render_sports_events(sport, now, folded)
 
     def _sections(self, prefix: str, games: list, now: datetime, folded: set, *, sub: int = 0) -> None:
         """On now, the days to come and Finished for *games*; ``sub`` = how many
@@ -627,15 +631,16 @@ class SportsView(SportsGuideMixin, SportsPickingMixin, SportsRecordingsMixin, Sp
         """View-wide controls (they apply to every sport): the orders, then what else to show."""
         orders, shows = QWidget(), QWidget()
         h = QHBoxLayout(orders)
-        more = QHBoxLayout(shows)
-        for row in (h, more):
-            row.setContentsMargins(0, 0, 0, 0)
-            row.setSpacing(6)
-            row.addStretch(1)
+        h.setContentsMargins(0, 0, 0, 0)
+        h.setSpacing(6)
+        h.addStretch(1)
+        more = FlowLayout(shows, spacing=6, prefer_one_line=True, align_right=True)   # wraps on a narrow page
+        more.setContentsMargins(0, 0, 0, 0)
         h.addWidget(self._make_rank_button())
         self.less_certain_chip = ToggleChip("Less certain games", enabled=self.less_certain)
         self.less_certain_chip.setToolTip("Also show games only one collection lists (dashed outline)")
         self.less_certain_chip.toggled_changed.connect(self._toggle_less_certain)
+        more.addWidget(self._several_chip())
         more.addWidget(self.less_certain_chip)
         more.addWidget(self._replays_chip())
         self.toolbar = self._with_views(orders, shows)

@@ -76,7 +76,8 @@ def test_on_now_follows_the_corrected_start(db):
         _clock(s, PLUS, -300, -300)
     Data(db).games.settle_events()
     with db.session_scope(commit=False) as s:
-        got = load_other_events(s, set(), NOW, length=timedelta(hours=4), ahead=timedelta(hours=12))
+        got = load_other_events(s, set(), NOW, length=timedelta(hours=4), ahead=timedelta(hours=12),
+                                same_start=timedelta(minutes=15))
     assert [(e.title, e.start_utc <= NOW) for e in got] == [("Darts: Final", True), ("Darts: Gala", False)]
 
 

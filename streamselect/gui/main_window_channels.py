@@ -1235,6 +1235,7 @@ class _ChannelListMixin:
             "copy_title": lambda: self._copy_title_to_clipboard(ctx.title),
             "copy_channel_id": lambda: self._copy_title_to_clipboard(cid),
             "show_details": lambda: self.show_channel_details_by_id(cid),
+            "why_here": lambda: self.sports_view.show_why(cid),
             "unhide": lambda: self._unhide_channel(cid),
             "hide": hide_fn,
             "remove_history": lambda: self.remove_from_history(cid),
@@ -1253,7 +1254,6 @@ class _ChannelListMixin:
             "bulk_category": lambda: self._open_category_picker(ids),
             # Multi-select Play All — look up playable DTOs off-thread, then delegate
             "play_all": lambda: self._trigger_play_all_channels(ids),
-            # Multi-select bulk actions
             "bulk_mark_watched": lambda: self._bulk_mark_watched(ids),
             "bulk_favorite": lambda: self._bulk_add_to_favorites(ids),
             "bulk_queue": lambda: self._bulk_add_to_queue(ids),

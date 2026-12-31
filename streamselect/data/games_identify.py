@@ -9,7 +9,7 @@ league, the row takes that league's sport and league, with ``sport_from =
 "teams"`` — an inference, labelled as one. A matchup two leagues fit
 ("Toronto @ Boston": NHL or NBA) stays unknown, and an unconfirmed name from
 the listings ("Liga") never identifies anything. Nor do two schools (the list's
-``schools: true``): each has a men's and a women's team, and teams in other sports,
+``schools:``): each has a men's and a women's team, and teams in other sports,
 so a book that has met only the men's says nothing about this game.
 
 Ingestion re-derives a renamed row (rename-clear), so a row's ``teams`` tag
@@ -40,7 +40,7 @@ class LeagueTeams:
     """One league's confirmed teams, indexed by word for a quick candidate list."""
 
     def __init__(self, key: str, names: list[str], words: tuple[str, ...],
-                 renamed: tuple[tuple[str, str], ...] = (), schools: bool = False):
+                 renamed: tuple[tuple[str, str], ...] = (), schools: str = ""):
         self.sport, self.name = key.split("/", 1)
         self.schools = schools
         self._renamed = renamed_sides(renamed)
@@ -77,7 +77,7 @@ def load_leagues(session) -> list[LeagueTeams]:
     listed = {f"{lg.sport}/{lg.name}": lg for lg in [*(lg for s in sports_catalog.sports() for lg in s.leagues),
                                                    *sports_catalog.finder_leagues()]}
     return [LeagueTeams(key, names, listed[key].words if key in listed else (),
-                        listed[key].renamed if key in listed else (), key in listed and listed[key].schools)
+                        listed[key].renamed if key in listed else (), listed[key].schools if key in listed else "")
             for key, names in confirmed.items()]
 
 

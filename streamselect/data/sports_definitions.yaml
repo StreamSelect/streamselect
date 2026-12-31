@@ -150,11 +150,11 @@ sports:
       # Basketball" is the women's league).
       NCAAB:
         words: [NCAAB, NCAAM, NCAA Basketball, NCAA Men's Basketball, NCAA Men`s Basketball, Men's College Basketball]
-        schools: true
+        schools: "men's"
         finder: trial
       NCAAW:
         words: [NCAAW, NCAA Women's Basketball, NCAA Women`s Basketball, Women's College Basketball, Women`s College Basketball]
-        schools: true
+        schools: "women's"
         finder: trial
       WNBA:
         words: [WNBA]
@@ -296,7 +296,7 @@ sports:
       # TRIAL (owner, 2026-12-25): one snapshot, in bowl season.
       NCAAF:
         words: [NCAAF, NCAA Football, College Football]
-        schools: true
+        schools: "yes"
         gates: true
         rest_days: 3
         finder: trial
