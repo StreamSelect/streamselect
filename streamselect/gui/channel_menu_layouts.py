@@ -240,6 +240,23 @@ SURFACE_LAYOUTS: dict[str, list[str]] = {
         "sep",
         "clear_epg_link",
     ],
+    # An event card or line of the Sports view ("Everything else", other broadcasts).
+    "sports_event": [
+        "show_details",
+        "sep",
+        "record", "record_window",
+        "watch_recording", "stop_recording", "extend_recording",
+        "sep",
+        "play", "play_new_window",
+        "sep",
+        "find_subtitles", "fix_audio",
+        "sep",
+        "favorite", "queue",
+        "sep",
+        "hide",
+        "sep",
+        "copy_title", "copy_channel_id",
+    ],
     # A channel of the guide's Always On tab: no programme, so nothing about one.
     "always_on": [
         "record", "record_window",

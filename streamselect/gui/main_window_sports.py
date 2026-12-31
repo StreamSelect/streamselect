@@ -30,6 +30,8 @@ class _SportsViewMixin:
             view.recordingPlayRequested.connect(self._watch_recording)
             view.recordingCancelRequested.connect(self._cancel_recording)
             view.channelSelected.connect(self.show_channel_details_by_id)
+            view.channelMenuRequested.connect(lambda cid, at: self._show_channel_menu(
+                [cid], "sports_event", at.x(), at.y()))
             # The card's "Hide this channel everywhere…" is the app's own Hide.
             view.hideEverywhereRequested.connect(lambda cid: self._bulk_hide_channels([cid]))
             view.alertsChanged.connect(self._refresh_sports_alerts)
@@ -37,6 +39,7 @@ class _SportsViewMixin:
             view.rendered.connect(self._offer_sports_tips)
             view.leagueHidden.connect(self._offer_league_hidden_tip)
             view.leaguesChanged.connect(self._apply_sports_settings)
+            self.channel_state_bus.subscribe(view.on_channel_state)
             view.setVisible(False)
             self._list_layout.addWidget(view)
             # A run starting says "finding" instead of a premature 0; new games stored

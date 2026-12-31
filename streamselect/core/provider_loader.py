@@ -120,6 +120,11 @@ class ProviderLoadThread(CatalogStoreMixin, QThread):
         # Phase: categorize special content (PPV / Events / Sports)
         self.progress.emit(_BAND_CATEGORIZE[0], 100, "Categorizing content (PPV/Events/Sports)…")
         self._categorize_special_content()
+        try:
+            from streamselect.data.layer import Data
+            Data(self.db).games.settle_events()
+        except Exception as exc:             # the listings are stored; the next finder run tries again
+            logger.error(f"Could not settle event times and sports: {exc}")
         _t_categorized = time.monotonic()
 
         # Phase: detect channel prefixes

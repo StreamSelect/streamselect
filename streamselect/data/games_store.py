@@ -20,9 +20,10 @@ from streamselect.core.guide_copies import sure
 from streamselect.core.games.finder import GUIDE, ListingIn, PlayIn, SportSettings
 from streamselect.core.games.described import unlisted_title
 from streamselect.core.games.listing_text import (
-    MATCHUP_LIKE_PATTERNS, NOT_PLAIN_GLOB, acronyms_of, broadcast_title, clean_side, league_matcher, norm,
+    MATCHUP_LIKE_PATTERNS, NOT_PLAIN_GLOB, acronyms_of, broadcast_title, clean_side, league_matcher, norm, state_side,
 )
 from streamselect.core.games.memory_json import finder_key, memory_from_json
+from streamselect.core.games.teams import team_display
 from streamselect.core.games.models import GameBroadcastDB, GameFinderMemoryDB, SportTeamDB
 from streamselect.core.playback_models import PlaybackEventDB
 from streamselect.data.conditions.text import like_ci
@@ -203,6 +204,17 @@ def _keep_teams(session, key: str, names: list[str], games, now: datetime,
     in_game = {t for g in games if g.level <= 2 for t in (g.team_a, g.team_b)}
     stored = {r.name: r for r in session.execute(
         select(SportTeamDB).where(SportTeamDB.league_key == key)).scalars()}
+    # "Cleveland St" is the State team: its row becomes, or adds its dates to, that one.
+    for name in [n for n in stored if n.endswith(" St")]:
+        row, full = stored.pop(name), team_display(state_side(tuple(norm(name).split())))
+        kept = stored.get(full)
+        if kept is None:
+            row.name = full
+            stored[full] = row
+            continue
+        kept.first_seen = min(kept.first_seen, row.first_seen)
+        kept.last_in_game = max(filter(None, (kept.last_in_game, row.last_in_game)), default=None)
+        session.delete(row)
     # A former name is not a team of its own, and neither is a stored name the
     # side reader no longer reads as itself: a misreading kept before the reader
     # learned better ("Herrar New York Knicks", "Mit Sky Sport", "Ta M").

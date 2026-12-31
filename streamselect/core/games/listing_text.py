@@ -252,6 +252,12 @@ def clean_side(part: str, league: re.Pattern[str]) -> Optional[Side]:
     return _clean_words(league.sub(" ", _CLOCK_IN_SIDE_RE.sub(" ", part)))
 
 
+def state_side(side: Side) -> Side:
+    """"CLEVELAND ST" is "CLEVELAND STATE". Only as the last word: "ST LOUIS",
+    "MOUNT ST MARYS" and "PARIS ST GERMAIN" are saints."""
+    return (*side[:-1], "STATE") if len(side) > 1 and side[-1] == "ST" else side
+
+
 @lru_cache(maxsize=_KEEP)
 def _clean_words(p: str) -> Optional[Side]:
     """:func:`clean_side` past the league's own words: the same for every league."""
@@ -279,7 +285,7 @@ def _clean_words(p: str) -> Optional[Side]:
         else:
             words.append(w)
         prev_single = len(w) == 1
-    side = tuple(dict.fromkeys(words))
+    side = state_side(tuple(dict.fromkeys(words)))
     if any(side[i:i + len(run)] == run for run in NOT_A_TEAM for i in range(len(side))):
         return None
     return side if any(len(w) >= 2 for w in side) else None

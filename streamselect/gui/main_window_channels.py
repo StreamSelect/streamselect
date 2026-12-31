@@ -1233,6 +1233,8 @@ class _ChannelListMixin:
             # the raw name) — search reuses search_for_title, not search_input.
             "search_title": lambda: self.search_for_title(ctx.title),
             "copy_title": lambda: self._copy_title_to_clipboard(ctx.title),
+            "copy_channel_id": lambda: self._copy_title_to_clipboard(cid),
+            "show_details": lambda: self.show_channel_details_by_id(cid),
             "unhide": lambda: self._unhide_channel(cid),
             "hide": hide_fn,
             "remove_history": lambda: self.remove_from_history(cid),
@@ -1267,11 +1269,9 @@ class _ChannelListMixin:
         return {**handlers, **self._history_episode_handlers(ctx)}
 
     def _copy_title_to_clipboard(self, title: str) -> None:
-        """Put *title* on the system clipboard and confirm in the status bar.
-
-        Handler for the context menu's "Copy title".  The title is resolved by
-        ``ChannelMenuContext.title`` (stored ``detected_title``, falling back to the
-        raw channel name), so this never re-derives it.
+        """Put *title* (or a channel id) on the system clipboard and confirm in the
+        status bar. ``ChannelMenuContext.title`` has resolved the title, so it is
+        never re-derived here.
         """
         from PyQt6.QtWidgets import QApplication
 

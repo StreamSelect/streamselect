@@ -24,7 +24,7 @@ from datetime import datetime
 from typing import Callable, Optional
 
 from PyQt6 import sip
-from PyQt6.QtCore import QTimer, Qt, pyqtSignal
+from PyQt6.QtCore import QPoint, QTimer, Qt, pyqtSignal
 from PyQt6.QtWidgets import (
     QFrame, QHBoxLayout, QLabel, QMenu, QPushButton, QScrollArea, QSizePolicy, QVBoxLayout, QWidget,
 )
@@ -108,6 +108,7 @@ class SportsView(SportsGuideMixin, SportsPickingMixin, SportsRecordingsMixin, Sp
 
     playRequested = pyqtSignal(str)           # channel id
     channelSelected = pyqtSignal(str)         # channel id: the details pane follows an opened game
+    channelMenuRequested = pyqtSignal(str, QPoint)   # channel id, where: the app's channel menu
     hideEverywhereRequested = pyqtSignal(str)  # channel id: the app's own Hide
     alertsChanged = pyqtSignal()              # a bell or a game's state changed: Watch Alerts + tray re-read
     recordGameRequested = pyqtSignal(str, object, object, str)   # channel, start, end (UTC), title
@@ -243,6 +244,11 @@ class SportsView(SportsGuideMixin, SportsPickingMixin, SportsRecordingsMixin, Sp
         now = self._clock()
         self._run_data(lambda data: data.sports.view_snapshot(self.sports, top, now),
                         self._on_games, token_ref=self._token, on_error=self._on_error)
+
+    def on_channel_state(self, _channel_id: str, delta: dict) -> None:
+        """A channel was hidden or shown again anywhere in the app: its card follows."""
+        if "is_hidden" in delta and self.isVisible():
+            self.reload()
 
     def set_finding(self, on: bool) -> None:
         """The game finder has started looking (True) — say so instead of a premature count.

@@ -81,11 +81,15 @@ class GamesArea:
             session.execute(delete(GameFinderMemoryDB).where(GameFinderMemoryDB.finder == key))
             session.execute(delete(SportTeamDB).where(SportTeamDB.league_key == key))
 
-    def identify_by_teams(self) -> None:
-        """Name the games nothing identified by the teams the book now holds
-        (``games.identify.identify_by_teams``)."""
+    def settle_events(self) -> None:
+        """What one name alone could not say: a group's clock and what it calls football
+        (``event_evidence``), then the games nothing identified, by the teams the book
+        holds (``games_identify``)."""
+        from streamselect.data.event_evidence import apply_clocks, read_football_labels
         from streamselect.data.games_identify import identify_by_teams
 
         with self._db.session_scope(background=True) as session:
+            apply_clocks(session)
+            read_football_labels(session)
             identify_by_teams(session)
 

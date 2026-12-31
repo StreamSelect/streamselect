@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from PyQt6.QtCore import Qt, pyqtSignal
+from PyQt6.QtCore import QPoint, Qt, pyqtSignal
 from PyQt6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton, QSizePolicy, QVBoxLayout, QWidget
 
 from streamselect.core.epg_utils import fmt_time
@@ -30,9 +30,13 @@ GUIDE_WORD, NAME_WORD = "GUIDE", "NAME"
 
 
 class BroadcastCard(QFrame):
-    """See the module docstring. ``play`` carries a channel id."""
+    """See the module docstring. Each signal carries a channel id. A click beside the
+    play line is ``selected`` (its details); a right-click, on the card or on one of
+    its other channels, is ``menuRequested``."""
 
     play = pyqtSignal(str)
+    selected = pyqtSignal(str)
+    menuRequested = pyqtSignal(str, QPoint)      # with the global position
 
     def __init__(self, item: BroadcastDTO, now: datetime, *, meta: str = "", parent=None):
         super().__init__(parent)
@@ -40,6 +44,8 @@ class BroadcastCard(QFrame):
         self.setObjectName("broadcastCard")
         _theme.style(self, "BROADCAST_CARD")
         self.setFixedWidth(CARD_WIDTH)
+        cursor_affordance.set_clickable(self, True)
+        self.setToolTip("Click to see its details")
         lay = QVBoxLayout(self)
         lay.setContentsMargins(12, 7, 12, 7)
         lay.setSpacing(3)
@@ -118,6 +124,9 @@ class BroadcastCard(QFrame):
                 _theme.style(row, "GAME_FEED_ROW")
                 cursor_affordance.set_clickable(row)
                 row.clicked.connect(lambda _=False, cid=ch.channel_id: self.play.emit(cid))
+                row.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+                row.customContextMenuRequested.connect(
+                    lambda pos, w=row, cid=ch.channel_id: self.menuRequested.emit(cid, w.mapToGlobal(pos)))
                 v.addWidget(row)
             self.layout().addWidget(self.others)
             self.others.setVisible(False)
@@ -125,6 +134,15 @@ class BroadcastCard(QFrame):
         self.others.setVisible(opened)
         n = len(self.item.channels) - 1
         self.more_chip.setToolTip("Hide the other channels" if opened else f"Show the {n} other channels showing this")
+
+    def mousePressEvent(self, event) -> None:  # noqa: N802 (Qt API)
+        if event.button() == Qt.MouseButton.LeftButton:
+            self.selected.emit(self.item.channels[0].channel_id)
+            return
+        super().mousePressEvent(event)
+
+    def contextMenuEvent(self, event) -> None:  # noqa: N802 (Qt API)
+        self.menuRequested.emit(self.item.channels[0].channel_id, event.globalPos())
 
     def resizeEvent(self, event) -> None:  # noqa: N802 (Qt API)
         """Elide the title and station to the card's width (a long guide title stays one line)."""

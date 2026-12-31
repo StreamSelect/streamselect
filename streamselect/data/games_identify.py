@@ -8,7 +8,9 @@ when both sides are confirmed teams (a side of a stored game) of exactly one
 league, the row takes that league's sport and league, with ``sport_from =
 "teams"`` — an inference, labelled as one. A matchup two leagues fit
 ("Toronto @ Boston": NHL or NBA) stays unknown, and an unconfirmed name from
-the listings ("Liga") never identifies anything.
+the listings ("Liga") never identifies anything. Nor do two schools (the list's
+``schools: true``): each has a men's and a women's team, and teams in other sports,
+so a book that has met only the men's says nothing about this game.
 
 Ingestion re-derives a renamed row (rename-clear), so a row's ``teams`` tag
 lasts until its name changes and the next run checks it again.
@@ -26,7 +28,7 @@ from sqlalchemy import select
 from streamselect.core import sports_catalog
 from streamselect.core.database import ChannelDB
 from streamselect.core.fixture_titles import parse_fixture_opponents
-from streamselect.core.games.listing_text import Side, clean_side, league_matcher, norm
+from streamselect.core.games.listing_text import Side, clean_side, league_matcher, norm, state_side
 from streamselect.core.games.models import SportTeamDB
 from streamselect.core.games.teams import match, renamed_sides
 
@@ -38,11 +40,12 @@ class LeagueTeams:
     """One league's confirmed teams, indexed by word for a quick candidate list."""
 
     def __init__(self, key: str, names: list[str], words: tuple[str, ...],
-                 renamed: tuple[tuple[str, str], ...] = ()):
+                 renamed: tuple[tuple[str, str], ...] = (), schools: bool = False):
         self.sport, self.name = key.split("/", 1)
+        self.schools = schools
         self._renamed = renamed_sides(renamed)
         self.pattern: re.Pattern[str] = league_matcher(words) if words else re.compile(r"(?!x)x")
-        self.teams: list[Side] = [tuple(norm(n).split()) for n in names]
+        self.teams: list[Side] = list(dict.fromkeys(state_side(tuple(norm(n).split())) for n in names))
         self._by_word: dict[str, list[Side]] = defaultdict(list)
         for t in self.teams:
             for w in set(t):
@@ -74,7 +77,7 @@ def load_leagues(session) -> list[LeagueTeams]:
     listed = {f"{lg.sport}/{lg.name}": lg for lg in [*(lg for s in sports_catalog.sports() for lg in s.leagues),
                                                    *sports_catalog.finder_leagues()]}
     return [LeagueTeams(key, names, listed[key].words if key in listed else (),
-                        listed[key].renamed if key in listed else ())
+                        listed[key].renamed if key in listed else (), key in listed and listed[key].schools)
             for key, names in confirmed.items()]
 
 
@@ -88,9 +91,10 @@ def fitting_leagues(name: str, leagues: list[LeagueTeams]) -> Optional[list[Leag
 
 
 def league_of(name: str, leagues: list[LeagueTeams]) -> Optional[LeagueTeams]:
-    """The one league whose confirmed teams are both sides of *name*'s matchup."""
+    """The one league whose confirmed teams are both sides of *name*'s matchup; never
+    a league of schools, whose teams also meet in others."""
     fits = fitting_leagues(name, leagues) or []
-    return fits[0] if len(fits) == 1 else None
+    return fits[0] if len(fits) == 1 and not fits[0].schools else None
 
 
 def identify_by_teams(session) -> int:

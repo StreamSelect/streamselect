@@ -447,7 +447,7 @@ ACTIONS: dict[str, ChannelAction] = {
     ),
     "show_details": ChannelAction(
         id="show_details",
-        label=lambda c: f"Show details for {c.version_prefix} version",
+        label=lambda c: f"Show details for {c.version_prefix} version" if c.version_prefix else "Show details",
         icon="info",
         tooltip=lambda c: c.channel_name or "",
         applies=lambda c: True,
@@ -499,6 +499,13 @@ ACTIONS: dict[str, ChannelAction] = {
         icon="copy",
         tooltip="Copy this title to the clipboard",
         applies=lambda c: c.is_single and c.channel_found and bool(c.title),
+    ),
+    "copy_channel_id": ChannelAction(
+        id="copy_channel_id",
+        label=lambda c: "Copy channel id",
+        icon="copy",
+        tooltip="Copy this channel's id to the clipboard",
+        applies=lambda c: c.is_single and c.channel_found,
     ),
     # ── Collapsed-row variant picker ────────────────────────────────────────
     # Only on a collapsed row with other variants (ChannelMenuContext.variant_options).
@@ -947,20 +954,13 @@ def build_channel_menu(
             whose id is NOT in this dict are silently skipped.
         parent: Qt parent widget for the ``QMenu``.
 
-    Returns:
-        A ``QMenu`` ready to ``.exec()``.  The caller is responsible for
-        positioning and executing it.
+    Returns the ``QMenu``; the caller positions and executes it.
 
-    Separator hygiene:
-        * A separator is emitted only when at least one real action has already
-          been added AND at least one more real action will follow.
-        * This eliminates leading, trailing, and doubled separators regardless
-          of which actions are skipped due to ``applies`` / handler absence.
+    A separator is emitted only between two real actions, so none leads, trails
+    or doubles whichever actions are skipped.
 
-    Header:
-        ``ctx.header``, when non-empty, renders as a disabled first action
-        (identifies WHICH variant/rule this menu is for) followed by a
-        separator — the one header mechanism every surface shares.
+    ``ctx.header``, when non-empty, is a disabled first action (which variant or rule
+    this menu is for), then a separator: the one header every surface shares.
     """
     layout = SURFACE_LAYOUTS.get(ctx.surface, [])
     menu = QMenu(parent)

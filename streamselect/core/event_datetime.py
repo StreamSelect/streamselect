@@ -159,9 +159,11 @@ _EVENT_PAREN_TS_RE = re.compile(
 #: standard every other zone call in this module is held to.
 #:
 #: SCOPE STRICTLY: ~many other rows carry this SAME paren-timestamp grammar
-#: (ESPN+, Peacock, TSN+, VIX, …) with no evidence any of them are wrong —
-#: those platforms stay read as UTC. Only a name starting with the FLSP tag
-#: gets the Eastern conversion.
+#: (ESPN+, Peacock, TSN+, VIX, …). They are read as UTC here; where the game
+#: finder has learned the group's clock (ESPN+ is US Eastern: all 107 names that
+#: also state an "ET" time were 5 h off, 2026-12-31),
+#: ``data/event_evidence.py`` corrects the stored start. Only a name starting
+#: with the FLSP tag gets the Eastern conversion here.
 _FLSP_IDIOM_RE = re.compile(r"^\(\s*FLSP\s+\d+\s*\)")
 #: "… @ Aug 27 11:00 AM :Tennis 03" — month-name, 12-hour, NO YEAR and NO
 #: weekday to check one against, so the year is the calendar-nearest.
@@ -352,6 +354,16 @@ def _nearest_year(month: int, day: int, reference: "date") -> Optional[int]:
     if not candidates:
         return None
     return min(candidates, key=lambda c: abs((c - reference).days)).year
+
+
+def states_no_zone(name: str) -> bool:
+    """Whether *name*'s start is a clock time with no zone, which
+    :func:`parse_event_window` can only read as UTC."""
+    if any(r.search(name) for r in (_EVENT_STARTSTOP_RE, _EVENT_DMY_RE, _EVENT_ISO_RE, _EVENT_DAYNAME_RE)):
+        return False
+    if (m := _EVENT_PAREN_TS_RE.search(name)) is not None:
+        return int(m.group(1)) < _SENTINEL_YEAR and not _FLSP_IDIOM_RE.match(name)
+    return _EVENT_AT_RE.search(name) is not None
 
 
 def parse_event_window(name: str, *, reference: "Optional[date]" = None

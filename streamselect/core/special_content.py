@@ -14,13 +14,14 @@ if TYPE_CHECKING:                                    # pragma: no cover
     from streamselect.core.database import ChannelDB
 
 
-def parse_sports_channel(channel: ChannelDB) -> Dict[str, Any]:
+def parse_sports_channel(channel: ChannelDB, *, event: bool = False) -> Dict[str, Any]:
     """The sport, league and provenance of one sports listing.
 
     The sport and league come from the one sports list
     (:func:`sports_catalog.classify`); a channel nothing identifies is stored as
     a network channel, an event slot, or ``'unknown'`` so it stays in the Sports
-    view rather than being dropped.
+    view rather than being dropped. *event*: a PPV or live event slot, whose
+    group's name is no evidence of its sport.
 
     Returns:
         Dict with keys: sport_type, league_name, sport_from.
@@ -29,7 +30,7 @@ def parse_sports_channel(channel: ChannelDB) -> Dict[str, Any]:
 
     tag = sports_catalog.classify(
         name, channel.category or '',
-        names_a_matchup=parse_fixture_opponents(name)[0] is not None)
+        names_a_matchup=parse_fixture_opponents(name)[0] is not None, event=event)
     # An empty slot written as a sentinel date ("(Victory+ 002) |  (2098-…)").
     if tag.sport_type == sports_catalog.UNKNOWN and placeholder_slot_start(name) is not None:
         tag = sports_catalog.SportTag(sports_catalog.SLOT)
@@ -149,9 +150,8 @@ def parse_ppv_event(channel: ChannelDB) -> Dict[str, Any]:
     elif 'HD' in name_upper or '720' in name_upper:
         result['quality'] = 'HD'
     
-    # The sport comes from the one sports list, as every other row's does; the
-    # slot's own name ("US: SOCCER PPV 80") is only a last-resort guess.
-    tag = parse_sports_channel(channel)
+    # The sport comes from the one sports list, as every other row's does.
+    tag = parse_sports_channel(channel, event=True)
     result['sport_type'] = tag['sport_type']
     result['league_name'] = tag['league_name']
     result['sport_from'] = tag['sport_from']
@@ -291,7 +291,7 @@ def update_channel_special_content(channel: ChannelDB) -> bool:
         # [EVENT]", 59 rows had no sport at all) is tagged when its name or
         # collection says Sports, and left alone otherwise (a concert stays untagged).
         if pe is not None or sports_catalog.is_sports(channel.name or "", channel.category or ""):
-            sports_data = parse_sports_channel(channel)
+            sports_data = parse_sports_channel(channel, event=True)
             channel.sport_type = sports_data['sport_type']
             channel.league_name = sports_data['league_name']
             channel.sport_from = sports_data['sport_from']

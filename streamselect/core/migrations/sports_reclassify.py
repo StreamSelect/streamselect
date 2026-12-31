@@ -228,7 +228,9 @@ if TYPE_CHECKING:                                    # pragma: no cover
 #: v20: college football is a league of American football (NCAAF, owner, 2026-12-25).
 #: v21: A-League (soccer) and Big Bash (cricket) are leagues (owner, 2026-12-25).
 #: v22: SHL no longer takes the "Svensk Hockey" junior package; EFL is a league (2026-12-26).
-CURRENT_VERSION = 22
+#: v23: an event takes no sport from its group's or slot's name, only a league, and two
+#: schools never name a league (owner, 2026-12-31).
+CURRENT_VERSION = 23
 
 #: Fields the classifier owns end-to-end. Cleared before each recompute so a row
 #: that stops matching loses its stale label instead of keeping it.
@@ -384,6 +386,10 @@ class SportsReclassifyTask:
             done += len(page)
             changed += self._write_changes(self._reclassify(page))
             progress_cb(min(done, total), total)
+
+        # The pass above reads one name at a time; put back what the whole group says.
+        from streamselect.data.layer import Data
+        Data(self._db).games.settle_events()
 
         progress_cb(total, total)
         logger.info(

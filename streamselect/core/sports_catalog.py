@@ -86,6 +86,9 @@ class League:
     not_words: tuple[str, ...] = ()
     #: Names in its listings the user said are no team (leagues they added only).
     not_teams: tuple[str, ...] = ()
+    #: Its teams are schools, which also meet in other leagues (men's, women's, other
+    #: sports): two of them never name the league, from the list's ``schools: true``.
+    schools: bool = False
 
 
 @dataclass(frozen=True)
@@ -193,7 +196,8 @@ def _parse(data: dict) -> Catalog:
                 raise ValueError(f"sports.{key}.leagues.{name}: renamed needs a former and a current name")
             leagues.append(League(key, str(name), _strs(lb.get("words")), bool(lb.get("gates")),
                                   bool(lb.get("shared")), finder, renamed, bool(lb.get("capitals")), int(lb.get("rest_days") or 0),
-                                  "nicknames" in lb, tuple(map(str, lb.get("nicknames") or ())), _strs(lb.get("not_words"))))
+                                  "nicknames" in lb, tuple(map(str, lb.get("nicknames") or ())), _strs(lb.get("not_words")),
+                                  schools=bool(lb.get("schools"))))
         sports.append(Sport(str(key), str(body.get("name") or key), words, tuple(leagues)))
         for w in words:
             by_word.setdefault(w, []).append(_Entry(order, key, None))
@@ -375,7 +379,12 @@ def _decide(ranked) -> Optional[SportTag]:
     return SportTag(sport, league, source)
 
 
-def classify(name: str, category: str = "", names_a_matchup: bool = False) -> SportTag:
+def _of_group(tag: Optional[SportTag], event: bool) -> Optional[SportTag]:
+    """What a group's name says about its listing: for an event, only a league."""
+    return tag if tag is None or not event or tag.sport_from == FROM_LEAGUE else None
+
+
+def classify(name: str, category: str = "", names_a_matchup: bool = False, event: bool = False) -> SportTag:
     """The sport, league and provenance of one sports listing.
 
     The rules, in order (design "One Sports List", OL-Q4–Q10):
@@ -395,23 +404,28 @@ def classify(name: str, category: str = "", names_a_matchup: bool = False) -> Sp
        unknown. A
        listing that names a matchup is unknown, never a network or a slot: it
        is a game nothing identified.
+
+    An *event* (a slot that shows whatever is on) takes nothing from its group's or
+    slot's name but a league: "SOCCER PPV" slots also carry basketball and ski
+    jumping (owner, 2026-12-31), while "NCAAB PACKAGE" is that league's own. Nor does
+    its slot's name make a named event an empty slot.
     """
     cat = catalog()
     text, label = split_slot_label(name or "")
     # The listing's own name first; its collection only when the name names no
     # sport ("FOOTBALL PPV" collections carry NFL, handball and F1).
     tag = (_decide(_best(cat.tag.find(text.lower()), cat.by_word))
-           or _decide(_best(cat.tag.find(_category(category)), cat.by_word)))
+           or _of_group(_decide(_best(cat.tag.find(_category(category)), cat.by_word)), event))
     if tag is not None:
         return tag
-    guess = _decide(_best(cat.tag.find(label.lower()), cat.by_word))
+    guess = None if event else _decide(_best(cat.tag.find(label.lower()), cat.by_word))
     if guess is not None:
         return SportTag(guess.sport_type, guess.league_name, FROM_LABEL)
 
     if names_a_matchup:
         return SportTag(UNKNOWN)
     lower = (name or "").lower()
-    if (label or cat.empty.search(lower)
+    if ((label and not event) or cat.empty.search(lower)
             or any(p.search((name or "").strip()) for p in cat.numbered)):
         return SportTag(SLOT)
     if cat.network.search(text.lower()) or cat.network.search(_category(category)):

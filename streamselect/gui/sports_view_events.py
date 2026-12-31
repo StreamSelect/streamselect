@@ -2,19 +2,19 @@
 
 Mixed into :class:`~streamselect.gui.sports_view.SportsView`. By sport lists them network
 by network; By time lists them all by start time, each naming its network. One on now is
-the same half-height card as "Other broadcasts on now"; one to come is a line, and a
-click shows its channel's details.
+the same half-height card as "Other broadcasts on now"; one to come is a line. A click
+on either shows its channel's details, a right-click the channel's menu.
 """
 
 from __future__ import annotations
 
 from datetime import datetime
 
+from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import QLabel, QPushButton, QSizePolicy, QVBoxLayout, QWidget
 
 from streamselect.core.epg_utils import when_text
 from streamselect.gui import theme as _theme
-from streamselect.gui.broadcast_card import BroadcastCard
 from streamselect.gui.flow_layout import FlowLayout
 from streamselect.gui.game_card import GameLine
 from streamselect.gui.qt_text_utils import escape_mnemonic
@@ -27,7 +27,8 @@ LABEL = "Everything else"
 
 class SportsEventsMixin:
     """See the module docstring. The host supplies ``_header``, ``_folded``, ``_layout``,
-    ``_by_time``, ``_found``, ``_search``, ``playRequested`` and ``channelSelected``."""
+    ``_by_time``, ``_found``, ``_search``, ``_broadcast_card``, ``channelSelected`` and
+    ``channelMenuRequested``."""
 
     _events: list = ()
 
@@ -62,9 +63,7 @@ class SportsEventsMixin:
             host = QWidget()
             grid = FlowLayout(host, spacing=8, centre=True)
             for event in on_now:
-                card = BroadcastCard(event, now, meta=event.league if network else "")
-                card.play.connect(self.playRequested)
-                grid.addWidget(card)
+                grid.addWidget(self._broadcast_card(event, now, event.league if network else ""))
             self._layout.addWidget(host)
         if not later:
             return
@@ -86,6 +85,9 @@ class SportsEventsMixin:
         channels = "\n".join(c.name for c in event.channels)
         row.setToolTip(f"{event.title}\n{when} · Click to see its details\n{channels}")
         row.clicked.connect(lambda _=False, cid=event.channels[0].channel_id: self.channelSelected.emit(cid))
+        row.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        row.customContextMenuRequested.connect(lambda pos, cid=event.channels[0].channel_id: (
+            self.channelMenuRequested.emit(cid, row.mapToGlobal(pos))))
         line.row_layout.addWidget(row, 1)
         notes = [event.league] if network else []
         if len(event.channels) > 1:

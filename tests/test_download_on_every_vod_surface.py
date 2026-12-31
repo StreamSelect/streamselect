@@ -24,6 +24,7 @@ NO_DOWNLOAD = {
     "epg_on_now": "live programmes, not VOD",
     "guide_channels": "live channels, not VOD",
     "always_on": "live channels, not VOD",
+    "sports_event": "live events, not VOD",
     "alerts_series": "series-grain rows (Open series / Mark seen); download lives on "
                      "the episode surfaces browse_series opens",
 }

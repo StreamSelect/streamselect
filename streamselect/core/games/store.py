@@ -118,7 +118,7 @@ def refresh_games(db: Database, now: datetime | None = None,
                                                           for f in g.feeds) for g in games):
                 logger.info("Games {}: {} has no clock of its own; borrowed {:+d} min from {}",
                             key, c.collection, c.offset_min, c.borrowed_from)
-    # The team book just grew: games nothing identified may now be named by their
-    # teams (Library Breakdown BV-Q10).
-    games_data.identify_by_teams()
+    # The team book and the learned clocks just grew: games nothing identified may now
+    # be named by their teams (Library Breakdown BV-Q10), and event times corrected.
+    games_data.settle_events()
     return counts

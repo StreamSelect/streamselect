@@ -28,7 +28,8 @@ STATE_KEY = "other_broadcasts"
 
 class SportsBroadcastsMixin:
     """See the module docstring. The host supplies ``_state``, ``_save``, ``_render``,
-    ``_header``, ``_folded``, ``_on_now_section``, ``_shown_broadcasts``, ``_layout`` and ``playRequested``."""
+    ``_header``, ``_folded``, ``_on_now_section``, ``_shown_broadcasts``, ``_layout``,
+    ``playRequested``, ``channelSelected`` and ``channelMenuRequested``."""
 
     _broadcasts: list
 
@@ -79,10 +80,16 @@ class SportsBroadcastsMixin:
         host = QWidget()
         grid = FlowLayout(host, spacing=8, centre=True)
         for b in items:
-            card = BroadcastCard(b, now, meta=card_meta(b))
-            card.play.connect(self.playRequested)
-            grid.addWidget(card)
+            grid.addWidget(self._broadcast_card(b, now, card_meta(b)))
         self._layout.addWidget(host)
+
+    def _broadcast_card(self, item, now: datetime, meta: str) -> BroadcastCard:
+        """One half-height card, here and in "Everything else", wired to the view."""
+        card = BroadcastCard(item, now, meta=meta)
+        card.play.connect(self.playRequested)
+        card.selected.connect(self.channelSelected)
+        card.menuRequested.connect(self.channelMenuRequested)
+        return card
 
     @staticmethod
     def _broadcast_label(b) -> str:
