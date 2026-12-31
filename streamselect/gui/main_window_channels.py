@@ -1089,6 +1089,7 @@ class _ChannelListMixin:
         ctx.subtitles_on = getattr(self.config, "subtitle_search_enabled", False) is True
 
         surface = ctx.surface
+        ctx.lead = self.sports_view.menu_lead(cid) if surface == "sports_event" else None
         if surface == "favorites":
             fav_section = (
                 self.sidebar_sections.get("favorites")
@@ -1235,7 +1236,6 @@ class _ChannelListMixin:
             "copy_title": lambda: self._copy_title_to_clipboard(ctx.title),
             "copy_channel_id": lambda: self._copy_title_to_clipboard(cid),
             "show_details": lambda: self.show_channel_details_by_id(cid),
-            "why_here": lambda: self.sports_view.show_why(cid),
             "unhide": lambda: self._unhide_channel(cid),
             "hide": hide_fn,
             "remove_history": lambda: self.remove_from_history(cid),

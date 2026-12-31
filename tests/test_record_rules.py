@@ -146,17 +146,23 @@ def test_one_game_menu_bell_card_and_row_are_mirrored(qapp, owned_widgets, monke
     assert texts[0] == "Mark as finished" and texts[-len(_texts(live.bell.build_menu())):] == _texts(
         live.bell.build_menu()), "on now: its own items, then the same bell menu"
 
-    from streamselect.gui.sports_view_recordings import SportsRecordingsMixin
-    shown = []
+    from PyQt6.QtCore import QPoint
+    from streamselect.gui.sports_view_menus import SportsMenusMixin
 
-    class _Host(SportsRecordingsMixin, QMenu):
+    class _Host(SportsMenusMixin, QMenu):
+        channelMenuRequested = SimpleNamespace(emit=lambda *_a: None)
+        sports = {g.sport: None}
+
         def _add_not_finished(self, menu, game):
             menu.addAction("Not finished — still on")
 
     host = owned_widgets.own(_Host())
-    monkeypatch.setattr(QMenu, "exec", lambda self, *a: shown.append(_texts(self)))
-    host._game_menu(g, None, up.bell, still_on=True)
-    assert shown == [["Not finished — still on", *bell]]
+    monkeypatch.setattr("streamselect.gui.sports_view_menus.game_state", lambda *_a: UPCOMING)
+    host._clock = lambda: NOW
+    host._game_menu(g, QPoint(), up.bell, still_on=True)
+    menu = owned_widgets.own(QMenu())
+    host.menu_lead(g.playable[0].channel_id)(menu)
+    assert _texts(menu) == ["Not finished — still on", *bell, "What game is this?…", "Why is this here?…"]
 
 
 def test_the_record_tag_opens_the_game_menu(qapp, owned_widgets):

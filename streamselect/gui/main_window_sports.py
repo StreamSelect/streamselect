@@ -54,6 +54,13 @@ class _SportsViewMixin:
             queue.all_refreshes_finished.connect(self._show_sports_listings_time)
         return view
 
+    def _on_sports_answers_changed(self) -> None:
+        """An answer was undone in Settings: the page and the alerts go by what is left."""
+        view = self.__dict__.get("sports_view")
+        if view is not None:
+            view.reload()
+        self._refresh_sports_alerts()
+
     def _show_sports_listings_time(self) -> None:
         """Put the oldest active source's last live refresh on the listings line, and
         say so if a refresh in the batch that just ended failed."""

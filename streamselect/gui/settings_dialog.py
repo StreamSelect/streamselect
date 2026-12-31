@@ -325,7 +325,9 @@ class SettingsDialog(SettingsTabsMixin, SettingsStartupTabMixin, SettingsMetadat
     # (Qt threading rule — signals only, main thread renders).
     _provider_test_ready = pyqtSignal(str, object)
 
-    def __init__(self, config: Config, parent=None, executor=None):
+    sports_answers_changed = pyqtSignal()      # an answer undone in "Your answers": already stored
+
+    def __init__(self, config: Config, parent=None, executor=None, run_data=None):
         """Construct the dialog.
 
         Args:
@@ -336,10 +338,13 @@ class SettingsDialog(SettingsTabsMixin, SettingsStartupTabMixin, SettingsMetadat
                 ``test_connection()`` off the UI thread. ``None`` disables the Test
                 buttons (they show a tooltip explaining why) rather than crashing —
                 covers callers/tests that construct the dialog without one.
+            run_data: the host's ``_run_data``, for the pages that read stored data
+                (Sports ▸ Your answers); ``None`` disables that button.
         """
         super().__init__(parent)
         self.config = config
         self._executor = executor
+        self._run_data = run_data
         self.setWindowTitle("Settings")
         self.setMinimumWidth(SETTINGS_MIN_WIDTH)
         self.setModal(True)
@@ -935,7 +940,8 @@ class SettingsDialog(SettingsTabsMixin, SettingsStartupTabMixin, SettingsMetadat
 
     def _build_sports_tab(self) -> SportsSettingsPage:
         """Settings ▸ Sports (gui/settings_sports_tab.py)."""
-        self._sports_page = SportsSettingsPage()
+        self._sports_page = SportsSettingsPage(run_data=self._run_data)
+        self._sports_page.answersChanged.connect(self.sports_answers_changed)
         self._sports_page.lengthEdited.connect(self._offer_length_tip)
         return self._sports_page
 

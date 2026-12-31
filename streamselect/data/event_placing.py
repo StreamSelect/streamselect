@@ -14,6 +14,8 @@ question, not a pick.
    nothing at all: every such school plays basketball too.
 4. Teams known in two sports, or in none, prove nothing.
 
+What the user said about an event comes before all of it (``event_answers``).
+
 A group's name ("SOCCER PPV") is no evidence. ``stated`` says whether a listing's OWN
 words named the league: only then may the view file an event under a league the user has
 unticked (:func:`home_of`). Nothing here is stored, or read outside the Sports page.
@@ -25,13 +27,18 @@ import re
 from collections.abc import Container, Iterable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from typing import NamedTuple, Optional
+from typing import TYPE_CHECKING, NamedTuple, Optional
 
 from streamselect.core import sports_catalog
+from streamselect.core.epg_utils import to_local
 from streamselect.core.fixture_titles import parse_fixture_opponents
 from streamselect.core.games.listing_text import Side, clean_side, norm
 from streamselect.data.games_broadcasts import BroadcastChannel, BroadcastDTO
+from streamselect.core.time_display import short_date_text
 from streamselect.data.games_identify import LeagueTeams, fitting_leagues
+
+if TYPE_CHECKING:                                    # pragma: no cover
+    from streamselect.data.event_answers import EventAnswer
 
 _NO_LEAGUE = re.compile(r"(?!x)x")
 _VERSUS = re.compile(r"\s(?:vs?\.?|@)\s", re.IGNORECASE)
@@ -85,6 +92,9 @@ class EventDTO(BroadcastDTO):
     #: The games a channel showing several at once names; empty for an ordinary event.
     games: tuple[str, ...] = ()
     several: bool = False
+    #: The user's own answer about it (``event_answers``), 0 for none; the conference they gave.
+    answer_id: int = 0
+    detail: str = ""
 
     @property
     def label(self) -> str:
@@ -93,7 +103,7 @@ class EventDTO(BroadcastDTO):
             return ""
         sport = sports_catalog.sport_label(self.sport)
         return " · ".join(t for t in (f"Likely {sport.lower()}" if self.likely else sport,
-                                      self.league or self.question) if t)
+                                      self.league or self.question, self.detail) if t)
 
     @property
     def reason(self) -> str:
@@ -112,15 +122,39 @@ def shows_several(title: str) -> bool:
     return len(games_named(title)) > 1 or "MULTIVIEW" in norm(title).replace("-", "").replace("MULTI VIEW", "MULTIVIEW")
 
 
-def _sides(title: str) -> tuple[Optional[str], Optional[str]]:
+def sides_of(title: str) -> tuple[Optional[str], Optional[str]]:
     """The two teams as the title writes them."""
     return parse_fixture_opponents(_LABEL.sub("", title))
 
 
+def team_side(name: Optional[str]) -> Optional[Side]:
+    """A team's name as the words that are compared, or None."""
+    return clean_side(norm(name), _NO_LEAGUE) if name else None
+
+
 def _pair(title: str) -> Optional[frozenset[Side]]:
-    a, b = _sides(title)
-    sides = [clean_side(norm(s), _NO_LEAGUE) for s in (a, b) if s]
-    return frozenset(sides) if len(sides) == 2 and all(sides) and sides[0] != sides[1] else None
+    one, two = (team_side(s) for s in sides_of(title))
+    return frozenset((one, two)) if one and two and one != two else None
+
+
+def event_key(title: str) -> str:
+    """What an event is kept under: its two teams in either order, else its title."""
+    pair = None if shows_several(title) else _pair(title)
+    return "|".join(sorted(" ".join(side) for side in pair)) if pair else f"={norm(title)}"
+
+
+def _bare(title: str, sport: str, league: str) -> str:
+    """The title without a label that only repeats its sport or league: "Basketball: Miami
+    vs. NC State". One that says more ("Women's Basketball: ") stays."""
+    said = [sports_catalog.sport_label(sport), league]
+    for sp in sports_catalog.sports():
+        if sp.key == sport:
+            said += [*sp.words, *(w for lg in sp.leagues if lg.name == league for w in lg.words)]
+    known = {norm(w.rstrip("*")) for w in said if w}
+    parts = title.split(": ")
+    while len(parts) > 1 and norm(parts[0]).strip() in known:
+        del parts[0]
+    return ": ".join(parts)
 
 
 def _together(rows: Iterable[Row], within: timedelta) -> list[list[Row]]:
@@ -129,7 +163,7 @@ def _together(rows: Iterable[Row], within: timedelta) -> list[list[Row]]:
     groups: list[list[Row]] = []
     latest: dict[object, list[Row]] = {}
     for row in rows:
-        key = (None if shows_several(row.title) else _pair(row.title)) or norm(row.title)
+        key = event_key(row.title)
         group = latest.get(key)
         if group is None or row.start - group[0].start > within:
             group = latest[key] = []
@@ -244,43 +278,98 @@ def _says(sport: str, league: str) -> str:
     return " · ".join(t for t in (sports_catalog.sport_label(sport) if sport else "", league) if t)
 
 
-def place(rows: Iterable[Row], books: list[LeagueTeams], within: timedelta) -> list[EventDTO]:
-    """The events *rows* (earliest first) list, each with what is known of it."""
+def _answered(groups: list[list[Row]], answers: Iterable[EventAnswer],
+              within: timedelta) -> list[tuple[list[Row], Optional[EventAnswer]]]:
+    """Each group with the user's answer about it. Listings that spell the teams another
+    way join the group with the same answer; an event marked finished is left out."""
+    out: list[tuple[list[Row], Optional[EventAnswer]]] = []
+    joined: dict[int, list[Row]] = {}
+    for group in groups:
+        mine = [a for a in answers if a.fits(group[0].title, group[0].start, within)]
+        if any(a.kind == "finished" for a in mine):
+            continue
+        answer = next(iter(mine), None)
+        if answer is not None and answer.id in joined:
+            joined[answer.id].extend(group)
+            continue
+        if answer is not None:
+            joined[answer.id] = group
+        out.append((group, answer))
+    return out
+
+
+def _as_told(answer: EventAnswer, known: dict, was: str) -> dict:
+    """What the user said, in place of what the app had worked out (*known*)."""
+    yours = "You said so."
+    question = known.get("question", "") if not answer.league and known["sport"] == answer.sport else ""
+    facts = [Fact("Sport", sports_catalog.sport_label(answer.sport), yours),
+             Fact("League", answer.league, yours) if answer.league else
+             Fact("League", f"Not known: {question.rstrip('?')}" if question else "Not known")]
+    if answer.detail:
+        facts.append(Fact("Conference or group", answer.detail, yours))
+    teams = [f"{t} (also {also})" if also else t for t, also in
+             ((answer.team_a, answer.also_a), (answer.team_b, answer.also_b)) if t]
+    if teams:
+        facts.append(Fact("Teams", ", ".join(teams), yours))
+    facts.append(Fact("Your answer", f"Given {short_date_text(to_local(answer.answered_at))}",
+                      f"The app had: {was or 'sport not known'}."))
+    return {"sport": answer.sport, "league": answer.league, "question": question, "detail": answer.detail,
+            "answer_id": answer.id, "facts": tuple(facts)}
+
+
+def place(rows: Iterable[Row], books: list[LeagueTeams], within: timedelta,
+          answers: Iterable[EventAnswer] = ()) -> list[EventDTO]:
+    """The events *rows* (earliest first) list, each with what is known of it; what the
+    user said in *answers* comes first."""
     out = []
-    for group in _together(rows, within):
+    for group, answer in _answered(_together(rows, within), list(answers), within):
         # The clearest title: not in capitals, and without a label in front.
         first = min(group, key=lambda r: (r.title.isupper(), bool(_LABEL.match(r.title))))
         pair, several = _pair(first.title), shows_several(first.title)
         known = _decide(group, [] if several else books)
         facts = known.pop("facts")
         if pair and not several:
-            facts += (Fact("Teams", ", ".join(s for s in _sides(first.title) if s), "Read from the title."),)
+            facts += (Fact("Teams", ", ".join(s for s in sides_of(first.title) if s), "Read from the title."),)
+        title = first.title if known.get("likely") else _bare(first.title, known["sport"], known["league"])
+        if answer is not None:
+            known = _as_told(answer, known, answer.was)
+            facts, title = known.pop("facts"), answer.name
         out.append(EventDTO(
-            title=first.title, start_utc=group[0].start, stop_utc=next((r.stop for r in group if r.stop), None),
+            title=title, start_utc=group[0].start, stop_utc=next((r.stop for r in group if r.stop), None),
             from_guide=False, channels=tuple(r.channel for r in group), network=first.network, facts=facts,
             listings=tuple(Listing(r.channel.name, r.title, _says(*_own_words(r))) for r in group),
             games=games_named(first.title) if several else (), several=several, **known))
     return out
 
 
+def section_words(sport: str) -> str:
+    """The heading events are listed under; "" is the section for the rest."""
+    return f"More {sports_catalog.sport_label(sport).lower()}" if sport else "Everything else"
+
+
 #: Where an event goes: a sport's own section, "Everything else", or nowhere.
 ELSEWHERE, NOWHERE = "", None
 
 
-def home_of(event: EventDTO, sections: Container[str], hidden: Container[str]) -> tuple[Optional[str], str]:
+def home_of(event: EventDTO, sections: Container[str], hidden: Container[str],
+            games: Container[int] = ()) -> tuple[Optional[str], str]:
     """``(the sport whose section it goes in, ELSEWHERE or NOWHERE; why)``.
 
     A label must never make something disappear: only a listing's own words can file an
     event under a league the user unticked. *sections* are the sports with a place on the
-    page, *hidden* the unticked leagues ("basketball/NCAAW").
+    page, *hidden* the unticked leagues ("basketball/NCAAW"), *games* the user's answers
+    that made a game: listed as one, unless its league is hidden.
     """
+    if event.answer_id and event.answer_id in games and event.league_key not in hidden:
+        return NOWHERE, f"It is a {event.league} game now."
     if not event.sport:
         return ELSEWHERE, "Its sport isn't known, so it can't go in a sport's section."
     sport = sports_catalog.sport_label(event.sport)
     if event.league and event.league_key in hidden:
         if event.stated:
             return NOWHERE, f"You hid {event.league}."
-        return ELSEWHERE, f"You hid {event.league}, but no listing says this is {event.league}, so it stays here."
+        return ELSEWHERE, (f"You hid {event.league}. You put this game there yourself, so it stays here." if event.answer_id
+                           else f"You hid {event.league}, but no listing says this is {event.league}, so it stays here.")
     if event.sport not in sections:
         return ELSEWHERE, f"{sport} has no section on this page, or you hid all of it."
     return event.sport, "It has a sport, but the app could not make a full game card of it."

@@ -127,3 +127,29 @@ class GameBroadcastDB(Base):
     found_at   = Column(DateTime, nullable=False)
 
     __table_args__ = (Index("ix_game_broadcasts_league", "sport", "league"),)
+
+
+class EventAnswerDB(Base):
+    """What the user said about one event or game of the Sports view (owner, 2026-12-31).
+
+    Kept by its teams (or title) and start, never by channel: channels are renamed and used
+    again for other games. The app's own answer is not touched, so removing the row brings
+    it back. Rows stay after the event is over: Settings ▸ Sports lists them as "Your answers".
+    """
+    __tablename__ = "event_answers"
+
+    id          = Column(Integer, primary_key=True, autoincrement=True)
+    kind        = Column(String, nullable=False)                 # "set" or "finished"
+    key         = Column(String, nullable=False)                 # event_placing.event_key(title)
+    title       = Column(String, nullable=False)                 # as listed
+    start_utc   = Column(DateTime, nullable=False, index=True)
+    sport       = Column(String, nullable=False, default="")
+    league      = Column(String, nullable=False, default="")
+    detail      = Column(String, nullable=False, default="")     # a conference or group
+    team_a      = Column(String, nullable=False, default="")     # in the title's order
+    team_b      = Column(String, nullable=False, default="")
+    also_a      = Column(String, nullable=False, default="")     # another name listings use
+    also_b      = Column(String, nullable=False, default="")
+    was         = Column(String, nullable=False, default="")     # what the app had said
+    channels    = Column(Integer, nullable=False, default=1)     # listings when it was answered
+    answered_at = Column(DateTime, nullable=False)

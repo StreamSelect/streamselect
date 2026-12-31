@@ -58,6 +58,7 @@ from streamselect.gui.clickable import ClickableFrame
 from streamselect.gui.sports_view_days import SportsDaysMixin
 from streamselect.gui.sports_view_guide import SportsGuideMixin
 from streamselect.gui.sports_view_headers import SportsHeadersMixin
+from streamselect.gui.sports_view_menus import SportsMenusMixin
 from streamselect.gui.sports_view_order import SportsOrderMixin
 from streamselect.gui.sports_view_own_leagues import SportsOwnLeaguesMixin
 from streamselect.gui.sports_view_picking import SportsPickingMixin
@@ -103,7 +104,7 @@ def _games_list_name(label: str) -> str:
 
 class SportsView(SportsGuideMixin, SportsPickingMixin, SportsRecordingsMixin, SportsBroadcastsMixin, SportsEventsMixin,
                  SportsDaysMixin, SportsHeadersMixin, SportsReplaysMixin, SportsOrderMixin,
-                 SportsOwnLeaguesMixin, ContentView):
+                 SportsOwnLeaguesMixin, SportsMenusMixin, ContentView):
     """Games on now as cards, later and finished games as rows; see the module docstring."""
 
     playRequested = pyqtSignal(str)           # channel id
@@ -490,7 +491,7 @@ class SportsView(SportsGuideMixin, SportsPickingMixin, SportsRecordingsMixin, Sp
         on_now, later, finished = self._split(games, now)
         on_now += self._replays_on(prefix.replace(":", "/", 1))
         self._on_now_and_broadcasts(f"{prefix}:on_now", on_now, now, self._broadcasts_of(prefix.replace(":", "/", 1)),
-                                    meta=lambda g: "", sub=sub)
+                                    meta=lambda g: g.detail, sub=sub)
         self._day_sections(prefix, later, now, folded, sub=sub, unlisted=self._unlisted_of(prefix.replace(":", "/", 1)))
         self._finished_section(prefix, finished, now, folded, sub=sub)
 
@@ -499,7 +500,7 @@ class SportsView(SportsGuideMixin, SportsPickingMixin, SportsRecordingsMixin, Sp
         on_now, later, finished = self._split(games, now)
         on_now += self._replays_on()
         def label(g: GameDTO) -> str:
-            return f"{sports_catalog.sport_label(g.sport)} · {g.league}"
+            return " · ".join(t for t in (sports_catalog.sport_label(g.sport), g.league, g.detail) if t)
         self._on_now_and_broadcasts(f"{ALL}:on_now", on_now, now, self._broadcasts_of(), meta=label,
                                     card_meta=self._broadcast_label)
         self._day_sections(ALL, later, now, folded, label_of=label, unlisted=self._unlisted_of())
@@ -661,6 +662,7 @@ class SportsView(SportsGuideMixin, SportsPickingMixin, SportsRecordingsMixin, Sp
         card.play.connect(self.playRequested)
         card.toggled.connect(self._toggle_open)
         card.finished.connect(self._mark_finished)
+        card.menuRequested.connect(self._card_menu)
         card.reportRequested.connect(self._report)
         card.unreportRequested.connect(self._unreport)
         self.cards.append(card)

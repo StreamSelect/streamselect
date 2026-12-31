@@ -86,10 +86,6 @@
       "reason": "game card menu (Mark as finished; nothing showing / not this game on the card's own channel, the same reports as its channel rows) - game-shaped, not channel-shaped."
     },
     {
-      "entry": "streamselect/gui/sports_view_recordings.py::SportsRecordingsMixin._game_menu",
-      "reason": "a game's menu (Record this game) - a game, not a channel row."
-    },
-    {
       "entry": "streamselect/gui/discover_shelf_menu.py::show_shelf_menu",
       "reason": "a Discover shelf's menu (expand, pin, hide, delete list/recipe) - a shelf, not a channel row."
     },

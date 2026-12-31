@@ -140,6 +140,12 @@ def test_open_settings_tab_selects_interface_section(qapp, tmp_path, monkeypatch
         def _manual_update_check(self):
             pass
 
+        def _run_data(self, *args, **kwargs):
+            pass
+
+        def _on_sports_answers_changed(self):
+            pass
+
     from tests.conftest import wire_settings_dialog_hooks
 
     host = _MinimalHost(_make_config(tmp_path))

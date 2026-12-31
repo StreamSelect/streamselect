@@ -14,8 +14,11 @@ from streamselect.core import sports_catalog
 from streamselect.core.epg_utils import when_text
 from streamselect.data.event_placing import EventDTO, Fact, Listing
 from streamselect.data.games_broadcasts import BroadcastDTO
+from streamselect.data.games_read import GameDTO
 from streamselect.gui import theme as _theme
-from streamselect.gui.dialog_chrome import dialog_buttons
+from streamselect.gui.dialog_chrome import action_button, dialog_buttons
+
+CHANGE = "What game is this?…"
 
 
 def _label(text: str, role: str, *, wrap: bool = True) -> QLabel:
@@ -27,8 +30,24 @@ def _label(text: str, role: str, *, wrap: bool = True) -> QLabel:
     return label
 
 
-def _explained(item: BroadcastDTO) -> tuple[tuple[Fact, ...], tuple[Listing, ...]]:
+def _of_game(game: GameDTO) -> tuple[tuple[Fact, ...], tuple[Listing, ...]]:
+    """A game's: put together from its listings by the finder, or by the user."""
+    sport, n = sports_catalog.sport_label(game.sport), game.collections
+    why = "You said so." if game.set_by_user else (
+        f"The listings of {n} channel groups agree." if n > 1 else "Only one channel group lists it.")
+    facts = [Fact("Sport", sport, why), Fact("League", game.league, why)]
+    if game.detail:
+        facts.append(Fact("Conference or group", game.detail, "You said so."))
+    facts.append(Fact("Teams", f"{game.sides[0]}, {game.sides[2]}",
+                      "You said so." if game.set_by_user else "Read from the listings."))
+    return tuple(facts), tuple(Listing(f.name, game.title, "TV listings" if f.from_guide else "channel name")
+                               for f in game.feeds)
+
+
+def _explained(item: BroadcastDTO | GameDTO) -> tuple[tuple[Fact, ...], tuple[Listing, ...]]:
     """The facts and listings of *item*; a broadcast's are only what it names."""
+    if isinstance(item, GameDTO):
+        return _of_game(item)
     if isinstance(item, EventDTO):
         return item.facts, item.listings
     why = "The TV listings say so." if item.from_guide else "The channel's name says so."
@@ -40,15 +59,16 @@ def _explained(item: BroadcastDTO) -> tuple[tuple[Fact, ...], tuple[Listing, ...
 class EventWhyDialog(QDialog):
     """See the module docstring. *section* is where the event is listed, *why* the reason."""
 
-    def __init__(self, item: BroadcastDTO, section: str, why: str, parent=None):
+    def __init__(self, item: BroadcastDTO | GameDTO, section: str, why: str, parent=None):
         super().__init__(parent)
+        self.wants_change = False           # the user went on to "What game is this?"
         self.setWindowTitle("Why is this here?")
         self.setMinimumWidth(640)
         outer = QVBoxLayout(self)
         outer.setContentsMargins(16, 16, 16, 16)
         outer.setSpacing(9)
         when = when_text(item.start_utc)
-        outer.addWidget(_label(f"{item.title} · {when}", "PANEL_BODY"))
+        outer.addWidget(_label(f"{item.matchup if isinstance(item, GameDTO) else item.title} · {when}", "PANEL_BODY"))
 
         facts, listings = _explained(item)
         form = QFormLayout()
@@ -92,4 +112,13 @@ class EventWhyDialog(QDialog):
         scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         scroll.setWidget(host)
         outer.addWidget(scroll, 1)
-        outer.addWidget(dialog_buttons(self, ok="Close", cancel=False))
+        can_change = isinstance(item, (EventDTO, GameDTO)) and not getattr(item, "several", False) and not getattr(
+            item, "replay", False)
+        buttons = dialog_buttons(self, ok="Close", cancel=False, extra=((CHANGE, self._change),) if can_change else ())
+        if can_change:
+            action_button(buttons, CHANGE).setToolTip("Say what sport, league and teams it is")
+        outer.addWidget(buttons)
+
+    def _change(self) -> None:
+        self.wants_change = True
+        self.accept()

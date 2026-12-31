@@ -98,6 +98,15 @@ def add_report_actions(menu: QMenu, feed: GameFeedDTO, report) -> None:
         act.triggered.connect(lambda on, k=kind: report(k, on))
 
 
+def add_state_actions(menu: QMenu, finish, feed: Optional[GameFeedDTO], report) -> None:
+    """What can be said of anything on now, the same on every Sports card: it is over, or
+    its channel shows nothing or something else. ``finish()``; ``report(kind, on)``."""
+    menu.addAction("Mark as finished").triggered.connect(lambda: finish())
+    if feed is not None and feed.channel_id:
+        menu.addSeparator()
+        add_report_actions(menu, feed, report)
+
+
 class ChannelRow(QWidget):
     """One channel showing a game: language · title · codecs · note · PREFERRED, then the
     list's columns: region · EPG · tier · FPS · eye (The Sports Desk rev 8)."""
@@ -608,6 +617,7 @@ class GameCard(QFrame):
 
     play = pyqtSignal(str)                    # channel id
     toggled = pyqtSignal(object)              # GameDTO: open / close the channel list
+    menuRequested = pyqtSignal(object, QPoint)  # this card, where (global)
     finished = pyqtSignal(object)             # GameDTO: the user marked it over
     reportRequested = pyqtSignal(object, object, str)  # GameDTO, its top GameFeedDTO, kind
     unreportRequested = pyqtSignal(object, object, str)  # GameDTO, its top GameFeedDTO, kind
@@ -800,23 +810,19 @@ class GameCard(QFrame):
         self._play_top()
         super().mouseDoubleClickEvent(event)
 
-    def build_context_menu(self) -> Optional[QMenu]:
+    def build_context_menu(self, menu: Optional[QMenu] = None) -> QMenu:
         """On now: mark as finished and the two reports on the card's own channel (owner,
         2026-11-13). Then, on every card, the bell's menu: alerts and recording, the same
-        items the bell and the record tag show (owner, 2026-12-01: mirrored)."""
-        menu = QMenu(self)
+        items the bell and the record tag show (owner, 2026-12-01: mirrored). *menu*: the
+        page's one Sports menu to begin with them (``sports_view_menus``)."""
+        menu = QMenu(self) if menu is None else menu
         if self.state in (ON_NOW, ENDING):
-            menu.addAction("Mark as finished").triggered.connect(lambda: self.finished.emit(self.game))
             feed = self.top_feed
-            if feed is not None and feed.channel_id:
-                menu.addSeparator()
-                add_report_actions(menu, feed, lambda kind, on: (
-                    self.reportRequested if on else self.unreportRequested).emit(self.game, feed, kind))
+            add_state_actions(menu, lambda: self.finished.emit(self.game), feed, lambda kind, on: (
+                self.reportRequested if on else self.unreportRequested).emit(self.game, feed, kind))
             menu.addSeparator()
         self.bell.fill_menu(menu)
         return menu
 
     def contextMenuEvent(self, event) -> None:  # noqa: N802 (Qt API)
-        menu = self.build_context_menu()
-        if menu is not None:
-            menu.exec(event.globalPos())
+        self.menuRequested.emit(self, event.globalPos())

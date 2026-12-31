@@ -85,10 +85,11 @@ class SportsBroadcastsMixin:
 
     def _broadcast_card(self, item, now: datetime, meta: str) -> BroadcastCard:
         """One half-height card, here and in "Everything else", wired to the view."""
-        card = BroadcastCard(item, now, meta=meta)
+        item, reports = self._with_reports(item)
+        card = BroadcastCard(item, now, meta=meta, reports=reports)
         card.play.connect(self.playRequested)
         card.selected.connect(self.channelSelected)
-        card.menuRequested.connect(self.channelMenuRequested)
+        card.menuRequested.connect(lambda cid, at: self._event_menu(item, cid, at))
         return card
 
     @staticmethod

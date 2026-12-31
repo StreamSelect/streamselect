@@ -242,7 +242,8 @@ def test_the_page_never_runs_past_its_right_edge(make_view, width):
 
 
 def test_why_is_this_here_gives_each_answer_and_every_listing(make_view, owned_widgets):
-    dialog = owned_widgets.own(make_view().why_dialog("school"))
+    view = make_view()
+    dialog = owned_widgets.own(view.why_dialog(next(e for e in view._events if e.channels[0].channel_id == "school")))
     assert dialog.answers["Listed in"].startswith("More basketball")
     assert "men's or women's" in dialog.answers["League"] and "NCAAB" in dialog.answers["League"]
     texts = [w.text() for w in dialog.findChildren(QLabel)]

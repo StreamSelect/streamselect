@@ -1264,7 +1264,7 @@ class Database:
         logger.info("Database connection closed")
 
 
-from streamselect.core.games.models import GameDB, GameEndDB, GameFeedDB, GameFinderMemoryDB  # noqa: E402
+from streamselect.core.games.models import EventAnswerDB, GameDB, GameEndDB, GameFeedDB, GameFinderMemoryDB  # noqa: E402
 from streamselect.core.guide_copies import GuideCopyDB  # noqa: E402
 from streamselect.core.playback_models import AudioCorrectionDB, PlaybackEventDB, PlaybackWeeklyDB, StreamInfoDB  # noqa: E402
 from streamselect.core.subtitle_models import SubtitleChoiceDB  # noqa: E402
@@ -1272,5 +1272,5 @@ from streamselect.core.user_state import wire_user_state  # noqa: E402
 from streamselect.core.migrations.user_state_columns import carry_user_state_columns  # noqa: E402
 
 wire_user_state(ChannelDB, EpisodeDB)
-__all__ = ["Base", "Database", "JSONEncoded", "GameDB", "GameEndDB", "GameFeedDB", "GameFinderMemoryDB", "GuideCopyDB",
+__all__ = ["Base", "Database", "JSONEncoded", "EventAnswerDB", "GameDB", "GameEndDB", "GameFeedDB", "GameFinderMemoryDB", "GuideCopyDB",
            "AudioCorrectionDB", "PlaybackEventDB", "PlaybackWeeklyDB", "StreamInfoDB", "SubtitleChoiceDB"]

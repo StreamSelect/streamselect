@@ -115,6 +115,9 @@ class ChannelMenuContext:
     # ONE header mechanism (never a second): "versions" uses it for the picked
     # variant's region/source name.
     header: str = ""
+    # What the Sports page puts first (sports_view_menus): fills the menu and returns the
+    # action ids it stands in for.
+    lead: "Callable[[QMenu], tuple] | None" = None
 
     @property
     def is_single(self) -> bool:
@@ -505,13 +508,6 @@ ACTIONS: dict[str, ChannelAction] = {
         label=lambda c: "Copy channel id",
         icon="copy",
         tooltip="Copy this channel's id to the clipboard",
-        applies=lambda c: c.is_single and c.channel_found,
-    ),
-    "why_here": ChannelAction(
-        id="why_here",
-        label=lambda c: "Why is this here?\u2026",
-        icon="info",
-        tooltip="What the app worked out about this event, and from which listings",
         applies=lambda c: c.is_single and c.channel_found,
     ),
     # ── Collapsed-row variant picker ────────────────────────────────────────
@@ -972,7 +968,8 @@ def build_channel_menu(
         menu.addSeparator()
 
     pending_sep = False   # a "sep" token was seen but not yet emitted
-    added_any = False     # at least one real QAction has been added
+    covered = ctx.lead(menu) if ctx.lead else ()
+    added_any = pending_sep = bool(menu.actions()) and ctx.lead is not None
 
     for token in layout:
         if token == "sep":
@@ -985,7 +982,7 @@ def build_channel_menu(
             continue
         if not action_def.applies(ctx):
             continue
-        if token not in handlers:
+        if token not in handlers or token in covered:
             continue
 
         # Emit the pending separator now that we know a real action follows.

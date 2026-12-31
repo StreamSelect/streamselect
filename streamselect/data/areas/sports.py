@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
+from streamselect.data.event_answers import FINISHED, RECENT, EventAnswer, load_answers, remove_answers, save_answer
 from streamselect.data.games_alerts import add_alert, load_alerts, remove_alerts
 from streamselect.data.games_broadcasts import load_broadcasts, load_unlisted
 from streamselect.data.games_identify import confirmed_teams
@@ -32,12 +33,15 @@ class SportsArea:
         with self._db.session_scope(commit=False) as session:
             hidden = set(ProviderRepository(session).get_hidden_provider_ids())
             games = [g for sp in sports for g in load_games(session, sp, hidden, 1, top)]
+            over, within = load_answers(session, FINISHED, RECENT), app_tuning.span("events_same_start")
+            broadcasts = [b for b in load_broadcasts(session, sports, hidden, now)
+                          if not any(a.fits(b.title, b.start_utc, within) for a in over)]
             return (games, load_watch_history(session, sports), load_alerts(session),
-                    load_league_watch(session), load_broadcasts(session, sports, hidden, now),
+                    load_league_watch(session), broadcasts,
                     load_alerts(session, RECORD), confirmed_teams(session),
                     load_other_events(session, hidden, now, length=event_duration(),
                                       ahead=app_tuning.span("events_ahead"),
-                                      same_start=app_tuning.span("events_same_start")),
+                                      same_start=within),
                     load_unlisted(session, sports, hidden, now),
                     [g for sp in sports for g in load_games(session, sp, hidden, 3, 3) if g.replay])
 
@@ -83,6 +87,20 @@ class SportsArea:
             else:
                 remove_alerts(session, [a.id for a in load_alerts(session, action)
                                         if (a.sides, a.mode, a.event) == (rule.sides, rule.mode, rule.event)])
+
+    def answers(self) -> list[EventAnswer]:
+        """Everything the user said about events and games, the latest given first."""
+        with self._db.session_scope(commit=False) as session:
+            return sorted(load_answers(session), key=lambda a: (a.answered_at, a.id), reverse=True)
+
+    def save_answers(self, answers: list[EventAnswer]) -> None:
+        with self._db.session_scope() as session:
+            for answer in answers:
+                save_answer(session, answer)
+
+    def remove_answers(self, ids: list[int]) -> None:
+        with self._db.session_scope() as session:
+            remove_answers(session, ids)
 
     def mark_not_finished(self, game, now: datetime, settings) -> None:
         with self._db.session_scope() as session:

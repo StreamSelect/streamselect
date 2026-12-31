@@ -41,6 +41,7 @@ class BroadcastChannel:
     #: The channel's own name and collection, for the tooltip.
     name: str
     collection: str
+    provider_id: str = ""
 
 
 @dataclass(frozen=True)

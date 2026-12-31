@@ -5,7 +5,7 @@ listed at the end of that sport's section ("More basketball"); the rest are the 
 section, "Everything else", network by network (``event_placing.home_of`` decides, and a
 label never makes one disappear). By time lists them all by start time. One on now is the
 same half-height card as "Other broadcasts on now", one to come is a line; both say what
-is known of the event, ask what is not, and explain themselves ("Why is this here?").
+is known of the event, ask what is not, and have the page's one menu (``sports_view_menus``).
 
 Channels showing several games at once are one line per league and start, which opens to
 the channels. "Only several at once" leaves nothing else on the page.
@@ -19,13 +19,12 @@ from typing import Callable
 from PyQt6.QtCore import Qt, QTimer
 from PyQt6.QtWidgets import QLabel, QPushButton, QSizePolicy, QVBoxLayout, QWidget
 
-from streamselect.core import app_tuning, sports_catalog
+from streamselect.core import app_tuning
 from streamselect.core.epg_utils import when_text
-from streamselect.data.event_placing import ELSEWHERE, NOWHERE, by_line, home_of
+from streamselect.data.event_placing import ELSEWHERE, NOWHERE, by_line, home_of, section_words
 from streamselect.gui import icon_utils as _icon_utils
 from streamselect.gui import theme as _theme
 from streamselect.gui.chips import ToggleChip
-from streamselect.gui.event_why_dialog import EventWhyDialog
 from streamselect.gui.flow_layout import FlowLayout
 from streamselect.gui.game_card import GameLine
 from streamselect.gui.qt_text_utils import escape_mnemonic
@@ -33,7 +32,6 @@ from streamselect.gui.side_list import PickerRow
 
 #: The section's key: its heading, its collapsed state and its row in the side list.
 KEY = "other"
-LABEL = "Everything else"
 #: How far a several-at-once line's channels sit in: past its arrow.
 CARET_STEP = 20
 #: The remembered "Only several at once" choice in ``Config.sports_view_state``.
@@ -49,10 +47,6 @@ def _start(group: list) -> datetime:
     return min(e.start_utc for e in group)
 
 
-def section_label(sport: str) -> str:
-    return f"More {sports_catalog.sport_label(sport).lower()}" if sport else LABEL
-
-
 class SportsEventsMixin:
     """See the module docstring. The host supplies ``_header``, ``_folded``, ``_layout``,
     ``_by_time``, ``_found``, ``_search``, ``_broadcast_card``, ``_hidden_now``,
@@ -61,24 +55,25 @@ class SportsEventsMixin:
     _events: list = ()
 
     def _event_found(self, event) -> bool:
-        return self._found(LABEL, event.network, event.label, event.title, *(c.name for c in event.channels))
+        return self._found(section_words(""), event.network, event.label, event.title, *(c.name for c in event.channels))
 
     # ── where each goes ────────────────────────────────────────────────────
 
     def _events_in(self, sport: str) -> list:
         """The events listed in *sport*'s section; "" is Everything else."""
-        sections, hidden = self._shown_sports(), self._hidden_now()
-        return [e for e in self._events if home_of(e, sections, hidden)[0] == sport]
+        sections, hidden, games = self._shown_sports(), self._hidden_now(), self._set_games()
+        return [e for e in self._events if home_of(e, sections, hidden, games)[0] == sport]
 
     def _listed_events(self) -> list:
         """Every event with a place on the page."""
-        sections, hidden = self._shown_sports(), self._hidden_now()
-        return [e for e in self._events if home_of(e, sections, hidden)[0] is not NOWHERE]
+        sections, hidden, games = self._shown_sports(), self._hidden_now(), self._set_games()
+        return [e for e in self._events if home_of(e, sections, hidden, games)[0] is not NOWHERE]
 
     def _event_label(self, event, *, sport: bool = True) -> str:
         """What is known of it: "Basketball · men's or women's?", under a sport's own
         heading without the sport. One kept out of a league the user hid says so."""
-        text = event.label if sport or event.likely else (event.league or event.question)
+        text = event.label if sport or event.likely else " · ".join(
+            t for t in (event.league or event.question, event.detail) if t)
         if event.league and event.league_key in self._hidden_now():
             text += " (hidden in your list)"
         return text
@@ -115,8 +110,8 @@ class SportsEventsMixin:
         """The heading, and whether its list is to be drawn."""
         if not events:
             return False
-        what = f"the {section_label(sport).lower()} list" if sport else "the events no league claimed"
-        self._layout.addWidget(self._header(section_key(sport), section_label(sport), len(events),
+        what = f"the {section_words(sport).lower()} list" if sport else "the events no league claimed"
+        self._layout.addWidget(self._header(section_key(sport), section_words(sport), len(events),
                                             foldable=True, what=what))
         return section_key(sport) not in folded
 
@@ -173,7 +168,7 @@ class SportsEventsMixin:
         row.clicked.connect(lambda _=False: self.channelSelected.emit(cid))
         row.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         row.customContextMenuRequested.connect(
-            lambda pos: self.channelMenuRequested.emit(cid, row.mapToGlobal(pos)))
+            lambda pos: self._event_menu(event, cid, row.mapToGlobal(pos)))
         line.row_layout.addWidget(row, 1)
 
     @staticmethod
@@ -246,26 +241,6 @@ class SportsEventsMixin:
         self._several_open.symmetric_difference_update({key})
         QTimer.singleShot(0, self._render)
 
-    # ── why is this here? ──────────────────────────────────────────────────
-
-    def why_dialog(self, channel_id: str):
-        """The window explaining the event *channel_id* carries, or None when it has none."""
-        for event in self._events:
-            if any(c.channel_id == channel_id for c in event.channels):
-                home, why = home_of(event, self._shown_sports(), self._hidden_now())
-                return EventWhyDialog(event, section_label(home or ELSEWHERE), why, self)
-        for item in self._shown_broadcasts():
-            if any(c.channel_id == channel_id for c in item.channels):
-                return EventWhyDialog(item, "Other broadcasts on now",
-                                      f"It is on now and names {item.league}, but not two teams.", self)
-        return None
-
-    def show_why(self, channel_id: str) -> None:
-        dialog = self.why_dialog(channel_id)
-        if dialog is not None:
-            dialog.exec()
-            dialog.deleteLater()
-
     # ── the side list ──────────────────────────────────────────────────────
 
     def _event_rows(self, now: datetime) -> list[PickerRow]:
@@ -278,6 +253,6 @@ class SportsEventsMixin:
             found = [e for e in self._events_in(sport) if not self._search or self._event_found(e)]
             if found:
                 on_now = sum(1 for e in found if e.start_utc <= now)
-                tip = f"Go to {section_label(sport)}" if sport else "Go to the events no league claimed"
-                rows.append(PickerRow((KEY, sport), section_label(sport), on_now, len(found), tip=tip))
+                tip = f"Go to {section_words(sport)}" if sport else "Go to the events no league claimed"
+                rows.append(PickerRow((KEY, sport), section_words(sport), on_now, len(found), tip=tip))
         return rows

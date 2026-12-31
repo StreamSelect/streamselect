@@ -240,9 +240,9 @@ SURFACE_LAYOUTS: dict[str, list[str]] = {
         "sep",
         "clear_epg_link",
     ],
-    # An event card or line of the Sports view ("Everything else", other broadcasts).
+    # Any card or line of the Sports view, after what the page puts first (ctx.lead).
     "sports_event": [
-        "show_details", "why_here",
+        "show_details",
         "sep",
         "record", "record_window",
         "watch_recording", "stop_recording", "extend_recording",

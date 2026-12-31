@@ -484,7 +484,7 @@ class _MenuActionsMixin:
                 showing (``settings:<tab>/<setting>``).
         """
         from streamselect.gui.settings_dialog import SettingsDialog
-        dialog = SettingsDialog(self.config, self, executor=self.executor)
+        dialog = SettingsDialog(self.config, self, executor=self.executor, run_data=self._run_data)
         # ONE slot, not eleven connections. The list itself lives in
         # gui/settings_apply.HANDLERS — same single enumeration, moved to where
         # it can be ordered, timed and guarded. It also coalesces the list
@@ -492,6 +492,7 @@ class _MenuActionsMixin:
         # re-ran the whole 785k-row filter twice.
         dialog.settings_applied.connect(lambda: _settings_apply.run(self))
         dialog.check_updates_requested.connect(self._manual_update_check)
+        dialog.sports_answers_changed.connect(self._on_sports_answers_changed)
         if tab and setting:
             dialog.select_setting(tab, setting)
         elif tab:

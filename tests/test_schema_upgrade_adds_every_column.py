@@ -215,6 +215,11 @@ ORIGINAL_COLUMNS: dict[str, frozenset[str]] = {
         "time_from", "start_utc", "counts",
     }),
     "game_finder_memory": frozenset({"finder", "memory", "updated_at"}),
+    # Created whole by create_all() (what the user says a game is) — no ALTERs.
+    "event_answers": frozenset({
+        "also_a", "also_b", "answered_at", "channels", "detail", "id", "key", "kind",
+        "league", "sport", "start_utc", "team_a", "team_b", "title", "was",
+    }),
     "game_ends": frozenset({"league_key", "team_a", "team_b", "start_utc", "ended_at"}),
     # Created whole by create_all() (user state off the source rows, phase 1) — no ALTERs.
     "user_channel_state": frozenset({

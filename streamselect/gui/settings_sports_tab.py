@@ -16,7 +16,7 @@ calls :meth:`SportsSettingsPage.load` and :meth:`SportsSettingsPage.save`.
 from __future__ import annotations
 
 import copy
-from typing import Optional
+from typing import Callable, Optional
 
 from PyQt6.QtCore import QTime, pyqtSignal
 from PyQt6.QtWidgets import (
@@ -126,9 +126,12 @@ class SportsSettingsPage(QWidget):
 
     #: The user changed a game's length (usual or longest): its row, for a first-time tip.
     lengthEdited = pyqtSignal(QWidget)
+    #: An answer was undone or put back in "Your answers": it is already stored.
+    answersChanged = pyqtSignal()
 
-    def __init__(self, parent=None):
+    def __init__(self, parent=None, run_data: Optional[Callable] = None):
         super().__init__(parent)
+        self._run_data = run_data
         self._overrides: dict = {}
         self._sports = [tuning.ALL, *sport_settings()]
         self._sport = tuning.ALL
@@ -200,8 +203,25 @@ class SportsSettingsPage(QWidget):
         self.ask_check.setToolTip("After an update, ask whether to keep your value or take the "
                                   "improved default. Off: keep yours and never ask.")
         lay.addWidget(self.ask_check)
+        self.answers_button = QPushButton("Your answers…")
+        self.answers_button.setToolTip("Every game you set with What game is this? or marked finished: search them, "
+                                       "and undo any")
+        self.answers_button.setEnabled(run_data is not None)
+        self.answers_button.clicked.connect(self._open_answers)
+        row = QHBoxLayout()
+        row.addWidget(self.answers_button)
+        row.addStretch(1)
+        lay.addLayout(row)
         lay.addStretch(1)
         self._show()
+
+    def _open_answers(self) -> None:
+        from streamselect.gui.event_answers_dialog import EventAnswersDialog
+
+        dialog = EventAnswersDialog(self._run_data, self)
+        dialog.changed.connect(self.answersChanged)
+        dialog.exec()
+        dialog.deleteLater()
 
     # ── the dialog's load/save ────────────────────────────────────────────
     def load(self, config) -> None:

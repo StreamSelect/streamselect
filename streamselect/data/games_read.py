@@ -140,6 +140,13 @@ class GameDTO:
     home: str = ""
     #: The league's own logo URL, as one of its channels carries it (SV-Q67), else "".
     league_logo: str = ""
+    #: The conference or group the user gave it ("What game is this?"), else "".
+    detail: str = ""
+
+    @property
+    def set_by_user(self) -> bool:
+        """The user said what this game is (``event_answers``): its id is that answer's."""
+        return self.id < 0
 
     @property
     def league_key(self) -> str:
@@ -293,7 +300,8 @@ def report_text(reports: list[dict], game: GameDTO, last_watched: Optional[datet
         return ""
     kinds = [_REPORT_WORDS.get(k, k) for k in active]
     times = "once" if n == 1 else f"{n} times"
-    return f"Reported {times} in {game.league} games: {', '.join(kinds)}. Listed last."
+    where = f" in {game.league} games" if game.league else ""
+    return f"Reported {times}{where}: {', '.join(kinds)}. Listed last."
 
 
 def arrange_feeds(game: GameDTO, prefs: dict, history: WatchHistory,
@@ -497,10 +505,14 @@ def load_games(session, sport: str, hidden_provider_ids: set[str],
     rows = session.execute(
         select(GameDB).where(GameDB.sport == sport, GameDB.level.between(min_level, max_level))
         .order_by(GameDB.start_utc, GameDB.team_a)).scalars().all()
+    from streamselect.data.event_answers import with_set_games      # it reads events, which read this
+
+    rows, set_feeds = with_set_games(session, sport, list(rows), hidden_provider_ids,
+                                     add=min_level <= 1 <= max_level)
     if not rows:
         return []
-    feed_rows = session.execute(select(GameFeedDB).where(GameFeedDB.game_id.in_([g.id for g in rows]))
-                                .order_by(GameFeedDB.id)).scalars().all()
+    feed_rows = [*session.execute(select(GameFeedDB).where(GameFeedDB.game_id.in_([g.id for g in rows if g.id > 0]))
+                                  .order_by(GameFeedDB.id)).scalars(), *set_feeds]
     chan, logos, stored = {}, {}, {}
     for cid, pid, cat, region, quality, logo, title, package, pkg_quality in session.execute(
             select(ChannelDB.id, ChannelDB.provider_id, ChannelDB.category,
@@ -549,7 +561,8 @@ def load_games(session, sport: str, hidden_provider_ids: set[str],
         dto = GameDTO(g.id, g.sport, g.league, g.team_a, g.team_b, g.start_utc, g.level,
                       g.replay, g.collections, tuple(feeds.get(g.id, ())),
                       ended_at=ends.get((f"{g.sport}/{g.league}", g.team_a, g.team_b, g.start_utc)),
-                      home=g.home_team or "", league_logo=league_logos.get(g.league, ""))
+                      home=g.home_team or "", league_logo=league_logos.get(g.league, ""),
+                      detail=getattr(g, "detail", ""))
         if dto.playable:
             out.append(dto)
     return out

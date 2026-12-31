@@ -64,16 +64,6 @@ class SportsRecordingsMixin:
                        + (": click to change or cancel" if bell is not None else ""))
         return tag
 
-    def _game_menu(self, game, at, bell, *, still_on: bool = False) -> None:
-        """Right-click on a game's row: the bell's menu (alerts, then recording), after
-        "Not finished" on a finished game that may still be on."""
-        menu = QMenu(self)
-        if still_on:
-            self._add_not_finished(menu, game)
-            menu.addSeparator()
-        bell.fill_menu(menu)
-        menu.exec(at)
-
     def _add_record_actions(self, menu: QMenu, game, *, finished: bool = False) -> None:
         """The recording half of a game's menu. A finished game offers only the rules."""
         from streamselect.data.games_alerts import EITHER_SIDE, THESE_TWO, WHOLE_LEAGUE, rule_for

@@ -11,6 +11,7 @@ opening the other channels (OB-Q10/Q11).
 from __future__ import annotations
 
 from datetime import datetime
+from typing import Optional
 
 from PyQt6.QtCore import QPoint, Qt, pyqtSignal
 from PyQt6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton, QSizePolicy, QVBoxLayout, QWidget
@@ -22,7 +23,7 @@ from streamselect.gui import icon_utils as _icon_utils
 from streamselect.gui import theme as _theme
 from streamselect.gui.badge_utils import make_region_chip
 from streamselect.gui.detail_chips import make_chip
-from streamselect.gui.game_card import CARD_WIDTH, PlayLine
+from streamselect.gui.game_card import CARD_WIDTH, PlayLine, report_mark
 from streamselect.gui.progress_paint import ProgressBar, elapsed_pct
 from streamselect.gui.qt_text_utils import escape_mnemonic
 
@@ -38,9 +39,10 @@ class BroadcastCard(QFrame):
     selected = pyqtSignal(str)
     menuRequested = pyqtSignal(str, QPoint)      # with the global position
 
-    def __init__(self, item: BroadcastDTO, now: datetime, *, meta: str = "", parent=None):
+    def __init__(self, item: BroadcastDTO, now: datetime, *, meta: str = "", reports: Optional[dict] = None, parent=None):
+        """*reports*: channel id -> the feed carrying the user's report on it."""
         super().__init__(parent)
-        self.item = item
+        self.item, self.reports = item, reports or {}
         self.setObjectName("broadcastCard")
         _theme.style(self, "BROADCAST_CARD")
         self.setFixedWidth(CARD_WIDTH)
@@ -100,6 +102,9 @@ class BroadcastCard(QFrame):
         self.station.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         _theme.style(self.station, "CHANNEL_NAME_LIVE")
         pl.addWidget(self.station, 1)
+        self.report = report_mark(self.reports.get(first.channel_id))
+        if self.report is not None:
+            pl.addWidget(self.report)
         self.more_chip = None
         self.others = None
         if len(item.channels) > 1:
@@ -122,6 +127,9 @@ class BroadcastCard(QFrame):
                 row = QPushButton(escape_mnemonic(f"[{ch.region}] {ch.station}" if ch.region else ch.station))
                 row.setToolTip(f"Click to play\n{ch.name}\n{ch.collection}")
                 _theme.style(row, "GAME_FEED_ROW")
+                if (mark := report_mark(self.reports.get(ch.channel_id))) is not None:
+                    _icon_utils.set_button_icon(row, "reported")
+                    row.setToolTip(f"{mark.toolTip()}\n{row.toolTip()}")
                 cursor_affordance.set_clickable(row)
                 row.clicked.connect(lambda _=False, cid=ch.channel_id: self.play.emit(cid))
                 row.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
