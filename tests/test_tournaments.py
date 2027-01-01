@@ -187,6 +187,7 @@ def test_a_race_keeps_its_tournament_without_teams(library, make_view, owned_wid
     ("hockey", "NCAA (Women's)", "NCAA (Women's)", "NCAA (Women's) hockey"),
     ("basketball", "NCAAW", "NCAA (Women's)", "NCAA (Women's) basketball"),
     ("basketball", "NCAAB", "NCAA (Men's)", "NCAA (Men's) basketball"),
+    ("american_football", "NCAAF", "NCAA", "NCAA football"),
     ("hockey", "NHL", "NHL", "NHL"),
     ("hockey", "World Juniors", "World Juniors", "World Juniors"),
     ("hockey", "Spengler Cup", "Spengler Cup", "Spengler Cup hockey"),               # typed
@@ -225,3 +226,23 @@ def test_the_page_and_the_alert_show_the_name_and_keep_the_stored_one(library, m
     settings = sport_settings()
     (line,) = Data(library).sports.waiting_alerts(settings, NOW)[2]
     assert line.text == "NCAA (Women's) basketball · 1 game today"
+
+
+def test_the_name_a_league_had_is_still_found_and_taken(library, make_view, owned_widgets, qapp):
+    """NCAAF, NCAAB and NCAAW name one sport's college league each (owner, 2027-01-01)."""
+    view = make_view()
+    for sport, old in (("american_football", "NCAAF"), ("basketball", "NCAAB"), ("basketball", "NCAAW")):
+        d = owned_widgets.own(view.what_game_dialog(_event(view, CANADA), []))
+        d.sport.setCurrentIndex(d.sport.findData(sport))
+        d.league.setEditText(old.lower())
+        assert d.league_name == old
+        assert old not in [d.league.itemText(i) for i in range(d.league.count())]
+    d.sport.setCurrentIndex(d.sport.findData("american_football"))
+    d.league.setEditText("NCAA")
+    Data(library).sports.save_answers([d.answer(NOW)])
+    view.reload()
+    _settle(qapp)
+    assert view.headers["american_football:league:NCAAF"].title.text() == "NCAA"
+    view._on_search("ncaaf")
+    _settle(qapp)
+    assert view.picker.rows["league", "american_football", "NCAAF"].spec.text == "NCAA"

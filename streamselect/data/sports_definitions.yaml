@@ -316,6 +316,7 @@ sports:
         finder: trial
       # TRIAL (owner, 2026-12-25): one snapshot, in bowl season.
       NCAAF:
+        label: NCAA
         words: [NCAAF, NCAA Football, College Football]
         schools: "yes"
         gates: true

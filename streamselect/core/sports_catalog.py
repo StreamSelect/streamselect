@@ -346,9 +346,10 @@ def league_label(sport: str, league: str) -> str:
 
 def league_with_sport(sport: str, league: str) -> str:
     """How it reads on its own, in an alert say: with its sport unless just one sport has
-    that name, or the name says it: "NHL", "NCAA (Women's) hockey", "Spengler Cup hockey"."""
+    that name, or the name says it: "NHL", "NCAA (Women's) hockey", "Spengler Cup hockey".
+    Schools play every sport, so theirs always has it: "NCAA football"."""
     label = league_label(sport, league)
-    if sum(text == label for text in _league_labels().values()) == 1:
+    if sum(text == label for text in _league_labels().values()) == 1 and not of_schools(sport, league):
         return label
     word = sport_label(sport).split()[-1].lower() if sport else ""
     return label if word in label.lower() else f"{label} {word}"
