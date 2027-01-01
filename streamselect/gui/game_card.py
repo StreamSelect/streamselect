@@ -379,7 +379,7 @@ class ChannelList(QWidget):
         self.rows: list[ChannelRow] = []
         slots = chip_slots([*game.playable, *(game.hidden if show_hidden else ())])
         for f in game.playable:
-            r = ChannelRow(f, game.league, preferred=bool(f.channel_id) and f.channel_id == preferred_channel,
+            r = ChannelRow(f, game.league_label, preferred=bool(f.channel_id) and f.channel_id == preferred_channel,
                            playing=f.channel_id == playing_id, slots=slots)
             r.play.connect(self.play)
             r.prefer.connect(lambda feed: self.prefer.emit(self.game, feed))
@@ -402,7 +402,7 @@ class ChannelList(QWidget):
             lay.addWidget(self.hidden_button, 0, Qt.AlignmentFlag.AlignLeft)
             if show_hidden:
                 for f in hidden:
-                    r = ChannelRow(f, game.league, preferred=False, playing=False, hidden=True,
+                    r = ChannelRow(f, game.league_label, preferred=False, playing=False, hidden=True,
                                    slots=slots)
                     r.unhideRequested.connect(lambda feed: self.unhideRequested.emit(self.game, feed))
                     lay.addWidget(r)

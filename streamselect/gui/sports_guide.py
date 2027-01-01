@@ -134,7 +134,7 @@ class SportsGuide(HoursAxis, QWidget):
     def _room_for(self, box: GameBox) -> int:
         """How wide *box* must be to say everything on it."""
         small = QFontMetrics(self._small)
-        first_line = _ICON + 5 + small.horizontalAdvance(f"{box.game.league} · {fmt_time(box.start)}")
+        first_line = _ICON + 5 + small.horizontalAdvance(f"{box.game.league_label} · {fmt_time(box.start)}")
         if box.tag is not None:
             first_line += box.tag.sizeHint().width() + 6
         words = max(first_line, QFontMetrics(self._bold).horizontalAdvance(box.title))
@@ -275,7 +275,7 @@ class SportsGuide(HoursAxis, QWidget):
         if room > 0:
             # The time says when it starts; the league gives way when there is no room for both.
             when = fmt_time(box.start)
-            league = small.elidedText(game.league, Qt.TextElideMode.ElideRight,
+            league = small.elidedText(game.league_label, Qt.TextElideMode.ElideRight,
                                       max(0, room - small.horizontalAdvance(f" · {when}")))
             text = small.elidedText(f"{league} · {when}" if league else when, Qt.TextElideMode.ElideRight, room)
             self._cells._draw_text(painter, QRect(after, top + 2, room, small.height()), text,
@@ -327,7 +327,7 @@ class SportsGuide(HoursAxis, QWidget):
         if box is None:
             return ""
         game, n = box.game, len(box.game.playable)
-        lines = [game.matchup, f"{sports_catalog.sport_label(game.sport)} · {game.league}",
+        lines = [game.matchup, f"{sports_catalog.sport_label(game.sport)} · {game.league_label}",
                  f"{'Started' if box.on else 'Starts'} {when_text(box.start)} · {n} channel{'' if n == 1 else 's'}"]
         if game.level != 1:
             lines.append("Only one collection lists this game, so it is less certain")

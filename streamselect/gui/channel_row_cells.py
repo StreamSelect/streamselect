@@ -341,7 +341,7 @@ def _sport_cell(sport: str, carried=None, now=None) -> Optional[_Cell]:
                 else f"at {clock_text(to_local(carried.start_utc))}")
         return _Cell(label, False, _theme.COLOR_ROW_META,
                      tip=f"Sport: {label}, from the game this channel carries {when}: "
-                         f"{carried.title} ({carried.league}). The channel itself is "
+                         f"{carried.title} ({sports_catalog.league_label(carried.sport, carried.league)}). The channel itself is "
                          f"listed as {sports_catalog.sport_label(sport)}.")
     if not sport:
         return None
@@ -351,19 +351,20 @@ def _sport_cell(sport: str, carried=None, now=None) -> Optional[_Cell]:
     return _Cell(label, False, _theme.COLOR_ROW_META, tip=f"Sport: {label}")
 
 
-def _league_cell(league: str, carried=None) -> Optional[_Cell]:
+def _league_cell(league: str, carried=None, sport: str = "") -> Optional[_Cell]:
     """League — TIER 2, NEUTRAL text. See :func:`_sport_cell`.
 
-    Painted as stored: a league name is an acronym or a proper noun ("NFL",
+    Painted as the sports list shows it (``league_label``): a league name is an acronym or a proper noun ("NFL",
     "Premier League"), so title-casing it would damage it. A row with no
     league of its own that carries a game shows the game's league.
     """
     if not league and carried is not None:
-        return _Cell(carried.league, False, _theme.COLOR_ROW_META,
-                     tip=f"League: {carried.league}, from {carried.title}")
+        label = sports_catalog.league_label(carried.sport, carried.league)
+        return _Cell(label, False, _theme.COLOR_ROW_META,
+                     tip=f"League: {label}, from {carried.title}")
     if not league:
         return None
-    label = str(league).strip()
+    label = sports_catalog.league_label(sport, str(league).strip())
     if not label:
         return None
     return _Cell(label, False, _theme.COLOR_ROW_META, tip=f"League: {label}")

@@ -28,6 +28,7 @@ from streamselect.core.region_codes import (
     AUDIO_LANG_WORD_MAP, ISO_639_1_LANGUAGE_NAMES, PLATFORM_CODES, REGION_FULL_NAMES, leading_country,
 )
 from streamselect.core.repositories.stream_info import StreamInfoRepository
+from streamselect.core import sports_catalog
 from streamselect.core.sports_catalog import team_name
 from streamselect.core.stream_info import measured_quality, summarize
 from streamselect.core.time_display import short_date_text
@@ -152,6 +153,11 @@ class GameDTO:
     def league_key(self) -> str:
         """``"hockey/NHL"`` — the key preferences and hides are kept under."""
         return f"{self.sport}/{self.league}"
+
+    @property
+    def league_label(self) -> str:
+        """Its league as shown; ``league`` is the stored name."""
+        return sports_catalog.league_label(self.sport, self.league)
 
     @property
     def title(self) -> str:
@@ -300,7 +306,7 @@ def report_text(reports: list[dict], game: GameDTO, last_watched: Optional[datet
         return ""
     kinds = [_REPORT_WORDS.get(k, k) for k in active]
     times = "once" if n == 1 else f"{n} times"
-    where = f" in {game.league} games" if game.league else ""
+    where = f" in {game.league_label} games" if game.league else ""
     return f"Reported {times}{where}: {', '.join(kinds)}. Listed last."
 
 

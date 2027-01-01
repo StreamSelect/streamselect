@@ -21,6 +21,7 @@
 #                          only with  gates: true.
 #         capitals: true   an all-capitals word ("AHL") counts only where a listing
 #                          writes it in capitals: "Ahl" is a word in Arabic titles.
+#         label:           what the app shows for it, when that is not its stored name.
 #         shared: true     the name is used by more than one sport or country
 #                          ("Premier League"): it names the sport only when nothing
 #                          else on the listing does, as a guess.
@@ -123,6 +124,17 @@ sports:
       # nothing for the finder that day.
       DEL:
         words: [Deutsche Eishockey Liga, PENNY DEL]
+      # College hockey (owner, 2026-12-31). No listing named it that day (ESPN+ writes only
+      # "Hockey: Bemidji St vs. Boston College"): mostly for the games a user sets. Not
+      # "College Hockey" or "NCAA Hockey" alone, which don't say whose.
+      NCAA (Men's):
+        words: [NCAA Men's Hockey, NCAA Men`s Hockey, NCAA Men's Ice Hockey, NCAA Men`s Ice Hockey, Men's College Hockey]
+        schools: "men's"
+        finder: trial
+      NCAA (Women's):
+        words: [NCAA Women's Hockey, NCAA Women`s Hockey, NCAA Women's Ice Hockey, NCAA Women`s Ice Hockey, Women's College Hockey]
+        schools: "women's"
+        finder: trial
       # A tournament, listed like a league (owner, 2026-12-31). TV listings name it and not
       # the teams ("Live: 2027 IIHF World Junior Championship"), so its games are mostly
       # "not listed" ones. Not "World Junior Championship" alone: other sports have one.
@@ -156,10 +168,12 @@ sports:
       # Women" / "College Basketball" ("NCAA Women's Volleyball", "Women's College
       # Basketball" is the women's league).
       NCAAB:
+        label: NCAA (Men's)
         words: [NCAAB, NCAAM, NCAA Basketball, NCAA Men's Basketball, NCAA Men`s Basketball, Men's College Basketball]
         schools: "men's"
         finder: trial
       NCAAW:
+        label: NCAA (Women's)
         words: [NCAAW, NCAA Women's Basketball, NCAA Women`s Basketball, Women's College Basketball, Women`s College Basketball]
         schools: "women's"
         finder: trial

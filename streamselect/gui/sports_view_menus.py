@@ -159,7 +159,7 @@ class SportsMenusMixin:
         if earlier is None:
             if is_game:
                 title, teams = f"{item.team_a} vs. {item.team_b}", (item.team_a, item.team_b)
-                was, channels = f"{sports_catalog.sport_label(item.sport)} · {item.league}", len(item.playable)
+                was, channels = f"{sports_catalog.sport_label(item.sport)} · {item.league_label}", len(item.playable)
             else:
                 title, teams, was, channels = item.title, sides_of(item.title), item.label, len(item.channels)
                 why = next((f.why for f in reversed(item.facts) if f.answer.startswith(("Not known", "Likely"))), "")
@@ -187,13 +187,13 @@ class SportsMenusMixin:
     def why_dialog(self, item) -> EventWhyDialog:
         """The window explaining an event, a broadcast or a game."""
         if isinstance(item, GameDTO):
-            return EventWhyDialog(item, f"{sports_catalog.sport_label(item.sport)}, {item.league}",
+            return EventWhyDialog(item, f"{sports_catalog.sport_label(item.sport)}, {item.league_label}",
                                   "Its league and both teams are known.", self)
         if isinstance(item, EventDTO):
             home, why = home_of(item, self._shown_sports(), self._hidden_now(), self._set_games())
             return EventWhyDialog(item, section_words(home or ELSEWHERE), why, self)
         return EventWhyDialog(item, "Other broadcasts on now",
-                              f"It is on now and names {item.league}, but not two teams.", self)
+                              f"It is on now and names {item.league_label}, but not two teams.", self)
 
     def show_why(self, item) -> None:
         dialog = self.why_dialog(item)

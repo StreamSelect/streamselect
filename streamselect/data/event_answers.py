@@ -57,8 +57,9 @@ class EventAnswer:
 
     @property
     def label(self) -> str:
-        """"Basketball · NCAAW · Horizon League"."""
-        return " · ".join(t for t in (sports_catalog.sport_label(self.sport), self.league, self.detail) if t)
+        """"Basketball · NCAA (Women's) · Horizon League"."""
+        return " · ".join(t for t in (sports_catalog.sport_label(self.sport),
+                                       sports_catalog.league_label(self.sport, self.league), self.detail) if t)
 
     @property
     def name(self) -> str:

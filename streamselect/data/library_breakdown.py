@@ -162,7 +162,7 @@ def catch_all(session) -> CatchAll:
         elif len(fits) == 1:
             named += 1
         elif fits:
-            either.append((listing, tuple(lg.name for lg in fits)))
+            either.append((listing, tuple(sports_catalog.league_with_sport(lg.sport, lg.name) for lg in fits)))
         else:
             strangers[collection or ""].append(listing)
     groups = tuple(CollectionRow(c, len(names), tuple(names[:EXAMPLES]))

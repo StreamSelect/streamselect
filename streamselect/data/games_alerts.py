@@ -22,7 +22,7 @@ from typing import Iterable, Mapping, Optional
 
 from sqlalchemy import select
 
-from streamselect.core import app_tuning
+from streamselect.core import app_tuning, sports_catalog
 from streamselect.core.database import AlertPatternDB
 from streamselect.core.epg_utils import to_local
 from streamselect.core.games.finder import SportSettings
@@ -54,7 +54,7 @@ class EventAlert:
     @property
     def label(self) -> str:
         if self.mode == LEAGUE:
-            return self.sides[0].partition("/")[2]
+            return sports_catalog.league_with_sport(*self.sides[0].split("/", 1))
         if self.mode == ANY_WORD and not self.event:
             return team_name(self.sides[0])
         return " vs ".join(map(team_name, self.sides))
@@ -225,7 +225,7 @@ class LeagueWaiting:
 
     @property
     def text(self) -> str:
-        name = self.league_key.partition("/")[2]
+        name = sports_catalog.league_with_sport(*self.league_key.split("/", 1))
         if self.today and self.today == self.on_now:
             return f"{name} · {self.on_now} game{'' if self.on_now == 1 else 's'} on now"
         return f"{name} · {self.today} game{'' if self.today == 1 else 's'} today" if self.today else name

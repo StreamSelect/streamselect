@@ -194,8 +194,8 @@ class RowCellPaintMixin:
             CHIP_SLOT_STATE: one(_state_cell(index.data(EVENT_WINDOW_ROLE), _now_utc())),
             CHIP_SLOT_SPORT: one(_sport_cell(index.data(SPORT_ROLE) or "",
                                              index.data(CARRIED_GAME_ROLE), _now_utc())),
-            CHIP_SLOT_LEAGUE: one(_league_cell(index.data(LEAGUE_ROLE) or "",
-                                               index.data(CARRIED_GAME_ROLE))),
+            CHIP_SLOT_LEAGUE: one(_league_cell(index.data(LEAGUE_ROLE) or "", index.data(CARRIED_GAME_ROLE),
+                                               index.data(SPORT_ROLE) or "")),
             CHIP_SLOT_COLLECTION: one(_category_cell(
                 index.data(COLLECTION_ROLE) or "", platform_code,
                 filter_category=index.data(CATEGORY_ROLE) or "",

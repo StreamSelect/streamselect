@@ -501,7 +501,7 @@ class SportsView(SportsGuideMixin, SportsPickingMixin, SportsRecordingsMixin, Sp
         on_now, later, finished = self._split(games, now)
         on_now += self._replays_on()
         def label(g: GameDTO) -> str:
-            return " · ".join(t for t in (sports_catalog.sport_label(g.sport), g.league, g.detail) if t)
+            return " · ".join(t for t in (sports_catalog.sport_label(g.sport), g.league_label, g.detail) if t)
         self._on_now_and_broadcasts(f"{ALL}:on_now", on_now, now, self._broadcasts_of(), meta=label,
                                     card_meta=self._broadcast_label)
         self._day_sections(ALL, later, now, folded, label_of=label, unlisted=self._unlisted_of())

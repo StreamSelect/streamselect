@@ -222,7 +222,7 @@ def test_an_answer_without_a_league_labels_the_event_and_keeps_it_on_the_page(li
 def test_an_answer_in_a_hidden_league_stays_in_sight(library, make_view):
     Data(library).sports.save_answers([_answer(**WOMEN)])
     card = _event_cards(make_view(hidden_leagues=["basketball/NCAAW"]))[CLEVELAND]
-    assert any("NCAAW (hidden in your list)" in w.text() for w in card.findChildren(QLabel))
+    assert any("NCAA (Women's) (hidden in your list)" in w.text() for w in card.findChildren(QLabel))
 
 
 def test_the_users_word_replaces_the_finders_game_and_undoing_restores_it(library):
@@ -248,7 +248,7 @@ def test_the_window_starts_from_what_is_known_and_says_what_saving_does(make_vie
     assert [b.currentText() for b in d.teams] == ["Cleveland State", "Green Bay"]
     assert "listed under More basketball" in d.effect.text()
     d.league.setCurrentIndex(d.league.findData("NCAAW"))
-    assert d.league.currentText() == "NCAAW (women's)" and "normal NCAAW game" in d.effect.text()
+    assert d.league.currentText() == "NCAA (Women's)" and "normal NCAA (Women's) game" in d.effect.text()
     d.teams[1].setEditText("cleveland state")
     assert not d.buttons.button(OK).isEnabled(), "a team can't play itself"
     d.teams[1].setEditText("Green Bay")
@@ -311,7 +311,7 @@ def test_your_answers_are_searchable_long_after_the_game(answers_window):
     assert len([r for r in w.rows if r.isVisible()]) == 3
     w.search.setText("horizon")
     (row,) = [r for r in w.rows if r.isVisible()]
-    assert row.text.text() == "Cleveland State vs. Green Bay: Basketball · NCAAW · Horizon League"
+    assert row.text.text() == "Cleveland State vs. Green Bay: Basketball · NCAA (Women's) · Horizon League"
     assert row.button.mapTo(w, QPoint(row.button.width(), 0)).x() <= w.width()
     w.search.setText("old b")
     assert [r.answer.team_a for r in w.rows if r.isVisible()] == ["Old A"]

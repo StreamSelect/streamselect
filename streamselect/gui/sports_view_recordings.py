@@ -84,7 +84,7 @@ class SportsRecordingsMixin:
         for kind, side, label in ((EITHER_SIDE, game.team_a, f"Record every {team_name(game.team_a)} game"),
                                   (EITHER_SIDE, game.team_b, f"Record every {team_name(game.team_b)} game"),
                                   (THESE_TWO, "", f"Record whenever {team_name(game.team_a)} meet {team_name(game.team_b)}"),
-                                  (WHOLE_LEAGUE, "", f"Record every {game.league} game")):
+                                  (WHOLE_LEAGUE, "", f"Record every {game.league_label} game")):
             if not side and kind == EITHER_SIDE:
                 continue
             rule = rule_for(kind, game, side)

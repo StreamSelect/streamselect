@@ -295,11 +295,11 @@ class SportsPickingMixin:
         return all(word in hay for word in self._search_words)
 
     def _game_found(self, g) -> bool:
-        return self._found(sports_catalog.sport_label(g.sport), g.league, g.team_a, g.team_b,
+        return self._found(sports_catalog.sport_label(g.sport), g.league, g.league_label, g.team_a, g.team_b,
                            *(t for f in g.feeds for t in (f.name, f.collection)))
 
     def _broadcast_found(self, b) -> bool:
-        return self._found(sports_catalog.sport_label(b.sport), b.league, b.title,
+        return self._found(sports_catalog.sport_label(b.sport), b.league, b.league_label, b.title,
                            *(t for c in b.channels for t in (c.name, c.collection, c.station)))
 
     # ── what is shown ──────────────────────────────────────────────────────
@@ -413,7 +413,7 @@ class SportsPickingMixin:
 
             def league_row(lg: str, quiet: bool, sport=sp) -> PickerRow:
                 live, ahead, _, alerts_on = tally[(sport, lg)]
-                return self._row(("league", sport, lg), lg,
+                return self._row(("league", sport, lg), sports_catalog.league_label(sport, lg),
                                  NONE if league_key(sport, lg) in hidden else ALL_TICKED,
                                  live=live, count=ahead, alerts_on=alerts_on, level=1, arrow="",
                                  dim=quiet, drag=self.picker.editing and not quiet,
@@ -443,11 +443,11 @@ class SportsPickingMixin:
         for sp in order:
             label, under = sports_catalog.sport_label(sp), []
             for lg in self._ranked_leagues(sp, leagues[sp]):
-                key = league_key(sp, lg)
+                key, shown = league_key(sp, lg), sports_catalog.league_label(sp, lg)
                 known = {**{norm(t): t for t in self._teams.get(key, [])}, **playing[key]}
                 teams = {n: t for n, t in known.items() if any(w in n for w in self._search_words)
-                         and self._found(label, lg, t)}
-                by_name = self._found(label, lg)      # then every game in it matches: list none
+                         and self._found(label, lg, shown, t)}
+                by_name = self._found(label, lg, shown)      # then every game in it matches: list none
                 others = [] if by_name else [
                     (("game", sp, lg, g.id), g.matchup) for g in ahead if g.league_key == key
                     and not {norm(g.team_a), norm(g.team_b)} & set(teams)] + [
@@ -469,7 +469,7 @@ class SportsPickingMixin:
         key = ("league", sp, lg)
         shut = key in self._search_folds
         live, count, _, alerts_on = tally[(sp, lg)]
-        rows = [self._found_row(key, lg, off, tick=NONE if off else ALL_TICKED, live=live, count=count,
+        rows = [self._found_row(key, sports_catalog.league_label(sp, lg), off, tick=NONE if off else ALL_TICKED, live=live, count=count,
                                 alerts_on=alerts_on, level=1, arrow=("expand" if shut else "collapse") if teams or others else "")]
         if shut or self.picker.editing:            # only sports and leagues are chosen
             return rows

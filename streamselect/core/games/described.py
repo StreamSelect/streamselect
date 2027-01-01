@@ -64,7 +64,7 @@ def undecided(title: str, league: re.Pattern[str]) -> bool:
 def unlisted_title(sport: str, league: str) -> str:
     """What a league's games that nothing names are listed as, one entry per start time:
     "NFL football, game not listed"."""
-    return f"{league} {sports_catalog.sport_label(sport).split()[-1].lower()}, game not listed"
+    return f"{sports_catalog.league_label(sport, league)} {sports_catalog.sport_label(sport).split()[-1].lower()}, game not listed"
 
 
 def _plain(text: str) -> str:

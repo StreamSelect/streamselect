@@ -40,15 +40,6 @@ class PageFacts:
     details: Mapping[str, list] = field(default_factory=dict)  # league key -> the conferences given before
 
 
-def _named(sport: str, league: str) -> str:
-    """"NCAAW (women's)": a league whose schools have another team says which it is."""
-    for sp in sports_catalog.sports():
-        for lg in sp.leagues:
-            if (lg.sport, lg.name) == (sport, league) and lg.schools.endswith("men's"):
-                return f"{league} ({lg.schools})"
-    return league
-
-
 class WhatGameDialog(QDialog):
     """See the module docstring.
 
@@ -167,6 +158,7 @@ class WhatGameDialog(QDialog):
                   for t in (self.league.itemData(i), self.league.itemText(i))}
         for name in self._page.leagues.get(self.sport.currentData() or "", ()):       # one not offered (hidden)
             listed.setdefault(name.casefold(), name)
+            listed.setdefault(sports_catalog.league_label(self.sport.currentData(), name).casefold(), name)
         return listed.get(typed.casefold(), typed)
 
     @property
@@ -179,10 +171,10 @@ class WhatGameDialog(QDialog):
         self.league.clear()
         if not self._full:
             self.league.addItem(NOT_SURE, "")
-        for name in sorted({*self._page.leagues.get(sport, ()), *([chosen] if chosen else ())}, key=str.casefold):
+        for name in sorted({*self._page.leagues.get(sport, ()), *([chosen] if chosen else ())}, key=lambda n: sports_catalog.league_label(sport, n).casefold()):
             hidden = f"{sport}/{name}" in self._page.hidden
             if not (self._full and hidden):
-                self.league.addItem(_named(sport, name) + (" · hidden in your list" if hidden else ""), name)
+                self.league.addItem(sports_catalog.league_label(sport, name) + (" · hidden in your list" if hidden else ""), name)
         self.league.setCurrentIndex(max(0, self.league.findData(chosen)))
         self.league.setEnabled(bool(sport))
         self.league.lineEdit().setCursorPosition(0)
@@ -216,12 +208,12 @@ class WhatGameDialog(QDialog):
     def _show_effect(self, *_args) -> None:
         """Say what saving would do, and allow it only when there is something to save."""
         answer = self.answer(self._start.answered_at)
-        n = answer.channels
+        n, shown = answer.channels, sports_catalog.league_label(answer.sport, answer.league)
         ready = bool(answer.sport)
         if self._full and not (answer.league and answer.team_a and answer.team_b):
             ready, text = False, "Give its league or tournament, and both teams."
         elif self._full and f"{answer.sport}/{answer.league}" in self._page.hidden:
-            ready, text = False, f"You hid {answer.league}, so the game would go away. Show it in the side list first."
+            ready, text = False, f"You hid {shown}, so the game would go away. Show it in the side list first."
         elif "/" in answer.league or ":" in answer.league:
             ready, text = False, "The name of a league or tournament cannot have a slash or a colon in it."
         elif not answer.sport:
@@ -236,13 +228,13 @@ class WhatGameDialog(QDialog):
         self.buttons.button(QDialogButtonBox.StandardButton.Ok).setEnabled(ready)
 
     def _where(self, answer: EventAnswer) -> str:
-        sport = sports_catalog.sport_label(answer.sport)
+        sport, shown = sports_catalog.sport_label(answer.sport), sports_catalog.league_label(answer.sport, answer.league)
         if answer.league and f"{answer.sport}/{answer.league}" in self._page.hidden:
-            return f"You hid {answer.league}, so it stays in Everything else, marked as hidden in your list."
+            return f"You hid {shown}, so it stays in Everything else, marked as hidden in your list."
         if answer.sport not in self._page.sections:
             return f"{sport} has no section on this page, so it stays in Everything else, with {sport} on its card."
         if answer.is_game:
-            return f"It becomes a normal {answer.league} game, with alerts and recording."
+            return f"It becomes a normal {shown} game, with alerts and recording."
         return (f"It is listed under More {sport.lower()}. With a league or tournament and both teams it becomes a normal game, "
                 "with alerts and recording.")
 

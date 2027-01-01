@@ -57,6 +57,7 @@ class SportsHeadersMixin:
         """A league's name, larger, centred between two rules, with its logo and a
         chip: how many games, and how many are on now — or, with none on, when the
         next starts ("14 (•) 7:00 PM", owner 2026-11-18). Folds the league."""
+        league_key, league = f"{key.partition(':')[0]}/{league}", sports_catalog.league_label(key.partition(':')[0], league)
         band = ClickableFrame()
         cursor_affordance.set_clickable(band)
         band.setToolTip(f"{'Expand' if key in self._folded() else 'Collapse'} the {league} games list")
@@ -100,7 +101,7 @@ class SportsHeadersMixin:
             band.alert_label = add_alert_mark(chip, alerted)
             chip.setToolTip(chip.toolTip() + f", {alerted} with an alert set")
         h.addWidget(chip)
-        band.bell = self._league_bell(f"{key.partition(':')[0]}/{league}", league)
+        band.bell = self._league_bell(league_key, league)
         h.addWidget(band.bell)
         h.addWidget(rule(), 1, Qt.AlignmentFlag.AlignVCenter)
         band.title, band.chip = title, chip

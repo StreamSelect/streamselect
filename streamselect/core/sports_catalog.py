@@ -90,6 +90,9 @@ class League:
     #: sports): two of them never name the league. From the list's ``schools:``: "men's" or
     #: "women's" where the same schools have both, else "yes"; "" for a league of clubs.
     schools: str = ""
+    #: What the app shows for it when that is not its name, which is stored and never
+    #: changes (``label:``): "NCAA (Women's)" for NCAAW.
+    label: str = ""
 
 
 @dataclass(frozen=True)
@@ -198,7 +201,7 @@ def _parse(data: dict) -> Catalog:
             leagues.append(League(key, str(name), _strs(lb.get("words")), bool(lb.get("gates")),
                                   bool(lb.get("shared")), finder, renamed, bool(lb.get("capitals")), int(lb.get("rest_days") or 0),
                                   "nicknames" in lb, tuple(map(str, lb.get("nicknames") or ())), _strs(lb.get("not_words")),
-                                  schools=str(lb.get("schools") or "")))
+                                  schools=str(lb.get("schools") or ""), label=str(lb.get("label") or "")))
         sports.append(Sport(str(key), str(body.get("name") or key), words, tuple(leagues)))
         for w in words:
             by_word.setdefault(w, []).append(_Entry(order, key, None))
@@ -333,6 +336,27 @@ def sport_label(sport_type: Optional[str]) -> str:
         if s.key == sport_type:
             return s.name
     return str(sport_type).replace("_", " ").strip().title()
+
+
+def league_label(sport: str, league: str) -> str:
+    """How a league or tournament reads beside its sport: "NCAA (Women's)". One the list
+    doesn't have reads as it is written."""
+    return _league_labels().get((sport, league), league)
+
+
+def league_with_sport(sport: str, league: str) -> str:
+    """How it reads on its own, in an alert say: with its sport unless just one sport has
+    that name, or the name says it: "NHL", "NCAA (Women's) hockey", "Spengler Cup hockey"."""
+    label = league_label(sport, league)
+    if sum(text == label for text in _league_labels().values()) == 1:
+        return label
+    word = sport_label(sport).split()[-1].lower() if sport else ""
+    return label if word in label.lower() else f"{label} {word}"
+
+
+@lru_cache(maxsize=1)
+def _league_labels() -> dict[tuple[str, str], str]:
+    return {(lg.sport, lg.name): lg.label or lg.name for s in sports() for lg in s.leagues}
 
 
 def is_sports(name: str, category: str = "") -> bool:

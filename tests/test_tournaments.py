@@ -178,3 +178,50 @@ def test_a_race_keeps_its_tournament_without_teams(library, make_view, owned_wid
     from streamselect.gui.broadcast_card import BroadcastCard
     card = next(c for c in view.findChildren(BroadcastCard) if c.isVisible() and c.item.title == event.title)
     assert "Cycling · Tour of Oman" in [w.text() for w in card.findChildren(QLabel) if w.isVisible()]
+
+
+# ── one name for a league, wherever it is shown ──────────────────────────
+
+
+@pytest.mark.parametrize("sport, league, beside, alone", [
+    ("hockey", "NCAA (Women's)", "NCAA (Women's)", "NCAA (Women's) hockey"),
+    ("basketball", "NCAAW", "NCAA (Women's)", "NCAA (Women's) basketball"),
+    ("basketball", "NCAAB", "NCAA (Men's)", "NCAA (Men's) basketball"),
+    ("hockey", "NHL", "NHL", "NHL"),
+    ("hockey", "World Juniors", "World Juniors", "World Juniors"),
+    ("hockey", "Spengler Cup", "Spengler Cup", "Spengler Cup hockey"),               # typed
+    ("hockey", "MN High School Hockey", "MN High School Hockey", "MN High School Hockey"),
+])
+def test_a_league_says_its_sport_only_where_it_must(sport, league, beside, alone):
+    assert sports_catalog.league_label(sport, league) == beside
+    assert sports_catalog.league_with_sport(sport, league) == alone
+    assert league_rule(f"{sport}/{league}").label == alone
+
+
+def test_college_hockey_is_named_by_its_own_words_only():
+    def tag(name):
+        t = sports_catalog.classify(name, "US| ESPN PLUS", True, event=True)
+        return t.sport_type, t.league_name
+    assert tag("NCAA Women's Hockey: Yale vs. Brown") == ("hockey", "NCAA (Women's)")
+    assert tag("NCAA Men's Ice Hockey: Yale vs. Brown") == ("hockey", "NCAA (Men's)")
+    assert tag("Hockey: Bemidji St vs. Boston College") == ("hockey", None)
+
+
+def test_the_page_and_the_alert_show_the_name_and_keep_the_stored_one(library, make_view, owned_widgets, qapp):
+    view = make_view()
+    for sport, stored in (("hockey", "NCAA (Women's)"), ("basketball", "NCAAW")):
+        d = owned_widgets.own(view.what_game_dialog(_event(view, CANADA), []))
+        d.sport.setCurrentIndex(d.sport.findData(sport))
+        d.league.setEditText("ncaa (women's)")
+        assert d.answer(NOW).league == stored, "typed as shown, stored under its own name"
+    Data(library).sports.save_answers([d.answer(NOW)])
+    Data(library).sports.set_alert(league_rule("basketball/NCAAW"), True)
+    view.reload()
+    _settle(qapp)
+    band = view.headers["basketball:league:NCAAW"]
+    assert band.title.text() == "NCAA (Women's)" and band.title.isVisible() and band.bell.isVisible()
+    assert view._league_alerts == {"basketball/NCAAW"}, "the alert set before is still its alert"
+    assert not any(w.text() == "NCAAW" for w in view.findChildren(QLabel) if w.isVisible())
+    settings = sport_settings()
+    (line,) = Data(library).sports.waiting_alerts(settings, NOW)[2]
+    assert line.text == "NCAA (Women's) basketball · 1 game today"

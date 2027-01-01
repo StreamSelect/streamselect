@@ -95,4 +95,4 @@ class SportsBroadcastsMixin:
     @staticmethod
     def _broadcast_label(b) -> str:
         """By time: the card names its sport and league (OB-Q15)."""
-        return f"{sports_catalog.sport_label(b.sport)} · {b.league}"
+        return f"{sports_catalog.sport_label(b.sport)} · {b.league_label}"

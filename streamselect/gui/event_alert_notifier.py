@@ -12,6 +12,7 @@ from __future__ import annotations
 from PyQt6.QtCore import QObject, QTimer, pyqtSignal
 from loguru import logger
 
+from streamselect.core import sports_catalog
 from streamselect.core.epg_utils import fmt_time, now_utc
 from streamselect.data.games_alerts import by_scope, due_league_notices, due_notices, expired_event_rules, waiting_leagues
 from streamselect.core.games.auto_record import games_to_record
@@ -92,16 +93,16 @@ class EventAlertNotifier(QObject):
             where = f" · plays on {feed.region + ' ' if feed.region else ''}{feed.station}" if feed else ""
             actions = [("Play", lambda cid=feed.channel_id: self._play(cid))] if feed else []
             self._host.notification_manager.show(
-                title=title, message=f"{game.title} · {game.league}{where}",
+                title=title, message=f"{game.title} · {sports_catalog.league_with_sport(game.sport, game.league)}{where}",
                 type="info", auto_dismiss_ms=60_000, actions=actions,
                 alert="game", open_target="view:sports")
         for notice in due_league_notices(games, alerts, now, int(config.event_alert_lead_minutes), self._sent, settings,
                                          unlisted):
             self._sent.add(notice.key)
             sport, _, league = notice.league_key.partition("/")
-            n = len(notice.games)
-            text = (f"{n} {league} game{'' if n == 1 else 's'} at {fmt_time(notice.start_utc)}" if n else
-                    f"{league} at {fmt_time(notice.start_utc)}. The TV listings don't name the teams.")
+            n, name = len(notice.games), sports_catalog.league_with_sport(sport, league)
+            text = (f"{n} {name} game{'' if n == 1 else 's'} at {fmt_time(notice.start_utc)}" if n else
+                    f"{name} at {fmt_time(notice.start_utc)}. The TV listings don't name the teams.")
             logger.info("League alert: {} — {}", notice.title, text)
             self._host.notification_manager.show(
                 title=notice.title, message=text + "".join(f"\n{g.matchup}" for g in notice.games[:_NAMED])
@@ -151,7 +152,7 @@ def alerted_items(games, alerts, now, arranged=lambda g: g, settings=None, unlis
             continue                     # over, or past its usual length
         live = state in (ON_NOW, ENDING)
         feed = best_feed(arranged(game)) if live else None
-        out.append(TrayItem(game.start_utc, game.matchup, game.league, "view:sports",
+        out.append(TrayItem(game.start_utc, game.matchup, sports_catalog.league_with_sport(game.sport, game.league), "view:sports",
                             live=live, channel_id=feed.channel_id if feed else None,
                             kind=KIND_GAME))
     return out

@@ -148,7 +148,7 @@ class SportsGroupMixin:
         item = QListWidgetItem()
         item.setData(Qt.ItemDataRole.UserRole, cid)
         where = f"\nPlays on {feed.region + ' ' if feed.region else ''}{feed.station}" if feed else ""
-        item.setToolTip(f"{game.title} · {game.league}{where}\nDouble-click to play")
+        item.setToolTip(f"{game.title} · {game.league_label}{where}\nDouble-click to play")
         self._sports_list.addItem(item)
         item.setSizeHint(row.sizeHint())
         self._sports_list.setItemWidget(item, row)

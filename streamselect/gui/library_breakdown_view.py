@@ -249,7 +249,7 @@ class LibraryBreakdownView(ToolView):
             grid.addWidget(text_label(head, "META_HINT"), 0, col)
         hidden = []
         for row, r in enumerate(rows, start=1):
-            title = r.name or "no league named"
+            title = sc.league_label(self._sport, r.name) if r.name else "no league named"
             if r.name and r.name == self._league:
                 label = text_label(title, "FIELD_LABEL")
             elif r.name:
@@ -271,7 +271,7 @@ class LibraryBreakdownView(ToolView):
     def _teams_card(self, data: lb.SportsBreakdown) -> AnalyticsCard:
         league = self._league
         teams = data.teams.get(f"{self._sport}/{league}", ()) if league else ()
-        card = AnalyticsCard(f"{league} · teams" if league else "Teams")
+        card = AnalyticsCard(f"{sc.league_label(self._sport, league)} · teams" if league else "Teams")
         if not teams:
             card.text("The game finder has learned no teams for this sport yet."
                       if not league else "No teams learned for this league yet.", "META_HINT")

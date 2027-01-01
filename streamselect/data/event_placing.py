@@ -105,7 +105,7 @@ class EventDTO(BroadcastDTO):
             return ""
         sport = sports_catalog.sport_label(self.sport)
         return " · ".join(t for t in (f"Likely {sport.lower()}" if self.likely else sport,
-                                      self.league or self.question, self.detail) if t)
+                                      self.league_label or self.question, self.detail) if t)
 
     @property
     def reason(self) -> str:
@@ -148,7 +148,7 @@ def event_key(title: str) -> str:
 def _bare(title: str, sport: str, league: str) -> str:
     """The title without a label that only repeats its sport or league: "Basketball: Miami
     vs. NC State". One that says more ("Women's Basketball: ") stays."""
-    said = [sports_catalog.sport_label(sport), league]
+    said = [sports_catalog.sport_label(sport), league, sports_catalog.league_label(sport, league)]
     for sp in sports_catalog.sports():
         if sp.key == sport:
             said += [*sp.words, *(w for lg in sp.leagues if lg.name == league for w in lg.words)]
@@ -197,6 +197,10 @@ def _names(leagues: Iterable[str]) -> str:
     return " and ".join([", ".join(names[:-1]), names[-1]] if len(names) > 1 else names)
 
 
+def _shown(league: LeagueTeams) -> str:
+    return sports_catalog.league_label(league.sport, league.name)
+
+
 def _has_a_twin(league: LeagueTeams) -> bool:
     """Whether the same schools have another team in this sport: men's and women's."""
     return league.schools.endswith("men's")
@@ -206,7 +210,7 @@ def _which(fits: list[LeagueTeams]) -> str:
     """The question several leagues leave: "men's or women's?", else "NHL or AHL?"."""
     if any(_has_a_twin(lg) for lg in fits):
         return "men's or women's?"
-    return f"{' or '.join(lg.name for lg in fits)}?"
+    return f"{' or '.join(map(_shown, fits))}?"
 
 
 def _count(n: int, of: int) -> str:
@@ -233,18 +237,18 @@ def _decide(rows: list[Row], books: list[LeagueTeams]) -> dict:
         facts = [Fact("Sport", label(sport), _count(sum(1 for s, _ in said if s), len(rows)))]
         if len(leagues) == 1:
             league = next(iter(leagues))[1]
-            facts.append(Fact(LEAGUE, league, _count(sum(1 for _, lg in said if lg), len(rows))))
+            facts.append(Fact(LEAGUE, sports_catalog.league_label(sport, league), _count(sum(1 for _, lg in said if lg), len(rows))))
             return {"sport": sport, "league": league, "stated": True, "facts": tuple(facts)}
         if leagues:
-            named = sorted(lg for _, lg in leagues)
+            named = sorted(sports_catalog.league_label(*pair) for pair in leagues)
             facts.append(Fact(LEAGUE, "Not known", f"Its listings disagree: {_names(named)}."))
             return {"sport": sport, "league": "", "question": f"{' or '.join(named)}?", "facts": tuple(facts)}
     if len(grouped) == 1 and (not sport or next(iter(grouped))[0] == sport):
         (sport, league), = grouped
         why = "Its channel group is named for that league."
-        return {"sport": sport, "league": league, "facts": (Fact("Sport", label(sport), why), Fact(LEAGUE, league, why))}
+        return {"sport": sport, "league": league, "facts": (Fact("Sport", label(sport), why), Fact(LEAGUE, sports_catalog.league_label(sport, league), why))}
 
-    known = _names(f"{lg.name}" for lg in fits)
+    known = _names(sports_catalog.league_with_sport(lg.sport, lg.name) for lg in fits)
     mine = [lg for lg in fits if not sport or lg.sport == sport]
     if not sport:
         if not mine:
@@ -264,9 +268,9 @@ def _decide(rows: list[Row], books: list[LeagueTeams]) -> dict:
     if not mine:
         facts.append(Fact(LEAGUE, "Not known", "No listing names it, and the app doesn't know both teams from one league."))
         return {"sport": sport, "league": "", "likely": likely, "facts": tuple(facts)}
-    where = _names(lg.name for lg in mine)
+    where = _names(map(_shown, mine))
     if len(mine) == 1 and not mine[0].schools:
-        facts.append(Fact(LEAGUE, mine[0].name, "No listing says so. It is the only league where both teams are known."))
+        facts.append(Fact(LEAGUE, _shown(mine[0]), "No listing says so. It is the only league where both teams are known."))
         return {"sport": sport, "league": mine[0].name, "likely": likely, "facts": tuple(facts)}
     question = "" if all(lg.schools and not _has_a_twin(lg) for lg in mine) else _which(mine)
     why = f"Both teams are known in {where}."
@@ -277,7 +281,8 @@ def _decide(rows: list[Row], books: list[LeagueTeams]) -> dict:
 
 
 def _says(sport: str, league: str) -> str:
-    return " · ".join(t for t in (sports_catalog.sport_label(sport) if sport else "", league) if t)
+    return " · ".join(t for t in (sports_catalog.sport_label(sport) if sport else "",
+                                  sports_catalog.league_label(sport, league)) if t)
 
 
 def _answered(groups: list[list[Row]], answers: Iterable[EventAnswer],
@@ -305,7 +310,7 @@ def _as_told(answer: EventAnswer, known: dict, was: str) -> dict:
     yours = "You said so."
     question = known.get("question", "") if not answer.league and known["sport"] == answer.sport else ""
     facts = [Fact("Sport", sports_catalog.sport_label(answer.sport), yours),
-             Fact(LEAGUE, answer.league, yours) if answer.league else
+             Fact(LEAGUE, sports_catalog.league_label(answer.sport, answer.league), yours) if answer.league else
              Fact(LEAGUE, f"Not known: {question.rstrip('?')}" if question else "Not known")]
     if answer.detail:
         facts.append(Fact("Conference or group", answer.detail, yours))
@@ -363,15 +368,15 @@ def home_of(event: EventDTO, sections: Container[str], hidden: Container[str],
     that made a game: listed as one, unless its league is hidden.
     """
     if event.answer_id and event.answer_id in games and event.league_key not in hidden:
-        return NOWHERE, f"It is a {event.league} game now."
+        return NOWHERE, f"It is a {event.league_label} game now."
     if not event.sport:
         return ELSEWHERE, "Its sport isn't known, so it can't go in a sport's section."
     sport = sports_catalog.sport_label(event.sport)
     if event.league and event.league_key in hidden:
         if event.stated:
-            return NOWHERE, f"You hid {event.league}."
-        return ELSEWHERE, (f"You hid {event.league}. You put this game there yourself, so it stays here." if event.answer_id
-                           else f"You hid {event.league}, but no listing says this is {event.league}, so it stays here.")
+            return NOWHERE, f"You hid {event.league_label}."
+        return ELSEWHERE, (f"You hid {event.league_label}. You put this game there yourself, so it stays here." if event.answer_id
+                           else f"You hid {event.league_label}, but no listing says this is {event.league_label}, so it stays here.")
     if event.sport not in sections:
         return ELSEWHERE, f"{sport} has no section on this page, or you hid all of it."
     return event.sport, "It has a sport, but the app could not make a full game card of it."

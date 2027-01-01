@@ -25,6 +25,7 @@ from typing import Mapping, Optional
 
 from sqlalchemy import select
 
+from streamselect.core import sports_catalog
 from streamselect.core.database import ChannelDB
 from streamselect.core.games.described import unlisted_title
 from streamselect.core.games.listing_text import norm
@@ -57,6 +58,11 @@ class BroadcastDTO:
     @property
     def league_key(self) -> str:
         return f"{self.sport}/{self.league}"
+
+    @property
+    def league_label(self) -> str:
+        """Its league as shown; ``league`` is the stored name."""
+        return sports_catalog.league_label(self.sport, self.league)
 
 
 def load_broadcasts(session, sports: Mapping, hidden_provider_ids: set[str],

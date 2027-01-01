@@ -35,7 +35,7 @@ def _of_game(game: GameDTO) -> tuple[tuple[Fact, ...], tuple[Listing, ...]]:
     sport, n = sports_catalog.sport_label(game.sport), game.collections
     why = "You said so." if game.set_by_user else (
         f"The listings of {n} channel groups agree." if n > 1 else "Only one channel group lists it.")
-    facts = [Fact("Sport", sport, why), Fact(LEAGUE, game.league, why)]
+    facts = [Fact("Sport", sport, why), Fact(LEAGUE, game.league_label, why)]
     if game.detail:
         facts.append(Fact("Conference or group", game.detail, "You said so."))
     facts.append(Fact("Teams", f"{game.sides[0]}, {game.sides[2]}",
@@ -51,8 +51,8 @@ def _explained(item: BroadcastDTO | GameDTO) -> tuple[tuple[Fact, ...], tuple[Li
     if isinstance(item, EventDTO):
         return item.facts, item.listings
     why = "The TV listings say so." if item.from_guide else "The channel's name says so."
-    says = f"{sports_catalog.sport_label(item.sport)} · {item.league}"
-    return ((Fact("Sport", sports_catalog.sport_label(item.sport), why), Fact(LEAGUE, item.league, why)),
+    says = f"{sports_catalog.sport_label(item.sport)} · {item.league_label}"
+    return ((Fact("Sport", sports_catalog.sport_label(item.sport), why), Fact(LEAGUE, item.league_label, why)),
             tuple(Listing(c.name, item.title, says) for c in item.channels))
 
 

@@ -73,7 +73,7 @@ class SportsEventsMixin:
         """What is known of it: "Basketball · men's or women's?", under a sport's own
         heading without the sport. One kept out of a league the user hid says so."""
         text = event.label if sport or event.likely else " · ".join(
-            t for t in (event.league or event.question, event.detail) if t)
+            t for t in (event.league_label or event.question, event.detail) if t)
         if event.league and event.league_key in self._hidden_now():
             text += " (hidden in your list)"
         return text
