@@ -59,18 +59,18 @@ class EventAlertNotifier(QObject):
         sports = list(settings)
 
         def query(data):
-            games, alerts, history, records = data.sports.alert_check(
-                sports, settings, lambda rules: expired_event_rules(rules, now, settings))
+            games, alerts, history, records, unlisted = data.sports.alert_check(
+                sports, settings, lambda rules: expired_event_rules(rules, now, settings), now)
             manager = self._host.__dict__.get("recording_manager")
             due = (games_to_record(games, records, manager.history(), now, settings)
                    if records and manager is not None else [])
-            return games, alerts, history, due
+            return games, alerts, history, due, unlisted
         # A failed read or rule clean-up is logged; the next poll (30 s) tries again.
         self._host._run_data(query, self._on_data,
                              on_error=lambda exc: logger.warning("Event alerts: check failed: {}", exc))
 
     def _on_data(self, result) -> None:
-        games, alerts, history, due = (tuple(result) + ([],))[:4] if result else ([], [], {}, [])
+        games, alerts, history, due, unlisted = (tuple(result) + ([], []))[:5] if result else ([], [], {}, [], [])
         config = self._host.config
         now = self._clock()
         settings = sport_settings(getattr(config, "sport_settings_overrides", None))
@@ -78,7 +78,7 @@ class EventAlertNotifier(QObject):
         def arranged(game):
             return arrange_feeds(game, config.game_channel_prefs.get(game.league_key, {}), history, now,
                                  settings.get(game.sport))
-        self.upcoming = alerted_items(games, alerts, now, arranged, settings)
+        self.upcoming = alerted_items(games, alerts, now, arranged, settings, unlisted)
         self.updated.emit()
         self._record(due, arranged, settings)
         if not alerts:
@@ -95,11 +95,13 @@ class EventAlertNotifier(QObject):
                 title=title, message=f"{game.title} · {game.league}{where}",
                 type="info", auto_dismiss_ms=60_000, actions=actions,
                 alert="game", open_target="view:sports")
-        for notice in due_league_notices(games, alerts, now, int(config.event_alert_lead_minutes), self._sent, settings):
+        for notice in due_league_notices(games, alerts, now, int(config.event_alert_lead_minutes), self._sent, settings,
+                                         unlisted):
             self._sent.add(notice.key)
             sport, _, league = notice.league_key.partition("/")
             n = len(notice.games)
-            text = f"{n} {league} game{'' if n == 1 else 's'} at {fmt_time(notice.start_utc)}"
+            text = (f"{n} {league} game{'' if n == 1 else 's'} at {fmt_time(notice.start_utc)}" if n else
+                    f"{league} at {fmt_time(notice.start_utc)}. The TV listings don't name the teams.")
             logger.info("League alert: {} — {}", notice.title, text)
             self._host.notification_manager.show(
                 title=notice.title, message=text + "".join(f"\n{g.matchup}" for g in notice.games[:_NAMED])
@@ -129,7 +131,7 @@ class EventAlertNotifier(QObject):
                                                          is_game=True)
 
 
-def alerted_items(games, alerts, now, arranged=lambda g: g, settings=None) -> list[TrayItem]:
+def alerted_items(games, alerts, now, arranged=lambda g: g, settings=None, unlisted=()) -> list[TrayItem]:
     """The games an alert matches, as tray menu items; live ones marked LIVE. A league
     with an alert is one item.
 
@@ -139,7 +141,7 @@ def alerted_items(games, alerts, now, arranged=lambda g: g, settings=None) -> li
     settings = settings if settings is not None else sport_settings()
     alerts = list(alerts)
     out = [TrayItem(w.next_start or now, w.text, "", "view:sports", live=bool(w.on_now), kind=KIND_GAME)
-           for w in waiting_leagues(games, alerts, now, settings)]
+           for w in waiting_leagues(games, alerts, now, settings, unlisted)]
     alerts, _leagues = by_scope(alerts)
     for game in games:
         if not any(a.matches(game) for a in alerts):

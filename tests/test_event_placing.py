@@ -245,7 +245,7 @@ def test_why_is_this_here_gives_each_answer_and_every_listing(make_view, owned_w
     view = make_view()
     dialog = owned_widgets.own(view.why_dialog(next(e for e in view._events if e.channels[0].channel_id == "school")))
     assert dialog.answers["Listed in"].startswith("More basketball")
-    assert "men's or women's" in dialog.answers["League"] and "NCAAB" in dialog.answers["League"]
+    assert "men's or women's" in dialog.answers["League or tournament"] and "NCAAB" in dialog.answers["League or tournament"]
     texts = [w.text() for w in dialog.findChildren(QLabel)]
     assert any("ESPN+ 049" in t for t in texts) and "no sport" in texts
 

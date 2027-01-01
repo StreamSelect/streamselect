@@ -1,4 +1,4 @@
-"""The leagues you added to Sports: "Add a league…" at the end of the side list while
+"""The leagues you added to Sports: "Add a league or tournament…" at the end of the side list while
 editing, and a pencil on each one you added.
 
 Mixed into :class:`~streamselect.gui.sports_view.SportsView`. The window is
@@ -24,8 +24,8 @@ class SportsOwnLeaguesMixin:
     ``_state``, ``_write_failed``, ``leaguesChanged``."""
 
     def _add_row(self) -> PickerRow:
-        return PickerRow(ADD_KEY, "Add a league…", icon="add",
-                         tip="Add a league Sports does not have, by the words your channel lists use for it")
+        return PickerRow(ADD_KEY, "Add a league or tournament…", icon="add",
+                         tip="Add one Sports does not have, by the words your channel lists use for it")
 
     def _own_keys(self) -> set[str]:
         return {own_leagues.key_of(e) for e in self.config.own_leagues}

@@ -9,7 +9,7 @@ placed follows, most watched first (SX-Q9). A league moves only within its sport
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Callable
+from typing import Callable, Collection
 
 from PyQt6.QtCore import QTimer
 
@@ -76,7 +76,8 @@ class SportsOrderMixin:
     def _ranked_leagues(self, sport: str, leagues: list) -> list:
         return self._ranked(leagues, lambda lg: self._league_watch(sport, lg), lambda lg: f"{sport}/{lg}")
 
-    def _active_first(self, names: list, games_of: Callable, now: datetime, stored: Callable = str) -> list:
+    def _active_first(self, names: list, games_of: Callable, now: datetime, stored: Callable = str,
+                      also: Collection[str] = ()) -> list:
         """*names* (already in the chosen order) with those that have a game on now or
         still to come first; those with only finished games after (owner, 2026-11-18).
         What you placed yourself stays where you put it."""
@@ -86,14 +87,15 @@ class SportsOrderMixin:
 
         def active(name) -> bool:
             on_now, later, _ = self._split(games_of(name), now)
-            return bool(on_now or later)
+            return bool(on_now or later) or name in also
         flags = {n: active(n) for n in names}
         return kept + [n for n in names if flags[n]] + [n for n in names if not flags[n]]
 
-    def _league_order(self, sport: str, games: list) -> list:
-        ranked = self._ranked_leagues(sport, sorted({g.league for g in games}))
+    def _league_order(self, sport: str, games: list, also: Collection[str] = ()) -> list:
+        """The leagues of *games*, and those of *also*: with a game on or to come that is no card."""
+        ranked = self._ranked_leagues(sport, sorted({*(g.league for g in games), *also}))
         return self._active_first(ranked, lambda lg: [g for g in games if g.league == lg], self._clock(),
-                                  lambda lg: f"{sport}/{lg}")
+                                  lambda lg: f"{sport}/{lg}", also)
 
     # ── choosing ───────────────────────────────────────────────────────────
 

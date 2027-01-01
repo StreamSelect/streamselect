@@ -459,7 +459,8 @@ class SportsView(SportsGuideMixin, SportsPickingMixin, SportsRecordingsMixin, Sp
         SV-Q84/Q98) — a sport with one league too, so Basketball's NBA looks like
         Hockey's leagues (owner, 2026-11-18). Cards then carry no league line.
         """
-        leagues = self._league_order(sport, games)
+        # One whose games to come nothing names has its section too: its bell is there.
+        leagues = self._league_order(sport, games, self._unnamed_leagues(sport))
         # A league with only a broadcast on has no section, unless a search went to it.
         leagues += sorted({b.league for b in self._shown_broadcasts()
                            if b.sport == sport and b.league_key in self._revealed} - set(leagues))

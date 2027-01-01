@@ -408,7 +408,7 @@ class SportsPickingMixin:
                 arrow="collapse" if sp in opened else "expand", dim=not listed, drag=self.picker.editing))
             if sp not in opened:
                 continue
-            with_games = self._league_order(sp, [g for g in games if g.sport == sp])
+            with_games = self._league_order(sp, [g for g in games if g.sport == sp], self._unnamed_leagues(sp))
             quiet = sorted((lg for lg in names if lg not in with_games), key=str.lower)
 
             def league_row(lg: str, quiet: bool, sport=sp) -> PickerRow:

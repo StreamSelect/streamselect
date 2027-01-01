@@ -196,7 +196,7 @@ def test_a_full_answer_makes_a_normal_game_with_its_channels_and_alerts(library,
     assert any(w.text() == "Horizon League" and w.isVisible() for w in card.findChildren(QLabel))
     data = Data(library)
     data.sports.set_alert(rule_for(THIS_EVENT, card.game), True)
-    games, alerts, _history, _records = data.sports.alert_check(["basketball"], view.sports, lambda rules: [])
+    games, alerts, _history, _records, _unlisted = data.sports.alert_check(["basketball"], view.sports, lambda rules: [], NOW)
     assert [g for g in games if alerts[0].matches(g)], "alerts and recording read the same games"
 
 

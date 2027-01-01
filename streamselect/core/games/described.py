@@ -31,6 +31,7 @@ UNDECIDED = frozenset({"TBA", "TBC", "TBD"})
 _FROM_RE = re.compile(r"^FROM (?:THE )?(?P<venue>[^.]+?) IN (?:THE )?(?P<city>[^,.]+(?:\. [^,.]+)?)")
 _AT_RE = re.compile(r"(?<![A-Z])AT (?:THE )?(?P<venue>(?:[A-Z0-9&'.-]+ ){1,4}?"
                     r"(?:STADIUM|ARENA|CENTER|CENTRE|FIELD|GARDEN|PARK|DOME|SUPERDOME|COLISEUM))(?![A-Z])")
+_MARKED_LIVE = re.compile(r"\s*LIVE\s*:")
 #: A nickname shorter than this ("SKY") is too common a word to stand for its team.
 _NICKNAME = 4
 
@@ -45,9 +46,13 @@ class Programme(NamedTuple):
 
 def names_no_game(title: str, league: re.Pattern[str]) -> bool:
     """Whether a normalised *title* is only its league and sport ("LIVE: NFL FOOTBALL"),
-    or its league and "TBC": a game, but not which. "NFL LIVE" says neither, and is a show."""
+    or its league and "TBC": a game, but not which. So is a league or tournament alone that
+    the guide marks as live in front ("LIVE: 2027 IIHF WORLD JUNIOR CHAMPIONSHIP"). "NFL
+    LIVE" says neither, and is a show."""
     words = set(re.findall(r"[A-Z]+", title))
     left = set(re.findall(r"[A-Z]+", league.sub(" ", title)))
+    if _MARKED_LIVE.match(title) and left == {"LIVE"}:
+        return True
     return bool(words & SPORT_WORDS or left & UNDECIDED) and left <= SPORT_WORDS | UNDECIDED | {"LIVE"}
 
 

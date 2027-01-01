@@ -123,6 +123,13 @@ sports:
       # nothing for the finder that day.
       DEL:
         words: [Deutsche Eishockey Liga, PENNY DEL]
+      # A tournament, listed like a league (owner, 2026-12-31). TV listings name it and not
+      # the teams ("Live: 2027 IIHF World Junior Championship"), so its games are mostly
+      # "not listed" ones. Not "World Junior Championship" alone: other sports have one.
+      World Juniors:
+        words: [IIHF World Junior Championship, IIHF World Junior Hockey Championship, World Junior Hockey Championship,
+                World Juniors, Championnat mondial de hockey junior de l'IIHF, Championnat mondial de hockey junior]
+        finder: trial
   field_hockey:
     name: Field hockey
     words: [field hockey]

@@ -34,7 +34,7 @@ from streamselect.gui.row_activation import connect_row_activation
 LOOK_DEBOUNCE_MS = 600
 #: Games named as examples of what was found.
 EXAMPLES = 4
-REMOVE = "Remove league"
+REMOVE = "Remove"
 _NAME = Qt.ItemDataRole.UserRole
 
 
@@ -43,7 +43,7 @@ def found_words(found: own_leagues.Found) -> str:
     n, sure = found.games, found.certain
     games = f"{n} game" + ("" if n == 1 else "s")
     if not n:
-        return ("<b>No games found.</b> Check how your channel lists write the league. "
+        return ("<b>No games found.</b> Check how your channel lists write its name. "
                 "You can still add it: games show up when they are listed.")
     if not sure:
         return (f"<b>{games} found, none certain.</b> Only one collection lists each of them, "
@@ -72,7 +72,7 @@ class OwnLeagueDialog(QDialog):
         self.entry = deepcopy(entry) if entry else {"sport": "", "name": "", "words": []}
         self._look_no = 0                     # the latest look; an earlier one's answer is dropped
         self.found: Optional[own_leagues.Found] = None
-        self.setWindowTitle(f"Change {self.entry['name']}" if self.changing else "Add a league")
+        self.setWindowTitle(f"Change {self.entry['name']}" if self.changing else "Add a league or tournament")
         self.setMinimumWidth(560)
         col = QVBoxLayout(self)
         col.setSpacing(10)
@@ -91,7 +91,7 @@ class OwnLeagueDialog(QDialog):
         _theme.style(self.examples, "TEXT_MD")
         col.addWidget(self.examples)
         col.addWidget(self._build_teams(), 1)
-        self.buttons = dialog_buttons(self, ok="Save" if self.changing else "Add league",
+        self.buttons = dialog_buttons(self, ok="Save" if self.changing else "Add",
                                       extra=((REMOVE, self._remove),) if self.changing else ())
         if self.changing:
             action_button(self.buttons, REMOVE).setToolTip(
@@ -122,7 +122,7 @@ class OwnLeagueDialog(QDialog):
         for box in (self.name, self.sport):
             box.setEnabled(not self.changing)
             if self.changing:
-                box.setToolTip("To change this, remove the league and add it again")
+                box.setToolTip("To change this, remove it and add it again")
         hint = QLabel("As your channel lists write it. Separate several with commas.")
         _theme.style(hint, "TEXT_SM_MUTED")
         form.addRow("Name", self.name)
@@ -162,7 +162,7 @@ class OwnLeagueDialog(QDialog):
         self.undo_button.setToolTip("Read this name as it stands in the listings again")
         self.undo_button.clicked.connect(self._undo)
         for b in (self.rename_button, self.nobody_button, self.undo_button):
-            b.setAutoDefault(False)            # Enter in the name box is not "Add league"
+            b.setAutoDefault(False)            # Enter in the name box is not "Add"
         row.addWidget(self.fix_name, 1)
         row.addWidget(self.rename_button)
         row.addWidget(self.nobody_button)
@@ -200,7 +200,7 @@ class OwnLeagueDialog(QDialog):
         def failed(exc: Exception) -> None:
             logger.error("Looking for a league's games failed: {}", exc)
             if number == self._look_no:
-                self._show(None, "Could not look through your channel lists. You can still add the league.")
+                self._show(None, "Could not look through your channel lists. You can still add it.")
         self._run_data(lambda data: own_leagues.preview(data, entry, now, self._overrides, EXAMPLES),
                        done, on_error=failed)
 

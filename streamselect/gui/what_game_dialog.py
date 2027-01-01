@@ -14,12 +14,13 @@ from dataclasses import dataclass, field, replace
 from datetime import datetime
 
 from PyQt6.QtCore import Qt
-from PyQt6.QtWidgets import QComboBox, QDialog, QDialogButtonBox, QFormLayout, QFrame, QHBoxLayout, QLabel, QLineEdit, QVBoxLayout
+from PyQt6.QtWidgets import QComboBox, QCompleter, QDialog, QDialogButtonBox, QFormLayout, QFrame, QHBoxLayout, QLabel, QLineEdit, QVBoxLayout
 
 from streamselect.core import sports_catalog
 from streamselect.core.epg_utils import when_text
 from streamselect.core.games.listing_text import norm
 from streamselect.data.event_answers import SET, EventAnswer
+from streamselect.data.event_placing import LEAGUE
 from streamselect.gui import icon_utils as _icon_utils
 from streamselect.gui import theme as _theme
 from streamselect.gui.dialog_chrome import action_button, dialog_buttons
@@ -92,7 +93,7 @@ class WhatGameDialog(QDialog):
         self._fill_names()
         self._show_effect()
         self.sport.currentIndexChanged.connect(self._on_sport)
-        self.league.currentIndexChanged.connect(self._on_league)
+        self.league.editTextChanged.connect(self._on_league)
         for box in (*self.teams, self.detail):
             box.editTextChanged.connect(self._show_effect)
 
@@ -116,12 +117,16 @@ class WhatGameDialog(QDialog):
             if not self._full or sp.key in self._page.sections:
                 self.sport.addItem(_icon_utils.role_icon(f"sport_{sp.key}"), sp.name, sp.key)
         self.sport.setCurrentIndex(max(0, self.sport.findData(self._start.sport)))
-        self.league = QComboBox()
+        self.league = self._names_box(NOT_SURE, "Pick one, or type a name that is missing, such as World Cup. "
+                                                "It is then offered here next time.")
+        completer = self.league.completer()      # never finish a typed name as a longer one by itself
+        completer.setCompletionMode(QCompleter.CompletionMode.PopupCompletion)
+        completer.setFilterMode(Qt.MatchFlag.MatchContains)
         self.detail = self._names_box("Optional", "The group within the league, such as Horizon League. "
                                                   "Shown on the card after the league.")
         self.detail.setCurrentText(self._start.detail)
         form.addRow("Sport", self.sport)
-        form.addRow("League", self.league)
+        form.addRow(LEAGUE, self.league)
         form.addRow("Conference or group", self.detail)
         self.teams, self.also = [], []
         for team, also in ((self._start.team_a, self._start.also_a), (self._start.team_b, self._start.also_b)):
@@ -155,8 +160,18 @@ class WhatGameDialog(QDialog):
     # ── what is filled in ──────────────────────────────────────────────────
 
     @property
+    def league_name(self) -> str:
+        """The league picked, or the one typed: as listed when it is one of those, in any case."""
+        typed = " ".join(self.league.currentText().split())
+        listed = {t.casefold(): self.league.itemData(i) for i in range(self.league.count())
+                  for t in (self.league.itemData(i), self.league.itemText(i))}
+        for name in self._page.leagues.get(self.sport.currentData() or "", ()):       # one not offered (hidden)
+            listed.setdefault(name.casefold(), name)
+        return listed.get(typed.casefold(), typed)
+
+    @property
     def league_key(self) -> str:
-        return f"{self.sport.currentData()}/{self.league.currentData()}"
+        return f"{self.sport.currentData()}/{self.league_name}"
 
     def _fill_leagues(self, chosen: str = "") -> None:
         sport = self.sport.currentData() or ""
@@ -170,11 +185,13 @@ class WhatGameDialog(QDialog):
                 self.league.addItem(_named(sport, name) + (" · hidden in your list" if hidden else ""), name)
         self.league.setCurrentIndex(max(0, self.league.findData(chosen)))
         self.league.setEnabled(bool(sport))
+        self.league.lineEdit().setCursorPosition(0)
         self.league.blockSignals(False)
 
     def _fill_names(self) -> None:
         """The teams and conferences known in the league chosen, keeping what is typed. A
         team typed another way ("CLEVELAND STATE") takes the known spelling."""
+        self._named_for = self.league_key
         known = sorted(self._page.teams.get(self.league_key, ()), key=str.casefold)
         spelled = {norm(t): t for t in known}
         for box, names in ((*((b, known) for b in self.teams),
@@ -192,7 +209,8 @@ class WhatGameDialog(QDialog):
         self._on_league()
 
     def _on_league(self, *_args) -> None:
-        self._fill_names()
+        if self.league_key != self._named_for:       # not on every letter typed
+            self._fill_names()
         self._show_effect()
 
     def _show_effect(self, *_args) -> None:
@@ -201,7 +219,11 @@ class WhatGameDialog(QDialog):
         n = answer.channels
         ready = bool(answer.sport)
         if self._full and not (answer.league and answer.team_a and answer.team_b):
-            ready, text = False, "Choose a league and both teams."
+            ready, text = False, "Give its league or tournament, and both teams."
+        elif self._full and f"{answer.sport}/{answer.league}" in self._page.hidden:
+            ready, text = False, f"You hid {answer.league}, so the game would go away. Show it in the side list first."
+        elif "/" in answer.league or ":" in answer.league:
+            ready, text = False, "The name of a league or tournament cannot have a slash or a colon in it."
         elif not answer.sport:
             text = "Choose at least a sport."
         else:
@@ -221,7 +243,7 @@ class WhatGameDialog(QDialog):
             return f"{sport} has no section on this page, so it stays in Everything else, with {sport} on its card."
         if answer.is_game:
             return f"It becomes a normal {answer.league} game, with alerts and recording."
-        return (f"It is listed under More {sport.lower()}. With a league and both teams it becomes a normal game, "
+        return (f"It is listed under More {sport.lower()}. With a league or tournament and both teams it becomes a normal game, "
                 "with alerts and recording.")
 
     def answer(self, now: datetime) -> EventAnswer:
@@ -229,7 +251,7 @@ class WhatGameDialog(QDialog):
         team_a, team_b = (" ".join(b.currentText().split()) for b in self.teams)
         also_a, also_b = (" ".join(b.text().split()) for b in self.also)
         return replace(self._start, kind=SET, answered_at=now, sport=self.sport.currentData() or "",
-                       league=self.league.currentData() or "", detail=" ".join(self.detail.currentText().split()),
+                       league=self.league_name, detail=" ".join(self.detail.currentText().split()),
                        team_a=team_a, team_b=team_b, also_a=also_a, also_b=also_b)
 
     def _undo(self) -> None:

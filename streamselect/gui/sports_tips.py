@@ -40,7 +40,7 @@ def _stops(view) -> list:
     out.append(TourStop(
         "Your sports", "Click a sport or league to go to its games. Search finds teams, leagues "
         "and channels in every sport. The sliders button lets you choose what is listed, drag sports "
-        "and leagues into your own order, and add a league that is missing. "
+        "and leagues into your own order, and add a league or tournament that is missing. "
         "The arrow collapses this list to a strip of icons.", lambda _h: view.picker))
     banner = next((w for k, w in view.headers.items()
                    if ":league:" in k and not k.endswith(":panel")), None)

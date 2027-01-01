@@ -98,7 +98,8 @@ def test_a_game_recorded_from_the_sports_view_is_marked_a_game(monkeypatch):
     window = SimpleNamespace(
         db=None, config=None, _run_data=None, image_cache=None, _list_layout=MagicMock(),
         game_tracker=MagicMock(), refresh_queue_manager=MagicMock(),
-        schedule_recording_from_programme=MagicMock())
+        schedule_recording_from_programme=MagicMock(),
+        channel_state_bus=MagicMock())
     for name in ("play_channel_by_id", "_watch_recording", "_cancel_recording",
                  "show_channel_details_by_id", "_refresh_sports_alerts", "_offer_sports_tips",
                  "_offer_league_hidden_tip", "_apply_sports_settings", "_refresh_sports_listings",

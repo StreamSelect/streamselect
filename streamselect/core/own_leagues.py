@@ -43,9 +43,9 @@ def problem(entry: Mapping, others: list) -> str:
     """Why *entry* cannot be added, in words, or "". *others*: the leagues already added."""
     name = entry["name"]
     if not name:
-        return "Give the league a name."
+        return "Give it a name."
     if "/" in name or ":" in name:
-        return "A league's name cannot have a slash or a colon in it."
+        return "The name of a league or tournament cannot have a slash or a colon in it."
     if not entry["words"]:
         return "Type at least one word your channel lists use for it."
     if any(len(norm(w).strip()) < 2 for w in entry["words"]):

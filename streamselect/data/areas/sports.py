@@ -10,7 +10,7 @@ from __future__ import annotations
 from datetime import datetime
 
 from streamselect.data.event_answers import FINISHED, RECENT, EventAnswer, load_answers, remove_answers, save_answer
-from streamselect.data.games_alerts import add_alert, load_alerts, remove_alerts
+from streamselect.data.games_alerts import add_alert, by_scope, load_alerts, remove_alerts
 from streamselect.data.games_broadcasts import load_broadcasts, load_unlisted
 from streamselect.data.games_identify import confirmed_teams
 from streamselect.data.games_read import load_games, load_watch_history, mark_finished, mark_not_finished
@@ -59,10 +59,12 @@ class SportsArea:
             waiting = waiting_events(games, alerts, now, settings,
                                      watched_game_ids(session, games, settings))
             return (waiting, load_watch_history(session, settings) if waiting else {},
-                    waiting_leagues(games, alerts, now, settings))
+                    waiting_leagues(games, alerts, now, settings,
+                                    load_unlisted(session, settings, hidden, now, on_now=True) if by_scope(alerts)[1] else ()))
 
-    def alert_check(self, sports, settings, expired) -> tuple:
-        """The event-alert poll: ``(games, alert rules, watch history, record rules)``.
+    def alert_check(self, sports, settings, expired, now: datetime) -> tuple:
+        """The event-alert poll: ``(games, alert rules, watch history, record rules, the
+        games nothing names of the sports, when a league has an alert)``.
 
         One-event rules whose event is over are deleted first (*expired* picks them
         from the loaded rules); games are read only when a rule exists."""
@@ -74,10 +76,11 @@ class SportsArea:
                 alerts = [a for a in alerts if a.id not in gone]
             records = load_alerts(session, RECORD)
             if not alerts and not records:
-                return [], [], {}, []
+                return [], [], {}, [], []
             hidden = set(ProviderRepository(session).get_hidden_provider_ids())
             games = [g for sp in sports for g in load_games(session, sp, hidden, 1, 2)]
-            return games, alerts, load_watch_history(session, settings), records
+            return (games, alerts, load_watch_history(session, settings), records,
+                    load_unlisted(session, settings, hidden, now, on_now=True) if by_scope(alerts)[1] else [])
 
     def set_alert(self, rule, on: bool, action: str = NOTIFY) -> None:
         """Add one event rule, or remove every rule of *action* matching it."""

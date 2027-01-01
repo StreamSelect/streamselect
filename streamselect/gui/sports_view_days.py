@@ -15,6 +15,7 @@ from PyQt6.QtWidgets import QLabel, QSizePolicy, QVBoxLayout, QWidget
 
 from streamselect.core.epg_utils import browse_day_separator_label, fmt_time, to_local
 from streamselect.data.games_alerts import alerts_for
+from streamselect.data.games_broadcasts import is_unlisted
 from streamselect.gui import theme as _theme
 from streamselect.gui.game_card import GameLine
 from streamselect.gui.sidebar.base import GroupHeading
@@ -35,6 +36,11 @@ class SportsDaysMixin:
         now, hidden = self._clock(), self._hidden_now()
         return [b for b in self._unlisted if b.start_utc > now and b.league_key not in hidden
                 and league_key in (None, b.league_key)]
+
+    def _unnamed_leagues(self, sport: str) -> set[str]:
+        """The leagues of *sport* with a game on or to come that nothing names."""
+        on = [b for b in self._shown_broadcasts() if is_unlisted(b)]
+        return {b.league for b in [*self._unlisted_of(), *on] if b.sport == sport}
 
     def _unlisted_row(self, b, into: QVBoxLayout, *, first: bool, label: str = "",
                       times: Optional[list] = None) -> None:

@@ -40,6 +40,8 @@ from streamselect.data.games_identify import LeagueTeams, fitting_leagues
 if TYPE_CHECKING:                                    # pragma: no cover
     from streamselect.data.event_answers import EventAnswer
 
+#: World Juniors and the World Cup are no leagues.
+LEAGUE = "League or tournament"
 _NO_LEAGUE = re.compile(r"(?!x)x")
 _VERSUS = re.compile(r"\s(?:vs?\.?|@)\s", re.IGNORECASE)
 #: "NCAA Football: SkyCast+: " in front of a title.
@@ -108,7 +110,7 @@ class EventDTO(BroadcastDTO):
     @property
     def reason(self) -> str:
         """The same with what it rests on, for a tooltip."""
-        return "\n".join(f"{f.what}: {f.answer}. {f.why}".rstrip() for f in self.facts if f.what in ("Sport", "League"))
+        return "\n".join(f"{f.what}: {f.answer}. {f.why}".rstrip() for f in self.facts if f.what in ("Sport", LEAGUE))
 
 
 def games_named(title: str) -> tuple[str, ...]:
@@ -231,16 +233,16 @@ def _decide(rows: list[Row], books: list[LeagueTeams]) -> dict:
         facts = [Fact("Sport", label(sport), _count(sum(1 for s, _ in said if s), len(rows)))]
         if len(leagues) == 1:
             league = next(iter(leagues))[1]
-            facts.append(Fact("League", league, _count(sum(1 for _, lg in said if lg), len(rows))))
+            facts.append(Fact(LEAGUE, league, _count(sum(1 for _, lg in said if lg), len(rows))))
             return {"sport": sport, "league": league, "stated": True, "facts": tuple(facts)}
         if leagues:
             named = sorted(lg for _, lg in leagues)
-            facts.append(Fact("League", "Not known", f"Its listings disagree: {_names(named)}."))
+            facts.append(Fact(LEAGUE, "Not known", f"Its listings disagree: {_names(named)}."))
             return {"sport": sport, "league": "", "question": f"{' or '.join(named)}?", "facts": tuple(facts)}
     if len(grouped) == 1 and (not sport or next(iter(grouped))[0] == sport):
         (sport, league), = grouped
         why = "Its channel group is named for that league."
-        return {"sport": sport, "league": league, "facts": (Fact("Sport", label(sport), why), Fact("League", league, why))}
+        return {"sport": sport, "league": league, "facts": (Fact("Sport", label(sport), why), Fact(LEAGUE, league, why))}
 
     known = _names(f"{lg.name}" for lg in fits)
     mine = [lg for lg in fits if not sport or lg.sport == sport]
@@ -260,17 +262,17 @@ def _decide(rows: list[Row], books: list[LeagueTeams]) -> dict:
     else:
         likely = False
     if not mine:
-        facts.append(Fact("League", "Not known", "No listing names it, and the app doesn't know both teams from one league."))
+        facts.append(Fact(LEAGUE, "Not known", "No listing names it, and the app doesn't know both teams from one league."))
         return {"sport": sport, "league": "", "likely": likely, "facts": tuple(facts)}
     where = _names(lg.name for lg in mine)
     if len(mine) == 1 and not mine[0].schools:
-        facts.append(Fact("League", mine[0].name, "No listing says so. It is the only league where both teams are known."))
+        facts.append(Fact(LEAGUE, mine[0].name, "No listing says so. It is the only league where both teams are known."))
         return {"sport": sport, "league": mine[0].name, "likely": likely, "facts": tuple(facts)}
     question = "" if all(lg.schools and not _has_a_twin(lg) for lg in mine) else _which(mine)
     why = f"Both teams are known in {where}."
     if len(mine) == 1:
         why += " Schools have more than one team, so that doesn't settle it."
-    facts.append(Fact("League", f"Not known: {question.rstrip('?')}" if question else "Not known", why))
+    facts.append(Fact(LEAGUE, f"Not known: {question.rstrip('?')}" if question else "Not known", why))
     return {"sport": sport, "league": "", "question": question, "likely": likely, "facts": tuple(facts)}
 
 
@@ -303,8 +305,8 @@ def _as_told(answer: EventAnswer, known: dict, was: str) -> dict:
     yours = "You said so."
     question = known.get("question", "") if not answer.league and known["sport"] == answer.sport else ""
     facts = [Fact("Sport", sports_catalog.sport_label(answer.sport), yours),
-             Fact("League", answer.league, yours) if answer.league else
-             Fact("League", f"Not known: {question.rstrip('?')}" if question else "Not known")]
+             Fact(LEAGUE, answer.league, yours) if answer.league else
+             Fact(LEAGUE, f"Not known: {question.rstrip('?')}" if question else "Not known")]
     if answer.detail:
         facts.append(Fact("Conference or group", answer.detail, yours))
     teams = [f"{t} (also {also})" if also else t for t, also in

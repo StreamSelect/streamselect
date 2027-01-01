@@ -85,7 +85,7 @@ class EventAnswersDialog(QDialog):
         col.setContentsMargins(16, 16, 16, 16)
         col.setSpacing(9)
         self.search = QLineEdit()
-        self.search.setPlaceholderText("Search teams, leagues or games")
+        self.search.setPlaceholderText("Search teams, leagues, tournaments or games")
         self.search.setClearButtonEnabled(True)
         self.search.textChanged.connect(self._filter)
         col.addWidget(self.search)

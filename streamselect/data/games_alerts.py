@@ -22,9 +22,11 @@ from typing import Iterable, Mapping, Optional
 
 from sqlalchemy import select
 
+from streamselect.core import app_tuning
 from streamselect.core.database import AlertPatternDB
 from streamselect.core.epg_utils import to_local
 from streamselect.core.games.finder import SportSettings
+from streamselect.data.games_broadcasts import BroadcastDTO
 from streamselect.data.games_read import OVER, GameDTO, game_key, game_state
 from streamselect.core.playback_models import PlaybackEventDB
 from streamselect.core.sports_catalog import team_name
@@ -162,9 +164,19 @@ def due_notices(games: Iterable[GameDTO], alerts: list[EventAlert], now, lead_mi
     return out
 
 
+def unnamed(games: Iterable[GameDTO], unlisted: Iterable[BroadcastDTO]) -> list[BroadcastDTO]:
+    """The games nothing names (*unlisted*) at a time their league has no named game: with
+    one, they are most likely that game. A tournament's listings often name no team at all."""
+    near, named = app_tuning.span("events_same_start"), defaultdict(list)
+    for g in games:
+        if g.level == 1 and not g.replay:
+            named[g.league_key].append(g.start_utc)
+    return [b for b in unlisted if not any(abs(b.start_utc - at) <= near for at in named[b.league_key])]
+
+
 @dataclass(frozen=True)
 class LeagueNotice:
-    """A league's games that start together."""
+    """A league's games that start together; no *games* when no listing names the teams."""
 
     key: str
     league_key: str
@@ -174,20 +186,26 @@ class LeagueNotice:
 
 
 def due_league_notices(games: Iterable[GameDTO], alerts: list[EventAlert], now: datetime, lead_minutes: int,
-                       sent: set[str], settings: Optional[Mapping[str, SportSettings]] = None) -> list[LeagueNotice]:
+                       sent: set[str], settings: Optional[Mapping[str, SportSettings]] = None,
+                       unlisted: Iterable[BroadcastDTO] = ()) -> list[LeagueNotice]:
     """The notices to send now for leagues with an alert: one per start time, not one per
     game (SX-Q5), at the lead time, or at the start when that was missed or is 0. Only
-    games more than one collection lists; one with an alert of its own is left to that."""
+    games more than one collection lists; one with an alert of its own is left to that.
+    *unlisted*: the games nothing names, told about too (:func:`unnamed`)."""
+    games = list(games)
     own, leagues = by_scope(alerts)
     together: dict[tuple, list[GameDTO]] = defaultdict(list)
     for g in games:
         if g.league_key in leagues and g.level == 1 and not alerts_for(g, own):
             together[g.league_key, g.start_utc].append(g)
+    for b in unnamed(games, unlisted):
+        if b.league_key in leagues:
+            together.setdefault((b.league_key, b.start_utc), [])
     out = []
     for (league, start), mine in sorted(together.items(), key=lambda kv: (kv[0][1], kv[0][0])):
         key = f"league|{league}|{start.isoformat()}"
         since = now - start
-        grace = (settings or {}).get(mine[0].sport, _BASE).start_grace
+        grace = (settings or {}).get(league.partition("/")[0], _BASE).start_grace
         if key in sent or since > grace or since < -timedelta(minutes=lead_minutes):
             continue
         mins = max(1, round(-since.total_seconds() / 60))
@@ -214,12 +232,17 @@ class LeagueWaiting:
 
 
 def waiting_leagues(games: Iterable[GameDTO], alerts: Iterable[EventAlert], now: datetime,
-                    settings: Mapping[str, SportSettings]) -> list[LeagueWaiting]:
-    """The leagues with an alert that have a game on now or to come, the soonest first."""
+                    settings: Mapping[str, SportSettings], unlisted: Iterable[BroadcastDTO] = ()) -> list[LeagueWaiting]:
+    """The leagues with an alert that have a game on now or to come, the soonest first;
+    *unlisted* are the ones nothing names (:func:`unnamed`), on now or to come."""
     _own, leagues = by_scope(alerts)
     if not leagues:
         return []
-    listed: dict[str, list[GameDTO]] = defaultdict(list)
+    games = list(games)
+    listed: dict[str, list] = defaultdict(list)
+    for b in unnamed(games, unlisted):
+        if b.league_key in leagues and b.sport in settings:
+            listed[b.league_key].append(b)
     for g in games:
         if (g.league_key in leagues and g.level == 1 and g.sport in settings
                 and game_state(g, now, settings[g.sport]) != OVER):

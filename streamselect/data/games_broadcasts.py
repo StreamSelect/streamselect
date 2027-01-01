@@ -71,11 +71,19 @@ def load_broadcasts(session, sports: Mapping, hidden_provider_ids: set[str],
                   hidden_provider_ids)
 
 
-def load_unlisted(session, sports: Mapping, hidden_provider_ids: set[str], now: datetime) -> list[BroadcastDTO]:
-    """The games still to start that no listing names, one per league and start time."""
+def is_unlisted(item) -> bool:
+    """Whether a broadcast is a game no listing names, not a show about its league."""
+    return item.title == unlisted_title(item.sport, item.league)
+
+
+def load_unlisted(session, sports: Mapping, hidden_provider_ids: set[str], now: datetime, *,
+                  on_now: bool = False) -> list[BroadcastDTO]:
+    """The games still to start that no listing names, one per league and start time; with
+    *on_now* the ones on air too."""
     rows = session.execute(select(GameBroadcastDB).where(GameBroadcastDB.sport.in_(list(sports)),
-                                                         GameBroadcastDB.start_utc > now)).scalars().all()
-    return _cards(session, [r for r in rows if r.title == unlisted_title(r.sport, r.league)], hidden_provider_ids)
+                                                         *(() if on_now else (GameBroadcastDB.start_utc > now,)))).scalars().all()
+    return _cards(session, [r for r in rows if is_unlisted(r)
+                            and now < (r.stop_utc or r.start_utc + sports[r.sport].usual_length)], hidden_provider_ids)
 
 
 def _cards(session, on: list, hidden_provider_ids: set[str]) -> list[BroadcastDTO]:

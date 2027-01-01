@@ -12,7 +12,7 @@ from PyQt6.QtWidgets import QDialog, QFormLayout, QFrame, QGridLayout, QLabel, Q
 
 from streamselect.core import sports_catalog
 from streamselect.core.epg_utils import when_text
-from streamselect.data.event_placing import EventDTO, Fact, Listing
+from streamselect.data.event_placing import LEAGUE, EventDTO, Fact, Listing
 from streamselect.data.games_broadcasts import BroadcastDTO
 from streamselect.data.games_read import GameDTO
 from streamselect.gui import theme as _theme
@@ -35,7 +35,7 @@ def _of_game(game: GameDTO) -> tuple[tuple[Fact, ...], tuple[Listing, ...]]:
     sport, n = sports_catalog.sport_label(game.sport), game.collections
     why = "You said so." if game.set_by_user else (
         f"The listings of {n} channel groups agree." if n > 1 else "Only one channel group lists it.")
-    facts = [Fact("Sport", sport, why), Fact("League", game.league, why)]
+    facts = [Fact("Sport", sport, why), Fact(LEAGUE, game.league, why)]
     if game.detail:
         facts.append(Fact("Conference or group", game.detail, "You said so."))
     facts.append(Fact("Teams", f"{game.sides[0]}, {game.sides[2]}",
@@ -52,7 +52,7 @@ def _explained(item: BroadcastDTO | GameDTO) -> tuple[tuple[Fact, ...], tuple[Li
         return item.facts, item.listings
     why = "The TV listings say so." if item.from_guide else "The channel's name says so."
     says = f"{sports_catalog.sport_label(item.sport)} · {item.league}"
-    return ((Fact("Sport", sports_catalog.sport_label(item.sport), why), Fact("League", item.league, why)),
+    return ((Fact("Sport", sports_catalog.sport_label(item.sport), why), Fact(LEAGUE, item.league, why)),
             tuple(Listing(c.name, item.title, says) for c in item.channels))
 
 
@@ -116,7 +116,7 @@ class EventWhyDialog(QDialog):
             item, "replay", False)
         buttons = dialog_buttons(self, ok="Close", cancel=False, extra=((CHANGE, self._change),) if can_change else ())
         if can_change:
-            action_button(buttons, CHANGE).setToolTip("Say what sport, league and teams it is")
+            action_button(buttons, CHANGE).setToolTip("Say what sport, league or tournament, and teams it is")
         outer.addWidget(buttons)
 
     def _change(self) -> None:

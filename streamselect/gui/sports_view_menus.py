@@ -58,7 +58,7 @@ class SportsMenusMixin:
         menu.addSeparator()
         if can_set:
             act = menu.addAction("What game is this?…")
-            act.setToolTip("Say what sport, league and teams it is. It changes this game only.")
+            act.setToolTip("Say what sport, league or tournament, and teams it is. It changes this game only.")
             act.triggered.connect(lambda: self.ask_what_game(item))
         act = menu.addAction("Why is this here?…")
         act.setToolTip("What the app worked out about it, and from which listings")
@@ -175,6 +175,9 @@ class SportsMenusMixin:
         leagues = {sp.key: [lg.name for lg in sp.leagues] for sp in sports_catalog.sports()}
         for sport, names in self._leagues_of().items():
             leagues[sport] = [*leagues.get(sport, ()), *names]
+        for a in answers:                          # the names typed before
+            if a.sport and a.league and a.league not in leagues.get(a.sport, ()):
+                leagues[a.sport] = [*leagues.get(a.sport, ()), a.league]
         page = PageFacts(self._shown_sports(), self._hidden_now(), leagues, self._teams, details)
         return WhatGameDialog(start, page, why=why, full=is_game and earlier is None,
                               changing=earlier is not None, parent=self)
