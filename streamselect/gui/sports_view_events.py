@@ -213,7 +213,7 @@ class SportsEventsMixin:
         games = {game for e in group for game in e.games}
         line = GameLine(when, first=first, times=times)
         text = f"Several games at once: {len(group)} channel{'s' if len(group) != 1 else ''}"
-        row = QPushButton(text + (f", {len(games)} games" if games else ""))
+        row = QPushButton(escape_mnemonic(text + (f", {len(games)} games" if games else "")))
         _icon_utils.set_button_icon(row, "collapse" if opened else "expand")
         _theme.style(row, "GAME_FEED_ROW")
         row.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)

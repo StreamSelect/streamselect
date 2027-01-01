@@ -116,7 +116,7 @@ def test_the_game_menu_offers_rules_and_dont_record(qapp, owned_widgets):
     v._add_record_actions(menu, g)
     acts = {a.text(): a for a in menu.actions() if a.text()}
     assert "Don't record this game" in acts and not any(t.startswith("Record this game") for t in acts)
-    assert acts["Record every NHL game"].isChecked() and not acts["Record every Minnesota Wild game"].isChecked()
+    assert acts["Record every NHL game"].isChecked() and not acts["Record every Minnesota Wild hockey game"].isChecked()
     got = []
     v.recordingCancelRequested.connect(got.append)
     acts["Don't record this game"].trigger()

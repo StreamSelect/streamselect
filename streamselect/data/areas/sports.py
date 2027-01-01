@@ -19,7 +19,7 @@ from streamselect.core.event_datetime import event_duration
 from streamselect.core.repositories.provider import ProviderRepository
 from streamselect.core.watchlist_matching import NOTIFY, RECORD
 from streamselect.data.games_store import load_league_watch
-from streamselect.data.other_events import load_other_events
+from streamselect.data.other_events import load_alert_events, load_other_events
 
 
 class SportsArea:
@@ -56,6 +56,7 @@ class SportsArea:
                 return [], {}, []
             hidden = set(ProviderRepository(session).get_hidden_provider_ids())
             games = [g for sp in settings for g in load_games(session, sp, hidden, 1, 2)]
+            games += self._alert_events(session, hidden, now, alerts, games)
             waiting = waiting_events(games, alerts, now, settings,
                                      watched_game_ids(session, games, settings))
             return (waiting, load_watch_history(session, settings) if waiting else {},
@@ -79,17 +80,25 @@ class SportsArea:
                 return [], [], {}, [], []
             hidden = set(ProviderRepository(session).get_hidden_provider_ids())
             games = [g for sp in sports for g in load_games(session, sp, hidden, 1, 2)]
+            games += self._alert_events(session, hidden, now, alerts, games)
             return (games, alerts, load_watch_history(session, settings), records,
                     load_unlisted(session, settings, hidden, now, on_now=True) if by_scope(alerts)[1] else [])
 
-    def set_alert(self, rule, on: bool, action: str = NOTIFY) -> None:
-        """Add one event rule, or remove every rule of *action* matching it."""
+    @staticmethod
+    def _alert_events(session, hidden: set[str], now: datetime, alerts, games) -> list:
+        return load_alert_events(session, hidden, now, alerts, games, length=event_duration(),
+                                 ahead=app_tuning.span("events_ahead"), same_start=app_tuning.span("events_same_start"))
+
+    def set_alert(self, rule, on: bool, action: str = NOTIFY, instead_of=()) -> None:
+        """Add one event rule, or remove every rule of *action* matching it. Those of
+        *instead_of* (ids) go either way."""
         with self._db.session_scope() as session:
+            remove_alerts(session, instead_of)
             if on:
                 add_alert(session, rule, action)
             else:
                 remove_alerts(session, [a.id for a in load_alerts(session, action)
-                                        if (a.sides, a.mode, a.event) == (rule.sides, rule.mode, rule.event)])
+                                        if a.like(rule) and a.scope == rule.scope])
 
     def answers(self) -> list[EventAnswer]:
         """Everything the user said about events and games, the latest given first."""

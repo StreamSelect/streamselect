@@ -106,9 +106,10 @@ def test_only_alerts_reach_the_system_sink(qapp):
 
 
 def test_alerted_items_keep_only_matching_games_that_are_not_over():
+    from streamselect.data.games_read import GameDTO
+
     def game(a, b, minutes):
-        return SimpleNamespace(team_a=a, team_b=b, sport="unlisted-sport", league="NHL",
-                               start_utc=NOW + timedelta(minutes=minutes), matchup=f"{a} vs {b}")
+        return GameDTO(1, "unlisted-sport", "NHL", a, b, NOW + timedelta(minutes=minutes), 1, False, 1, ())
     alert = EventAlert("k", ("Kraken",), ANY_WORD, "")
     got = alerted_items([game("Kraken", "Jets", 60), game("Oilers", "Jets", 60),
                          game("Kraken", "Stars", -600)], [alert], NOW)

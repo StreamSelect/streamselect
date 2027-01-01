@@ -456,7 +456,7 @@ def test_a_finished_games_bell_offers_only_team_and_matchup_alerts(games_db, qap
     row = next(r for r in view.rows if "Sabres" in r.text())
     labels = [a.text() for a in row.bell.build_menu().actions()]
     assert labels and not any("this event" in t for t in labels), labels
-    assert any("every Buffalo Sabres event" in t for t in labels)
+    assert any("every Buffalo Sabres hockey event" in t for t in labels)
     assert any("whenever" in t for t in labels)
 
 
@@ -882,7 +882,7 @@ def test_a_live_games_bell_offers_team_and_rematch_alerts_on_a_left_click(
     bell = _card(view, "Sabres").bell
     labels = [a.text() for a in bell.build_menu().actions()]
     assert labels and not any("this event" in t for t in labels), labels
-    assert any("every Buffalo Sabres event" in t for t in labels)
+    assert any("every Buffalo Sabres hockey event" in t for t in labels)
     opened = []
     monkeypatch.setattr(QMenu, "exec", lambda self, *a: opened.append(self))
     bell.click()
@@ -898,7 +898,7 @@ def test_a_team_alert_lights_every_event_of_that_team_and_says_alert_on_before_i
     view = _view(games_db, qapp, owned_widgets, START - timedelta(hours=3))   # both still to come
     sabres_row = next(r for r in view.rows if "Sabres" in r.text())
     menu = sabres_row.bell.build_menu()
-    next(a for a in menu.actions() if a.text() == "Alert me for every Buffalo Sabres event").trigger()
+    next(a for a in menu.actions() if a.text() == "Alert me for every Buffalo Sabres hockey event").trigger()
     _settle(qapp)
     sabres_row = next(r for r in view.rows if "Sabres" in r.text())
     dallas_row = next(r for r in view.rows if "Dallas" in r.text())
@@ -906,7 +906,7 @@ def test_a_team_alert_lights_every_event_of_that_team_and_says_alert_on_before_i
     line = sabres_row.parentWidget()
     assert any(lbl.text() == "ALERT ON" for lbl in line.findChildren(QLabel))
     checked = [a.text() for a in sabres_row.bell.build_menu().actions() if a.isChecked()]
-    assert checked == ["Alert me for every Buffalo Sabres event"]
+    assert checked == ["Alert me for every Buffalo Sabres hockey event"]
 
 
 # ── event alert notices (SV-Q43) ──────────────────────────────────────────
@@ -1125,7 +1125,7 @@ def test_an_alerted_game_reads_like_a_watch_list_match(games_db, qapp, owned_wid
     sabres = next(r for r in view.rows if "Sabres" in r.text())
     assert not _paints(sabres, accent)
     next(a for a in sabres.bell.build_menu().actions()
-         if a.text() == "Alert me for every Buffalo Sabres event").trigger()
+         if a.text() == "Alert me for every Buffalo Sabres hockey event").trigger()
     _settle(qapp)
     sabres = next(r for r in view.rows if "Sabres" in r.text())
     dallas = next(r for r in view.rows if "Dallas" in r.text())

@@ -38,6 +38,8 @@ class PageFacts:
     leagues: Mapping[str, list]                    # sport -> its leagues' names
     teams: Mapping[str, list] = field(default_factory=dict)    # league key -> the teams known there
     details: Mapping[str, list] = field(default_factory=dict)  # league key -> the conferences given before
+    #: (league key, a team's normalised name) -> what else the user said it is called.
+    also: Mapping[tuple[str, str], str] = field(default_factory=dict)
 
 
 class WhatGameDialog(QDialog):
@@ -82,7 +84,13 @@ class WhatGameDialog(QDialog):
         col.addWidget(self.buttons)
         self._fill_leagues(start.league)
         self._fill_names()
+        #: The other names this window filled in by itself. An earlier answer's stay as given.
+        self._filled = ["", ""]
+        if not changing:
+            self._fill_also()
         self._show_effect()
+        for box in self.teams:
+            box.editTextChanged.connect(self._fill_also)
         self.sport.currentIndexChanged.connect(self._on_sport)
         self.league.editTextChanged.connect(self._on_league)
         for box in (*self.teams, self.detail):
@@ -196,6 +204,13 @@ class WhatGameDialog(QDialog):
             box.setEditText(spelled.get(norm(typed), typed) if names is known else typed)
             box.blockSignals(False)
 
+    def _fill_also(self, *_args) -> None:
+        """Each team's other name as given before in this league, unless one is typed."""
+        for i, (team, box) in enumerate(zip(self.teams, self.also)):
+            if box.text() == self._filled[i]:
+                self._filled[i] = self._page.also.get((self.league_key, norm(team.currentText())), "")
+                box.setText(self._filled[i])
+
     def _on_sport(self, *_args) -> None:
         self._fill_leagues()
         self._on_league()
@@ -203,6 +218,7 @@ class WhatGameDialog(QDialog):
     def _on_league(self, *_args) -> None:
         if self.league_key != self._named_for:       # not on every letter typed
             self._fill_names()
+        self._fill_also()
         self._show_effect()
 
     def _show_effect(self, *_args) -> None:

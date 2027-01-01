@@ -39,11 +39,14 @@ class BroadcastCard(QFrame):
     selected = pyqtSignal(str)
     menuRequested = pyqtSignal(str, QPoint)      # with the global position
 
-    def __init__(self, item: BroadcastDTO, now: datetime, *, meta: str = "", reports: Optional[dict] = None, parent=None):
-        """*reports*: channel id -> the feed carrying the user's report on it."""
+    def __init__(self, item: BroadcastDTO, now: datetime, *, meta: str = "", reports: Optional[dict] = None,
+                 alerted: bool = False, parent=None):
+        """*reports*: channel id -> the feed carrying the user's report on it. *alerted*: an alert
+        covers it, outlined like a game's card."""
         super().__init__(parent)
         self.item, self.reports = item, reports or {}
         self.setObjectName("broadcastCard")
+        self.setProperty("alertOn", "true" if alerted else "false")
         _theme.style(self, "BROADCAST_CARD")
         self.setFixedWidth(CARD_WIDTH)
         cursor_affordance.set_clickable(self, True)

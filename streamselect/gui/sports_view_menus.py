@@ -22,9 +22,12 @@ from PyQt6.QtCore import QPoint
 from PyQt6.QtWidgets import QMenu
 
 from streamselect.core import sports_catalog
+from streamselect.core.games.listing_text import norm
 from streamselect.data.event_answers import FINISHED, SET, EventAnswer
-from streamselect.data.event_placing import ELSEWHERE, EventDTO, event_key, home_of, section_words, sides_of
-from streamselect.data.games_read import OVER, GameDTO, GameFeedDTO, arrange_feeds, best_feed, game_state
+from streamselect.data.event_placing import ELSEWHERE, EventDTO, event_feeds, event_game, event_key, home_of, section_words, sides_of
+from streamselect.data.games_alerts import alerts_for
+from streamselect.data.games_read import OVER, GameDTO, arrange_feeds, best_feed, game_state
+from streamselect.gui.alert_menu import add_alert_actions
 from streamselect.gui.event_why_dialog import EventWhyDialog
 from streamselect.gui.game_card import add_state_actions
 from streamselect.gui.what_game_dialog import PageFacts, WhatGameDialog
@@ -103,6 +106,11 @@ class SportsMenusMixin:
                 add_state_actions(menu, lambda: self._finish_event(item), feed, lambda kind, on: (
                     self._report if on else self._unreport)(shown, feed, kind))
             self._add_about(menu, item, can_set=isinstance(item, EventDTO) and not item.several)
+            game = event_game(item) if isinstance(item, EventDTO) else None
+            if game is not None:
+                menu.addSeparator()
+                add_alert_actions(menu, game, alerts_for(game, self._alerts), lambda kind, side, on, scope: (
+                    self._set_alert(game, kind, side, on, scope)))
             return ()
         self._ask_menu(channel_id, at, lead)
 
@@ -111,9 +119,7 @@ class SportsMenusMixin:
     def _as_game(self, item) -> GameDTO:
         """An event as the game its channel reports are kept for: the same reports, counted
         and shown the same way as a game's. Its title stands for the teams."""
-        game = GameDTO(0, item.sport, item.league, item.title, "", item.start_utc, 1, False, 1, tuple(
-            GameFeedDTO(c.channel_id, c.name, c.collection, item.from_guide, provider_id=c.provider_id,
-                        channel_collection=c.collection, region=c.region) for c in item.channels))
+        game = GameDTO(0, item.sport, item.league, item.title, "", item.start_utc, 1, False, 1, event_feeds(item))
         ranked = arrange_feeds(game, (self.config.game_channel_prefs or {}).get(item.league_key, {}), self._history, self._clock(),
                                self.sports.get(item.sport))
         return replace(ranked, feeds=(*ranked.feeds, *ranked.hidden))     # an event never loses a channel
@@ -178,7 +184,12 @@ class SportsMenusMixin:
         for a in answers:                          # the names typed before
             if a.sport and a.league and a.league not in leagues.get(a.sport, ()):
                 leagues[a.sport] = [*leagues.get(a.sport, ()), a.league]
-        page = PageFacts(self._shown_sports(), self._hidden_now(), leagues, self._teams, details)
+        also: dict[tuple[str, str], str] = {}     # the nickname last given for each team
+        for a in answers:
+            for team, name in ((a.team_a, a.also_a), (a.team_b, a.also_b)):
+                if team and name:
+                    also.setdefault((f"{a.sport}/{a.league}", norm(team)), name)
+        page = PageFacts(self._shown_sports(), self._hidden_now(), leagues, self._teams, details, also)
         return WhatGameDialog(start, page, why=why, full=is_game and earlier is None,
                               changing=earlier is not None, parent=self)
 

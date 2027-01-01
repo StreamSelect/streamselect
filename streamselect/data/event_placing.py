@@ -35,6 +35,7 @@ from streamselect.core.fixture_titles import parse_fixture_opponents
 from streamselect.core.games.listing_text import Side, clean_side, norm
 from streamselect.data.games_broadcasts import BroadcastChannel, BroadcastDTO
 from streamselect.core.time_display import short_date_text
+from streamselect.data.games_read import GameDTO, GameFeedDTO
 from streamselect.data.games_identify import LeagueTeams, fitting_leagues
 
 if TYPE_CHECKING:                                    # pragma: no cover
@@ -111,6 +112,26 @@ class EventDTO(BroadcastDTO):
     def reason(self) -> str:
         """The same with what it rests on, for a tooltip."""
         return "\n".join(f"{f.what}: {f.answer}. {f.why}".rstrip() for f in self.facts if f.what in ("Sport", LEAGUE))
+
+
+def event_feeds(item) -> tuple[GameFeedDTO, ...]:
+    """The channels of an event or broadcast as a game's."""
+    return tuple(GameFeedDTO(c.channel_id, c.name, c.collection, item.from_guide, provider_id=c.provider_id,
+                             channel_collection=c.collection, region=c.region) for c in item.channels)
+
+
+#: A team's place in the rankings, in front of its name: "#14 Brown".
+_RANK = re.compile(r"^(?:#|No\. ?)\d+\s+")
+
+
+def event_game(event: EventDTO, number: int = 0) -> Optional[GameDTO]:
+    """An event naming two teams as a game, for the alerts. Level 2: nothing confirms it, so
+    it never counts for a league's alert or gets recorded by a rule. None without two teams."""
+    one, two = (_RANK.sub("", s) if s else "" for s in sides_of(event.title))
+    if event.several or not one or not two:
+        return None
+    one, two = sorted((one, two))
+    return GameDTO(number, event.sport, event.league, one, two, event.start_utc, 2, False, 1, event_feeds(event))
 
 
 def games_named(title: str) -> tuple[str, ...]:

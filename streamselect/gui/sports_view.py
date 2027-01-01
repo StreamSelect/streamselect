@@ -21,7 +21,7 @@ from __future__ import annotations
 from collections import deque
 from dataclasses import replace
 from datetime import datetime
-from typing import Callable, Optional
+from typing import Callable, Optional, Sequence
 
 from PyQt6 import sip
 from PyQt6.QtCore import QPoint, QTimer, Qt, pyqtSignal
@@ -38,7 +38,7 @@ from streamselect.data.games_read import (
     can_mark_not_finished, watched_game,
 )
 from streamselect.data.games_alerts import alerts_for, by_scope, rule_for
-from streamselect.core.watchlist_matching import NOTIFY
+from streamselect.core.watchlist_matching import NOTIFY, RECORD
 from streamselect.core.games.store import sport_settings
 from streamselect.gui import cursor_affordance
 from streamselect.gui import deferred_config_save as _cfgsave
@@ -848,13 +848,17 @@ class SportsView(SportsGuideMixin, SportsPickingMixin, SportsRecordingsMixin, Sp
         self._save()
         QTimer.singleShot(0, self._render)
 
-    def _set_alert(self, game: GameDTO, kind: str, side: str, on: bool, action: str = NOTIFY) -> None:
-        """Add or remove one event rule (SV-Q26; ``action=RECORD``: a record rule), off-thread."""
-        self._write_alert(rule_for(kind, game, side), on, action)
+    def _set_alert(self, game: GameDTO, kind: str, side: str, on: bool, scope: Optional[str] = None,
+                   action: str = NOTIFY) -> None:
+        """Add or remove one event rule (SV-Q26; ``action=RECORD``: a record rule), off-thread.
+        It takes the place of the same one covering this game with another *scope*."""
+        rule = rule_for(kind, game, side, scope)
+        have = self._record_rules if action == RECORD else self._alerts
+        self._write_alert(rule, on, action, [a.id for a in have if a.like(rule) and a.matches(game)])
 
-    def _write_alert(self, rule, on: bool, action: str = NOTIFY) -> None:
+    def _write_alert(self, rule, on: bool, action: str = NOTIFY, instead_of: Sequence[str] = ()) -> None:
         def write(data):
-            data.sports.set_alert(rule, on, action)
+            data.sports.set_alert(rule, on, action, instead_of)
         def done(_r) -> None:
             self.reload()
             self.alertsChanged.emit()

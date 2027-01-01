@@ -21,7 +21,6 @@ from streamselect.gui import theme as _theme
 from streamselect.gui.cursor_affordance import set_clickable
 from streamselect.gui.qt_text_utils import escape_mnemonic
 from streamselect.core.games.recorded import game_recording
-from streamselect.core.sports_catalog import team_name
 
 
 class SportsRecordingsMixin:
@@ -66,7 +65,8 @@ class SportsRecordingsMixin:
 
     def _add_record_actions(self, menu: QMenu, game, *, finished: bool = False) -> None:
         """The recording half of a game's menu. A finished game offers only the rules."""
-        from streamselect.data.games_alerts import EITHER_SIDE, THESE_TWO, WHOLE_LEAGUE, rule_for
+        from streamselect.data.games_alerts import EITHER_SIDE, THESE_TWO, WHOLE_LEAGUE, alerts_for, rule_for
+        from streamselect.gui.alert_menu import every_words, meet_words, set_rule
         from streamselect.core.watchlist_matching import RECORD
         from streamselect.gui.sports_game_record import add_record_action
 
@@ -80,20 +80,20 @@ class SportsRecordingsMixin:
         elif rec is None:
             add_record_action(menu, self, game)
         menu.addSeparator()
-        have = {(r.sides, r.mode, r.event) for r in self._record_rules}
-        for kind, side, label in ((EITHER_SIDE, game.team_a, f"Record every {team_name(game.team_a)} game"),
-                                  (EITHER_SIDE, game.team_b, f"Record every {team_name(game.team_b)} game"),
-                                  (THESE_TWO, "", f"Record whenever {team_name(game.team_a)} meet {team_name(game.team_b)}"),
-                                  (WHOLE_LEAGUE, "", f"Record every {game.league_label} game")):
+        covering = alerts_for(game, self._record_rules)
+        for kind, side in ((EITHER_SIDE, game.team_a), (EITHER_SIDE, game.team_b), (THESE_TWO, ""), (WHOLE_LEAGUE, "")):
             if not side and kind == EITHER_SIDE:
                 continue
-            rule = rule_for(kind, game, side)
-            act = menu.addAction(escape_mnemonic(label))
+            mine = set_rule(covering, game, kind, side)
+            scope = (mine or rule_for(kind, game, side)).scope
+            label = {EITHER_SIDE: every_words(side, scope, "game"), THESE_TWO: meet_words(game, scope),
+                     WHOLE_LEAGUE: f"every {game.league_label} game"}[kind]
+            act = menu.addAction(escape_mnemonic(f"Record {label}"))
             act.setCheckable(True)
-            act.setChecked((rule.sides, rule.mode, rule.event) in have)
+            act.setChecked(mine is not None)
             act.setToolTip("Schedules each matching game when it is found, up to two days "
                            "ahead. Cancel one to skip just that game.")
-            act.triggered.connect(lambda on, k=kind, s=side: self._set_alert(game, k, s, on, RECORD))
+            act.triggered.connect(lambda on, k=kind, s=side: self._set_alert(game, k, s, on, action=RECORD))
 
 
 class _MenuTag(QLabel):

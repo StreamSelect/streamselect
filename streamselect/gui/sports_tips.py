@@ -60,7 +60,7 @@ def _stops(view) -> list:
     if bell is not None:
         out.append(TourStop(
             "Alerts", "Click the bell to be told when this game starts. Right-click it for "
-            "every game of either team, or whenever these two meet.", lambda _h, w=bell: w))
+            "every game of either team in this sport, or whenever these two meet.", lambda _h, w=bell: w))
     if view.toolbar is not None:
         out.append(TourStop(
             "How games are listed", "Guide puts every sport's games side by side along the "

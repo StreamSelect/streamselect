@@ -354,6 +354,18 @@ def league_with_sport(sport: str, league: str) -> str:
     return label if word in label.lower() else f"{label} {word}"
 
 
+def place_words(sport: str, league: str) -> str:
+    """Where a game is played, for one line that names it alone, or what is not known of it."""
+    if league:
+        return league_with_sport(sport, league)
+    return f"{sport_label(sport).lower()}, league not known" if sport else "sport not listed"
+
+
+def of_schools(sport: str, league: str) -> bool:
+    """Whether a league's teams are schools, which have a team of the same name in others."""
+    return any(lg.schools for s in sports() if s.key == sport for lg in s.leagues if lg.name == league)
+
+
 @lru_cache(maxsize=1)
 def _league_labels() -> dict[tuple[str, str], str]:
     return {(lg.sport, lg.name): lg.label or lg.name for s in sports() for lg in s.leagues}

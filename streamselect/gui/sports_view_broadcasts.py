@@ -17,6 +17,8 @@ from PyQt6.QtCore import QTimer
 from PyQt6.QtWidgets import QLabel, QWidget
 
 from streamselect.core import sports_catalog
+from streamselect.data.event_placing import EventDTO, event_game
+from streamselect.data.games_alerts import alerts_for
 from streamselect.gui import theme as _theme
 from streamselect.gui.broadcast_card import BroadcastCard
 from streamselect.gui.chips import ToggleChip, chip_track
@@ -86,7 +88,9 @@ class SportsBroadcastsMixin:
     def _broadcast_card(self, item, now: datetime, meta: str) -> BroadcastCard:
         """One half-height card, here and in "Everything else", wired to the view."""
         item, reports = self._with_reports(item)
-        card = BroadcastCard(item, now, meta=meta, reports=reports)
+        game = event_game(item) if isinstance(item, EventDTO) else None
+        card = BroadcastCard(item, now, meta=meta, reports=reports,
+                             alerted=game is not None and bool(alerts_for(game, self._alerts)))
         card.play.connect(self.playRequested)
         card.selected.connect(self.channelSelected)
         card.menuRequested.connect(lambda cid, at: self._event_menu(item, cid, at))

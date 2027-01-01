@@ -32,12 +32,13 @@ from PyQt6.QtWidgets import (
 
 from streamselect.core.epg_utils import fmt_time
 from streamselect.core.quality_vocab import quality_tooltip
-from streamselect.core.sports_catalog import team_name
 from streamselect.core.stream_info import _rate as rate_text
+from streamselect.data.games_alerts import THIS_EVENT
 from streamselect.data.games_read import (
     DIDNT_PLAY, ENDING, ON_NOW, UPCOMING, WRONG_CONTENT, GameDTO, GameFeedDTO, reported_before_words,
 )
 from streamselect.gui import cursor_affordance, icons
+from streamselect.gui.alert_menu import add_alert_actions, set_rule
 from streamselect.gui import icon_utils as _icon_utils
 from streamselect.gui import theme as _theme
 from streamselect.gui.badge_utils import make_region_chip
@@ -421,11 +422,10 @@ class AlertBell(QPushButton):
     click opens that menu.
     """
 
-    toggled_rule = pyqtSignal(object, str, str, bool)   # GameDTO, kind, side, on
+    toggled_rule = pyqtSignal(object, str, str, bool, str)   # GameDTO, kind, side, on, scope
 
     def __init__(self, game: GameDTO, covering: list, parent=None, *, over: bool = False):
         super().__init__(parent)
-        from streamselect.data.games_alerts import EITHER_SIDE, THESE_TWO, THIS_EVENT, rule_for
         self.game = game
         self._over = over
         # Over: a one-event rule still on file for it (until it expires) lights nothing.
@@ -444,27 +444,17 @@ class AlertBell(QPushButton):
             self.setToolTip("Alert set — click to stop alerting for this event; right-click for more "
                             "alerts and recording" if on
                             else "Alert me before this event starts (right-click for more alerts and recording)")
-        self._kinds = [] if over else [(THIS_EVENT, "", "Alert me for this event")]
-        self._kinds += [(EITHER_SIDE, game.team_a, f"Alert me for every {team_name(game.team_a)} event"),
-                       (EITHER_SIDE, game.team_b, f"Alert me for every {team_name(game.team_b)} event"),
-                       (THESE_TWO, "", f"Alert me whenever {team_name(game.team_a)} meet {team_name(game.team_b)}")]
-        self._rule_for = rule_for
         #: The view's part of this game's menu (Sports: recording), after the alerts. The
         #: bell's menu, the card's / row's right-click and the record tag all show it.
         self.extend_menu: Optional[Callable[[QMenu], None]] = None
         self.clicked.connect(self._toggle_this)
 
-    def _has(self, kind: str, side: str) -> bool:
-        want = self._rule_for(kind, self.game, side)
-        return any(a.sides == want.sides and a.mode == want.mode and a.event == want.event
-                   for a in self.covering)
-
     def _toggle_this(self) -> None:
-        from streamselect.data.games_alerts import THIS_EVENT
-        if self._over or (self.covering and not self._has(THIS_EVENT, "")):
+        this = set_rule(self.covering, self.game, THIS_EVENT)
+        if self._over or (self.covering and this is None):
             self.build_menu().exec(self.mapToGlobal(QPoint(0, self.height())))
             return
-        self.toggled_rule.emit(self.game, THIS_EVENT, "", not self._has(THIS_EVENT, ""))
+        self.toggled_rule.emit(self.game, THIS_EVENT, "", this is None, "")
 
     def build_menu(self) -> QMenu:
         menu = QMenu(self)
@@ -474,11 +464,8 @@ class AlertBell(QPushButton):
     def fill_menu(self, menu: QMenu) -> None:
         """The game's alert items, then the view's (recording): the one game menu."""
         menu.setToolTipsVisible(True)
-        for kind, side, label in self._kinds:
-            act = menu.addAction(escape_mnemonic(label))
-            act.setCheckable(True)
-            act.setChecked(self._has(kind, side))
-            act.triggered.connect(lambda on, k=kind, s=side: self.toggled_rule.emit(self.game, k, s, on))
+        add_alert_actions(menu, self.game, self.covering, lambda kind, side, on, scope: (
+            self.toggled_rule.emit(self.game, kind, side, on, scope)), over=self._over)
         if self.extend_menu is not None:
             menu.addSeparator()
             self.extend_menu(menu)

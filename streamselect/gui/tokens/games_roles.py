@@ -42,6 +42,7 @@ def build(t: Mapping[str, object]) -> dict[str, str]:
         "BROADCAST_CARD": (
             f"QFrame#broadcastCard {{ background: {_('COLOR_BG_DEEP')};"
             f" border: 1px solid {_('COLOR_BORDER')}; border-radius: {_('RADIUS_MD')}; }}"
+            f"QFrame#broadcastCard[alertOn=\"true\"] {{ border: 1px solid {_('COLOR_OK')}; }}"
             f"QFrame#broadcastCard:hover {{ border-color: {_('COLOR_ACCENT')}; }}"
         ),
         # The card's "▶ [US] STATION" line: one click plays, so it lights on hover.

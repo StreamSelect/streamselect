@@ -135,8 +135,9 @@ def test_every_sports_card_has_the_same_menu(make_view, owned_widgets):
                  "Copy channel id"):
         assert text in event and text in game, text
     own = [t for t in event if t not in game]
-    assert all("ecord" in t for t in own), f"only the plain recording items give way to the game's own: {own}"
-    assert "Alert me for every Boston Bruins event" in game
+    assert all("ecord" in t or t.startswith("Alert me") for t in own), (
+        f"only the plain recording items and the alerts for its own teams differ: {own}")
+    assert "Alert me for every Boston Bruins hockey event" in game
 
 
 def test_an_events_channel_can_be_reported_and_the_report_taken_back(make_view, owned_widgets, qapp):

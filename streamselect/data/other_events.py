@@ -10,18 +10,20 @@ from __future__ import annotations
 
 import re
 from collections import defaultdict
+from collections.abc import Iterable
 from datetime import datetime, timedelta
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 
 from streamselect.core.database import ChannelDB
 from streamselect.core.games.models import GameBroadcastDB, GameFeedDB
 from streamselect.data.conditions.user_state import not_hidden
 from streamselect.data.event_answers import RECENT, SET, load_answers, near
-from streamselect.data.event_placing import EventDTO, Row, place
+from streamselect.data.event_placing import EventDTO, Row, event_game, place
+from streamselect.data.games_alerts import EventAlert, by_scope, same_team
 from streamselect.data.games_broadcasts import BroadcastChannel
 from streamselect.data.games_identify import load_leagues
-from streamselect.data.games_read import GameFeedDTO
+from streamselect.data.games_read import GameDTO, GameFeedDTO
 
 
 #: "… Dec 31 2:00PM ET" at the end of a title: its start again.
@@ -83,14 +85,16 @@ def event_rows(session, hidden_provider_ids: set[str], *where) -> list[Row]:
 
 
 def load_other_events(session, hidden_provider_ids: set[str], now: datetime, *, length: timedelta,
-                      ahead: timedelta, same_start: timedelta) -> list[EventDTO]:
+                      ahead: timedelta, same_start: timedelta, naming: Iterable[str] = ()) -> list[EventDTO]:
     """The events on at *now* (UTC-naive; each runs *length* unless its name says when it
     ends) or starting within *ahead*, earliest first. One listed on several channels,
     starting within *same_start* of each other, is one event. An event with no start time
-    has nothing to be listed by and is left out."""
+    has nothing to be listed by and is left out. *naming*: only those with one of these words."""
     taken = [select(t.channel_id).where(t.channel_id.is_not(None)) for t in (GameFeedDB, GameBroadcastDB)]
     time = ChannelDB.event_start_time
     listed = (time > now - length, time <= now + ahead)
+    if naming:
+        listed += (or_(*(ChannelDB.name.like(f"%{word}%") for word in naming)),)
     rows = event_rows(session, hidden_provider_ids, *listed, *(ChannelDB.id.not_in(ids) for ids in taken))
     answers = load_answers(session, limit=RECENT)
     told = [a for a in answers if a.kind == SET]
@@ -103,3 +107,30 @@ def load_other_events(session, hidden_provider_ids: set[str], now: datetime, *, 
         rows.sort(key=lambda r: r.start)
     rows = [r for r in rows if r.stop is None or r.stop > now]
     return place(rows, load_leagues(session), same_start, answers) if rows else []
+
+
+#: Event games are numbered from here, clear of every stored game's id.
+_FIRST_ID = 10 ** 12
+
+
+def load_alert_events(session, hidden_provider_ids: set[str], now: datetime, alerts: Iterable[EventAlert],
+                      games: list[GameDTO], *, length: timedelta, ahead: timedelta, same_start: timedelta) -> list[GameDTO]:
+    """The events an alert on a team or an event covers and no game of *games* is: what a
+    listing that names the teams and no league is good for (owner, 2026-12-31). Only the
+    listings with a word of those teams are read."""
+    rules, _leagues = by_scope(alerts)
+    words = {max(re.findall(r"\w+", side), key=len) for rule in rules for side in rule.sides if re.search(r"\w", side)}
+    if not words:
+        return []
+    out = []
+    for n, event in enumerate(load_other_events(session, hidden_provider_ids, now, length=length, ahead=ahead,
+                                                same_start=same_start, naming=sorted(words))):
+        game = event_game(event, _FIRST_ID + n)
+        if game is None or not any(rule.matches(game) for rule in rules):
+            continue
+        listed = any(abs(g.start_utc - game.start_utc) <= same_start
+                     and all(any(same_team(t, o) for o in (g.team_a, g.team_b)) for t in (game.team_a, game.team_b))
+                     for g in games)
+        if not listed:
+            out.append(game)
+    return out

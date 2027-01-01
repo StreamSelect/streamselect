@@ -8,8 +8,12 @@ readers of keyword rules never see them (Sports Desk rev 4, SV-Q42):
 * ``match_mode`` — ``"any"`` for one side, ``"all"`` for both sides
 * ``description`` — a ``game_key`` for a one-event alert (it expires with that
   event), empty for a standing rule
+* ``applies_to`` — ``"events"``, then what a team rule is limited to, if anything:
+  ``"events hockey"``, ``"events hockey/NHL"`` (owner, 2026-12-31)
 
-Matching reads stored games only, never channel names.
+A limited rule leaves a game out only when it is KNOWN to be another sport's or league's:
+many listings name the teams and nothing else. Matching reads stored games, and the events
+no game was made of (``other_events.load_alert_events``).
 """
 
 from __future__ import annotations
@@ -18,6 +22,7 @@ import uuid
 from collections import defaultdict
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+from functools import lru_cache
 from typing import Iterable, Mapping, Optional
 
 from sqlalchemy import select
@@ -26,6 +31,7 @@ from streamselect.core import app_tuning, sports_catalog
 from streamselect.core.database import AlertPatternDB
 from streamselect.core.epg_utils import to_local
 from streamselect.core.games.finder import SportSettings
+from streamselect.data.event_placing import team_side
 from streamselect.data.games_broadcasts import BroadcastDTO
 from streamselect.data.games_read import OVER, GameDTO, game_key, game_state
 from streamselect.core.playback_models import PlaybackEventDB
@@ -38,6 +44,7 @@ SEP = " | "
 THIS_EVENT, EITHER_SIDE, THESE_TWO, WHOLE_LEAGUE = "this_event", "either_side", "these_two", "league"
 #: A rule's match mode for a whole league: ``sides`` is ``("hockey/NHL",)``.
 LEAGUE = "league"
+_APPLIES_TO = "events"
 
 
 @dataclass(frozen=True)
@@ -50,6 +57,12 @@ class EventAlert:
     event: str                    # a game_key for a one-event alert, else ""
     #: NOTIFY (an alert) or RECORD (record every match): two separate rules, two switches.
     action: str = NOTIFY
+    #: What a team rule is limited to: "" (any sport), "hockey" or "hockey/NHL".
+    scope: str = ""
+
+    def like(self, other: EventAlert) -> bool:
+        """The same rule, whatever each is limited to."""
+        return (self.sides, self.mode, self.event) == (other.sides, other.mode, other.event)
 
     @property
     def label(self) -> str:
@@ -68,24 +81,60 @@ class EventAlert:
 
     def matches(self, game: GameDTO) -> bool:
         if self.event:
-            return self.event == game_key(game)
+            return self.event == game_key(game) or self._is_that_event(game)
         if self.mode == LEAGUE:
             return game.league_key == self.sides[0]
-        teams = {game.team_a, game.team_b}
-        if self.mode == ANY_WORD:
-            return any(s in teams for s in self.sides)
-        return set(self.sides) <= teams
+        sport, _, league = self.scope.partition("/")
+        if (sport and game.sport and game.sport != sport) or (league and game.league and game.league != league):
+            return False
+        named = [any(same_team(s, t) for t in (game.team_a, game.team_b)) for s in self.sides]
+        return any(named) if self.mode == ANY_WORD else all(named)
+
+    def _is_that_event(self, game: GameDTO) -> bool:
+        """An alert set while its league was not known still holds once it is."""
+        place, _, rest = self.event.partition("|")
+        return (place.endswith("/") and rest.rsplit("|", 1)[-1] == game.start_utc.isoformat()
+                and all(any(same_team(s, t) for t in (game.team_a, game.team_b)) for s in self.sides))
 
 
-def rule_for(kind: str, game: GameDTO, side: str = "") -> EventAlert:
-    """The rule a bell choice makes (id empty until stored)."""
+@lru_cache(maxsize=4096)
+def _name_words(team: str):
+    return team_side(team) or team
+
+
+def same_team(a: str, b: str) -> bool:
+    """Whether two names are one team's: "Bemidji St" and "Bemidji State"."""
+    return a == b or _name_words(a) == _name_words(b)
+
+
+def default_scope(sport: str, league: str) -> str:
+    """What a team alert set on a game is limited to unless the user says otherwise: its
+    sport, and for a school its league too, since its men's and women's teams share a name."""
+    return f"{sport}/{league}" if sports_catalog.of_schools(sport, league) else sport
+
+
+def scopes_for(sport: str, league: str) -> list[str]:
+    """Every choice for a game's teams, the usual one first."""
+    return list(dict.fromkeys([default_scope(sport, league), *([f"{sport}/{league}"] if sport and league else []), sport, ""]))
+
+
+def scope_words(scope: str) -> str:
+    """"hockey", "NHL", "NCAA (Women's) hockey"; "" for any sport."""
+    sport, _, league = scope.partition("/")
+    return sports_catalog.league_with_sport(sport, league) if league else sports_catalog.sport_label(sport).lower()
+
+
+def rule_for(kind: str, game: GameDTO, side: str = "", scope: Optional[str] = None) -> EventAlert:
+    """The rule a bell choice makes (id empty until stored); *scope* None is the usual one."""
+    if scope is None:
+        scope = default_scope(game.sport, game.league)
     if kind == THIS_EVENT:
         return EventAlert("", (game.team_a, game.team_b), ALL_WORDS, game_key(game))
     if kind == EITHER_SIDE:
-        return EventAlert("", (side,), ANY_WORD, "")
+        return EventAlert("", (side,), ANY_WORD, "", scope=scope)
     if kind == WHOLE_LEAGUE:
         return league_rule(game.league_key)
-    return EventAlert("", (game.team_a, game.team_b), ALL_WORDS, "")
+    return EventAlert("", (game.team_a, game.team_b), ALL_WORDS, "", scope=scope)
 
 
 def league_rule(league_key: str) -> EventAlert:
@@ -105,7 +154,8 @@ def load_alerts(session, action: Optional[str] = NOTIFY) -> list[EventAlert]:
     rows = session.execute(select(AlertPatternDB).where(AlertPatternDB.pattern_type == PATTERN_TYPE)
                            .order_by(AlertPatternDB.created_at)).scalars()
     out = [EventAlert(r.id, tuple((r.pattern_value or "").split(SEP)), r.match_mode or ALL_WORDS,
-                      r.description or "", RECORD if r.action == RECORD else NOTIFY) for r in rows]
+                      r.description or "", RECORD if r.action == RECORD else NOTIFY,
+                      (r.applies_to or "").partition(" ")[2]) for r in rows]
     return [a for a in out if action is None or a.action == action]
 
 
@@ -113,12 +163,12 @@ def add_alert(session, rule: EventAlert, action: str = NOTIFY) -> str:
     """Store *rule* (an alert, or with RECORD a record rule) unless an identical one exists."""
     value = SEP.join(rule.sides)
     for existing in load_alerts(session, action):
-        if existing.sides == rule.sides and existing.mode == rule.mode and existing.event == rule.event:
+        if existing.like(rule) and existing.scope == rule.scope:
             return existing.id
     new_id = str(uuid.uuid4())
     session.add(AlertPatternDB(id=new_id, name=rule.label, pattern_type=PATTERN_TYPE,
                                pattern_value=value, match_mode=rule.mode, description=rule.event,
-                               applies_to="events", action=action, is_enabled=True))
+                               applies_to=f"{_APPLIES_TO} {rule.scope}".strip(), action=action, is_enabled=True))
     return new_id
 
 
@@ -289,8 +339,8 @@ def waiting_events(games: Iterable[GameDTO], alerts: list[EventAlert], now: date
     """
     alerts, _leagues = by_scope(alerts)
     return [g for g in games
-            if g.id not in watched and g.sport in settings and alerts_for(g, alerts)
-            and game_state(g, now, settings[g.sport]) != OVER]
+            if g.id not in watched and alerts_for(g, alerts)
+            and game_state(g, now, settings.get(g.sport, _BASE)) != OVER]
 
 
 def expired_event_rules(alerts: Iterable[EventAlert], now: datetime,

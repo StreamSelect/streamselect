@@ -19,7 +19,9 @@ from PyQt6.QtCore import Qt, QTimer
 from PyQt6.QtWidgets import QHBoxLayout, QListWidgetItem, QWidget
 from loguru import logger
 
+from streamselect.core import sports_catalog
 from streamselect.core.epg_utils import is_local_today, now_utc, to_local
+from streamselect.data.games_alerts import _BASE
 from streamselect.data.games_read import (
     UPCOMING, GameDTO, arrange_feeds, best_feed, game_state,
 )
@@ -122,7 +124,7 @@ class SportsGroupMixin:
             settings = sport_settings(getattr(self.config, "sport_settings_overrides", None))
             now = now_utc()
             for g in games:
-                self._add_sports_row(g, settings[g.sport], now)
+                self._add_sports_row(g, settings.get(g.sport, _BASE), now)
             for league in self._sports_leagues:
                 self._add_league_row(league, now)
             QTimer.singleShot(0, self.reapply_row_budget)
@@ -148,7 +150,7 @@ class SportsGroupMixin:
         item = QListWidgetItem()
         item.setData(Qt.ItemDataRole.UserRole, cid)
         where = f"\nPlays on {feed.region + ' ' if feed.region else ''}{feed.station}" if feed else ""
-        item.setToolTip(f"{game.title} · {game.league_label}{where}\nDouble-click to play")
+        item.setToolTip(f"{game.title} · {sports_catalog.place_words(game.sport, game.league)}{where}\nDouble-click to play")
         self._sports_list.addItem(item)
         item.setSizeHint(row.sizeHint())
         self._sports_list.setItemWidget(item, row)
@@ -164,7 +166,7 @@ class SportsGroupMixin:
         row.row_clicked.connect(lambda: self.leagueClicked.emit(sport, name))
         item = QListWidgetItem()
         item.setData(Qt.ItemDataRole.UserRole, "")
-        item.setToolTip(f"Every {name} game" + (", and when the next one starts" if start else "")
+        item.setToolTip(f"Every {sports_catalog.league_with_sport(sport, name)} game" + (", and when the next one starts" if start else "")
                         + "\nClick to open Sports there")
         self._sports_list.addItem(item)
         item.setSizeHint(row.sizeHint())
